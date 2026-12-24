@@ -42,7 +42,8 @@ metadata:
   labels:
     app: mtg-stack
 spec:
-  # MUST stay 1 (phase 2b T10 - reason changed, the constraint has not).
+  # Parked at 0 (not in use). The database and volumes stay. When running,
+  # never more than 1 (phase 2b T10 - reason changed, the constraint has not).
   # K8sSeats.reconcile (src/magic_cards_model_api/k8s_seats.py) now compares
   # each Job's game_id label against a live query on the shared repository,
   # not against any one process's own state - two replicas would run that
@@ -54,7 +55,7 @@ spec:
   # every game and could both act on the same pregame obligation at once.
   # Scaling past 1 needs the pregame watcher and seat registry made shared
   # or leader-elected first.
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: mtg-stack
