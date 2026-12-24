@@ -17,7 +17,7 @@ Plain YAML, no Helm, no Kustomize, no operator.
 | `30-storage.yaml` | PVCs for the agent's memory (now `ReadWriteMany` - see below) and the Scryfall cache |
 | `40-rbac.yaml` | a `mtg-api` ServiceAccount, namespaced Role and RoleBinding letting the API create/watch/delete Jobs and read Pods |
 | `45-networkpolicy.yaml` | pins every agent-seat Pod: reachable only from the API, allowed out only to the API, DNS, spellslinger, and HTTPS |
-| `50-deployment.yaml` | the API Deployment - one replica, `Recreate` strategy, one `game` container: ports, env, probes, resources |
+| `50-deployment.yaml` | the API Deployment - parked at zero replicas (set 1 to run it, never more), `Recreate` strategy, one `game` container: ports, env, probes, resources |
 | `55-oauth2-proxy.yaml` | oauth2-proxy Deployment + Service, fronting the play UI host only - see [Login: oauth2-proxy and Keycloak](#login-oauth2-proxy-and-keycloak) |
 | `60-service.yaml` | ClusterIP Service for port 8000 only |
 | `70-ingress.yaml` | the `mtg-stack-sso` Ingress on `play-magic.szymonrichert.pl` (no auth annotations - routes to oauth2-proxy) and the `mtg-metrics-deny` Service - see [Login: oauth2-proxy and Keycloak](#login-oauth2-proxy-and-keycloak) |
