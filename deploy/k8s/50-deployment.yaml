@@ -42,8 +42,7 @@ metadata:
   labels:
     app: mtg-stack
 spec:
-  # Parked at 0 (not in use). The database and volumes stay. When running,
-  # never more than 1 (phase 2b T10 - reason changed, the constraint has not).
+  # MUST stay 1 (phase 2b T10 - reason changed, the constraint has not).
   # K8sSeats.reconcile (src/magic_cards_model_api/k8s_seats.py) now compares
   # each Job's game_id label against a live query on the shared repository,
   # not against any one process's own state - two replicas would run that
@@ -55,7 +54,7 @@ spec:
   # every game and could both act on the same pregame obligation at once.
   # Scaling past 1 needs the pregame watcher and seat registry made shared
   # or leader-elected first.
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: mtg-stack
@@ -342,11 +341,12 @@ spec:
             # MB, capped at MTG_SIM_WORKER_MAX_RSS_MB=1024), one batch worker
             # (same cap, games played sequentially and deleted), and one
             # Claude-match game in the main process (350-400 MB). Worst case
-            # about 2.4 GiB, so the limit is 4Gi. The request stays 1Gi: the
-            # cluster is full on reservations and the 7-day peak is 335 MB.
+            # about 2.4 GiB, so the limit is 4Gi. Requests follow real use over
+            # the 30 days before the park (memory peak 535 MiB, usually under
+            # 320 MiB; CPU p95 0.07 core): the cluster is full on reservations.
             requests:
-              cpu: 500m
-              memory: 1Gi
+              cpu: 100m
+              memory: 512Mi
             limits:
               cpu: "2"
               memory: 4Gi

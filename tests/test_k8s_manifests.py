@@ -482,11 +482,12 @@ def test_the_api_engine_container_has_headroom_over_its_measured_peak() -> None:
     pod's cpu/mem: the 7-day peak was 335 MB and 0.65 CPU against a 1 CPU
     limit, so the request now reserves 1Gi/500m. T-123 (chat sims) raised the
     limit to 4Gi: the 2Gi limit OOMed on 2026-09-27 and the sim workers add
-    up to about 2.4 GiB on top of it; the request stays 1Gi."""
+    up to about 2.4 GiB on top of it. S-126 (unpark): requests follow real use,
+    peak 535 MiB over 30 days, CPU p95 0.07 core."""
     docs = rendered()
     deploy = by_name(docs, "Deployment", "mtg-stack")
     (game,) = deploy["spec"]["template"]["spec"]["containers"]
-    assert game["resources"]["requests"] == {"cpu": "500m", "memory": "1Gi"}
+    assert game["resources"]["requests"] == {"cpu": "100m", "memory": "512Mi"}
     assert game["resources"]["limits"] == {"cpu": "2", "memory": "4Gi"}
 
 
