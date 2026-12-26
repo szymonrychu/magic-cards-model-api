@@ -97,8 +97,9 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             click("pass") if "No block" in buttons else click("Pass (confirm blockers)")
         else:
             main_phase = "active you" in info and state.get("step", "").startswith("MAIN")
-            if main_phase and "stack-row" not in state and _act(page, state, tried, click):
-                continue
+            if main_phase and "stack-row" not in state:
+                if _crack(page, tried, click) or _act(page, state, tried, click):
+                    continue
             if "stack-row" in state or not click("Pass until"):
                 click("Pass")
     print(f"NOT FINISHED after {limit:.0f}s, clicks={clicks}")
@@ -148,6 +149,24 @@ def _attack(page: Page) -> None:
             time.sleep(0.3)
         if "popover" in page.state():
             page.key("Escape")
+
+
+def _crack(page: Page, tried: set[str], click) -> bool:
+    """Sacrifice one fetch land: until then it makes no mana."""
+    ids = page.js(
+        "[...document.querySelectorAll('#my-lands-cards [data-card-id]')].map(e=>e.dataset.cardId)"
+    )
+    for card_id in ids:
+        if card_id in tried:
+            continue
+        tried.add(card_id)
+        click(card_id)
+        now = page.state()
+        options = [b for b in now["buttons"] if "Sacrifice" in b]
+        if "popover" in now and options and click(options[0]):
+            return True
+        page.key("Escape")
+    return False
 
 
 def _act(page: Page, state: dict, tried: set[str], click) -> bool:
