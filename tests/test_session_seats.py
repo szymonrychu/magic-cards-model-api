@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from magic_cards_model_api import session_seats
@@ -90,14 +91,14 @@ def test_start_nudge_give_up_stop_and_sweep(client: TestClient) -> None:
     seats.tick()
     assert operator.posts[1]["followupText"] == session_seats.FOLLOWUP
 
-    # A tool call resets the count; two more silent spells nudge, the third gives up.
+    # A tool call alone resets nothing: one more silent spell nudges, the next gives up.
     seats.call_started(uid)
     seats.call_ended(uid)
     assert seats.status(uid)["state"] == "thinking"
     for at in (400, 600, 800):
         now[0] = at
         seats.tick()
-    assert len(operator.posts) == 4
+    assert len(operator.posts) == 3
     assert operator.stopped == ["session-1"]
     assert seats.status(uid)["state"] == "stalled"
 
@@ -117,3 +118,42 @@ def test_start_nudge_give_up_stop_and_sweep(client: TestClient) -> None:
     client.post(f"/api/games/{game_id}/actions/concede", json={"player": holder})
     seats.tick()
     assert "live2" in operator.stopped and not seats.has(uid)
+
+
+@pytest.mark.parametrize(("moves", "nudges"), [(False, 3), (True, 10)])
+def test_a_seat_that_calls_once_per_nudge_is_nudged_a_bounded_number_of_times(
+    client: TestClient, moves: bool, nudges: int
+) -> None:
+    """Over eight hours: without moving the game the seat gets three nudges, and even one
+    that moves it after each nudge gets ten."""
+    game_id = client.post(
+        "/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
+    ).json()["game_id"]
+    holder = client.get(f"/api/games/{game_id}").json()["priority_holder"]
+    uid = session_seats.seat_uid(game_id, holder)
+    operator = FakeOperator()
+    now = [0.0]
+    seats = session_seats.SessionSeats(
+        OperatorClient(
+            "http://operator", "ai", lambda pool: operator.token, httpx.MockTransport(operator)
+        ),
+        {("claude-opus-5-5", "low"): POOL},
+        brief=build,
+        probe=session_seats.probe_game,
+        uid_of=session_seats.seat_uid,
+        progress=lambda *_: len(operator.posts) if moves else 0,
+        clock=lambda: now[0],
+    )
+    seats.start(uid=uid, game_id=game_id, player=holder, agent=AGENT)
+
+    for _ in range(8 * 360):
+        sent = len(operator.posts)
+        now[0] += 10
+        seats.tick()
+        if len(operator.posts) > sent:
+            seats.call_started(uid)
+            seats.call_ended(uid)
+
+    assert len(operator.posts) == 1 + nudges
+    assert seats.status(uid)["state"] == "stalled"
+    assert operator.stopped == ["session-1"] and operator.sessions == []

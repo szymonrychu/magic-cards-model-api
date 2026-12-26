@@ -17,3 +17,7 @@ read at Pod start, so restart `mtg-stack` after a change. `SCRIPTS_ENABLED=false
 agent-authored scripts and guide changes off.
 
 `env` is a list, so an override replaces all of it.
+
+`sessionSeats.enabled=true` runs AI seats as Sessions of the session operator. It replaces
+`AI_SEAT_MODE` and adds the operator URL, the `/seat/mcp` bearer and the guides token on top of
+whatever `env` holds.

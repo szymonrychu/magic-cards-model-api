@@ -1,9 +1,10 @@
 """AI seats as Sessions of the session operator (`AI_SEAT_MODE=session`).
 
 One Session per seat, keyed `seat/<game>/<player>`; the seat uid travels in the prompt only,
-never in the key or the labels. A monitor thread nudges a seat that owes a move and has made
-no tool call, stops the Sessions of finished games, and after a restart stops those with no
-live game and adopts the rest.
+never in the key or the labels. A monitor thread nudges a seat that owes a move and has been
+quiet, stops the Sessions of finished games, and after a restart stops those with no live game
+and adopts the rest. Nudges are counted until the seat moves the game, and capped per game
+too: at a cap the seat is `stalled` and its Session stopped.
 """
 
 from __future__ import annotations
@@ -29,6 +30,20 @@ FOLLOWUP = (
 )
 _KEY_PREFIX = "seat/"
 _ENDED = ("Finished", "Failed")
+#: Ledger rows a seat writes that do not move the game.
+_NO_PROGRESS = frozenset(
+    {
+        "ai_seat",
+        "report_problem",
+        "plan_declared",
+        "pregame_stalled",
+        "advice",
+        "advice_approved",
+        "script_run_started",
+        "script_run",
+        "script_run_offered",
+    }
+)
 
 #: What `probe(game_id, player)` answers.
 OVER, GONE_GAME, OWES, WAITS = "over", "gone", "owes", "waits"
@@ -64,7 +79,11 @@ class _Seat:
     phase: str = "Queued"
     session: str | None = None
     nudged: float = 0.0
+    #: Nudges since the seat last moved the game, and in the whole game.
     nudges: int = 0
+    total_nudges: int = 0
+    #: The `seq` of the seat's newest action that moved the game.
+    progress: int = 0
     stalled: str | None = None
 
     @property
@@ -81,8 +100,10 @@ class SessionSeats:
         brief: Callable[[str, str, str], str],
         probe: Callable[[str, str], str],
         uid_of: Callable[[str, str], str | None],
+        progress: Callable[[str, str], int] | None = None,
         stall_seconds: float = 180.0,
         max_nudges: int = 3,
+        max_nudges_per_game: int = 10,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
@@ -90,8 +111,10 @@ class SessionSeats:
         self._brief = brief
         self._probe = probe
         self._uid_of = uid_of
+        self._progress = progress or progress_of
         self._stall = stall_seconds
         self._max_nudges = max_nudges
+        self._max_nudges_per_game = max_nudges_per_game
         self._clock = clock
         self._lock = threading.RLock()
         self._seats: dict[str, _Seat] = {}
@@ -122,9 +145,6 @@ class SessionSeats:
         with self._lock:
             self._calls[uid] = self._clock()
             self._inflight[uid] = self._inflight.get(uid, 0) + 1
-            seat = self._seats.get(uid)
-            if seat is not None:
-                seat.nudges, seat.stalled = 0, None
 
     def call_ended(self, uid: str) -> None:
         with self._lock:
@@ -282,6 +302,9 @@ class SessionSeats:
             seat.phase = "Queued"
         else:
             seat.session, seat.phase = None, "Finished"
+        progress = self._progress(seat.game_id, seat.player)
+        if progress > seat.progress:
+            seat.progress, seat.nudges = progress, 0
         if state != OWES or seat.stalled is not None or seat.phase == "Queued":
             return
         with self._lock:
@@ -290,12 +313,18 @@ class SessionSeats:
             quiet_since = max(self._calls.get(seat.uid, 0.0), seat.nudged, seat.started)
             if self._clock() - quiet_since < self._stall:
                 return
-            give_up = seat.nudges >= self._max_nudges
-        if give_up:
-            seat.stalled = f"the seat made no tool call after {seat.nudges} nudges"
+        if seat.nudges >= self._max_nudges:
+            reason = f"the seat did not move the game after {seat.nudges} nudges"
+        elif seat.total_nudges >= self._max_nudges_per_game:
+            reason = f"the seat needed more than {seat.total_nudges} nudges in this game"
+        else:
+            reason = None
+        if reason is not None:
+            seat.stalled = reason
             self._halt_session(seat)
             return
         seat.nudges += 1
+        seat.total_nudges += 1
         seat.nudged = self._clock()
         self._send(seat)
         if not self.has(seat.uid):  # released while the nudge was on its way
@@ -339,6 +368,25 @@ def probe_game(game_id: str, player: str) -> str:
         return GONE_GAME
 
 
+def progress_of(game_id: str, player: str) -> int:
+    """The `seq` of `player`'s newest action that moved the game, `0` when the recent
+    ledger shows none."""
+    from .repository import RECENT_RECORDS_WINDOW
+    from .store import store
+
+    for row in reversed(store.recent_records(game_id, RECENT_RECORDS_WINDOW)):
+        payload = row["payload"]
+        detail = payload.get("detail") or {}
+        if (
+            detail.get("player") == player
+            and payload.get("action") not in _NO_PROGRESS
+            and detail.get("allowed") is not False
+            and detail.get("accepted") is not False
+        ):
+            return row["seq"]
+    return 0
+
+
 def seat_uid(game_id: str, player: str) -> str | None:
     from .store import store
 
@@ -366,6 +414,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         uid_of=seat_uid,
         stall_seconds=float(env.get("SEAT_STALL_SECONDS") or 180),
         max_nudges=int(env.get("SEAT_MAX_NUDGES") or 3),
+        max_nudges_per_game=int(env.get("SEAT_MAX_NUDGES_PER_GAME") or 10),
     )
 
 
