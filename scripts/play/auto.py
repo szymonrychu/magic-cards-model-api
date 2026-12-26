@@ -32,6 +32,10 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
         return True
 
     while time.time() - start < limit:
+        # one request at a time: a slow server would otherwise queue our clicks
+        if page.js("document.body.classList.contains('busy')"):
+            time.sleep(0.5)
+            continue
         state = page.state()
         buttons, info = state["buttons"], state.get("turn-info", "")
         if "Game over" in state.get("prompt-box", ""):

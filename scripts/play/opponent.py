@@ -56,7 +56,7 @@ def main(argv: list[str]) -> None:
             continue
         if move:
             print(move.path, "ok" if seat.advanced else "NOT ADVANCED", flush=True)
-        time.sleep(0.3 if move else 0.8)
+        time.sleep(0.3 if move else 1.5)
 
 
 if __name__ == "__main__":
