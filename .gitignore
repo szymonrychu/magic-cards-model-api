@@ -22,3 +22,4 @@ memory/
 
 # Local SDD workflow ledger (never committed).
 .superpowers/
+.play/
