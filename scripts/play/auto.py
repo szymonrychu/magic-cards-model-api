@@ -97,9 +97,9 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             click("pass") if "No block" in buttons else click("Pass (confirm blockers)")
         else:
             main_phase = "active you" in info and state.get("step", "").startswith("MAIN")
-            if main_phase and "stack-row" not in state:
-                if _crack(page, tried, click) or _act(page, state, tried, click):
-                    continue
+            mine = main_phase and "stack-row" not in state
+            if mine and (_crack(page, tried, click) or _act(page, state, tried, click)):
+                continue
             if "stack-row" in state or not click("Pass until"):
                 click("Pass")
     print(f"NOT FINISHED after {limit:.0f}s, clicks={clicks}")
