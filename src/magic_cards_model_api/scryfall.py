@@ -293,6 +293,12 @@ def image_uris(raw: dict[str, Any]) -> dict[str, str]:
     return {kind: uris[kind] for kind in ("normal", "small", "art_crop") if kind in uris}
 
 
+def face_of(raw: dict[str, Any], face: str | None) -> dict[str, Any]:
+    """`face`'s own entry where it is printed with art of its own, else `raw`."""
+    faces = raw.get("card_faces") or [] if face else []
+    return next((f for f in faces if f.get("name") == face and f.get("image_uris")), raw)
+
+
 def modern_status(raw: dict[str, Any]) -> str:
     return raw.get("legalities", {}).get("modern", "not_legal")
 

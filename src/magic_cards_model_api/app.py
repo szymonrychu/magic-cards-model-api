@@ -61,6 +61,7 @@ from . import (
     records,
     review,
     review_cache,
+    revision,
     scryfall,
     seat_mcp,
     serialize,
@@ -1601,7 +1602,13 @@ async def list_games(request: Request) -> dict[str, Any]:
 
 
 @app.get("/api/games/{game_id}", response_model=GameStateView, response_model_exclude_unset=True)
-def get_game(game_id: str, uid: str | None = None, include: str | None = None) -> dict[str, Any]:
+def get_game(
+    game_id: str,
+    request: Request,
+    response: Response,
+    uid: str | None = None,
+    include: str | None = None,
+) -> dict[str, Any] | Response:
     """The board, filtered to what `uid` may see (`visibility.py`).
 
     `include` is a comma-separated list of extra blocks. The only one is
@@ -1630,9 +1637,16 @@ def get_game(game_id: str, uid: str | None = None, include: str | None = None) -
             detail=f"unknown include value(s) {unknown}; the only one is 'contents'",
         )
 
-    def read() -> dict[str, Any]:
-        game = game_or_404(game_id)
+    def read() -> dict[str, Any] | Response:
         viewer = visibility.resolve_viewer(game_id, uid)
+        tag = revision.etag(store, game_id, viewer, included)
+        # `no-cache`: the browser keeps the body and revalidates it on every
+        # poll; `private`: the body is this viewer's alone.
+        headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
+        if request.headers.get("if-none-match") == tag and store.admin_key(game_id):
+            return Response(status_code=304, headers=headers)
+        game = game_or_404(game_id)
+        response.headers.update(headers)
         view = state_view(game, game_id, include_contents="contents" in included)
         return visibility.redact_view(view, viewer)
 

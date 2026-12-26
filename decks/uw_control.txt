@@ -1,39 +1,32 @@
-# Uw control - pilot eclipse4343, 2026-08-23, source videre-58651065
+# Uw control - pilot _Atraxa_, 2026-12-22, source mtgtop8-926641
 # mainboard 60, sideboard 15
-2 Hallowed Fountain
-4 Orim's Chant
-3 Arid Mesa
-1 Supreme Verdict
-3 Solitude
-2 Tune the Narrative
-3 Narset, Parter of Veils
-1 Day's Undoing
-1 Geier Reach Sanitarium
-4 Wrath of the Skies
-3 Prismatic Ending
-2 Scalding Tarn
-1 March of Otherworldly Light
-3 Consult the Star Charts
-2 Plains
-2 Mystic Gate
-2 Spell Snare
-1 Monumental Henge
-4 Counterspell
-1 Hall of Storm Giants
-1 Watery Grave
-1 Thundering Falls
+4 Arid Mesa
+1 Celestial Colonnade
+1 Elegant Parlor
 4 Flooded Strand
-1 Isochron Scepter
+1 Geier Reach Sanitarium
+2 Hallowed Fountain
 2 Island
-1 The Wandering Emperor
-3 Teferi, Time Raveler
-2 Meticulous Archive
+1 Meticulous Archive
+1 Monumental Henge
+2 Plains
+1 Sacred Foundry
+2 Scalding Tarn
+1 Steam Vents
+1 Thundering Falls
+3 Solitude
+4 Day's Undoing
+4 Galvanic Discharge
+4 Orim's Chant
+2 Prismatic Ending
+4 Silence
+3 Tune the Narrative
+4 Wrath of the Skies
+4 Narset, Parter of Veils
+4 Teferi, Time Raveler
 
-Sideboard
-1 Supreme Verdict
-1 Kaheera, the Orphanguard
+2 Celestial Purge
+3 Consign to Memory
 4 Mystical Dispute
-4 Consign to Memory
-2 Rest in Peace
-2 High Noon
-1 Isochron Scepter
+3 Sanctifier en-Vec
+3 Sanctum Prelate

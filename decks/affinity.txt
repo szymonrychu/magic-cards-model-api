@@ -1,0 +1,31 @@
+# Affinity - pilot yama33, 2026-12-14, source mtgtop8-923941
+# mainboard 60, sideboard 15
+3 Fiery Islet
+2 Island
+2 Shivan Reef
+3 Spirebluff Canal
+2 Steam Vents
+4 Urza's Saga
+2 Arcbound Ravager
+3 Emry, Lurker of the Loch
+4 Kappa Cannoneer
+4 Pinnacle Emissary
+3 Metallic Rebuke
+2 Sink into Stupor
+3 Claws of Gix
+4 Engineered Explosives
+4 Mishra's Bauble
+4 Mox Opal
+1 Pithing Needle
+1 Shadowspear
+1 Skateboard
+4 Tormod's Crypt
+4 Weapons Manufacturing
+
+2 Blood Moon
+3 Consign to Memory
+2 Damping Sphere
+4 Galvanic Blast
+2 Swan Song
+1 Vexing Bauble
+1 Whipflare

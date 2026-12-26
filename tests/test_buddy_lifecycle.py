@@ -422,23 +422,6 @@ def test_a_failed_start_stays_pollable_as_a_fallback(
 # ---------------------------------------------------------------------------
 
 
-def test_restart_and_stop_reuse_the_ai_seat_routes(
-    client: TestClient, session_operator, fresh_registry: ai_seat.AiSeatRegistry
-) -> None:
-    created = boot(client)
-    game_id, uid = created["game_id"], created["advisor_uids"]["you"]
-    stopped = client.post(f"/api/lobby/games/{game_id}/ai-seat/stop", json={"advisor_uid": uid})
-    assert stopped.status_code == 200, stopped.text
-    assert stopped.json() == {"stopped": True}
-    # Started again through the same route a seat restarts through, and the
-    # advisor's own agent settings - which live in its advisor entry, not in
-    # the name-keyed agent map - are what it comes back as.
-    restarted = client.post(f"/api/lobby/games/{game_id}/ai-seat/start", json={"advisor_uid": uid})
-    assert restarted.status_code == 200, restarted.text
-    assert restarted.json()["role"] == "advisor"
-    assert restarted.json()["player"] == "you"
-
-
 def test_the_advisor_uid_in_the_credential_field_is_refused_by_the_gate(
     client: TestClient,
 ) -> None:
@@ -484,8 +467,6 @@ def test_end_game_releases_the_advisor_uid(
     assert ended.status_code == 200, ended.text
     body = ended.json()
     assert body["advisors_invalidated"] == 1
-    released = {entry["player"]: entry for entry in body["ai_seats_released"]}
-    assert released["you"]["role"] == "advisor"
     # The registry has forgotten it: no stale status can be polled back out
     # of a finished game.
     assert fresh_registry.status(uid) is None

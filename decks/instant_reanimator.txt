@@ -1,11 +1,11 @@
-# Instant reanimator - pilot pepeteam, 2026-08-29, source videre-58655435
+# Instant reanimator - pilot Guilherme Duraes, 2026-12-12, source mtgtop8-923362
 # mainboard 60, sideboard 15
 1 Breeding Pool
 4 Flooded Strand
 1 Godless Shrine
 1 Hallowed Fountain
 1 Island
-3 Marsh Flats
+4 Marsh Flats
 1 Meticulous Archive
 1 Plains
 4 Polluted Delta
@@ -14,26 +14,24 @@
 1 Undercity Sewers
 1 Watery Grave
 4 Atraxa, Grand Unifier
-3 Fallaji Archaeologist
-2 Griselbrand
+1 Griselbrand
 4 Psychic Frog
-1 Quantum Riddler
+4 Quantum Riddler
 4 Solitude
+1 Superior Spider-Man
+1 Consign to Memory
 4 Ephemerate
-2 Faithful Mending
+3 Faithful Mending
 2 Force of Negation
 4 Goryo's Vengeance
-2 March of Otherworldly Light
-2 Otherworldly Gaze
-1 Prismatic Ending
-1 Spell Snare
+1 Pest Control
+2 Prismatic Ending
 3 Thoughtseize
 
-Sideboard
-2 Clarion Conqueror
+1 Celestial Purge
 3 Consign to Memory
+1 March of Otherworldly Light
 3 Mystical Dispute
-2 Quantum Riddler
-1 Surgical Extraction
-1 Teferi, Time Raveler
+2 Nihil Spellbomb
+2 Teferi, Time Raveler
 3 Wrath of the Skies

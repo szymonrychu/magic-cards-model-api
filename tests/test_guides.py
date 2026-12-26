@@ -51,6 +51,7 @@ CORPUS = Path(__file__).resolve().parent / "fixtures" / "mtg-decks"
 #: lists the lobby offers in its deck picker) - the same `DECKS_DIR`
 #: `api_decks.py` reads.
 BUNDLED_DECKS_DIR = Path(__file__).resolve().parents[1] / "decks"
+FIXTURE_DECKS_DIR = Path(__file__).resolve().parent / "fixtures" / "decklists"
 
 #: Every slug in the vendored corpus, and the `archetype` name each file
 #: declares. The names are NOT the slugs - `prison-tron` calls itself
@@ -349,62 +350,49 @@ def test_sharing_the_cheap_spells_and_the_mana_is_low_not_none(corpus):
 # The cross-repo drift check, and the test that would have caught both
 # original bugs. Every expectation here was read off the vendored signatures
 # and argued against the list, not copied from whatever the code happened to
-# print: `jeskai_aggro` really does run the whole boros-aggro one-drop suite
-# (4 Ajani, 4 Guide of Souls, 4 Ocelot Pride, 3 Ragavan), `dimir_control`
-# really does run 4 Psychic Frog and 3 Quantum Riddler, and `creatures_
-# toolbox` really does run 4 Devoted Druid, 4 Tyvar and a Vizier - by the
-# corpus's own definitions those ARE those archetypes, whatever the filename
-# says.
+# print: `eldrazi_tron` really is the Urza land set, Karn and Chalice the
+# prison-tron signature asks for, and `dimir_control` really does run 4
+# Psychic Frog and 3 Quantum Riddler - by the corpus's own definitions those
+# ARE those archetypes, whatever the filename says.
 
 #: `deck file stem -> (confidence, resolved archetype slug or None)`. Every
-#: one of the 34 bundled lists appears; `none` means the corpus has no guide
-#: whose signature this list satisfies, which for two thirds of them is the
-#: correct answer rather than a miss.
+#: bundled list appears; `none` means the corpus has no guide whose signature
+#: this list satisfies, which is the correct answer rather than a miss.
 BUNDLED_EXPECTATIONS = {
     "45c_aggro": (NONE, None),
-    "45c_control": (NONE, None),
+    "affinity": (CONFIDENT, "affinity"),
     "allosaurus_combo": (NONE, None),
     "amulet_titan": (NONE, None),
-    "belcher": (NONE, None),
-    # 2/3 of esper-blink and 2/3 of orzhov-martyr, which share the Phelia /
-    # Ephemerate / Flickerwisp / Solitude engine and are separated only by
-    # the clause this list answers for neither.
-    "blink": (LOW, "esper-blink"),
     "boros_aggro": (CONFIDENT, "boros-aggro"),
     # The owner commissioned ONE boros guide. The energy list satisfies all
     # three of its clauses outright - same one-drops, same red half, same
     # manabase - so the one guide covers it.
     "boros_energy": (CONFIDENT, "boros-aggro"),
     "boros_ponza": (NONE, None),
-    "broodscale_bloodchief": (CONFIDENT, "bloodchief-combo"),
-    "creatures_toolbox": (CONFIDENT, "devoted-combo"),
+    "chord_toolbox": (NONE, None),
+    # One of affinity's two clauses.
+    "cutter_affinity": (LOW, "affinity"),
     "devoted_combo": (CONFIDENT, "devoted-combo"),
     "dimir_control": (CONFIDENT, "dimir-frog"),
-    "dimir_frog": (CONFIDENT, "dimir-frog"),
-    "eldrazi_ramp": (CONFIDENT, "eldrazi-ramp"),
-    # Half of instant-reanimator's signature (the outlets and the esper
-    # manabase) without Goryo's Vengeance - low, not a claim.
-    "esper_control": (LOW, "instant-reanimator"),
-    "esper_goryo": (CONFIDENT, "instant-reanimator"),
-    # One of affinity's two clauses: the cheap-artifact count, not the
-    # Kappa Cannoneer / Weapons Manufacturing payoffs.
-    "grinding_cam": (LOW, "affinity"),
-    "grixis_reanimator": (NONE, None),
-    "hollow_one": (NONE, None),
+    # Two of three clauses of both eldrazi-ramp and bloodchief-combo.
+    "eldrazi_ramp": (LOW, "eldrazi-ramp"),
+    "eldrazi_tron": (CONFIDENT, "prison-tron"),
+    "esper_blink": (CONFIDENT, "esper-blink"),
+    # Two of three clauses of the white blink shells, none of them in full.
+    "esper_control": (LOW, "esper-blink"),
+    "golgari_necrodominance": (NONE, None),
     "instant_reanimator": (CONFIDENT, "instant-reanimator"),
-    "izzet_prowess": (CONFIDENT, "prowess"),
-    "jeskai_energy": (CONFIDENT, "boros-aggro"),
-    "jeskai_aggro": (CONFIDENT, "boros-aggro"),
+    "landless_belcher": (NONE, None),
     "living_end": (CONFIDENT, "living-end"),
-    "reanimator": (LOW, "instant-reanimator"),
+    "orzhov_martyr": (CONFIDENT, "orzhov-martyr"),
     "pinnacle_affinity": (CONFIDENT, "affinity"),
+    "prison_tron": (CONFIDENT, "prison-tron"),
+    "rakdos_delirium": (NONE, None),
     "ruby_storm": (NONE, None),
     "scepter_chant": (NONE, None),
-    "storm": (NONE, None),
     "ur_cutter_prowess": (CONFIDENT, "prowess"),
-    "ur_aggro": (CONFIDENT, "prowess"),
-    "urzatron": (CONFIDENT, "prison-tron"),
     "uw_control": (NONE, None),
+    "valakut": (NONE, None),
 }
 
 
@@ -459,11 +447,11 @@ def test_no_signature_confidently_claims_another_archetypes_bundled_list(corpus)
 
 
 def test_two_candidates_at_equal_specificity_are_low_with_both_reported(corpus):
-    """`decks/blink.txt` answers two of esper-blink's three clauses and two
+    """`blink.txt` answers two of esper-blink's three clauses and two
     of orzhov-martyr's three - the blink engine and the payoff bodies - and
     neither deck's separating clause. Equal specificity, so the honest answer
     is low with both named, not a coin flip presented as a match."""
-    result = identify_text(corpus, (BUNDLED_DECKS_DIR / "blink.txt").read_text())
+    result = identify_text(corpus, (FIXTURE_DECKS_DIR / "blink.txt").read_text())
     assert result.confidence == LOW
     assert sorted(c.slug for c in result.candidates) == ["esper-blink", "orzhov-martyr"]
     assert result.guide is not None
@@ -472,10 +460,10 @@ def test_two_candidates_at_equal_specificity_are_low_with_both_reported(corpus):
 
 
 def test_exactly_one_candidate_over_half_is_low_not_confident(corpus):
-    """`decks/grinding_cam.txt` satisfies one of affinity's two clauses: the
+    """`grinding_cam.txt` satisfies one of affinity's two clauses: the
     zero-and-one-mana artifact count, not the Kappa Cannoneer payoffs. Half
     is low, and low still hands over the guide."""
-    result = identify_text(corpus, (BUNDLED_DECKS_DIR / "grinding_cam.txt").read_text())
+    result = identify_text(corpus, (FIXTURE_DECKS_DIR / "grinding_cam.txt").read_text())
     assert result.confidence == LOW
     assert result.guide.slug == "affinity"
     assert result.candidates[0].matched * 2 >= result.candidates[0].clauses

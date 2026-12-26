@@ -16229,6 +16229,22 @@
               "title": "Size",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "face",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Face"
+            }
           }
         ],
         "responses": {
@@ -16440,7 +16456,7 @@
     },
     "/api/decks/{name}": {
       "get": {
-        "description": "One bundled decklist's raw text, so the UI can preview or edit it\nbefore starting a game. `name` is resolved strictly inside `DECKS_DIR` -\nno `..` escape - since this is a bare filename off a URL path.",
+        "description": "One bundled decklist's raw text, so the UI can preview or edit it\nbefore starting a game. `name` must be a bare filename, since it comes off\na URL path; a symlinked list (a mounted ConfigMap) is still served.",
         "operationId": "bundled_deck_text_api_decks__name__get",
         "parameters": [
           {

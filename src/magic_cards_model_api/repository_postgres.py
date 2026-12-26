@@ -85,7 +85,6 @@ import json
 import logging
 import threading
 from collections.abc import Collection, Iterable, Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import Enum
 from types import NoneType, UnionType
@@ -119,6 +118,7 @@ from .repository import (
     decode_record_state,
     encode_record_state,
 )
+from .revision import changes_game, holds_game
 
 __all__ = ["PostgresRepository", "VersionConflict"]
 
@@ -675,6 +675,7 @@ class PostgresRepository:
         ).scalar_one()
         return int(current) + 1
 
+    @changes_game
     def replace(self, game_id: str, game: Game, *, record: dict[str, Any] | None = None) -> int:
         expected_version = self._cached_version(game_id)
         new_version = expected_version + 1
@@ -729,6 +730,7 @@ class PostgresRepository:
             self._undecodable.pop(game_id, None)
         return seq
 
+    @changes_game
     def append_record(self, game_id: str, payload: dict[str, Any]) -> int:
         # No existence check, deliberately: `records.game_id` carries no
         # `ForeignKey` (`db.py`'s own docstring) and never raises for an
@@ -880,6 +882,7 @@ class PostgresRepository:
                 # in the suspended frame until the next one is asked for.
                 yield decoded.pop()
 
+    @changes_game
     def delete(self, game_id: str) -> bool:
         """The soft delete: stamp `archived_at` rather than issue a
         `DELETE`, so the board, hands and final state survive for a
@@ -974,7 +977,7 @@ class PostgresRepository:
             rows = conn.execute(query).all()
         return [row[0] for row in rows]
 
-    @contextmanager
+    @holds_game
     def locked(self, game_id: str) -> Iterator[Game]:
         lock = self._lock_for(game_id)
         with lock:
@@ -1093,6 +1096,7 @@ class PostgresRepository:
         with self._cache_lock:
             return set(self._automatic_pregame.get(game_id, {}).get(player, set()))
 
+    @changes_game
     def record_pregame_stall(
         self, game_id: str, player: str, kind: str, reason: str, text: str
     ) -> bool:
@@ -1110,6 +1114,7 @@ class PostgresRepository:
             }
             return True
 
+    @changes_game
     def clear_pregame_stall(self, game_id: str, player: str, kind: str) -> None:
         with self._cache_lock:
             self._pregame_stalls.get(game_id, {}).pop((player, kind), None)
@@ -1148,6 +1153,7 @@ class PostgresRepository:
 
     # -- paused commands --------------------------------------------------
 
+    @changes_game
     def store_paused_command(
         self,
         game_id: str,
@@ -1181,6 +1187,7 @@ class PostgresRepository:
         pending = _pending_from_json(row.pending)
         return command, tape, pending
 
+    @changes_game
     def clear_paused_command(self, game_id: str) -> None:
         self._update_column(game_id, command=None, tape=None, pending=None)
 
