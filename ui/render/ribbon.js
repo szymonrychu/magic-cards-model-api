@@ -898,7 +898,7 @@ function renderCastingStrip(el, app, handlers) {
   const action = app.action;
   if (castingStripEditInProgress(el, action)) return;
   clear(el);
-  if (!action) {
+  if (!action || app.state.winner || app.state.drawn) {
     el.hidden = true;
     return;
   }
