@@ -1536,7 +1536,7 @@ def stamp_exile_turns(before: Game, after: Game) -> None:
         ):
             continue
         card.exile_annotation = annotation.model_copy(
-            update={"turn_exiled": after.turn.turn_number}
+            update={"turn_exiled": after.turn.turns_taken}
         )
 
 

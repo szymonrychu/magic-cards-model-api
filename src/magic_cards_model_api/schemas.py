@@ -2295,6 +2295,8 @@ class ExilePileView(BaseModel):
     marker: str
     owner: str | None = None
     turn_exiled: int | None = None
+    """Comparable with the state's `turns_taken` (every player's turns counted);
+    only a `foretold` card is stamped with `turn_number`."""
     linked_permanent_id: str | None = None
     """The permanent this card was exiled *with* - imprint, hideaway. Absent
     for every marker that links nothing, and a lookup that may find nothing
