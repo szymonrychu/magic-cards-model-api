@@ -143,6 +143,10 @@ export function begin(kind, card, extra) {
     xValue: null,
     color: null,
     altCost: null,
+    // The alternative cost picked in the card's first menu ("Dash"), and
+    // whether that menu's plain "Cast" already declined every one of them.
+    altName: extra.altName || null,
+    plain: Boolean(extra.plain),
     choosing: [],
     convoke: [],
     delve: [],
@@ -166,7 +170,7 @@ export function begin(kind, card, extra) {
     affordance: null,
     error: null,
     // The casting strip's per-action keep-priority tick. `null` until the
-    // player touches it, meaning "follow `stops.keepPriorityByDefault`".
+    // player touches it, meaning "follow `stops.keepPriority`".
     holdPriority: null,
     done: false,
   };
@@ -192,6 +196,10 @@ export function withAffordance(action, affordance) {
     pendingTargets: [],
     error: affordance && affordance.error ? affordance.error : null,
   };
+  if (action.altName && (next.altCost === null || next.altCost === undefined)) {
+    const named = ((affordance && affordance.alternative_costs) || []).find((a) => a.keyword === action.altName);
+    if (named) next.altCost = named.index;
+  }
   // A click that landed before the affordance did (the candidate fetch is
   // asynchronous) is replayed through the normal slot fill now that there
   // are slots to fill it into, in the order it happened; one that can no
@@ -538,6 +546,7 @@ function isUnboundedSlot(s) {
 // is not worth stopping for; once `action.altCost` names the chosen index
 // (`chooseAltCost`), the choice has been made and this reads false again.
 function hasChoosableAltCost(action) {
+  if (action.plain) return false;
   if (action.altCost !== null && action.altCost !== undefined) return false;
   const alts = (action.affordance && action.affordance.alternative_costs) || [];
   return alts.some((alt) => alt.available);

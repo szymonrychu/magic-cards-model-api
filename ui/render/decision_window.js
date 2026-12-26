@@ -57,6 +57,9 @@ const FALLBACK_SIZE = { width: 480, height: 360 };
 const RIBBON_WIDTH_PX = 340;
 const EDGE_GAP_PX = 24;
 const DEFAULT_TOP_PX = 72;
+/** The player badges' column at the board's left edge: the default spot keeps
+ * clear of it, so the opponent's life and zones stay readable. */
+const BADGE_COLUMN_PX = 220;
 /** The top row's bottom edge when there is no row on the page (the lobby, a
  * test page without one): nothing to stay below, the window may reach the
  * top of the viewport. */
@@ -234,6 +237,7 @@ function commandButton(cls) {
   const el = h("button", {
     type: "button",
     class: cls || null,
+    dataset: cls === "primary" ? { testid: "decision-confirm" } : {},
     onClick: () => {
       if (!el.disabled && typeof el.__run === "function") el.__run();
     },
@@ -840,7 +844,7 @@ export function mountDecisionWindow(root, store, handlers, opts) {
     const size = measure();
     const viewport = viewportOf(view);
     const wanted = loadWindowPosition(storage) || {
-      left: viewport.width - RIBBON_WIDTH_PX - size.width - EDGE_GAP_PX,
+      left: Math.max(BADGE_COLUMN_PX, viewport.width - RIBBON_WIDTH_PX - size.width - EDGE_GAP_PX),
       top: DEFAULT_TOP_PX,
     };
     applyPosition(clampPosition(wanted, size, viewport, limits()));

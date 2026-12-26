@@ -28,14 +28,12 @@ asks you sits in one side panel on the right, top to bottom: the prompt, the
 casting strip, the priority verbs, the stops panel, and the mtg-buddy
 advisor's current proposal. There is no confirm ribbon and no modal dialog.
 
-**One click when there is nothing left to choose.** Clicking a land in your
-hand plays it. Clicking a spell that has no modes, no X, no alternative cost
-and nothing to target dry-runs the cast with automatic mana payment and, if
-the engine allows it, casts it there and then - the lands it is about to tap
-show a tap preview, then tap. Clicking a permanent you control that has
-exactly one activated ability activates it, mana abilities included. A
-permanent with several abilities (or an ability plus Crew) opens a small menu
-anchored to the card, listing each ability with its cost.
+**A click opens the card's menu.** A small menu anchored to the card lists
+what it can do: play it, cast it (with "Dash" or another keyword alternative
+cost beside "Cast"), or each ability with its cost. With "One click plays a
+card with a single action" ticked (off by default) a card with exactly one
+item acts at once instead. A cast with nothing left to choose then pays its
+mana automatically and goes on the stack.
 
 **Slots.** A spell that still has something to choose lifts into a casting
 strip above your hand, and the board becomes the prompt, in this order: modes,
@@ -92,8 +90,8 @@ your postcombat main, the opponent's declare attackers and the opponent's end
 step, and whatever you check is saved in `localStorage` under `mcm.stops.v2`,
 so it survives a reload - a panel saved before the stack tick existed reads
 back with it on, and step ticks saved under the older `mcm.stops.v1` still
-load. Beside the stack tick, "Keep priority by default" (on unless unticked,
-never carried over from v1) keeps priority after you cast a spell or activate
+load. Beside the stack tick, "Keep priority by default" (off unless ticked)
+keeps priority after you cast a spell or activate
 a non-mana ability instead of auto-passing it. Untap and cleanup give nobody priority (CR 502.4, CR 514.3)
 and the game crosses them itself (CR 500.3); in the rare state where one is
 still showing, the box offers an Advance button instead of a pass, which is the
@@ -103,7 +101,7 @@ takes two clicks: the first arms the button, the second sends it, and any
 pass verb disarms it again. Once somebody has won or the game is drawn it
 goes away. The "keep priority" checkbox on
 the casting strip is CR 117.3c's retained priority for that one action: it
-starts from the standing default, and unticking it passes after that action.
+starts from the standing default, and ticking it keeps priority after that action.
 
 Below "Keep priority by default", the stops panel has an **Automation**
 group of three more ticks, all on by default: "Auto-answer forced choices"

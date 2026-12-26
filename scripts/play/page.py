@@ -128,13 +128,7 @@ class Page:
         """Wait until this seat is asked something: a decision, or priority with no run going."""
         start, calm = time.time(), 0
         while time.time() - start < limit and calm < 3:
-            state = self.state()
-            buttons = state["buttons"]
-            asked = (
-                "priority you" in state.get("turn-info", "")
-                or "decision-window" in state
-                or "decision-popover" in state
-            )
-            calm = calm + 1 if asked and buttons and "Stop" not in buttons else 0
+            asked = self.js("document.body.dataset.waitingFor") in ("me", "decision", "over")
+            calm = calm + 1 if asked and "Stop" not in self.state()["buttons"] else 0
             time.sleep(0.4)
         print(f"[settled {time.time() - start:.1f}s]" if calm == 3 else "[NOT settled]")

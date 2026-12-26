@@ -202,7 +202,7 @@ const HANDLERS = {
   onUnfill: NOOP, onSetShare: NOOP, onDone: NOOP, onCast: NOOP, onCancel: NOOP,
   onHoldPriority: NOOP, onDecisionDraft: NOOP, onDecide: NOOP, onVerb: NOOP,
   onStopRun: NOOP, onToggleStop: NOOP, onToggleStackStop: NOOP,
-  onToggleKeepPriorityByDefault: NOOP,
+  onToggleKeepPriority: NOOP,
   onToggleAskAttackers: NOOP, onToggleAskBlockers: NOOP,
   onAttackConfirm: NOOP, onAttackNone: NOOP,
   onBlockConfirm: NOOP, onBlockNone: NOOP, onConcede: NOOP, onPregame: NOOP,
@@ -425,9 +425,8 @@ BLOCKER = {
 
 def test_no_prompt_box_for_a_paused_declare_attackers_decision() -> None:
     """No dedicated box - and no "Declare attackers"/"508.1" text anywhere -
-    while the declaration is still possible and ticked; the generic "click a
-    card to play it" hint covers it instead, same as any other moment with
-    nothing else to say."""
+    while the declaration is still possible and ticked; the generic "plain
+    hint says what to click instead."""
     result = run_module(
         "render/ribbon.js",
         FAKE_DOM
@@ -448,7 +447,30 @@ def test_no_prompt_box_for_a_paused_declare_attackers_decision() -> None:
     )
     assert "Declare attackers" not in result
     assert "508.1" not in result
-    assert "click a card to play it" in result
+    assert "Click your creatures to attack" in result
+
+
+def test_pass_is_unavailable_while_a_cast_is_being_announced() -> None:
+    """A pass under a half-announced cast moves the game on and loses the turn."""
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + """
+        (() => {
+          const action = {
+            kind: "cast", cardId: "h1", card: { id: "h1", name: "Bears" }, abilityIndex: null,
+            slots: [], modes: [], pinned: [], choosing: [], convoke: [], delve: [], shares: {},
+          };
+          const store = makeStore(baseApp(baseState(), { action }));
+          m.mountRibbon(document, store, HANDLERS);
+          store.set({});
+          const box = document.querySelector("#priority-box");
+          const pass = findByText(box, "button", "Pass");
+          return Boolean(pass.disabled || "disabled" in pass.attrs);
+        })()
+        """,
+    )
+    assert result is True
 
 
 def test_ticked_and_possible_declare_attackers_shows_a_confirming_pass() -> None:
@@ -475,14 +497,14 @@ def test_ticked_and_possible_declare_attackers_shows_a_confirming_pass() -> None
           m.mountRibbon(document, store, handlers);
           store.set({});
           const box = document.querySelector("#priority-box");
-          const btn = findByText(box, "button", "Pass");
+          const btn = findByText(box, "button", "No attack");
           click(btn);
           return { text: box.textContent, calls };
         })()
         """,
         ATTACKER=ATTACKER,
     )
-    assert "confirm attackers" in result["text"]
+    assert result["text"] == "No attack"
     assert result["calls"] == ["confirm-attack"]
 
 
@@ -559,13 +581,13 @@ def test_ticked_and_possible_declare_blockers_shows_a_confirming_pass() -> None:
           m.mountRibbon(document, store, handlers);
           store.set({});
           const box = document.querySelector("#priority-box");
-          click(findByText(box, "button", "Pass"));
+          click(findByText(box, "button", "No block"));
           return { text: box.textContent, calls };
         })()
         """,
         BLOCKER=BLOCKER,
     )
-    assert "confirm blockers" in result["text"]
+    assert result["text"] == "No block"
     assert result["calls"] == ["confirm-block"]
 
 
@@ -590,7 +612,7 @@ def test_the_rail_shows_the_same_confirming_pass_as_the_priority_box() -> None:
           m.mountRibbon(document, store, handlers);
           store.set({});
           const rail = document.querySelector("#rail-pass");
-          click(findByText(rail, "button", "Pass"));
+          click(findByText(rail, "button", "No attack"));
           return { hidden: rail.hidden, calls };
         })()
         """,
@@ -1288,9 +1310,8 @@ def test_the_mine_declare_attackers_tick_carries_no_helper_text() -> None:
 
 def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None:
     """The standing tick beside "anything on the stack": casting a spell or
-    activating an ability keeps priority unless it is unticked. Absent from
-    the stops object reads as ticked, the same `!== false` reading as the
-    stack tick."""
+    activating an ability keeps priority only when it is ticked. Absent from
+    the stops object reads as unticked."""
     result = run_module(
         "render/ribbon.js",
         FAKE_DOM
@@ -1301,7 +1322,7 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
             const toggled = [];
             m.mountRibbon(document, store, {
               ...HANDLERS,
-              onToggleKeepPriorityByDefault: () => toggled.push(1),
+              onToggleKeepPriority: () => toggled.push(1),
             });
             store.set({});
             const box = document.querySelector("#stops-box");
@@ -1319,8 +1340,8 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
           };
           return {
             absent: look({ mine: [], theirs: [] }),
-            off: look({ mine: [], theirs: [], keepPriorityByDefault: false }),
-            on: look({ mine: [], theirs: [], keepPriorityByDefault: true }),
+            off: look({ mine: [], theirs: [], keepPriority: false }),
+            on: look({ mine: [], theirs: [], keepPriority: true }),
           };
         })()
         """,
@@ -1332,7 +1353,7 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
     assert off["toggles"] == 1, "clicking the tick reaches no handler"
     assert on["offered"] is True
     assert on["checked"] is True
-    assert absent["checked"] is True, "a stops object with no setting must read as ticked"
+    assert absent["checked"] is False, "a stops object with no setting must read as unticked"
 
 
 def test_the_stops_box_offers_ask_attackers_and_ask_blockers_and_wires_them_up() -> None:
@@ -1394,7 +1415,7 @@ def test_the_stops_box_offers_the_automation_ticks_grouped_under_a_heading() -> 
     mana") - grouped under a small "Automation" heading, each its own
     dedicated handler (`onToggleAutoForced`/`onToggleAutoPassNothing`/
     `onToggleTappedToast`), same `!== false` absent-reads-as-ticked shape and
-    same markup/handler pattern as `onToggleKeepPriorityByDefault` above -
+    same markup/handler pattern as `onToggleKeepPriority` above -
     the existing stops-tick wiring in `app.js`, no new dispatch mechanism."""
     result = run_module(
         "render/ribbon.js",
@@ -1578,8 +1599,8 @@ def test_the_per_action_tick_starts_from_the_standing_default_and_reports_an_unt
           };
           return {
             fresh: look(null, { mine: [], theirs: [] }),
-            freshOff: look(null, { mine: [], theirs: [], keepPriorityByDefault: false }),
-            unticked: look(false, { mine: [], theirs: [], keepPriorityByDefault: true }),
+            freshOff: look(null, { mine: [], theirs: [], keepPriority: false }),
+            unticked: look(false, { mine: [], theirs: [], keepPriority: true }),
           };
         })()
         """,
@@ -1611,7 +1632,7 @@ def test_the_per_action_tick_starts_from_the_standing_default_and_reports_an_unt
         },
     )
     assert result["fresh"]["offered"] is True
-    assert result["fresh"]["checked"] is True, "the per-action tick must start ticked"
+    assert result["fresh"]["checked"] is False, "the per-action tick must start unticked"
     assert result["fresh"]["reported"] == [False]
     assert result["freshOff"]["checked"] is False
     assert result["unticked"]["checked"] is False

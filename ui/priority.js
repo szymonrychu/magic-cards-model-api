@@ -107,19 +107,19 @@ export const VERB_LABELS = {
 // to whatever just landed. Unticking it is the deliberate "I am answering
 // nothing in this stretch".
 //
-// `keepPriorityByDefault` sits beside it for the same structural reason
+// `keepPriority` sits beside it for the same structural reason
 // (not a step, fires regardless of which one you are in) but is not a
 // `stopReason`/`pass_until` concern at all - `app.js`'s `afterStackAction`
 // reads it right after a cast, activation, crew, equip or cycle goes on the
 // stack, and when one paused on a decision, `decide()` spends the pass once
-// that decision's answer completes it. CR 117.3c
-// already gives you priority back after you cast a spell or activate an
-// ability; this setting decides whether the harness keeps it for you or
-// spends it with one auto-pass. On by default: the owner found casting a
-// spell without keeping priority far too easy, and the same goes for
-// activating an ability. The casting strip's per-action tick starts from
-// it and overrides it for that one action. Mana abilities and land plays
-// never auto-pass either way.
+// that decision's answer completes it. CR 117.3c already gives you priority
+// back after you cast a spell or activate an ability; this setting decides
+// whether the harness keeps it for you or spends it with one auto-pass. Off
+// by default, as MTGO and Arena do. The casting strip's per-action tick
+// starts from it and overrides it for that one action. Mana abilities and
+// land plays never auto-pass either way.
+// `oneClick`, off by default, lets a click on a card with exactly one action
+// take it at once instead of opening the one-item menu first.
 // `askAttackers`/`askBlockers` sit beside `onStack`/`keepPriorityByDefault`
 // for the identical structural reason: neither is a step, and both fire (or
 // rather, decide whether NOT to fire) regardless of which one the board is
@@ -142,7 +142,8 @@ export const DEFAULT_STOPS = {
   mine: ["precombat_main", "declare_attackers", "postcombat_main"],
   theirs: ["declare_attackers", "end_step"],
   onStack: true,
-  keepPriorityByDefault: true,
+  keepPriority: false,
+  oneClick: false,
   askAttackers: true,
   askBlockers: true,
   autoForced: true,
@@ -151,12 +152,9 @@ export const DEFAULT_STOPS = {
   yieldTo: [],
 };
 
-// v1 was written while the keep-priority setting defaulted off, so a stored
-// `false` there records the old default rather than a choice. The setting
-// lives under v2; v1 is read only for the step ticks and the stack tick.
-// `askAttackers`/`askBlockers` are newer still than `keepPriorityByDefault`
-// and never existed in v1 either, so they get the same absent-means-ON
-// treatment `onStack` already has, on both keys.
+// v1 is read only when there is no v2 yet. `askAttackers`/`askBlockers`
+// never existed in v1, so they get the same absent-means-ON treatment
+// `onStack` already has, on both keys.
 const STOPS_KEY = "mcm.stops.v2";
 const V1_STOPS_KEY = "mcm.stops.v1";
 
@@ -175,21 +173,19 @@ function yieldEntry(obj) {
   return { controller: obj.controller, name: obj.name, text: obj.text };
 }
 
-/** A stored stops object read back with every absent tick at its default.
- * `isV2` is false only for a `mcm.stops.v1` payload, whose
- * `keepPriorityByDefault` recorded the old default rather than a choice. */
-export function normalizeStops(parsed, isV2) {
+/** A stored stops object read back with every absent tick at its default. */
+export function normalizeStops(parsed) {
   // Absent-means-ON across the board: a payload written before a given
   // tick existed must not silently take that tick's chance away from a
   // player who never touched it - `onStack`'s own original reasoning,
-  // extended to `keepPriorityByDefault`, `askAttackers`/`askBlockers` and
-  // the speed ticks.
+  // extended to `askAttackers`/`askBlockers` and the speed ticks.
   const yields = Array.isArray(parsed.yieldTo) ? parsed.yieldTo : [];
   return {
     mine: parsed.mine || [],
     theirs: parsed.theirs || [],
     onStack: parsed.onStack !== false,
-    keepPriorityByDefault: isV2 ? parsed.keepPriorityByDefault !== false : true,
+    keepPriority: parsed.keepPriority === true,
+    oneClick: parsed.oneClick === true,
     askAttackers: parsed.askAttackers !== false,
     askBlockers: parsed.askBlockers !== false,
     autoForced: parsed.autoForced !== false,
@@ -201,13 +197,12 @@ export function normalizeStops(parsed, isV2) {
 
 export function loadStops(storage) {
   try {
-    const v2 = readStops(storage, STOPS_KEY);
-    const parsed = v2 || readStops(storage, V1_STOPS_KEY);
-    if (parsed) return normalizeStops(parsed, Boolean(v2));
+    const parsed = readStops(storage, STOPS_KEY) || readStops(storage, V1_STOPS_KEY);
+    if (parsed) return normalizeStops(parsed);
   } catch {
     // unreadable storage: the defaults below
   }
-  return normalizeStops({ mine: [...DEFAULT_STOPS.mine], theirs: [...DEFAULT_STOPS.theirs] }, true);
+  return normalizeStops({ mine: [...DEFAULT_STOPS.mine], theirs: [...DEFAULT_STOPS.theirs] });
 }
 
 /** The stops remembered for the signed-in user (`GET /api/me/preferences`)
@@ -217,7 +212,7 @@ export function loadStops(storage) {
  * leaves `local` as it is. */
 export function mergeStops(local, remote) {
   if (!remote || typeof remote !== "object" || Array.isArray(remote)) return local;
-  return normalizeStops({ mine: local.mine, theirs: local.theirs, ...remote }, true);
+  return normalizeStops({ mine: local.mine, theirs: local.theirs, ...remote });
 }
 
 /** Whether `rows` (`GET .../legal-actions`'s `actions`) leave this seat
@@ -504,7 +499,7 @@ export function passButtonsFor(state) {
   // CR 723.5: a priority this seat decides for is its to pass - including a
   // player it controls, and never its own while somebody controls it (the
   // engine refuses that pass).
-  if (!holdsPriority(state)) return [];
+  if (state.winner || state.drawn || !holdsPriority(state)) return [];
   if (state.pending_decision) {
     // Your own decision is answered through the decision panel, not a
     // pass, but the pass button has always stayed live alongside it (a
@@ -539,6 +534,7 @@ export function passButtonsFor(state) {
 // button to press. Offered only to the player whose turn it is, in the one
 // step it does something in.
 export function advanceOffered(state) {
+  if (state.winner || state.drawn || state.pending_decision) return false;
   return decidesFor(state).has(state.active_player) && (state.step === "untap" || state.step === "cleanup");
 }
 

@@ -771,7 +771,7 @@ def test_ticking_run_never_ends_over_a_pass_that_paused_instead_of_completing() 
 #
 # The owner's words: casting a spell without keeping priority was too easy,
 # and the same must apply to activating an ability. The stops panel's "Keep
-# priority by default" tick (`stops.keepPriorityByDefault`, on unless
+# priority by default" tick (`stops.keepPriority`, on unless
 # unticked) is the standing default; the casting strip's per-action tick
 # (`action.holdPriority`, `null` until touched, meaning "follow the standing
 # default") overrides it for that one action. `fire` is exported test-only,
@@ -790,7 +790,7 @@ def _fire_paths(kind: str, keep_by_default: bool | None, hold: bool | None = Non
     `stops` entirely) and an optional per-action tick."""
     stops = {"mine": [], "theirs": [], "onStack": True}
     if keep_by_default is not None:
-        stops["keepPriorityByDefault"] = keep_by_default
+        stops["keepPriority"] = keep_by_default
     result = run_app(
         _fetch_stub_body()
         + """
@@ -835,9 +835,9 @@ def test_activating_keeps_priority_by_default() -> None:
     )
 
 
-def test_a_stops_object_without_the_setting_still_keeps_priority() -> None:
+def test_a_stops_object_without_the_setting_passes() -> None:
     paths = _fire_paths("cast", None)
-    assert not any("actions/pass-priority" in p for p in paths), paths
+    assert any("actions/pass-priority" in p for p in paths), paths
 
 
 def test_unticking_the_per_action_tick_passes_after_that_cast() -> None:
@@ -923,7 +923,7 @@ def _release_flow(script: str, keep_by_default: bool, **bindings: Any) -> Any:
     route (`"actions/activate"`, `"decide"`, ...); an unqueued POST is a plain
     `{allowed: true}`. `passes()` counts the pass-priority POSTs so far.
     `board(pending)` sets what the next board read returns."""
-    stops = {"mine": [], "theirs": [], "onStack": True, "keepPriorityByDefault": keep_by_default}
+    stops = {"mine": [], "theirs": [], "onStack": True, "keepPriority": keep_by_default}
     return run_app(
         """
         globalThis.__calls = [];
@@ -2456,7 +2456,7 @@ def test_eldrazi_temples_second_ability_reaches_the_cast_request() -> None:
           action = A.pinSource(action, temple.id, chosen.color, chosen.abilityIndex);
           m.store.set({
             gameId: "g1", uid: "u1", state,
-            stops: { mine: [], theirs: [], onStack: true, keepPriorityByDefault: true },
+            stops: { mine: [], theirs: [], onStack: true, keepPriority: true },
             action,
           });
           await m.fire();
@@ -3337,7 +3337,7 @@ def _click_setup() -> str:
     return """
       m.store.set({
         gameId: "g1", uid: "u1", state,
-        stops: { mine: [], theirs: [], onStack: true, keepPriorityByDefault: true },
+        stops: { mine: [], theirs: [], onStack: true, keepPriority: true },
         action: null, combatDraft: {},
       });
       const anchor = new El("div");

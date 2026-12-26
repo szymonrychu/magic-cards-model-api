@@ -9,7 +9,8 @@
 // drawer is a `display: contents` wrapper and its panels sit in the grid.
 //
 // The drawer opens by itself when a new question that needs a choice from
-// this seat appears: `promptKey` names the question, and a key different from
+// this seat appears (and closes again once that is answered), except for
+// combat declarations and the decision window, answered beside it: `promptKey` names the question, and a key different from
 // the last one opens the drawer. The same key on the next poll does not, so a
 // player who closed the drawer on a question keeps it closed until a
 // different one comes along. Plain priority is not such a question: in
@@ -47,6 +48,14 @@ export function promptKey(app) {
   return action ? `action|${action.kind}|${action.cardId}|${action.abilityIndex}` : null;
 }
 
+/** A combat declaration is made by clicking creatures and the rail's button,
+ * and the decision window floats on its own: the drawer would only cover the
+ * cards. */
+function answeredOnTheBoard(app, key) {
+  const kind = app.state.pending_decision && app.state.pending_decision.kind;
+  return key.startsWith("window|") || kind === "declare_attackers" || kind === "declare_blockers";
+}
+
 /**
  * Wire `#drawer-toggle` and `#game` under `root` to `store`. Returns
  * `{open(), close(), toggle(), isOpen(), unmount()}`.
@@ -56,6 +65,8 @@ export function mountDrawer(root, store) {
   const toggleEl = root.querySelector("#drawer-toggle");
   let open = false;
   let lastKey = null;
+  // Whether the drawer is up because a question opened it, not the player.
+  let openedByQuestion = false;
 
   const set = (value) => {
     open = Boolean(value);
@@ -65,12 +76,24 @@ export function mountDrawer(root, store) {
       toggleEl.setAttribute("title", open ? "Hide the side panel" : "Show the side panel");
     }
   };
-  const toggle = () => set(!open);
+  const toggle = () => {
+    openedByQuestion = false;
+    set(!open);
+  };
 
   const follow = (app) => {
     const key = promptKey(app);
-    if (key !== null && key !== lastKey) set(true);
+    if (key === lastKey) return;
     lastKey = key;
+    if (key !== null && !answeredOnTheBoard(app, key)) {
+      if (!open) {
+        openedByQuestion = true;
+        set(true);
+      }
+    } else if (openedByQuestion) {
+      openedByQuestion = false;
+      set(false);
+    }
   };
 
   if (toggleEl) toggleEl.addEventListener("click", toggle);

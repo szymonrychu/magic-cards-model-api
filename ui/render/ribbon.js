@@ -51,7 +51,8 @@
 // (declare attackers), 509.1 (declare blockers), 118.9 (alternative costs),
 // 117.3c (holding priority), 700.2 (modal spells).
 
-import { decisionIsMine } from "../control.js";
+import { decisionIsMine, holdsPriority } from "../control.js";
+import { promptKey } from "../drawer.js";
 import { attackCandidates, blockCandidates } from "../combat.js";
 import { clear, h, setText } from "../dom.js";
 import { flatten } from "../targeting.js";
@@ -216,14 +217,37 @@ function combatConfirmKind(app) {
  * `confirmBlocks` in `app.js` - which already submit an empty draft as "no
  * attackers"/"no blockers" (CR 508.1a/CR 509.1a's "if any"), so an empty
  * click here needs no separate handling. */
-function combatConfirmButton(kind, handlers) {
-  const label = kind === "declare_attackers" ? "Pass (confirm attackers)" : "Pass (confirm blockers)";
-  const hint =
-    kind === "declare_attackers"
-      ? "Click your creatures to attack, then Pass to confirm - empty confirms no attackers."
-      : "Click your creatures to block, then Pass to confirm - empty confirms no blockers.";
+const COMBAT_HINTS = {
+  declare_attackers: "Click your creatures to attack, then confirm with the button.",
+  declare_blockers: "Click your creatures to block, then confirm with the button.",
+};
+
+function combatConfirmButton(kind, app, handlers) {
+  const chosen = Object.keys(app.combatDraft || {}).length > 0;
+  const verb = kind === "declare_attackers" ? "Attack" : "Block";
+  const label = chosen ? verb : `No ${verb.toLowerCase()}`;
   const onClick = kind === "declare_attackers" ? handlers.onAttackConfirm : handlers.onBlockConfirm;
-  return h("button", { type: "button", title: hint, onClick }, label);
+  return h(
+    "button",
+    { type: "button", title: COMBAT_HINTS[kind], dataset: { testid: "decision-confirm" }, onClick },
+    label
+  );
+}
+
+/** What the plain prompt says when nothing is asked of this seat by name. */
+function boardHint(state, app) {
+  const combat = combatConfirmKind(app);
+  if (combat) return COMBAT_HINTS[combat];
+  const pending = state.pending_decision;
+  if (pending && !decisionIsMine(state, pending)) return `Waiting for ${pending.player} to decide.`;
+  if (!holdsPriority(state)) return `Waiting for ${state.priority_holder || "the game"}.`;
+  const top = (state.stack || [])[0];
+  if (top) return `${top.name} is on the stack - Pass lets it resolve, or click a card to respond.`;
+  return "click a card to play it";
+}
+
+function newGameButton(handlers) {
+  return h("button", { type: "button", class: "primary", onClick: () => handlers.onLeaveGame() }, "New game");
 }
 
 // ------------------------------------------------------------------ #prompt-box
@@ -314,6 +338,7 @@ function renderPromptBox(el, app, handlers, root) {
     el.appendChild(
       h("div", { class: "prompt-gameover" }, state.winner ? `Game over - ${state.winner} won.` : "Game over - drawn.")
     );
+    el.appendChild(newGameButton(handlers));
     return;
   }
   const subject = windowSubject(app);
@@ -358,7 +383,7 @@ function renderPromptBox(el, app, handlers, root) {
     el.hidden = true;
     return;
   }
-  el.appendChild(h("div", { class: "hint" }, "click a card to play it"));
+  el.appendChild(h("div", { class: "hint" }, boardHint(state, app)));
 }
 
 // --------------------------------------------------------------- #casting-strip
@@ -973,7 +998,7 @@ function renderCastingStrip(el, app, handlers) {
         h("input", {
           type: "checkbox",
           // Untouched (`null`), the tick shows the standing default it follows.
-          checked: action.holdPriority ?? app.stops.keepPriorityByDefault !== false,
+          checked: action.holdPriority ?? app.stops.keepPriority === true,
           onChange: (e) => handlers.onHoldPriority(e.target.checked),
         }),
         " keep priority (CR 117.3c)"
@@ -990,19 +1015,22 @@ function renderCastingStrip(el, app, handlers) {
 
 /** One pass verb's button - the same node for `#priority-box` and the rail,
  * so both make exactly the same `onVerb` call. */
-function verbButton(verb, handlers) {
-  return h("button", { type: "button", onClick: () => handlers.onVerb(verb) }, VERB_LABELS[verb]);
+function verbButton(verb, handlers, casting) {
+  const attrs = { type: "button", dataset: { testid: verb.replace("_", "-") }, onClick: () => handlers.onVerb(verb) };
+  if (casting) Object.assign(attrs, { disabled: true, title: "Finish or cancel the cast first" });
+  return h("button", attrs, VERB_LABELS[verb]);
 }
 
 function renderPriorityBox(el, app, handlers) {
   clear(el);
+  el.hidden = Boolean(app.state.winner || app.state.drawn);
   // A live combat declaration (`combatConfirmKind`'s own note above) takes
   // over the box outright, ahead of the `app.run` check below: `stopReason`
   // always stops a run for a pending decision addressed to this seat, so by
   // the time this is non-null any run has already ended.
   const combatKind = combatConfirmKind(app);
   if (combatKind) {
-    el.appendChild(combatConfirmButton(combatKind, handlers));
+    el.appendChild(combatConfirmButton(combatKind, app, handlers));
     return;
   }
   if (app.run) {
@@ -1010,7 +1038,7 @@ function renderPriorityBox(el, app, handlers) {
     el.appendChild(h("button", { onClick: handlers.onStopRun }, "Stop"));
   } else {
     const verbs = passButtonsFor(app.state);
-    el.appendChild(h("div", { class: "chip-row" }, ...verbs.map((v) => verbButton(v, handlers))));
+    el.appendChild(h("div", { class: "chip-row" }, ...verbs.map((v) => verbButton(v, handlers, app.action))));
     // CR 502.4/514.3: nobody receives priority during untap or (most)
     // cleanup steps, so `passButtonsFor` offers nothing there at all. The
     // server crosses both for every caller (CR 500.3), so this should be
@@ -1045,11 +1073,16 @@ export function renderRailPass(el, app, handlers) {
   const state = app.state;
   const combatKind = combatConfirmKind(app);
   if (combatKind) {
-    el.appendChild(combatConfirmButton(combatKind, handlers));
+    el.appendChild(combatConfirmButton(combatKind, app, handlers));
     el.hidden = false;
     return;
   }
-  const verbs = state && !app.run && !state.pending_decision ? passButtonsFor(state) : [];
+  if (state && (state.winner || state.drawn)) {
+    el.appendChild(newGameButton(handlers));
+    el.hidden = false;
+    return;
+  }
+  const verbs = state && !app.run && !app.action && !state.pending_decision ? passButtonsFor(state) : [];
   for (const verb of verbs) el.appendChild(verbButton(verb, handlers));
   el.hidden = verbs.length === 0;
 }
@@ -1091,6 +1124,8 @@ function renderConcedeButton(el, app, handlers) {
 }
 
 // --------------------------------------------------------------- #stops-box
+
+let stepsOpen = false;
 
 function renderStopsBox(el, app, handlers) {
   clear(el);
@@ -1149,19 +1184,31 @@ function renderStopsBox(el, app, handlers) {
   );
   // Beside it, not inside either step column, for the same reason: it is not
   // a step, it fires (or rather, doesn't) regardless of which one you are
-  // in. On by default - casting a spell or activating an ability keeps
-  // priority unless this is unticked (`priority.js`'s `DEFAULT_STOPS` comment
-  // has the reasoning). Absent reads as ticked, like the stack tick.
+  // in. Off by default - casting a spell or activating an ability keeps
+  // priority only when this is ticked (`priority.js`'s `DEFAULT_STOPS` comment
+  // has the reasoning).
   el.appendChild(
     h(
       "label",
       { class: "stops-anything" },
       h("input", {
         type: "checkbox",
-        checked: app.stops.keepPriorityByDefault !== false,
-        onChange: () => handlers.onToggleKeepPriorityByDefault(),
+        checked: app.stops.keepPriority === true,
+        onChange: () => handlers.onToggleKeepPriority(),
       }),
       " Keep priority by default"
+    )
+  );
+  el.appendChild(
+    h(
+      "label",
+      { class: "stops-anything" },
+      h("input", {
+        type: "checkbox",
+        checked: app.stops.oneClick === true,
+        onChange: () => handlers.onToggleStopFlag("oneClick"),
+      }),
+      " One click plays a card with a single action"
     )
   );
   // ------------------------------------------------------------ automation
@@ -1267,10 +1314,28 @@ function renderStopsBox(el, app, handlers) {
       )
     );
   }
-  el.appendChild(grid);
+  // Folded by default; the open state is kept here because this box is
+  // rebuilt on every poll.
+  const folded = h(
+    "details",
+    { class: "stops-steps", onToggle: (e) => (stepsOpen = e.target.open) },
+    h("summary", {}, "Stop at steps"),
+    grid
+  );
+  if (stepsOpen) folded.setAttribute("open", "");
+  el.appendChild(folded);
 }
 
 // -------------------------------------------------------------------- mount
+
+/** `body[data-waiting-for]`, for a script driving the page: `me` (priority),
+ * `decision` (a question for this seat, or its own cast), `opponent`, `over`. */
+function waitingFor(app) {
+  const state = app.state;
+  if (state.winner || state.drawn) return "over";
+  if (promptKey(app) !== null) return "decision";
+  return !state.pregame && holdsPriority(state) ? "me" : "opponent";
+}
 
 /** Mount the ribbon into `root` (normally `document`) and return the
  * `store.subscribe` unsubscribe function. See this file's own header for the
@@ -1285,6 +1350,8 @@ export function mountRibbon(root, store, handlers) {
     railPass: root.querySelector("#rail-pass"),
   };
   return store.subscribe((app) => {
+    const body = root.body;
+    if (body && body.dataset) body.dataset.waitingFor = app.state && !app.replay ? waitingFor(app) : "";
     if (!app.state || app.replay) return;
     renderPromptBox(els.prompt, app, handlers, root);
     renderCastingStrip(els.strip, app, handlers);
@@ -1292,6 +1359,8 @@ export function mountRibbon(root, store, handlers) {
     renderRailPass(els.railPass, app, handlers);
     renderStopsBox(els.stops, app, handlers);
     renderConcedeButton(els.concedeSlot, app, handlers);
+    // The board has been redrawn under an open card menu: follow the card.
+    place();
   });
 }
 

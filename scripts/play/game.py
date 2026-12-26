@@ -35,6 +35,14 @@ return game ? [id, game.aiUid] : null;
 })()"""
 
 
+_FORGET_AI = """(() => {
+const saved = JSON.parse(localStorage.getItem('mcm.games.v1') || '[]');
+const list = Object.values(saved);
+for (const game of list) delete game.aiUid;
+localStorage.setItem('mcm.games.v1', JSON.stringify(list));
+})()"""
+
+
 def new(page: Page, you: str, ai: str, seed: str) -> None:
     stop("opponent")
     page.goto("/")
@@ -51,6 +59,10 @@ def new(page: Page, you: str, ai: str, seed: str) -> None:
     else:
         sys.exit(f"the game did not start: {page.state().get('start-error', 'no error shown')}")
     game_id, uid = seat
+    # The opponent is this script, not an AI seat: drop its uid from the page, so
+    # the board does not report on an agent that will never start.
+    page.js(_FORGET_AI)
+    page.goto(f"/{game_id}/")
     spawn(
         "opponent",
         [sys.executable, "-m", "scripts.play.opponent", BASE, game_id, OPPONENT, uid],

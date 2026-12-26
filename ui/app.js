@@ -958,10 +958,10 @@ function generationOf(pending) {
 /** Whether this seat keeps priority after one of its own stack actions.
  * CR 117.3c already gives you priority back after casting or activating;
  * `tick` is that one action's keep-priority tick, and untouched (`null` or
- * absent) it follows the stops panel's standing `keepPriorityByDefault`,
- * read fresh here and on unless explicitly `false`. */
+ * absent) it follows the stops panel's standing `keepPriority`,
+ * read fresh here and off unless explicitly `true`. */
 function holdsPriority(tick) {
-  return tick ?? store.get().stops.keepPriorityByDefault !== false;
+  return tick ?? store.get().stops.keepPriority === true;
 }
 
 /** What follows this seat's own cast, activation, equip or cycle once the
@@ -1070,6 +1070,7 @@ function menuOptions(items, run) {
  * nulled `event.currentTarget` by then. */
 function openActionMenu(card, event, items, run) {
   if (!items.length) return;
+  if (items.length === 1 && store.get().stops.oneClick) return run(items[0].key);
   const anchor = actionAnchor(card, event);
   openCardMenuAt(anchor, card, items, run);
   return enrichActionMenu(anchor, card, items, run);
@@ -1195,7 +1196,8 @@ async function onHandCardImpl(card, event) {
   const actingFor = actingForCard(app.state, card);
   return openActionMenu(card, event, M.handMenuItems(plan, card, actingFor), (key) => {
     if (key === "play") return playLand(card);
-    if (key === "cast") return beginCast(card);
+    if (key === "cast") return beginCast(card, null, { plain: M.listsEveryAlternative(card) });
+    if (key.startsWith("alt:")) return beginCast(card, null, { altName: key.slice("alt:".length) });
     // CR 709.3/CR 715.3: `cast:<face>` is the half the player picked, keyed
     // by the engine's own `spell_face` string (`menus.handMenuItems`).
     if (key.startsWith("cast:")) return beginCast(card, key.slice("cast:".length));
@@ -1209,10 +1211,10 @@ export const onHandCard = guardReplay(onHandCardImpl);
  * split half, CR 715.3's Adventure). `spellFace` rides on the action from
  * here: `actions.js`'s `affordanceQuery` asks the server what THAT half
  * targets, and its `bodyFor` sends it as `CastRequest.spell_face`. */
-async function beginCast(card, spellFace) {
+async function beginCast(card, spellFace, alternative) {
   hidePopover();
   store.set({
-    action: A.begin("cast", card, { spellFace: spellFace || null }),
+    action: A.begin("cast", card, { spellFace: spellFace || null, ...alternative }),
     preview: null,
     pendingRelease: null,
   });
@@ -1963,7 +1965,7 @@ function autoPassBoardKey(state) {
 async function maybeAutoPass(app) {
   const state = app.state;
   if (app.stops.autoPassNothing === false) return false;
-  if (!state || state.pending_decision || !seatHoldsPriority(state)) return false;
+  if (app.action || !state || state.pending_decision || !seatHoldsPriority(state)) return false;
   const key = autoPassBoardKey(state);
   if (key === autoPassKey) return false;
   autoPassKey = key;
@@ -2044,6 +2046,8 @@ async function advanceStep() {
  * `priority.js`'s `stopReason` says to stop. */
 async function onVerb(verb) {
   const app = store.get();
+  // A pass while a cast is being announced moves the game on under it.
+  if (app.action) return;
   if (verb === "pass") {
     await passOnce();
     return refresh();
@@ -2073,7 +2077,7 @@ export async function tickRun() {
   if (await maybeAutoAnswerCombatDeclaration(app)) return;
   if (await maybeAutoAnswerForced(app)) return;
   if (await maybeAutoPass(store.get())) return;
-  if (!app.run) return;
+  if (!app.run || store.get().action) return;
   // A decision addressed to someone else freezes the game exactly the same
   // way (`priority_holder` is stale for the whole freeze, not just for the
   // declare_attackers case above) - `stopReason` no longer ends the run for
@@ -2692,13 +2696,13 @@ async function main() {
       }),
     // The boolean ticks beside the two step lists (not steps, so no fake
     // `side`), all through `toggleStopFlag`. `fire()` reads
-    // `keepPriorityByDefault` fresh on every action;
+    // `keepPriority` fresh on every action;
     // `maybeAutoAnswerCombatDeclaration` reads `askAttackers`/`askBlockers`,
     // `maybeAutoAnswerForced` `autoForced`, `maybeAutoPass`
     // `autoPassNothing`, and `toastTapped` `tappedToast`, all on every tick.
     onToggleStopFlag: toggleStopFlag,
     onToggleStackStop: () => toggleStopFlag("onStack"),
-    onToggleKeepPriorityByDefault: () => toggleStopFlag("keepPriorityByDefault"),
+    onToggleKeepPriority: () => toggleStopFlag("keepPriority"),
     onToggleAskAttackers: () => toggleStopFlag("askAttackers"),
     onToggleAskBlockers: () => toggleStopFlag("askBlockers"),
     onToggleAutoForced: () => toggleStopFlag("autoForced"),
@@ -2725,6 +2729,7 @@ async function main() {
     },
     onPregame,
     onAdvance: advanceStep,
+    onLeaveGame: leaveGame,
   });
   // The complex decisions (scry, surveil, every `choose_cards`,
   // `order_triggers`, this seat's own mulligan), answered with real cards in
