@@ -140,8 +140,8 @@ def test_a_seat_that_calls_once_per_nudge_is_nudged_a_bounded_number_of_times(
 def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
     client: TestClient,
 ) -> None:
-    """The clock runs from the game's last stored move, a restart included, and a stop
-    that fails is tried again."""
+    """The clock runs from the game's last stored move, or from adoption after a restart;
+    two sweeps have to agree, and a stop that fails is tried again."""
     game_id = client.post(
         "/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
     ).json()["game_id"]
@@ -151,7 +151,7 @@ def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
         {"name": "s1", "uid": "u1", "key": f"seat/{game_id}/{holder}", "phase": "Running"}
     ]
     moved = session_seats.moved_at_of(game_id)
-    now = [moved + 1190]
+    now = [moved + 5000]  # adopted after a long outage
     seats = session_seats.SessionSeats(
         OperatorClient(
             "http://operator", "ai", lambda pool: operator.token, httpx.MockTransport(operator)
@@ -167,7 +167,9 @@ def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
     seats.tick()
     assert seats.status(uid)["state"] == "thinking"
 
-    now[0] = moved + 1201
+    now[0] = moved + 6201
+    seats.tick()  # the first sweep to find it overdue stops nothing
+    assert seats.status(uid)["state"] == "thinking"
     stop = seats.client.stop
     seats.client.stop = lambda *_: (_ for _ in ()).throw(httpx.ConnectError("down"))
     seats.tick()
