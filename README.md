@@ -934,7 +934,8 @@ mise run           # serves http://127.0.0.1:8000
 ```
 
 The engine is an editable path dependency pointing at
-`../magic-cards-model`, so that repo must sit next to this one.
+`../magic-cards-model`, so that repo must sit next to this one. CI and the
+release build the engine commit in `engine.ref`; bump it to ship a newer engine.
 
 ## Test and lint
 
@@ -980,7 +981,9 @@ test creates, in a `try`/`finally` or a fixture.
 
 ## Deploy, then smoke-check
 
-The release flow is: CI publishes the `X.Y.Z` images, then
+The release flow is: CI publishes the `X.Y.Z` images and the chart
+`charts/play-magic` with the same version (`oci://harbor.szymonrichert.pl/charts/play-magic`,
+installed by any-helmfile). The hand-applied route:
 
 ```sh
 mise run k8s:deploy 1.2.3   # phased apply: prerequisites, database, migration Job, app
