@@ -155,3 +155,14 @@ def test_a_dry_run_refuses_a_land_face_the_card_does_not_have(client, game):
         },
     )
     assert response.json()["allowed"] is False, response.json()
+
+
+def test_the_played_land_face_is_drawn_with_its_own_art(client, game):
+    add_card(client, game, "Valakut Awakening", "alice", "hand")
+    uid = _uids(game)["alice"]
+    assert "&face=" not in state(client, game, uid=uid)["hands"]["alice"][0]["image"]
+
+    _play_by_name(client, game, "Valakut Stoneforge")
+
+    (land,) = state(client, game, uid=uid)["battlefield"]
+    assert land["image"].endswith("&face=Valakut%20Stoneforge")

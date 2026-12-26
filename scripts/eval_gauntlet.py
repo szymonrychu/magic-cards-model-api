@@ -114,7 +114,7 @@ from scripts import eval_report, watch_game  # noqa: E402
 #: this repo's own `decks/`, and two different archetypes on purpose: a mirror
 #: measures a policy against itself, which is the one matchup that cannot show
 #: a difference between arms.
-DEFAULT_DECKS = "agent=decks/boros_energy.txt,baseline=decks/dimir_frog.txt"
+DEFAULT_DECKS = "agent=decks/boros_energy.txt,baseline=decks/dimir_control.txt"
 
 #: How long the baseline waits, in rounds of finding nothing to do, before it
 #: concedes rather than sit. Far higher than `baseline_seat.STALL_ROUNDS`,
