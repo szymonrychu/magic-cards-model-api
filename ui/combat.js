@@ -62,6 +62,19 @@ export function blockCandidates(state) {
   );
 }
 
+/** `draft` without the entries the standing declaration could never accept: a
+ * creature that has left the battlefield, or one aimed at something that is not
+ * a defender (attacking) or an attacker (blocking). There is nothing left to
+ * click such an entry off with, and it would have the confirm refused for good. */
+export function liveDraft(draft, state) {
+  const blocking = state.pending_decision && state.pending_decision.kind === "declare_blockers";
+  const targets = new Set(
+    blocking ? attacksAgainstYou(state).map((a) => a.attacker) : defenders(state).map((d) => d.id)
+  );
+  const present = new Set((state.battlefield || []).map((c) => c.id));
+  return Object.fromEntries(Object.entries(draft).filter(([id, target]) => present.has(id) && targets.has(target)));
+}
+
 export function toggleBlock(draft, blockerId, attackerId) {
   const next = { ...draft };
   if (next[blockerId] === attackerId) delete next[blockerId];

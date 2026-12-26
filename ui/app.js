@@ -1892,6 +1892,8 @@ async function maybeAutoAnswerCombatDeclaration(app) {
   if (!pending || !decisionIsMine(state, pending)) return false;
   const kind = pending.kind;
   if (kind !== "declare_attackers" && kind !== "declare_blockers") return false;
+  const live = C.liveDraft(app.combatDraft, state);
+  if (Object.keys(live).length !== Object.keys(app.combatDraft).length) store.set({ combatDraft: live });
   const generation = generationOf(pending);
   if (generation !== null && generation === autoAnsweredCombatGeneration) return false;
   const possible =
