@@ -1007,7 +1007,27 @@ def snapshot(game: Game) -> dict[str, Any]:
         combat_lines.append(line)
 
     battlefield = [battlefield_line(state) for state in battlefield_states]
+    exiled = [s for s in game.shared_zones.get(Zone.EXILE, []) if isinstance(s, CardState)]
+    #: Every face-down object with its printed name, so `visibility` can tell which names the
+    #: other seats may not read; absent when there is none.
+    face_down = [
+        {
+            "zone": zone,
+            "index": index,
+            "controller": state.controller,
+            "owner": state.owner,
+            "name": state.card.name,
+        }
+        for zone, states in (
+            ("battlefield", battlefield_states),
+            ("stack", list(game.stack)),
+            ("exile", exiled),
+        )
+        for index, state in enumerate(states)
+        if isinstance(state, CardState) and not state.face_up
+    ]
     return {
+        **({"face_down": face_down} if face_down else {}),
         "life": {player.username: player.life for player in game.players},
         "pools": {
             player.username: {

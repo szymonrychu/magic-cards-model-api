@@ -23,11 +23,12 @@ scryfallCache:
 database:
   existingSecret: mtg-database-app
 
-# AI seats as Sessions of the session operator. Off by default. Enabled, it sets
-# AI_SEAT_MODE=session (in place of the entry in `env`) and adds the variables below, so no
-# override of the `env` list is needed.
+# Seats as Sessions of the session operator. Off by default. Enabled, it adds the variables
+# below, which turns simulator matches on; `lobby` also sets AI_SEAT_MODE=session (in place of
+# the entry in `env`) for the lobby's AI seats. No override of the `env` list is needed.
 sessionSeats:
   enabled: false
+  lobby: false
   operatorUrl: http://any-agents-session-operator-api.ai.svc.cluster.local:8080
   # bearer of /seat/mcp
   mcpTokenSecret:

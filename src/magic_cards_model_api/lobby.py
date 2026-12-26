@@ -95,6 +95,7 @@ from typing import Any
 from . import ai_pregame, ai_seat, audit, k8s_seats
 from .repository import RECENT_RECORDS_WINDOW, GameUnloadable
 from .store import known_players, store
+from .visibility import SIM_OWNER
 
 DEFAULT_REASON = "ended from the lobby"
 DEFAULT_ACTION = "game_reset"
@@ -323,7 +324,8 @@ def _start_human_seat_reviews(game_id: str) -> list[dict[str, Any]]:
     assignment carries so its later `POST .../ai-review` can prove it is the
     sanctioned review dispatch, not the human seat's own uid speaking for
     itself (`app.declare_ai_review`'s AI-seat check)."""
-    if ai_seat.ai_seat_mode() != "kubernetes":
+    # A simulator match's seats are an agent's and its Session opponent: nobody to review for.
+    if ai_seat.ai_seat_mode() != "kubernetes" or store.owner_user_id(game_id) == SIM_OWNER:
         return []
     review_key = store.admin_key(game_id)
     started = []

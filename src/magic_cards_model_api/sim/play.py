@@ -29,6 +29,9 @@ REFUSED = (
 )
 
 
+STARTING = "the match is still starting: wait a few seconds and make the same call again"
+
+
 def play_guide_text(wait_s: float) -> str:
     """The playing rules of the session seat brief, without its opening (uids, opponent), the
     plan gate (AI seats only) and what only a session seat lacks."""
@@ -40,10 +43,13 @@ def play_guide_text(wait_s: float) -> str:
     rules = brief[brief.index("## How long your turn is") : brief.index("## Plan before you act")]
     return (
         "# Playing your seat\n\nEvery tool takes your uid as `player_uid`. A refusal that the"
-        " match is over ends your work. Give your `reasoning` on every action: the log shows it"
-        f" after the match. A wait returns after at most {wait_s:g} s: an answer saying nothing new"
-        " yet (or that it is not waiting any longer) means nothing happened, so call the same"
-        " wait again.\n\n" + rules.strip() + "\n"
+        " match is over ends your work. In the game you are the player `caller` and your"
+        " opponent is `rival`; as a target or defender, `me` and `opponent` mean the same. Give"
+        " your `reasoning` on every action: the log shows it after the match. A wait returns"
+        f" after at most {wait_s:g} s: an answer saying nothing new yet (or that it is not"
+        " waiting any longer) means nothing happened, so call the same wait again.\n\n"
+        + rules.strip()
+        + "\n"
     )
 
 
@@ -54,6 +60,8 @@ def build_play_server(
     to the background."""
 
     async def guard(uid: str, _context: Any) -> str | Callable[[], None]:
+        if claude.is_starting_uid(uid):
+            return STARTING
         return (lambda: None) if claude.is_caller_uid(uid) else REFUSED
 
     server = seat_mcp.build_seat_server(seats, wait_seconds=wait_seconds, guard=guard)

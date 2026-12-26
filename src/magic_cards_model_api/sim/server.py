@@ -372,7 +372,7 @@ def build_sim_server(
             " says how). Then call sim_match_claude_wait(match_id) once.\n"
             f"Only {limits.max_claude_matches} match runs at a time; a second start is refused."
             " A game takes about 33-55 min. If your seat owes a move and makes none for"
-            f" {limits.claude_stall_abort_s:g} s, the match fails. A match is bounded by the seat"
+            f" {limits.caller_abort_s:g} s, the match fails. A match is bounded by the seat"
             f" deadline ({limits.claude_deadline_s:g} s, env MTG_SIM_CLAUDE_DEADLINE_S)."
         )
     )
@@ -396,7 +396,7 @@ def build_sim_server(
             " hangs), done (result: winner me, opponent or null, drawn, turns, the last 10 log"
             f" lines), deadline (stopped at the {limits.claude_deadline_s:g} s seat deadline),"
             " failed (error: the start failed, the opponent is gone, or your seat owed a move for"
-            f" {limits.claude_stall_abort_s:g} s) or cancelled (stopped by"
+            f" {limits.caller_abort_s:g} s) or cancelled (stopped by"
             " sim_match_claude_cancel, log kept). On done, deadline, failed or cancelled the"
             " opponent is stopped and the game deleted; the result is kept"
             f" {limits.log_retention_s:g} s. The opponent's hidden cards, its reasoning and a seed"

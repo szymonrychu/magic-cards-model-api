@@ -58,6 +58,7 @@ class SimLimits:
     claude_deadline_s: float
     claude_stall_s: float
     claude_stall_abort_s: float
+    caller_abort_s: float
     result_ttl_s: float
     baseline_enabled: bool
     claude_models: tuple[str, ...]
@@ -95,6 +96,7 @@ class SimLimits:
             claude_deadline_s=_number(env, "MTG_SIM_CLAUDE_DEADLINE_S", 14400, float),
             claude_stall_s=stall_s,
             claude_stall_abort_s=stall_abort_s,
+            caller_abort_s=_number(env, "MTG_SIM_CALLER_ABORT_S", 1200, float),
             result_ttl_s=_number(env, "MTG_SIM_RESULT_TTL_S", 86400, float),
             baseline_enabled=_flag(env, "MTG_SIM_BASELINE_ENABLED"),
             claude_models=_names(env, "MTG_SIM_CLAUDE_MODELS", DEFAULT_CLAUDE_MODELS),

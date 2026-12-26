@@ -94,6 +94,9 @@ def ledger(turns: int, per_turn: int, *, start_seq: int = 1) -> list[dict[str, A
 
 
 class FakeRegistry:
+    def start_session(self, **kw: Any) -> dict[str, Any]:
+        return self.start(**kw)
+
     """Stands in for `ai_seat.registry`: records start/stop, answers a seat state."""
 
     def __init__(self) -> None:
@@ -140,6 +143,8 @@ def fake_registry(monkeypatch):
     from magic_cards_model_api.sim import claude
 
     fake = FakeRegistry()
+    monkeypatch.setenv("SESSION_OPERATOR_URL", "http://operator.invalid")
+    monkeypatch.setenv("SEAT_MCP_TOKEN", "seat-test-token")
     monkeypatch.setattr(ai_seat, "registry", fake)
     monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "session")
     monkeypatch.setattr(
@@ -150,7 +155,7 @@ def fake_registry(monkeypatch):
     monkeypatch.setattr(ai_pregame, "stop", lambda game_id: fake.pregame.append(("stop", game_id)))
     # The game rests on the opponent, so the stall watchdog applies (the caller's own stall:
     # test_sim_match_caller.py).
-    monkeypatch.setattr(claude, "_to_move", lambda game_id: "opponent")
+    monkeypatch.setattr(claude, "_to_move", lambda game_id: "rival")
     return fake
 
 
@@ -181,11 +186,14 @@ def _game_id(manager, match_id: str) -> str:
     return manager._matches[match_id].game_id
 
 
+_PLAYERS = {"me": "caller", "opponent": "rival"}
+
+
 def _end_game(game_id: str, loser: str) -> None:
     from magic_cards_model_api.store import store
 
     game = store.get(game_id)
-    game.concede(loser, by=loser)
+    game.concede(_PLAYERS.get(loser, loser), by=_PLAYERS.get(loser, loser))
     store.replace(game_id, game)
 
 

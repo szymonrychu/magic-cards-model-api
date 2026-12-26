@@ -118,7 +118,7 @@ def test_progress_on_new_records_throttled_to_5_s(fake_registry):
         for i in range(10):
             written.append(
                 audit.record(
-                    game_id, "play_land", player="me", card=f"Forest{i}", reasoning=f"r{i}"
+                    game_id, "play_land", player="caller", card=f"Forest{i}", reasoning=f"r{i}"
                 )
             )
 
@@ -142,7 +142,7 @@ def test_wait_tick_reads_a_single_new_row(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     before = manager.wait_tick(match_id, True).last_seq or 0
-    seq = audit.record(game_id, "play_land", player="me", card="Forest", reasoning="land")
+    seq = audit.record(game_id, "play_land", player="caller", card="Forest", reasoning="land")
     tick = manager.wait_tick(match_id, True, before)
     assert tick.last_seq == seq and tick.status == "running"
     assert tick.newest_line is not None and tick.newest_line.startswith(f"#{seq} ")
@@ -196,7 +196,7 @@ def test_wait_on_a_stalled_match_follows_it_back_to_running_until_terminal(fake_
     game_id = _game_id(manager, match_id)
 
     def progress() -> None:
-        audit.record(game_id, "pass_priority", player="me", reasoning="back")
+        audit.record(game_id, "pass_priority", player="caller", reasoning="back")
         manager.reap()
         assert manager.status(match_id)["status"] == "running"
 
@@ -333,7 +333,7 @@ def test_wait_answer_truncates_head_and_tail(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     for i in range(900):
-        audit.record(game_id, "play_land", player="me", card=f"F{i}", reasoning="r" * 280)
+        audit.record(game_id, "play_land", player="caller", card=f"F{i}", reasoning="r" * 280)
     log = manager.wait_answer(match_id)["log"]
     assert len(log["lines"]) <= 45_000
     assert log["truncated"] is True
@@ -351,7 +351,9 @@ def test_wait_answer_scrubs_seat_uids(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     uids = list(store.seat_uids(game_id))
-    audit.record(game_id, "play_land", player="me", card="Forest", reasoning=f"id {uids[0][:8]}")
+    audit.record(
+        game_id, "play_land", player="caller", card="Forest", reasoning=f"id {uids[0][:8]}"
+    )
     _end_game(game_id, "opponent")
     manager.reap()
     answer = manager.wait_answer(match_id)

@@ -133,7 +133,7 @@ entry, not merely filtering the credentials embedded in it, the way
 
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterator
 from typing import Any
 
 from fastapi import HTTPException, Request, Response
@@ -141,6 +141,7 @@ from fastapi.routing import APIRoute
 from starlette.concurrency import run_in_threadpool
 
 from . import oidc
+from .repository import GameUnloadable
 from .store import player_for_advisor_uid, store
 
 __all__ = ["GameAccessRoute", "authorize_game_access", "can_access_game", "seat_for_uid"]
@@ -434,6 +435,8 @@ async def authorize_game_access(request: Request, game_id: str) -> None:
         reason = await _seat_mismatch(request, game_id)
         if reason is not None:
             raise HTTPException(status_code=403, detail=reason)
+    if reason := await _unseen_card(request, game_id):
+        raise HTTPException(status_code=403, detail=reason)
 
 
 #: The mutating routes a seat acts through, whose subject is the JSON body's
@@ -496,6 +499,101 @@ _PLAYS_OUTCOME_ROUTE = "/api/games/{game_id}/plays-outcome"
 #: Every route whose body `player` must be the seat uid's own player, with
 #: no CR 723.5 exception.
 OWN_PLAYER_ROUTES = frozenset({_MINT_ROUTE, _PLAYS_OUTCOME_ROUTE})
+
+
+#: Body and path fields naming the card a request acts with, rather than one it points at.
+_SUBJECT_FIELDS = frozenset({"card", "card_id"})
+UNSEEN_CARD = "no card you can see has that id"
+#: Routes that refuse another player's name themselves, before they look at any card.
+_OWN_IDENTITY_ROUTES = frozenset(
+    f"/api/games/{{game_id}}/{rest}"
+    for rest in (
+        "decide",
+        "actions/attack",
+        "actions/declare-blockers",
+        "pregame/mulligan",
+        "pregame/opening-hand/action",
+        "pregame/opening-hand/finish",
+    )
+)
+
+
+def _refs(value: Any, subject: bool = False) -> Iterator[tuple[str, bool]]:
+    """Every string of a request body, with whether it names the acting card."""
+    if isinstance(value, str):
+        yield value, subject
+    elif isinstance(value, list):
+        for item in value:
+            yield from _refs(item, subject)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _refs(item, key in _SUBJECT_FIELDS)
+
+
+def _may_name(game: Any, game_id: str, card: Any, seats: set[str], subject: bool) -> bool:
+    """Whether a seat may name `card` by id: it can see it, or (not to act with it) it is a
+    face-down permanent or spell, which can be pointed at."""
+    from magic_cards_model.models import Zone
+
+    private = card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD)
+    if card.owner in seats or (not private and card.controller in seats):
+        return True
+    if not private and card.face_up:
+        return True
+    if any(p.card_id == card.id and p.player in seats for p in game.play_permissions):
+        return True
+    if any(e.card_id == card.id for seat in seats for e in game.known_to(seat)):
+        return True
+    paused = store.paused_command(game_id)
+    decision = paused[2].decision if paused is not None else None
+    if decision is not None and decision.player in seats and card.id in decision.cards:
+        return True
+    return not subject and card.zone in (Zone.BATTLEFIELD, Zone.STACK)
+
+
+async def _unseen_card(request: Request, game_id: str) -> str | None:
+    """The one refusal for every route a seat names a card id on, before anything about that
+    card can reach an answer."""
+    from uuid import UUID
+
+    from magic_cards_model.models import CardState
+
+    from . import player_control
+
+    uid, key = await _credentials(request)
+    seat = seat_for_uid(game_id, uid)
+    if seat is None or _is_admin(game_id, uid, key):
+        return None
+    body = await _json_body(request) or {}
+    refs = list(_refs(body))
+    if path_id := request.path_params.get("card_id"):
+        refs.append((path_id, True))
+    ids = []
+    for text, subject in refs:
+        try:
+            ids.append((UUID(text), subject))
+        except ValueError:
+            continue
+    try:
+        game = store.get(game_id) if ids else None
+    except GameUnloadable:
+        return None  # no board to read a card from; the route says why
+    if game is None:
+        return None
+    control = player_control.controllers(game)
+    seats = {seat} | {player for player, who in control.items() if who == seat}
+    player = body.get("player")
+    paused = store.paused_command(game_id)
+    someone_else = (isinstance(player, str) and player not in seats) or (
+        paused is not None and paused[2].decision.player not in seats
+    )
+    if someone_else and _route_template(request) in _OWN_IDENTITY_ROUTES:
+        return None
+    for card_id, subject in ids:
+        card = game.find_by_id(card_id)
+        if isinstance(card, CardState) and not _may_name(game, game_id, card, seats, subject):
+            return UNSEEN_CARD
+    return None
 
 
 def _card_holder(game: Any, card_id: str) -> str | None:

@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import itertools
 import os
+import re
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -25,6 +26,7 @@ from . import session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
+from .visibility import SIM_OWNER
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
 #: Tools a session seat does not have: the seat pair and the play scripts.
@@ -63,6 +65,34 @@ async def _beat(context: Any, every: float) -> None:
     for count in itertools.count(1):
         await asyncio.sleep(every)
         await context.report_progress(count, message="waiting")
+
+
+#: The tool arguments that may name a player as a target or a defender.
+_PLAYER_ARGUMENTS = ("targets", "target", "attackers")
+_PLAYER_WORD = re.compile(r"(?<![\w-])(me|opponent)(?![\w-])")
+
+
+def _spell_players(uid: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """In a simulator match, whose player names are neutral, `me` and `opponent` in a target or
+    defender mean the calling seat and the other one."""
+    from .app import find_seat
+    from .store import store
+
+    try:
+        seat = find_seat(uid)
+    except KeyError:
+        return arguments
+    game_id, me = seat["game_id"], seat["player"]
+    if store.owner_user_id(game_id) != SIM_OWNER:
+        return arguments
+    other = next(name for name in store.seat_uids(game_id).values() if name != me)
+    words = {"me": me, "opponent": other}
+    return {
+        key: _PLAYER_WORD.sub(lambda m: words[m[1]], value)
+        if key in _PLAYER_ARGUMENTS and isinstance(value, str)
+        else value
+        for key, value in arguments.items()
+    }
 
 
 #: What a guard answers for a call: the refusal text, or what to run when the call ends.
@@ -104,6 +134,7 @@ def build_seat_server(
             return _refused(admitted)
         beat = asyncio.create_task(_beat(context, HEARTBEAT_SECONDS))
         try:
+            arguments = await asyncio.to_thread(_spell_players, uid, arguments)
             return await call(name, {**arguments, "player_uid": uid}, context)
         finally:
             beat.cancel()
@@ -173,7 +204,8 @@ class ToolMount:
 
 
 class SeatMount(ToolMount):
-    """`/seat`: the session seats' tools, plus the seat monitor in session mode."""
+    """`/seat`: the session seats' tools, plus the seat monitor wherever Sessions can be seats
+    (session mode, or a simulator match in any lobby mode)."""
 
     def __init__(self) -> None:
         super().__init__(_token, "seat tools are not configured", self._server)
@@ -190,7 +222,8 @@ class SeatMount(ToolMount):
         from . import ai_seat, seat_brief
 
         monitor = None
-        if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
+        lobby = ai_seat.ai_seat_mode() == session_seats.MECHANISM
+        if lobby or os.environ.get("SESSION_OPERATOR_URL"):
             threading.Thread(target=seat_brief.clone_guides, daemon=True).start()
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))

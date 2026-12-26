@@ -40,6 +40,7 @@ from __future__ import annotations
 import logging
 import os
 import random
+import re
 import threading
 import time
 import uuid
@@ -64,7 +65,10 @@ from magic_cards_model_api.sim.redact import redact, support_unknown
 logger = logging.getLogger(__name__)
 
 SIM_OWNER = visibility.SIM_OWNER
-ME, OPPONENT = "me", "opponent"
+ME, OPPONENT = "me", "opponent"  # what the simulator's answers call the two seats
+#: Their player names inside the game: neither is a word a seat means "myself" or "the other" by.
+CALLER, RIVAL = "caller", "rival"
+_WORDS = {CALLER: ME, RIVAL: OPPONENT}
 EXPECTED_MINUTES = "33-55 per game"
 NEXT_HINT = (
     "brief one subagent with match_id, player_uid and your analysis and let it play that seat"
@@ -72,7 +76,7 @@ NEXT_HINT = (
     " sim_match_claude_wait(match_id) once for the result and the full log"
 )
 _LAST_LOG = 10
-_SEATS = (ME, OPPONENT)
+_SEATS = (CALLER, RIVAL)
 _PREFIX_LEN = 8
 #: Seat states in which nothing plays the opponent any more.
 _DEAD_STATES = frozenset({"gone", "error"})
@@ -195,7 +199,12 @@ class ClaudeMatchManager:
         """Whether `uid` opens the caller's seat of a live match."""
         with self._lock:
             matches = list(self._matches.values())
-        return any(uid and m.status in _LIVE and m.uids.get(ME) == uid for m in matches)
+        return any(uid and m.status in _LIVE and m.uids.get(CALLER) == uid for m in matches)
+
+    def is_starting_uid(self, uid: str) -> bool:
+        with self._lock:
+            matches = list(self._matches.values())
+        return any(m.status == "starting" and m.uids.get(CALLER) == uid for m in matches)
 
     def start(
         self,
@@ -205,13 +214,12 @@ class ClaudeMatchManager:
         on_the_play: str | None = None,
         seed: int | None = None,
     ) -> dict[str, Any]:
-        mode = ai_seat.ai_seat_mode()
-        if mode != session_seats.MECHANISM:
+        if missing := session_seats.missing_settings(os.environ):
             raise SimRefused(
-                "Simulator matches need AI_SEAT_MODE=session (the opponent is a Session); this"
-                f" deployment runs AI seats in {mode!r} mode."
+                "Simulator matches are not set up on this deployment: the opponent is a Session"
+                f" of the agent operator and {' and '.join(missing)} is not set."
             )
-        if on_the_play not in (None, *_SEATS):
+        if on_the_play not in (None, ME, OPPONENT):
             raise SimRefused('on_the_play must be "me", "opponent" or null (random).')
         try:
             label_me, text_me = resolve_deck(deck)
@@ -223,6 +231,7 @@ class ClaudeMatchManager:
         if seed is None:
             seed = random.SystemRandom().randrange(2**31)
         first = on_the_play or (ME if random.Random(seed).random() < 0.5 else OPPONENT)
+        first = CALLER if first == ME else RIVAL
         uid = uuid.uuid4().hex
         match = _ClaudeMatch(
             f"claude-{uuid.uuid4().hex}",
@@ -232,7 +241,7 @@ class ClaudeMatchManager:
             self._clock(),
             settings,
             first,
-            uids={ME: uid},
+            uids={CALLER: uid},
         )
         with self._lock:
             active = [m for m in self._matches.values() if m.status in _LIVE]
@@ -250,7 +259,7 @@ class ClaudeMatchManager:
         self._persist(match)
         match.booting = threading.Thread(
             target=self._start_in_background,
-            args=(match, {ME: text_me, OPPONENT: text_opponent}),
+            args=(match, {CALLER: text_me, RIVAL: text_opponent}),
             daemon=True,
             name=f"{match.match_id}-start",
         )
@@ -316,7 +325,7 @@ class ClaudeMatchManager:
 
         threading.Thread(
             target=self._compute_support,
-            args=(match, texts[ME], texts[OPPONENT]),
+            args=(match, texts[CALLER], texts[RIVAL]),
             daemon=True,
             name=f"{match.match_id}-support",
         ).start()
@@ -327,11 +336,11 @@ class ClaudeMatchManager:
         order = sorted(_SEATS, key=lambda seat: seat != match.first)
         try:
             game_id, by_name, _ = boot_decklist_game(
-                [(seat, texts[seat], seat == OPPONENT) for seat in order],
+                [(seat, texts[seat], seat == RIVAL) for seat in order],
                 match.seed,
                 SIM_OWNER,
-                {OPPONENT: agent},
-                {ME: match.uids[ME]},
+                {RIVAL: agent},
+                {CALLER: match.uids[CALLER]},
             )
         except ValueError as exc:  # an illegal list: the message names the cards
             return str(exc)
@@ -344,13 +353,12 @@ class ClaudeMatchManager:
                 return "abandoned"  # the start deadline passed; the caller cleans up
         # The opponent's pregame backstop: a seat that exits after its keep would otherwise
         # leave the game in PREGAME_ACTIONS until the deadline. The caller's seat is its own.
-        ai_pregame.start(game_id, [OPPONENT])
+        ai_pregame.start(game_id, [RIVAL])
         try:
-            started = ai_seat.registry.start(
-                uid=by_name[OPPONENT],
+            started = ai_seat.registry.start_session(
+                uid=by_name[RIVAL],
                 game_id=game_id,
-                player=OPPONENT,
-                api_base=ai_seat.api_service_url(),
+                player=RIVAL,
                 agent=agent,
             )
         except Exception as exc:  # noqa: BLE001 - registry.start should never raise
@@ -854,7 +862,7 @@ class ClaudeMatchManager:
             return None
         turn = game.turn
         return {
-            "winner": game.winner if game.winner in _SEATS else None,
+            "winner": _WORDS.get(game.winner),
             "drawn": bool(game.drawn),
             "turns": turn.turn_number if turn is not None else None,
             "last_log": self._last_log(game_id),
@@ -933,14 +941,14 @@ class ClaudeMatchManager:
             return getattr(found, "name", None)
 
         if not blind:
-            return rows, baseline, names
+            return _labelled(rows), _relabel(baseline), names
         rows = [
             {**row, "payload": payload}
             for row in rows
-            if (payload := visibility.redact_blind_log_entry(row["payload"], ME)) is not None
+            if (payload := visibility.redact_blind_log_entry(row["payload"], CALLER)) is not None
         ]
         if baseline is not None:
-            baseline = visibility.redact_snapshot(baseline, ME)
+            baseline = visibility.redact_snapshot(baseline, CALLER)
         public = _visible_ids(game)
 
         def seen_names(value: str) -> str | None:
@@ -949,7 +957,7 @@ class ClaudeMatchManager:
             except ValueError:
                 return None
 
-        return rows, baseline, seen_names
+        return _labelled(rows), _relabel(baseline), seen_names
 
     def _advance(self, match: _ClaudeMatch) -> None:
         """The reaper's pass over one match: read opponent and game, apply the transitions.
@@ -969,7 +977,7 @@ class ClaudeMatchManager:
                 return
             else:
                 start_timed_out = False
-                uid, game_id = match.uids[OPPONENT], match.game_id
+                uid, game_id = match.uids[RIVAL], match.game_id
         if start_timed_out:
             # Cleans up what the start created so far; its thread cleans up the rest.
             self._finish(
@@ -990,7 +998,7 @@ class ClaudeMatchManager:
         to_move, moved = None, 0.0
         if game is not None and not game.is_over:
             to_move = _to_move(game_id)
-            if to_move == ME:
+            if to_move == CALLER:
                 moved = self._moved_at(game_id)
         status, error = None, None
         if game is None:
@@ -1023,26 +1031,27 @@ class ClaudeMatchManager:
                 changed = True
                 if match.status == "stalled":
                     match.status, match.stalled_reason = "running", None
-            if to_move != ME:
+            if to_move != CALLER:
                 match.owed = None
             elif match.owed is None or match.owed[1] != moved:
                 match.owed = (now, moved)
             owed_s = now - match.owed[0] if match.owed is not None else 0.0
-            if to_move == ME and match.status == "stalled":
+            if to_move == CALLER and match.status == "stalled":
                 match.status, match.stalled_reason, changed = "running", None, True
             idle = now - (match.last_progress if match.last_progress is not None else match.started)
-        if status is None and owed_s >= abort:
+        if status is None and owed_s >= self._limits.caller_abort_s:
             status = "failed"
             error = (
                 f"Your seat (me) owed a move for {owed_s:.0f} s and made none (limit"
-                f" {abort:g} s), so the match stopped and the opponent with it."
+                f" {self._limits.caller_abort_s:g} s), so the match stopped and the opponent"
+                " with it."
             )
         if status is not None:
             self._finish(match, status, error)
             return
         # A failed progress read (seq None) is no information, not "no progress"; and the
         # opponent waiting for the caller is not stalled.
-        if seq is not None and to_move != ME and idle >= self._limits.claude_stall_s:
+        if seq is not None and to_move != CALLER and idle >= self._limits.claude_stall_s:
             reason = self._stall_reason(game_id, game, state, idle)
             if idle >= abort:
                 self._finish(
@@ -1096,12 +1105,14 @@ class ClaudeMatchManager:
         except Exception as exc:  # noqa: BLE001 - the reason stands with what could be read
             logger.warning("claude sim stall read failed (%s)", type(exc).__name__)
         if payload.get("priority_holder"):
-            parts.append(f"priority: {payload['priority_holder']}")
+            holder = payload["priority_holder"]
+            parts.append(f"priority: {_WORDS.get(holder, holder)}")
         if pending is not None:
             kind = getattr(pending.kind, "value", pending.kind)
             # The opponent's question can name a card of its hidden zones.
-            prompt = f": {str(pending.prompt)[:120]}" if pending.player == ME else ""
-            parts.append(f"pending decision: {kind} ({pending.player}){prompt}")
+            prompt = f": {str(pending.prompt)[:120]}" if pending.player == CALLER else ""
+            actor = _WORDS.get(pending.player, pending.player)
+            parts.append(f"pending decision: {kind} ({actor}){prompt}")
         stack = (payload.get("snapshot") or {}).get("stack") or []
         if stack:
             top = stack[-1]
@@ -1122,14 +1133,14 @@ class ClaudeMatchManager:
         except Exception as exc:  # noqa: BLE001 - the result stands without its tail
             logger.warning("claude sim log read failed (%s)", type(exc).__name__)
             return []
-        return [log_headline({**row["payload"], "seq": row["seq"]}) for row in rows]
+        return [log_headline({**_relabel(row["payload"]), "seq": row["seq"]}) for row in rows]
 
     @staticmethod
     def _cleanup(match: _ClaudeMatch) -> None:
         """Stop the opponent and delete the game; call without `match.lock` (cluster I/O)."""
         with match.lock:
             game_id = match.game_id
-            uids = [uid for seat, uid in match.uids.items() if seat == OPPONENT]
+            uids = [uid for seat, uid in match.uids.items() if seat == RIVAL]
         if game_id is not None:
             _stop_and_delete(game_id, uids)
 
@@ -1155,7 +1166,7 @@ class ClaudeMatchManager:
             "decks": dict(match.decks),
             "turn": turn,
             "step": step,
-            "to_move": to_move,
+            "to_move": _WORDS.get(to_move),
             "opponent": {"state": state, **_echo(match.opponent)},
             **match.support,
         }
@@ -1267,6 +1278,27 @@ class ClaudeMatchManager:
             logger.info("claude sim sweep failed %d orphaned match row(s)", len(failed))
 
 
+def _relabel(value: Any) -> Any:
+    """A ledger value as the simulator answers it: the in-game player names read `me` and
+    `opponent`, wherever one stands alone or opens a board line. Reasoning is left as written."""
+    if isinstance(value, dict):
+        return {_WORDS.get(k, k): v if k == "reasoning" else _relabel(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_relabel(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    if value in _WORDS:
+        return _WORDS[value]
+    return _SEAT_MENTION.sub(lambda m: m[1] + _WORDS[m[2]], value)
+
+
+_SEAT_MENTION = re.compile(rf"(^|-> )({CALLER}|{RIVAL})(?=:| \(|$)")
+
+
+def _labelled(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**row, "payload": _relabel(row["payload"])} for row in rows]
+
+
 def _echo(settings: tuple[str, str]) -> dict[str, str]:
     return {"model": settings[0], "effort": settings[1]}
 
@@ -1290,7 +1322,7 @@ def _visible_ids(game: Game | None) -> set[UUID]:
     cards = [c for z in (Zone.BATTLEFIELD, Zone.EXILE) for c in game.shared_zones.get(z, [])]
     for player in game.players:
         cards += list(player.graveyard)
-        if player.username == ME:
+        if player.username == CALLER:
             cards += list(player.hand)
     cards += list(game.stack)
     return {c.id for c in cards if not isinstance(c, CardState) or c.face_up}

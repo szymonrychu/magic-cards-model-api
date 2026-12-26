@@ -63,9 +63,9 @@ def test_start_boots_one_opponent_and_a_caller_seat_outside_the_lobby(fake_regis
     game_id = _game_id(manager, out["match_id"])
     assert game_id not in store.ui_games()
     assert store.owner_user_id(game_id) == SIM_OWNER
-    assert store.ai_players(game_id) == {"opponent"}
-    assert store.seat_uids(game_id)[out["player_uid"]] == "me"
-    assert [s["player"] for s in fake_registry.started] == ["opponent"]
+    assert store.ai_players(game_id) == {"rival"}
+    assert store.seat_uids(game_id)[out["player_uid"]] == "caller"
+    assert [s["player"] for s in fake_registry.started] == ["rival"]
     _finish(manager, out["match_id"])
 
 
@@ -92,12 +92,11 @@ def test_second_claude_match_refused(fake_registry):
     _finish(manager, first["match_id"])
 
 
-def test_refused_outside_session_mode(fake_registry, monkeypatch):
-    from magic_cards_model_api import ai_seat
+def test_refused_without_the_operator_settings(fake_registry, monkeypatch):
     from magic_cards_model_api.sim.manager import SimRefused
 
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "subprocess")
-    with pytest.raises(SimRefused, match="session"):
+    monkeypatch.delenv("SEAT_MCP_TOKEN")
+    with pytest.raises(SimRefused, match="SEAT_MCP_TOKEN is not set"):
         _manager().start(RED, GREEN, seed=1)
     assert fake_registry.started == []
 
@@ -108,7 +107,7 @@ def test_status_reports_running_then_done_and_cleans_up(fake_registry):
     manager = _manager()
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
-    uids = [u for u, p in store.seat_uids(game_id).items() if p == "opponent"]
+    uids = [u for u, p in store.seat_uids(game_id).items() if p == "rival"]
     manager.reap()  # the reaper reads the seats; a poll answers from its cache
     running = manager.status(match_id)
     assert running["status"] == "running"
@@ -262,7 +261,9 @@ def test_boot_failure_reports_failed_by_type_and_frees_the_slot(fake_registry, m
     from magic_cards_model_api import ai_pregame, ai_seat
 
     monkeypatch.setattr(ai_seat, "registry", fake_registry)
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "session")
+    monkeypatch.setenv("SESSION_OPERATOR_URL", "http://operator.invalid")
+    monkeypatch.setenv("SEAT_MCP_TOKEN", "seat-test-token")
+    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "kubernetes")
     monkeypatch.setattr(ai_pregame, "start", lambda game_id, players: None)
     monkeypatch.setattr(ai_pregame, "stop", lambda game_id: None)
     again = _start(manager, RED, GREEN, seed=2)  # the slot is free
@@ -272,14 +273,14 @@ def test_boot_failure_reports_failed_by_type_and_frees_the_slot(fake_registry, m
 def test_seat_fallback_fails_the_match_and_cleans_up(fake_registry):
     from magic_cards_model_api.store import store
 
-    fake_registry.fail_player = "opponent"
+    fake_registry.fail_player = "rival"
     manager = _manager()
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     out = manager.status(match_id)
     assert out["status"] == "failed"
     assert "opponent could not be started" in out["error"] and "refused" not in out["error"]
-    assert fake_registry.stopped == [manager._matches[match_id].uids["opponent"]]
+    assert fake_registry.stopped == [manager._matches[match_id].uids["rival"]]
     assert store.get(game_id) is None
     assert ("stop", game_id) in fake_registry.pregame
     fake_registry.fail_player = None
@@ -291,7 +292,7 @@ def test_pregame_backstop_started_after_boot_and_stopped_on_cleanup(fake_registr
     manager = _manager()
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
-    assert fake_registry.pregame == [("start", game_id, ("opponent",))]
+    assert fake_registry.pregame == [("start", game_id, ("rival",))]
     _finish(manager, match_id)
     assert fake_registry.pregame[-1] == ("stop", game_id)
 
@@ -439,7 +440,7 @@ def test_start_stuck_past_the_start_deadline_fails_and_late_thread_cleans_up(
     assert late["status"] == "failed"
     _assert_no_uids(late, late_uids.values())
     assert store.get(late_game) is None
-    assert late_uids["opponent"] in fake_registry.stopped
+    assert late_uids["rival"] in fake_registry.stopped
     assert ("stop", late_game) in fake_registry.pregame
     _finish(manager, again["match_id"])
 
@@ -477,9 +478,9 @@ def test_seat_start_stuck_past_the_start_deadline_cleans_up_the_game(fake_regist
     late = manager.status(match_id)
     assert late["status"] == "failed"
     _assert_no_uids(late, match.uids.values())
-    assert match.uids["opponent"] in fake_registry.stopped
+    assert match.uids["rival"] in fake_registry.stopped
     # The Session start returned after the deadline cleanup: the thread stopped it again.
-    assert fake_registry.stopped.count(match.uids["opponent"]) == 2
+    assert fake_registry.stopped.count(match.uids["rival"]) == 2
 
 
 # -- the opponent's model and effort --------------------------------------------
@@ -527,7 +528,7 @@ def test_cancel_running_match_stops_seats_and_keeps_the_log(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     uids = set(store.seat_uids(game_id))
-    audit.record(game_id, "pass_priority", player="me", reasoning="hold")
+    audit.record(game_id, "pass_priority", player="caller", reasoning="hold")
     out = manager.cancel(match_id, reason="hung on Emrakul")
     assert out["status"] == "cancelled"
     assert out["error"] == "cancelled by caller: hung on Emrakul"
@@ -705,10 +706,8 @@ def test_persisted_result_never_holds_a_seat_uid(fake_registry):
     mid = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, mid)
     uids = list(store.seat_uids(game_id))
-    audit.record(game_id, "play_land", player="me", card="Forest", reasoning=f"me {uids[0]}")
-    audit.record(
-        game_id, "play_land", player="opponent", card="Forest", reasoning=f"p {uids[1][:8]}x"
-    )
+    audit.record(game_id, "play_land", player="caller", card="Forest", reasoning=f"me {uids[0]}")
+    audit.record(game_id, "play_land", player="rival", card="Forest", reasoning=f"p {uids[1][:8]}x")
     _finish(manager, mid)
     manager.flush_persist()
     row = store.get_sim_claude_match(mid)
@@ -908,7 +907,7 @@ def test_reason_names_the_pending_decision(fake_registry, monkeypatch):
     from magic_cards_model_api.store import store
 
     decision = SimpleNamespace(
-        player="me", kind="choose_targets", prompt="Choose targets for Emrakul cast trigger"
+        player="caller", kind="choose_targets", prompt="Choose targets for Emrakul cast trigger"
     )
     monkeypatch.setattr(
         store, "paused_command", lambda game_id: (None, None, SimpleNamespace(decision=decision))
@@ -944,7 +943,9 @@ def test_new_record_returns_a_stalled_match_to_running(fake_registry):
     clock.now += 901
     manager.reap()
     assert manager.status(match_id)["status"] == "stalled"
-    seq = audit.record(_game_id(manager, match_id), "pass_priority", player="me", reasoning="ok")
+    seq = audit.record(
+        _game_id(manager, match_id), "pass_priority", player="caller", reasoning="ok"
+    )
     manager.reap()
     answer = manager.status(match_id)
     assert answer["status"] == "running"
@@ -1055,7 +1056,7 @@ def test_stall_gauge_tracks_the_stalled_match(fake_registry):
     clock.now += 901
     manager.reap()
     assert _stall_gauge() == 901
-    audit.record(_game_id(manager, match_id), "pass_priority", player="me", reasoning="ok")
+    audit.record(_game_id(manager, match_id), "pass_priority", player="caller", reasoning="ok")
     manager.reap()
     assert _stall_gauge() == 0
     _finish(manager, match_id)
@@ -1204,7 +1205,7 @@ def _cast(game_id: str, **kw: Any) -> int:
     from magic_cards_model_api import audit
 
     return audit.record(
-        game_id, "cast", player="me", card="Lightning Bolt", targets=["opponent"], **kw
+        game_id, "cast", player="caller", card="Lightning Bolt", targets=["rival"], **kw
     )
 
 
@@ -1215,8 +1216,8 @@ def test_log_reads_a_running_match(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     _cast(game_id, reasoning="face")
-    audit.record(game_id, "pass_priority", player="me", reasoning="hold")
-    audit.record(game_id, "pass_priority", player="opponent", reasoning="hold")
+    audit.record(game_id, "pass_priority", player="caller", reasoning="hold")
+    audit.record(game_id, "pass_priority", player="rival", reasoning="hold")
     out = manager.log(match_id)
     assert 'me cast "Lightning Bolt" -> opponent' in out["lines"]
     assert "why: face" in out["lines"]
@@ -1234,7 +1235,7 @@ def test_log_pages_with_next_seq(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     for i in range(30):
-        audit.record(game_id, "play_land", player="me", card=f"Forest{i}", reasoning=f"r{i}")
+        audit.record(game_id, "play_land", player="caller", card=f"Forest{i}", reasoning=f"r{i}")
     first = manager.log(match_id, limit=10)
     assert first["more"] is True
     assert len([x for x in first["lines"].splitlines() if x.startswith("#")]) == 10
@@ -1255,8 +1256,8 @@ def test_log_pages_never_overlap_across_a_pass_run(fake_registry):
     game_id = _game_id(manager, match_id)
     _cast(game_id, reasoning="x")
     for _ in range(6):
-        audit.record(game_id, "pass_priority", player="me", reasoning="hold")
-    audit.record(game_id, "play_land", player="me", card="Forest", reasoning="land")
+        audit.record(game_id, "pass_priority", player="caller", reasoning="hold")
+    audit.record(game_id, "play_land", player="caller", card="Forest", reasoning="land")
     first = manager.log(match_id, limit=3)
     assert "pass x6" in first["lines"] and first["more"] is True
     assert first["next_seq"] > first["first_seq"] + 1  # the run's last row, not its first
@@ -1273,7 +1274,7 @@ def test_log_answer_stays_under_the_cap(fake_registry):
     match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
     game_id = _game_id(manager, match_id)
     for i in range(600):
-        audit.record(game_id, "play_land", player="me", card=f"F{i}", reasoning="r" * 280)
+        audit.record(game_id, "play_land", player="caller", card=f"F{i}", reasoning="r" * 280)
     out = manager.log(match_id, limit=500)
     assert len(out["lines"]) <= 40_000
     assert out["more"] is True
@@ -1419,7 +1420,7 @@ def test_log_scrubs_a_uid_inside_reasoning(fake_registry):
     game_id = _game_id(manager, match_id)
     uids = list(store.seat_uids(game_id))
     _cast(game_id, reasoning=f"my id is {uids[0][:8]} ok")
-    audit.record(game_id, "play_land", player="me", card="Forest", reasoning="plain land")
+    audit.record(game_id, "play_land", player="caller", card="Forest", reasoning="plain land")
     out = _call_tool(_tool_server(manager), "sim_match_log", match_id=match_id)
     assert "<redacted>" in out["lines"]
     assert "plain land" in out["lines"] and 'cast "Lightning Bolt"' in out["lines"]
@@ -1447,7 +1448,7 @@ def test_log_hostile_reasoning_stays_one_why_line_of_ascii(fake_registry):
         + "z" * 2000
     )
     _cast(game_id, reasoning=hostile)
-    audit.record(game_id, "play_land", player="me", card="Forest", reasoning="after")
+    audit.record(game_id, "play_land", player="caller", card="Forest", reasoning="after")
     out = manager.log(match_id)
     lines = out["lines"].splitlines()
     assert out["lines"].isascii()
