@@ -1,11 +1,13 @@
 #!/usr/bin/env python
 """Compare the bundled decks with the current Modern field and write a dated report.
 
-    uv run python scripts/decks_refresh.py [--out decks-refresh]
+    uv run python scripts/decks_refresh.py [--out decks-refresh] [--playable-only]
 
 Lists come from spellslinger statistics over its public MCP (no login),
 legality from Scryfall, support from the engine. `<out>/lists/` is ready to be
-used as `DECKS_DIR` entries.
+used as `DECKS_DIR` entries. `--playable-only` writes only the lists whose
+every card is Modern legal and handled by the engine, and reports the rest.
+The spellslinger address is `SPELLSLINGER_MCP_URL`, if set.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import time
 import urllib.request
@@ -39,7 +42,8 @@ def spellslinger() -> Any:
     spec = importlib.util.spec_from_file_location("spellslinger_client", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.SpellslingerClient(module.MCPTransport())
+    url = os.environ.get("SPELLSLINGER_MCP_URL", module.DEFAULT_URL)
+    return module.SpellslingerClient(module.MCPTransport(url))
 
 
 def fetch_field(today: date) -> list[dict[str, Any]]:
@@ -83,7 +87,7 @@ def best_lists(field: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         ]
         if len(best) < TOP and full and slug not in OWNER | {"other", "unknown"}:
             full.sort(key=lambda d: d["tournament_date"], reverse=True)
-            best[slug] = min(full, key=lambda d: d["finish"])
+            best[slug] = min(full, key=lambda d: d.get("finish") or 999)
     return best
 
 
@@ -143,7 +147,8 @@ def build_report(
     best: dict[str, dict[str, Any]],
     cards: dict[str, dict[str, Any]],
     names: dict[str, set[str]],
-) -> str:
+) -> tuple[str, set[str]]:
+    """The report and the names of the cards that keep a list from being played."""
     changed = []
     for slug, deck in best.items():
         new = (counts(deck["main_json"]), counts(deck["side_json"]))
@@ -161,19 +166,23 @@ def build_report(
         return ", ".join(sorted(names[name]))
 
     illegal, unhandled, unpooled = [], [], []
+    blocked: set[str] = set()
     for name in sorted(names):
         raw = cards.get(name)
         if raw is None:
             unhandled.append(f"- {name}: not found on Scryfall ({where(name)})")
+            blocked.add(name)
             continue
         if (status := scryfall.modern_status(raw)) != "legal":
             illegal.append(f"- {name}: {status} ({where(name)})")
+            blocked.add(name)
         try:
             support = card_support(Card.model_validate(raw)).status
         except Exception:  # noqa: BLE001 - an unloadable card is a finding
             support = "does not load"
         if support != "handled":
             unhandled.append(f"- {name}: {support} ({where(name)})")
+            blocked.add(name)
         if scryfall.load_pooled(name) is None:
             unpooled.append(name)
 
@@ -184,16 +193,19 @@ def build_report(
         "Cards the engine does not handle": unhandled,
         "No printing in the engine pool": [", ".join(unpooled)] if unpooled else [],
     }
-    return f"# Modern decks refresh {today.isoformat()}\n" + "".join(
+    report = f"# Modern decks refresh {today.isoformat()}\n" + "".join(
         f"\n## {title}\n" + "".join(f"{line}\n" for line in lines or ["none"])
         for title, lines in sections.items()
     )
+    return report, blocked
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("decks-refresh"))
-    out = parser.parse_args().out
+    parser.add_argument("--playable-only", action="store_true")
+    args = parser.parse_args()
+    out = args.out
     today = date.today()
 
     field = fetch_field(today)
@@ -202,17 +214,27 @@ def main() -> int:
         return 1
     best = best_lists(field)
     bundled = {p.stem: p.read_text() for p in sorted(DECKS_DIR.glob("*.txt"))}
-    (out / "lists").mkdir(parents=True, exist_ok=True)
-    for slug, deck in best.items():
-        (out / "lists" / f"{slug}.txt").write_text(render(slug, deck))
-
     names: defaultdict[str, set[str]] = defaultdict(set)
     texts = list(bundled.items()) + [(slug, render(slug, deck)) for slug, deck in best.items()]
     for slug, text in texts:
         for board in cards_of(text):
             for name in board:
                 names[name].add(slug)
-    report = build_report(today, bundled, best, scryfall_cards(sorted(names)), names)
+    report, blocked = build_report(today, bundled, best, scryfall_cards(sorted(names)), names)
+
+    (out / "lists").mkdir(parents=True, exist_ok=True)
+    skipped = []
+    for slug, deck in best.items():
+        path = out / "lists" / f"{slug}.txt"
+        text = render(slug, deck)
+        missing = sorted(blocked & set().union(*cards_of(text)))
+        if args.playable_only and missing:
+            path.unlink(missing_ok=True)
+            skipped.append(f"- {slug}: {', '.join(missing)}\n")
+        else:
+            path.write_text(text)
+    if args.playable_only:
+        report += "\n## Lists not written\n" + "".join(skipped or ["none\n"])
     (out / f"{today.isoformat()}.md").write_text(report)
     print(report, end="")
     return 0

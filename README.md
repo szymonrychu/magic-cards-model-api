@@ -24,7 +24,7 @@ the mechanism and the brief the agent is given.
 so they can change without a new image. `uv run python scripts/decks_refresh.py`
 (no login) pulls the last two weeks of Modern lists from spellslinger
 statistics, writes them with a dated report to `decks-refresh/`, and lists
-changed decks, banned cards and cards the engine does not handle.
+changed decks, banned cards and cards the engine does not handle. `--playable-only` writes only the lists the engine can play.
 
 ### The play screen
 
