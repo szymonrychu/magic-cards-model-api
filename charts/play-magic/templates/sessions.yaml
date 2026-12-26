@@ -1,0 +1,112 @@
+{{- with .Values.sessionSeats }}
+{{- if .enabled }}
+{{- /* stage_advice is the buddy's tool */}}
+{{- $pools := list }}
+{{- range .seats }}
+{{- $pools = append $pools (dict "name" (printf "play-magic-%s-%s" .model .effort) "seat" . "what" "AI seats"
+      "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h") }}
+{{- end }}
+{{- $pools = concat $pools (list
+      (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats" "mcpOnly" true
+            "server" (dict "name" "mtg-seat") "idle" "15m" "turn" "4h")
+      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews" "mcpOnly" true
+            "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")
+      (dict "name" "play-magic-scripts" "seat" .scripts "what" "Play script writers" "mcpOnly" true
+            "server" (dict "name" "mtg-scripts") "idle" "5m" "turn" "30m")) }}
+{{- $tokens := list }}
+{{- range $pool := $pools }}
+{{- $tokens = append $tokens (printf "%s-token" $pool.name) }}
+---
+apiVersion: any-agents.io/v1alpha1
+kind: Agent
+metadata:
+  name: {{ $pool.name }}
+  namespace: {{ $.Values.sessionSeats.poolNamespace }}
+  labels:
+    {{- include "play-magic.labels" $ | nindent 4 }}
+spec:
+  {{- with $.Values.sessionSeats.agent }}
+  authRef: {{ .authRef }}
+  harness:
+    image: {{ .image }}
+    resources:
+      {{- toYaml .resources | nindent 6 }}
+  imagePullSecrets:
+    {{- toYaml .imagePullSecrets | nindent 4 }}
+  {{- end }}
+  claudeSettings:
+    model: {{ $pool.seat.model }}
+    effortLevel: {{ $pool.seat.effort }}
+    {{- if $pool.mcpOnly }}
+    # The operator refuses a deny rule for Bash, Read or Edit, so a hook refuses every tool
+    # that is not of an MCP server.
+    hooks:
+      PreToolUse:
+        - matcher: ""
+          hooks:
+            - type: command
+              timeout: 10
+              command: >-
+                grep -qE '"tool_name": ?"(mcp__|ToolSearch")' ||
+                { echo 'Only the MCP tools are allowed here.' >&2; exit 2; }
+    {{- end }}
+  envs:
+    - {name: MAX_MCP_OUTPUT_TOKENS, value: "60000"}
+    - {name: CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH, value: "4096"}
+    # A seat's wait lasts minutes; past 2 minutes Claude Code would move it to the background.
+    - {name: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, value: "0"}
+  mcpServerRefs:
+    {{- toYaml (list $pool.server) | nindent 4 }}
+  selfCompaction:
+    enabled: false
+  idleTimeout: {{ $pool.idle }}
+  turnMax: {{ $pool.turn }}
+---
+apiVersion: any-agents.io/v1alpha1
+kind: SessionPool
+metadata:
+  name: {{ $pool.name }}
+  namespace: {{ $.Values.sessionSeats.poolNamespace }}
+  labels:
+    {{- include "play-magic.labels" $ | nindent 4 }}
+spec:
+  agentRef: {{ $pool.name }}
+  description: "{{ $pool.what }} of play-magic on {{ $pool.seat.model }} at {{ $pool.seat.effort }} effort. Started by play-magic only."
+  maxSessions: {{ $pool.seat.max }}
+  maxUsageThreshold:
+    enabled: true
+    weekly: {{ $.Values.sessionSeats.agent.weekly }}
+{{- end }}
+---
+# the API reads its pool tokens over the Kubernetes API, and nothing else there
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: play-magic-session-tokens
+  namespace: {{ .poolNamespace }}
+  labels:
+    {{- include "play-magic.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      {{- toYaml $tokens | nindent 6 }}
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: play-magic-session-tokens
+  namespace: {{ .poolNamespace }}
+  labels:
+    {{- include "play-magic.labels" $ | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: mtg-api
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: play-magic-session-tokens
+{{- end }}
+{{- end }}
