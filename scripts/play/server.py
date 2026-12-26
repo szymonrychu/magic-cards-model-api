@@ -68,13 +68,27 @@ def spawn(name: str, command: list[str]) -> None:
     (RUN / f"{name}.pid").write_text(str(process.pid))
 
 
+#: What the command line of each process we start contains. A pid file can outlive
+#: its process (a reboot), and the number may since belong to something else.
+_OURS = {
+    "api": "-m uvicorn magic_cards_model_api.main:app",
+    "chrome": f"--user-data-dir={RUN / 'profile'}",
+    "opponent": "-m scripts.play.opponent",
+}
+
+
 def stop(name: str) -> None:
     pidfile = RUN / f"{name}.pid"
     if not pidfile.exists():
         return
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(int(pidfile.read_text()), signal.SIGTERM)
-    pidfile.unlink()
+    pid = int(pidfile.read_text())
+    command = subprocess.run(
+        ["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True
+    ).stdout
+    if _OURS[name] in command:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGTERM)
+    pidfile.unlink(missing_ok=True)
 
 
 def answers(url: str) -> bool:

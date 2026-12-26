@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -61,6 +62,8 @@ class Page:
         return reply["result"].get("value")
 
     def goto(self, path: str = "/") -> None:
+        if not path.startswith("/"):
+            sys.exit(f"goto takes a path on the local server, starting with /: {path}")
         self.command("Page.navigate", url=BASE + path)
         time.sleep(1.5)
 

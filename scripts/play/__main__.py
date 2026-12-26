@@ -30,14 +30,15 @@ def main(argv: list[str]) -> int:
         print(f"up: {server.BASE}")
         return 0
     if command == "auto":
-        started = server.up()
+        ours = not server.answers(f"{server.BASE}/api/health")
         try:
+            server.up()
             page = Page()
             game.new(page, *DECKS)
             return 0 if auto.play(page, limit=float(args[0]) if args else 1800) else 1
         finally:
             print(f"screenshots: {server.RUN / 'shots'}")
-            if started:
+            if ours:
                 server.down()
     if not server.answers(f"{server.CDP}/json"):
         print("not running, start with: python -m scripts.play up")
