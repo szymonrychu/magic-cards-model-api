@@ -62,7 +62,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from mtg_agent.driver.guides import slugify
+from magic_cards_model_api.guides import slugify
 
 from . import admit, content_gate, gitwork
 from .content_gate import CONTENT_REFUSED, Undecidable

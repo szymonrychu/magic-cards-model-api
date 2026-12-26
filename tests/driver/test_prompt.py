@@ -4,14 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from magic_cards_model_api.playscripts.report import DevelopmentCandidates
-from magic_cards_model_api.playscripts.schema import (
-    MAX_CONDITIONS,
-    MAX_MOVES,
-    MAX_PREFER,
-    MAX_STEPS,
-)
-from mtg_agent.driver.guides import (
+from magic_cards_model_api.guides import (
     CONFIDENT,
     LOW,
     NONE,
@@ -25,7 +18,14 @@ from mtg_agent.driver.guides import (
     parse_decklist,
     slugify,
 )
-from mtg_agent.driver.matchup_card import CARD_HARD_CAP_BYTES
+from magic_cards_model_api.matchup_card import CARD_HARD_CAP_BYTES
+from magic_cards_model_api.playscripts.report import DevelopmentCandidates
+from magic_cards_model_api.playscripts.schema import (
+    MAX_CONDITIONS,
+    MAX_MOVES,
+    MAX_PREFER,
+    MAX_STEPS,
+)
 from mtg_agent.driver.prompt import (
     HANDOVER_OPENING,
     NOTES_ROUTING,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mtg_agent.driver.guides import NONE, Identification, parse_decklist
+from magic_cards_model_api.guides import NONE, Identification, parse_decklist
 from mtg_agent.driver.prompt import Assignment
 from mtg_agent.driver.review import (
     MAX_DECLARATIONS,
@@ -1041,7 +1041,8 @@ def test_no_prompt_reads_the_ai_review_row_back() -> None:
     drift into it by accident."""
     import inspect
 
-    from mtg_agent.driver import guides, prompt
+    from magic_cards_model_api import guides
+    from mtg_agent.driver import prompt
 
     for module in (prompt, guides):
         source = inspect.getsource(module)
@@ -1056,7 +1057,7 @@ def test_no_prompt_reads_the_ai_review_row_back() -> None:
 
 
 def _prowess_seat(tmp_path) -> Assignment:
-    from mtg_agent.driver.guides import CONFIDENT, DeckGuide
+    from magic_cards_model_api.guides import CONFIDENT, DeckGuide
 
     root = tmp_path / "decks" / "prowess"
     root.mkdir(parents=True)

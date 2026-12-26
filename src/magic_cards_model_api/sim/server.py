@@ -579,9 +579,15 @@ def _env_token() -> str | None:
 class SimAuth:
     """Pure ASGI bearer check in front of the MCP app; non-HTTP scopes pass through."""
 
-    def __init__(self, app: Any, token_getter: Callable[[], str | None]) -> None:
+    def __init__(
+        self,
+        app: Any,
+        token_getter: Callable[[], str | None],
+        disabled: str = "sim disabled: MTG_SIM_TOKEN is not configured",
+    ) -> None:
         self._app = app
         self._token = token_getter
+        self._disabled = disabled
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] != "http":
@@ -589,7 +595,7 @@ class SimAuth:
             return
         token = self._token()
         if not token:
-            await self._reply(send, 503, {"error": "sim disabled: MTG_SIM_TOKEN is not configured"})
+            await self._reply(send, 503, {"error": self._disabled})
             return
         supplied = ""
         for name, value in scope.get("headers", []):

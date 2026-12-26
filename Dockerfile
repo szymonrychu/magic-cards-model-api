@@ -6,6 +6,11 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     UV_PYTHON_DOWNLOADS=never
 
+# git: the API clones the deck guides for session seats' briefs (`seat_brief.clone_guides`).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN pip install --no-cache-dir uv
 
 WORKDIR /app
@@ -17,4 +22,6 @@ RUN uv sync --frozen --no-dev || uv sync --no-dev
 ENV PATH="/app/.venv/bin:${PATH}"
 
 EXPOSE 8000
-CMD ["uvicorn", "magic_cards_model_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# A session seat's wait holds its request for minutes; a shutdown must not wait it out.
+CMD ["uvicorn", "magic_cards_model_api.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--timeout-graceful-shutdown", "20"]

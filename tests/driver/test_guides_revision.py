@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from mtg_agent.driver.revision import (
+from magic_cards_model_api.guides_revision import (
     GUIDES_REVISION_FILE,
     UNKNOWN_REVISION,
     guides_revision,

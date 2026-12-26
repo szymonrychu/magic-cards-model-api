@@ -55,7 +55,7 @@ from typing import Any
 
 import httpx
 
-from . import k8s_seats, match_metrics
+from . import k8s_seats, match_metrics, session_seats
 from .agent_settings import AgentSettings
 
 # Re-exported deliberately: `k8s_seats` defines these because it cannot
@@ -99,7 +99,8 @@ def ai_seat_mode() -> str:
     `wrapper` (hand the seat to the driver, which drives a long-lived
     interactive claude that remembers previous games), or `kubernetes` (each
     AI seat gets its own Job - agent plus driver sidecar - scheduled and
-    watched by `k8s_seats.K8sSeats`)."""
+    watched by `k8s_seats.K8sSeats`), or `session` (each AI seat is a Session
+    of the session operator - `session_seats.SessionSeats`)."""
     return (os.environ.get("AI_SEAT_MODE") or "subprocess").strip().lower()
 
 
@@ -651,6 +652,10 @@ class AiSeatRegistry:
         returns its current status rather than starting a second runner.
         """
         mode = ai_seat_mode()
+        if mode == session_seats.MECHANISM:
+            return self._start_session(
+                uid=uid, game_id=game_id, player=player, agent=agent, role=role
+            )
         if mode in ("wrapper", "kubernetes"):
             with self._lock:
                 if uid in self._dispatched:
@@ -756,6 +761,50 @@ class AiSeatRegistry:
             status["prompt"] = prompt
         return status
 
+    def _start_session(
+        self, *, uid: str, game_id: str, player: str, agent: AgentSettings, role: str
+    ) -> dict[str, Any]:
+        try:
+            if role != ROLE_SEAT:
+                raise ValueError("there is no buddy for session seats yet")
+            manager = session_seats.manager()
+            if manager.has(uid) and manager.status(uid)["state"] != "stalled":
+                return manager.status(uid)
+            status = manager.start(uid=uid, game_id=game_id, player=player, agent=agent)
+        except ValueError as exc:
+            status = {
+                "uid": uid,
+                "player": player,
+                "role": role,
+                "mechanism": "fallback",
+                "state": "not_started",
+                "reason": str(exc),
+            }
+        with self._lock:
+            if status["mechanism"] == "fallback":
+                self._unavailable[uid] = status["reason"]
+                self._fallbacks[uid] = status
+                note = f"NOT STARTED - {status['reason']}"
+            else:
+                self._unavailable.pop(uid, None)
+                self._fallbacks.pop(uid, None)
+                match_metrics.dispatched(game_id, uid, session_seats.MECHANISM)
+                note = f"started as an agent session in pool {status['pool']}"
+        from . import audit  # lazy: ai_seat is imported by modules audit imports
+
+        audit.record(game_id, "ai_seat", player=player, note=note, role=role)
+        return status
+
+    def _session(self, uid: str) -> session_seats.SessionSeats | None:
+        """The session-seat manager when it holds `uid`."""
+        if ai_seat_mode() != session_seats.MECHANISM:
+            return None
+        try:
+            manager = session_seats.manager()
+        except ValueError:
+            return None
+        return manager if manager.has(uid) else None
+
     def _driver_activity(self, dispatched: dict[str, Any]) -> str:
         """What the driver (or, in kubernetes mode, `K8sSeats.status`) says
         about a seat it was handed.
@@ -823,6 +872,10 @@ class AiSeatRegistry:
         `GONE` is a bot's default keep, while the failure of `WORKING` is a
         human stranded at a panel with no button that moves.
         """
+        manager = self._session(uid)
+        if manager is not None:
+            state = manager.status(uid)["state"]
+            return {"thinking": WORKING, "pending": STARTING}.get(state, GONE)
         with self._lock:
             dispatched = self._dispatched.get(uid)
             runner = self._runners.get(uid)
@@ -844,6 +897,9 @@ class AiSeatRegistry:
         tell a crashed agent from a missing binary from an agent that quietly
         gave up.
         """
+        manager = self._session(uid)
+        if manager is not None:
+            return manager.status(uid)["reason"] or "its agent session is not playing"
         with self._lock:
             dispatched = self._dispatched.get(uid)
             runner = self._runners.get(uid)
@@ -1027,8 +1083,10 @@ class AiSeatRegistry:
 
     def mechanism(self, uid: str) -> str | None:
         """What this registry holds for `uid` - `subprocess`, `wrapper` or
-        `kubernetes` - or `None` when it holds nothing `release` would let go
-        of. Read off the registry alone, never the driver or the cluster."""
+        `kubernetes` or `session` - or `None` when it holds nothing `release`
+        would let go of. Never asks the driver, the cluster or the operator."""
+        if self._session(uid) is not None:
+            return session_seats.MECHANISM
         with self._lock:
             dispatched = self._dispatched.get(uid)
             if dispatched is not None:
@@ -1043,6 +1101,9 @@ class AiSeatRegistry:
         rather than `None` - see `_fallbacks`: "we tried and could not" and
         "nobody has asked" are different answers, and only the first has a
         reason worth showing a human."""
+        manager = self._session(uid)
+        if manager is not None:
+            return _not_stalled_while_controlled(manager.status(uid))
         with self._lock:
             dispatched = self._dispatched.get(uid)
             runner = self._runners.get(uid)
@@ -1066,6 +1127,9 @@ class AiSeatRegistry:
         uid hand back that stale, now-nonexistent status forever instead of
         scheduling a fresh Job.
         """
+        manager = self._session(uid)
+        if manager is not None:
+            return manager.stop(uid)
         with self._lock:
             dispatched = self._dispatched.get(uid)
             runner = self._runners.get(uid)
@@ -1122,6 +1186,19 @@ class AiSeatRegistry:
         own memory on disk is untouched; see `_release_from_driver` and
         `K8sSeats.release`.
         """
+        manager = self._session(uid)
+        if manager is not None:
+            manager.stop(uid)
+            with self._lock:
+                self._unavailable.pop(uid, None)
+                self._fallbacks.pop(uid, None)
+            return {
+                "uid": uid,
+                "mechanism": session_seats.MECHANISM,
+                "subprocess_stopped": False,
+                "driver": None,
+                "was_unavailable": None,
+            }
         with self._lock:
             runner = self._runners.pop(uid, None)
             dispatched = self._dispatched.pop(uid, None)

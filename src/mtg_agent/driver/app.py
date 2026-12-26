@@ -73,6 +73,15 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from magic_cards_model_api.agent_settings import AgentSettings
+from magic_cards_model_api.guides import (
+    CONFIDENT,
+    DeckGuide,
+    GuideLibrary,
+    Identification,
+    ScriptsRegistration,
+    parse_decklist,
+)
+from magic_cards_model_api.guides_revision import guides_revision
 from magic_cards_model_api.playscripts.report import (
     DevelopmentCandidates,
     development_candidates,
@@ -87,14 +96,6 @@ from ..seat_pair import pair_active
 from ..wrapper.config import Settings as _WrapperSettings
 from ..wrapper.config import scaled_review_wall_time
 from .config import DriverSettings
-from .guides import (
-    CONFIDENT,
-    DeckGuide,
-    GuideLibrary,
-    Identification,
-    ScriptsRegistration,
-    parse_decklist,
-)
 from .handover import (
     HANDOVER_BACKOFF_MAX_SECONDS,
     HANDOVER_BACKOFF_START_SECONDS,
@@ -131,7 +132,6 @@ from .prompt import (
     turn_zero,
 )
 from .review import parse_turning_points, play_statistics_block, review_prompt
-from .revision import guides_revision
 
 log = logging.getLogger("driver")
 
