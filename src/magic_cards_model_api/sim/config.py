@@ -27,17 +27,11 @@ def _flag(env: Mapping[str, str], name: str) -> bool:
     raise ValueError(f"{name}: not a valid flag: {raw!r}")
 
 
-def _text(env: Mapping[str, str], name: str, default: str) -> str:
-    return (env.get(name) or "").strip() or default
-
-
 def _names(env: Mapping[str, str], name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     names = tuple(n.strip() for n in (env.get(name) or "").split(",") if n.strip())
     return names or default
 
 
-DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
-DEFAULT_CLAUDE_EFFORT = "low"
 DEFAULT_CLAUDE_MODELS = (
     "claude-opus-5-5",
     "claude-opus-5",
@@ -66,12 +60,11 @@ class SimLimits:
     claude_stall_abort_s: float
     result_ttl_s: float
     baseline_enabled: bool
-    claude_model: str
-    claude_effort: str
     claude_models: tuple[str, ...]
     max_snapshots: int
     log_retention_s: float
     wait_heartbeat_s: float
+    play_wait_s: float
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SimLimits:
@@ -104,10 +97,9 @@ class SimLimits:
             claude_stall_abort_s=stall_abort_s,
             result_ttl_s=_number(env, "MTG_SIM_RESULT_TTL_S", 86400, float),
             baseline_enabled=_flag(env, "MTG_SIM_BASELINE_ENABLED"),
-            claude_model=_text(env, "MTG_SIM_CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL),
-            claude_effort=_text(env, "MTG_SIM_CLAUDE_EFFORT", DEFAULT_CLAUDE_EFFORT),
             claude_models=_names(env, "MTG_SIM_CLAUDE_MODELS", DEFAULT_CLAUDE_MODELS),
             max_snapshots=_number(env, "MTG_SIM_MAX_SNAPSHOTS", 16, int),
             log_retention_s=_number(env, "MTG_SIM_LOG_RETENTION_S", 2592000, float),
             wait_heartbeat_s=float(heartbeat_s),
+            play_wait_s=_number(env, "MTG_SIM_PLAY_WAIT_S", 100, float),
         )

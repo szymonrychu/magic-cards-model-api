@@ -45,6 +45,7 @@ Now the server is the only place the rule lives.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from .audit import ADVICE_ACTION, PLAN_ACTION, SCRIPT_RUN_ACTIONS
 from .store import player_for_advisor_uid, store
@@ -70,6 +71,82 @@ def resolve_viewer(game_id: str, uid: str | None) -> Viewer:
     if player is not None:
         return player
     return player_for_advisor_uid(game_id, uid)
+
+
+#: The owner of a simulator match's game (`sim/claude.py`): its seat tools tell a live seat
+#: nothing about the other one beyond the table.
+SIM_OWNER = "sim:claude"
+#: Detail keys of the other seat's row that a blind game keeps, and the card references among them.
+_BLIND_KEYS = frozenset(
+    {"player", "players", "allowed", "accepted", "outcome", "take", "winner", "drawn"}
+)
+_BLIND_REFS = frozenset({"card", "targets", "attackers", "blocks"})
+#: Rows whose detail is the seat's own business: only that they happened is shown.
+_BLIND_OPAQUE = frozenset(
+    {"decide", "report_problem", "ai_seat", "pregame_stalled", PLAN_ACTION, ADVICE_ACTION}
+)
+_HIDDEN = "<hidden>"
+
+
+def redact_blind_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | None:
+    """`redact_log_entry` for a live simulator match, where the reader chose both decklists:
+    a refused attempt, a free text or an unrevealed card name of the other seat, and the seed,
+    each give its hand or library away."""
+    redacted = redact_log_entry(entry, viewer)
+    if redacted is None or viewer is ADMIN:
+        return redacted
+    detail = {k: v for k, v in (redacted.get("detail") or {}).items() if k != "seed"}
+    if viewer is None or detail.get("player") != viewer:
+        if detail.get("allowed") is False or detail.get("accepted") is False:
+            return None
+        if redacted.get("action") in _BLIND_OPAQUE:
+            detail = {k: v for k, v in detail.items() if k == "player"}
+        else:
+            public = _public_names(entry.get("snapshot") or {})
+            detail = {
+                k: _public_refs(v, public) if k in _BLIND_REFS else v
+                for k, v in detail.items()
+                if k in _BLIND_KEYS or k in _BLIND_REFS
+            }
+    return {**redacted, "detail": detail}
+
+
+def _public_names(snapshot: dict[str, Any]) -> str:
+    """Everything a snapshot shows the whole table, as one text to search."""
+    words = [*(snapshot.get("life") or {}), *(snapshot.get("battlefield") or [])]
+    words += [name for names in (snapshot.get("graveyards") or {}).values() for name in names]
+    words += list(snapshot.get("exile") or [])
+    words += [str(item.get("name")) for item in snapshot.get("stack") or []]
+    return "\n".join(words).casefold()
+
+
+def _public_refs(value: Any, public: str) -> Any:
+    """Card references of the other seat: ids are opaque, a name stays only when on the table."""
+    if isinstance(value, list):
+        return [_public_refs(item, public) for item in value]
+    if isinstance(value, dict):
+        return {key: _public_refs(item, public) for key, item in value.items()}
+    if not isinstance(value, str):
+        return value
+    try:
+        UUID(value)
+    except ValueError:
+        faces = [face.casefold() for face in value.split(" // ")]
+        return value if any(face in public for face in faces) else _HIDDEN
+    return value
+
+
+def _blind_prompt(
+    pending: dict[str, Any], view: dict[str, Any], viewer: Viewer, seen: frozenset[str]
+) -> dict[str, Any]:
+    """A simulator seat learns that the other one is deciding, not the question: some name a
+    card the table has not seen."""
+    player = pending.get("player")
+    if player == viewer or player in seen:
+        return pending
+    if store.owner_user_id(str(view.get("game_id"))) != SIM_OWNER:
+        return pending
+    return {**pending, "prompt": f"{player} is deciding"}
 
 
 def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
@@ -147,6 +224,7 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
         view["pending_decision"] = redact_pending_decision(
             view["pending_decision"], viewer, card_lookup, hidden_ids, seen=seen
         )
+        view["pending_decision"] = _blind_prompt(view["pending_decision"], view, viewer, seen)
     if viewer is not None:
         view["you"] = viewer
         view["deciding_for"] = sorted(seen - {viewer})
@@ -616,12 +694,11 @@ def redact_paused_pending(
     state read's own job."""
     if viewer is ADMIN:
         return pending
-    return redact_pending_decision(
-        pending,
-        viewer,
-        hidden_ids=_hidden_card_ids(view, viewer),
-        seen=seen_by(view, viewer),
+    seen = seen_by(view, viewer)
+    redacted = redact_pending_decision(
+        pending, viewer, hidden_ids=_hidden_card_ids(view, viewer), seen=seen
     )
+    return _blind_prompt(redacted, view, viewer, seen)
 
 
 def redact_snapshot(snapshot: dict[str, Any], viewer: str) -> dict[str, Any]:

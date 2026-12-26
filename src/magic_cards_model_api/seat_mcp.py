@@ -13,7 +13,7 @@ import contextlib
 import itertools
 import os
 import threading
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -65,56 +65,90 @@ async def _beat(context: Any, every: float) -> None:
         await context.report_progress(count, message="waiting")
 
 
-def build_seat_server(seats: Seats, *, wait_seconds: float) -> MCPServer:
+#: What a guard answers for a call: the refusal text, or what to run when the call ends.
+Guard = Callable[[str, Any], Awaitable[str | Callable[[], None]]]
+
+
+async def _session_guard(uid: str, context: Any) -> str | Callable[[], None]:
+    """A session seat: the uid is bound to the first Session that uses it."""
+    session_uid = (context.headers or {}).get(SESSION_UID_HEADER)
+    if not session_uid:
+        return "refused: this server answers agent sessions only"
+    manager = session_seats.manager()
+    if not manager.is_bound(uid, session_uid):
+        if not await asyncio.to_thread(_is_seat_uid, uid):
+            return "refused: unknown player_uid"
+        if not manager.bind(uid, session_uid):
+            return "refused: that player_uid does not belong to this session"
+    manager.call_started(uid)
+    return lambda: manager.call_ended(uid)
+
+
+def build_seat_server(
+    seats: Seats, *, wait_seconds: float, guard: Guard = _session_guard
+) -> MCPServer:
+    """The seat tools, every call admitted by `guard` on its `player_uid`; a tool added later
+    with no `player_uid` argument is open."""
     server = build_server(seats, idle_reissue_seconds=wait_seconds)
     for name in REMOVED_TOOLS:
         server.remove_tool(name)
-    for tool in server._tool_manager.list_tools():
-        tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}
+    seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
     call = server.call_tool
 
     async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
-        session_uid = (context.headers or {}).get(SESSION_UID_HEADER)
+        if name not in seat_tools:
+            return await call(name, arguments, context)
         uid = str(arguments.get("player_uid") or "").strip()
-        if not session_uid:
-            return _refused("refused: this server answers agent sessions only")
-        manager = session_seats.manager()
-        if not manager.is_bound(uid, session_uid):
-            if not await asyncio.to_thread(_is_seat_uid, uid):
-                return _refused("refused: unknown player_uid")
-            if not manager.bind(uid, session_uid):
-                return _refused("refused: that player_uid does not belong to this session")
-        manager.call_started(uid)
+        admitted = await guard(uid, context)
+        if isinstance(admitted, str):
+            return _refused(admitted)
         beat = asyncio.create_task(_beat(context, HEARTBEAT_SECONDS))
         try:
             return await call(name, {**arguments, "player_uid": uid}, context)
         finally:
             beat.cancel()
-            manager.call_ended(uid)
+            admitted()
 
     server.call_tool = guarded  # type: ignore[method-assign]
     return server
 
 
-class SeatMount:
-    """ASGI app for `app.mount("/seat", ...)`, built per lifespan entry like `SimMount`."""
+def wait_seconds() -> float:
+    return float(os.environ.get("SEAT_WAIT_SECONDS") or 600)
 
-    def __init__(self) -> None:
+
+def seats_client() -> Seats:
+    api = os.environ.get("SEAT_MCP_API_URL") or "http://127.0.0.1:8000"
+    return Seats(api, None, resolve_by_uid=True)
+
+
+class ToolMount:
+    """ASGI app for a mounted seat-tool server, built per lifespan entry like `SimMount`."""
+
+    def __init__(
+        self,
+        token: Callable[[], str | None],
+        disabled: str,
+        build: Callable[[], MCPServer],
+    ) -> None:
+        self._token = token
+        self._disabled = disabled
+        self._build = build
         self._current: Any = None
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if self._current is not None:
             await self._current(scope, receive, send)
         elif scope["type"] == "http":
-            await SimAuth._reply(send, 503, {"error": "seat tools are not configured"})
+            await SimAuth._reply(send, 503, {"error": self._disabled})
 
     def lifespan(self, inner: Callable[[Any], Any]) -> Callable[[Any], Any]:
-        """`inner`'s lifespan, plus this mount and the seat monitor in session mode."""
+        """`inner`'s lifespan, plus this mount when its token is set."""
 
         @asynccontextmanager
         async def run(app: Any) -> AsyncIterator[None]:
             async with inner(app):
-                if _token() is None:
+                if self._token() is None:
                     yield
                     return
                 async with self._serving():
@@ -124,32 +158,48 @@ class SeatMount:
 
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:
-        from . import ai_seat, seat_brief
-
-        api = os.environ.get("SEAT_MCP_API_URL") or "http://127.0.0.1:8000"
-        server = build_seat_server(
-            Seats(api, None, resolve_by_uid=True),
-            wait_seconds=float(os.environ.get("SEAT_WAIT_SECONDS") or 600),
-        )
-        starlette_app = server.streamable_http_app(
+        starlette_app = self._build().streamable_http_app(
             stateless_http=True,
             json_response=False,
             streamable_http_path="/mcp",
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         )
+        async with starlette_app.router.lifespan_context(starlette_app):
+            self._current = SimAuth(starlette_app, self._token, self._disabled)
+            try:
+                yield
+            finally:
+                self._current = None
+
+
+class SeatMount(ToolMount):
+    """`/seat`: the session seats' tools, plus the seat monitor in session mode."""
+
+    def __init__(self) -> None:
+        super().__init__(_token, "seat tools are not configured", self._server)
+
+    @staticmethod
+    def _server() -> MCPServer:
+        server = build_seat_server(seats_client(), wait_seconds=wait_seconds())
+        for tool in server._tool_manager.list_tools():
+            tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}
+        return server
+
+    @contextlib.asynccontextmanager
+    async def _serving(self) -> AsyncIterator[None]:
+        from . import ai_seat, seat_brief
+
         monitor = None
         if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
             threading.Thread(target=seat_brief.clone_guides, daemon=True).start()
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))
-        async with starlette_app.router.lifespan_context(starlette_app):
-            self._current = SimAuth(starlette_app, _token, "seat tools disabled")
-            try:
+        try:
+            async with super()._serving():
                 yield
-            finally:
-                self._current = None
-                if monitor is not None:
-                    monitor.close()
+        finally:
+            if monitor is not None:
+                monitor.close()
 
 
 mount = SeatMount()
