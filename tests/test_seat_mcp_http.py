@@ -16,7 +16,7 @@ import uvicorn
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from magic_cards_model_api import seat_mcp, session_seats
+from magic_cards_model_api import seat_mcp, session_review, session_seats
 from magic_cards_model_api.main import app
 from magic_cards_model_api.store import store
 
@@ -57,7 +57,14 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         session_seats.configure(None)
 
 
-def _call(url: str, session: str, name: str, arguments: dict, progress: list | None = None):
+def _call(
+    url: str,
+    session: str,
+    name: str,
+    arguments: dict,
+    progress: list | None = None,
+    path: str = "/seat/mcp",
+):
     async def drive():
         headers = {"Authorization": f"Bearer {TOKEN}", "X-Aaso-Session-Uid": session}
 
@@ -66,7 +73,7 @@ def _call(url: str, session: str, name: str, arguments: dict, progress: list | N
 
         async with (
             httpx2.AsyncClient(headers=headers, timeout=30) as http,
-            Client(streamable_http_client(f"{url}/seat/mcp", http_client=http)) as mcp_client,
+            Client(streamable_http_client(f"{url}{path}", http_client=http)) as mcp_client,
         ):
             if name == "tools/list":
                 return (await mcp_client.list_tools()).tools
@@ -120,3 +127,41 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: s
     )
     assert beats
     store.delete(created["game_id"])
+
+
+def test_a_review_session_reads_one_finished_game_and_files_its_review(server: str) -> None:
+    created = httpx.post(
+        f"{server}/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
+    ).json()
+    game_id = created["game_id"]
+    httpx.post(
+        f"{server}/api/games/{game_id}/actions/concede",
+        json={"player": "bob"},
+        params={"key": created["admin_key"]},
+    ).raise_for_status()
+    ticket = session_review.ticket(game_id)
+    review = {"path": "/seat/review/mcp"}
+
+    tools = {t.name for t in _call(server, "s-review", "tools/list", {}, **review)}
+    assert tools == {"game_record", "post_review"}
+    record = _call(server, "s-review", "game_record", {"player_uid": ticket}, **review)
+    text = record.content[0].text
+    assert "alice wins" in text and "concede" in text
+    assert not any(uid in text for uid in store.seat_uids(game_id))
+
+    forged = _call(server, "s-x", "game_record", {"player_uid": ticket[:-1] + "0"}, **review)
+    assert forged.is_error
+    other = _call(server, "s-other", "game_record", {"player_uid": ticket}, **review)
+    assert other.is_error and "does not belong" in other.content[0].text
+
+    filed = _call(
+        server,
+        "s-review",
+        "post_review",
+        {"player_uid": ticket, "player": "bob", "text": "Bob conceded a winnable game."},
+        **review,
+    )
+    assert filed.content[0].text == "filed" and session_review.reviewed(game_id)
+    log = httpx.get(f"{server}/api/games/{game_id}/review", params={"key": created["admin_key"]})
+    assert "Bob conceded a winnable game." in log.text
+    store.delete(game_id)

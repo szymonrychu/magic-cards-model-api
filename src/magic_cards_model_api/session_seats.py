@@ -1,6 +1,7 @@
 """AI seats as Sessions of the session operator (`AI_SEAT_MODE=session`).
 
-One Session per seat, keyed `seat/<game>/<player>`; the seat uid travels in the prompt only,
+One Session per seat, keyed `seat/<game>/<player>`, per buddy, keyed `buddy/<game>/<player>`,
+and per finished game one review, keyed `review/<game>`; the seat uid travels in the prompt only,
 never in the key or the labels. A monitor thread nudges a seat that owes a move and has been
 quiet, stops the Sessions of finished games, and after a restart stops those with no live game
 and adopts the rest. Nudges are counted until the seat moves the game, and capped per game
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from . import session_review
 from .agent_operator import OperatorClient, secret_token_reader
 from .agent_settings import AgentSettings
 
@@ -30,7 +32,12 @@ DEFAULT_POOLS = "claude-opus-5-5/low=play-magic-seat,claude-sonnet-5/high=play-m
 FOLLOWUP = (
     "The game is not over. Call wait_for_priority and go on until it shows a winner or a draw."
 )
-_KEY_PREFIX = "seat/"
+BUDDY_POOL = "play-magic-buddy"
+REVIEW_POOL = "play-magic-review"
+_PREFIXES = {"seat": "seat/", "advisor": "buddy/"}
+_REVIEW_PREFIX = "review/"
+#: How long a review may take before its Session is stopped and the game no longer waits.
+_REVIEW_SECONDS = 1800.0
 _ENDED = ("Finished", "Failed")
 #: Ledger rows a seat writes that do not move the game.
 _NO_PROGRESS = frozenset(
@@ -93,10 +100,12 @@ class _Seat:
     #: A sweep found the game standing too long; the next one has to agree.
     overdue: bool = False
     stalled: str | None = None
+    #: `seat` plays; `advisor` is the buddy of a human seat.
+    role: str = "seat"
 
     @property
     def key(self) -> str:
-        return f"{_KEY_PREFIX}{self.game_id}/{self.player}"
+        return f"{_PREFIXES[self.role]}{self.game_id}/{self.player}"
 
 
 class SessionSeats:
@@ -105,13 +114,17 @@ class SessionSeats:
         client: OperatorClient,
         pools: Mapping[tuple[str, str], str],
         *,
-        brief: Callable[[str, str, str], str],
+        brief: Callable[[str, str, str, str], str],
         probe: Callable[[str, str], str],
-        uid_of: Callable[[str, str], str | None],
+        uid_of: Callable[[str, str, str], str | None],
         progress: Callable[[str, str], int] | None = None,
         moved_at: Callable[[str], float] | None = None,
         abort_seconds: float = 1200.0,
         wall: Callable[[], float] = time.time,
+        buddy_pool: str = BUDDY_POOL,
+        review_pool: str = REVIEW_POOL,
+        review_brief: Callable[[str], str] | None = None,
+        reviewed: Callable[[str], bool] | None = None,
         stall_seconds: float = 180.0,
         max_nudges: int = 3,
         max_nudges_per_game: int = 10,
@@ -126,6 +139,11 @@ class SessionSeats:
         self._moved_at = moved_at or moved_at_of
         self._abort = abort_seconds
         self._wall = wall
+        self._buddy_pool = buddy_pool
+        self._review_pool = review_pool
+        self._review_brief = review_brief or session_review.brief
+        self._reviewed = reviewed or session_review.reviewed
+        self._reviews: dict[str, float] = {}
         self._stall = stall_seconds
         self._max_nudges = max_nudges
         self._max_nudges_per_game = max_nudges_per_game
@@ -175,17 +193,21 @@ class SessionSeats:
         with self._lock:
             return uid in self._seats
 
-    def start(self, *, uid: str, game_id: str, player: str, agent: AgentSettings) -> dict[str, Any]:
+    def start(
+        self, *, uid: str, game_id: str, player: str, agent: AgentSettings, role: str = "seat"
+    ) -> dict[str, Any]:
         """Never raises: a seat that could not be started answers `mechanism: fallback`."""
         with self._lock:
             seat = self._seats.get(uid)
             if seat is not None and seat.stalled is None:
                 return self.status(uid)
-        refused = refusal_for(self.pools, agent.model, agent.effort)
+        if role == "advisor":
+            refused, pool = None, self._buddy_pool  # one pool: its Agent says what it runs
+        else:
+            refused = refusal_for(self.pools, agent.model, agent.effort)
+            pool = self.pools.get((agent.model, agent.effort), "")
         if refused is None:
-            seat = _Seat(
-                uid, game_id, player, self.pools[(agent.model, agent.effort)], self._clock()
-            )
+            seat = _Seat(uid, game_id, player, pool, self._clock(), role=role)
             seat.begun = self._wall()
             with self._lock:
                 self._calls.pop(uid, None)
@@ -201,7 +223,7 @@ class SessionSeats:
         return {
             "uid": uid,
             "player": player,
-            "role": "seat",
+            "role": role,
             "mechanism": "fallback",
             "state": "not_started",
             "reason": refused,
@@ -222,7 +244,7 @@ class SessionSeats:
             return {
                 "uid": uid,
                 "player": seat.player,
-                "role": "seat",
+                "role": seat.role,
                 "game_id": seat.game_id,
                 "mechanism": MECHANISM,
                 "state": state,
@@ -261,7 +283,7 @@ class SessionSeats:
             pool=seat.pool,
             message_id=f"seat-{uuid.uuid4().hex}",
             key=seat.key,
-            text=self._brief(seat.uid, seat.game_id, seat.player),
+            text=self._brief(seat.uid, seat.game_id, seat.player, seat.role),
             followup=FOLLOWUP,
             labels={"game": seat.game_id},
         )
@@ -277,9 +299,10 @@ class SessionSeats:
     # -- the monitor -------------------------------------------------------------
 
     def tick(self) -> None:
-        for pool in dict.fromkeys(self.pools.values()):
+        steps = [(pool, self._tick_pool) for pool in {*self.pools.values(), self._buddy_pool}]
+        for pool, step in [*steps, (self._review_pool, self._tick_reviews)]:
             try:
-                self._tick_pool(pool)
+                step(pool)
             except Exception as exc:  # noqa: BLE001 - one pool down must not stop the others
                 logger.warning("seat monitor skipped pool %s (%s)", pool, type(exc).__name__)
 
@@ -287,26 +310,72 @@ class SessionSeats:
         living: dict[str, Mapping[str, Any]] = {}
         for session in self.client.sessions(pool):
             key = session.get("key") or ""
-            if not key.startswith(_KEY_PREFIX) or session["uid"] in self._stopped:
+            role = next((r for r, p in _PREFIXES.items() if key.startswith(p)), None)
+            if role is None or session["uid"] in self._stopped:
                 continue
-            game_id, _, player = key.removeprefix(_KEY_PREFIX).partition("/")
+            game_id, _, player = key.removeprefix(_PREFIXES[role]).partition("/")
             if self._probe(game_id, player) in (OVER, GONE_GAME):
                 self._stop_session(pool, session)
             elif session.get("phase") not in _ENDED:
                 living[key] = session
-                self._adopt(pool, game_id, player)
+                self._adopt(pool, game_id, player, role)
         with self._lock:
             seats = [seat for seat in self._seats.values() if seat.pool == pool]
         for seat in seats:
             self._watch(seat, living.get(seat.key))
 
-    def _adopt(self, pool: str, game_id: str, player: str) -> None:
-        uid = self._uid_of(game_id, player)
+    def _adopt(self, pool: str, game_id: str, player: str, role: str) -> None:
+        uid = self._uid_of(game_id, player, role)
         with self._lock:
             if uid is not None and uid not in self._seats:
                 # An outage is not the seat's silence: the game stood with nobody to serve it.
-                seat = _Seat(uid, game_id, player, pool, self._clock(), begun=self._wall())
-                self._seats[uid] = seat
+                self._seats[uid] = _Seat(
+                    uid, game_id, player, pool, self._clock(), begun=self._wall(), role=role
+                )
+
+    # -- the post-game review ------------------------------------------------------
+
+    def start_review(self, game_id: str) -> bool:
+        """One review Session for a finished game. Never raises."""
+        with self._lock:
+            if game_id in self._reviews:
+                return True
+            self._reviews[game_id] = self._wall()
+        try:
+            self.client.send(
+                pool=self._review_pool,
+                message_id=f"review-{game_id}",
+                key=f"{_REVIEW_PREFIX}{game_id}",
+                text=self._review_brief(game_id),
+                followup="File the review with post_review, then stop.",
+                labels={"game": game_id},
+            )
+        except Exception as exc:  # noqa: BLE001 - a game ends whether or not it is reviewed
+            logger.warning("review session start failed (%s)", type(exc).__name__)
+            with self._lock:
+                self._reviews.pop(game_id, None)
+            return False
+        return True
+
+    def review_pending(self, game_id: str) -> bool:
+        with self._lock:
+            started = self._reviews.get(game_id)
+        if started is None or self._wall() - started >= _REVIEW_SECONDS:
+            return False
+        return not self._reviewed(game_id)
+
+    def _tick_reviews(self, pool: str) -> None:
+        for session in self.client.sessions(pool):
+            key = session.get("key") or ""
+            if not key.startswith(_REVIEW_PREFIX) or session["uid"] in self._stopped:
+                continue
+            game_id = key.removeprefix(_REVIEW_PREFIX)
+            with self._lock:
+                started = self._reviews.setdefault(game_id, self._wall())
+            # A review per player: stopped once its turn has ended with one filed, or when late.
+            late = self._wall() - started >= _REVIEW_SECONDS
+            if late or (self._reviewed(game_id) and session.get("phase") != "Running"):
+                self._stop_session(pool, session)
 
     def _watch(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
         state = self._probe(seat.game_id, seat.player)
@@ -335,7 +404,7 @@ class SessionSeats:
         since = max(seat.moved_at, seat.begun)
         if not since:
             seat.begun = since = self._wall()
-        if self._wall() - since < self._abort:
+        if seat.role != "seat" or self._wall() - since < self._abort:
             seat.overdue = False
         elif not seat.overdue:
             # A move is committed before its ledger row: it may be landing right now.
@@ -449,9 +518,12 @@ def moved_at_of(game_id: str) -> float:
     return 0.0
 
 
-def seat_uid(game_id: str, player: str) -> str | None:
+def seat_uid(game_id: str, player: str, role: str = "seat") -> str | None:
     from .store import store
 
+    if role == "advisor":
+        advisors = store.advisor_uids(game_id).items()
+        return next((u for u, advisor in advisors if advisor.player == player), None)
     return next((u for u, name in store.seat_uids(game_id).items() if name == player), None)
 
 
@@ -478,6 +550,8 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         max_nudges=int(env.get("SEAT_MAX_NUDGES") or 3),
         max_nudges_per_game=int(env.get("SEAT_MAX_NUDGES_PER_GAME") or 10),
         abort_seconds=float(env.get("SEAT_STALL_ABORT_SECONDS") or 1200),
+        buddy_pool=env.get("SEAT_BUDDY_POOL") or BUDDY_POOL,
+        review_pool=env.get("SEAT_REVIEW_POOL") or REVIEW_POOL,
     )
 
 

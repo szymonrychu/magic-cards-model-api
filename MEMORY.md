@@ -3689,3 +3689,8 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   pushes to mtg-decks (`plays priority|admit|no-change`, `guides propose`),
   follow-up and review Jobs. Kept: the play-script DSL and `plays check`, the
   `plays-outcome` route (old ledgers), the review and reflection routes.
+- 2026-12-26 (S-252, review and buddy as sessions): review key `review/<game>`,
+  ticket = HMAC of the game id with `SEAT_MCP_TOKEN` (so it survives a restart),
+  tools on a second MCP server at `/seat/review/mcp`. Buddy key
+  `buddy/<game>/<player>`, advisor uid, no standing-game abort. Seat Agents deny
+  `stage_advice`.

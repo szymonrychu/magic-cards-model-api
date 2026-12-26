@@ -21,15 +21,15 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 
-from . import session_seats
+from . import session_review, session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
-#: Tools a session seat does not have: a buddy's proposal and the play scripts.
+#: Tools no session has: the play scripts. `stage_advice` is the buddy's; the seat Agents
+#: deny it.
 REMOVED_TOOLS = (
-    "stage_advice",
     "stage_script",
     "run_script",
     "list_scripts",
@@ -53,6 +53,10 @@ def _is_seat_uid(uid: str) -> bool:
     return True
 
 
+def _is_review_ticket(uid: str) -> bool:
+    return session_review.game_of(uid) is not None
+
+
 def _refused(reason: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=reason)], is_error=True)
 
@@ -69,6 +73,11 @@ def build_seat_server(seats: Seats, *, wait_seconds: float) -> MCPServer:
         server.remove_tool(name)
     for tool in server._tool_manager.list_tools():
         tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}
+    return _bound_to_session(server, _is_seat_uid)
+
+
+def _bound_to_session(server: MCPServer, known: Callable[[str], bool]) -> MCPServer:
+    """Every tool call names its Session, and a uid stays with the first one that used it."""
     call = server.call_tool
 
     async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
@@ -78,7 +87,7 @@ def build_seat_server(seats: Seats, *, wait_seconds: float) -> MCPServer:
             return _refused("refused: this server answers agent sessions only")
         manager = session_seats.manager()
         if not manager.is_bound(uid, session_uid):
-            if not await asyncio.to_thread(_is_seat_uid, uid):
+            if not await asyncio.to_thread(known, uid):
                 return _refused("refused: unknown player_uid")
             if not manager.bind(uid, session_uid):
                 return _refused("refused: that player_uid does not belong to this session")
@@ -129,19 +138,31 @@ class SeatMount:
             Seats(api, None, resolve_by_uid=True),
             wait_seconds=float(os.environ.get("SEAT_WAIT_SECONDS") or 600),
         )
-        starlette_app = server.streamable_http_app(
-            stateless_http=True,
-            json_response=False,
-            streamable_http_path="/mcp",
-            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        review = _bound_to_session(session_review.build_server(), _is_review_ticket)
+        starlette_app, review_app = (
+            mounted.streamable_http_app(
+                stateless_http=True,
+                json_response=False,
+                streamable_http_path=path,
+                transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+            )
+            for mounted, path in ((server, "/mcp"), (review, "/review/mcp"))
         )
         monitor = None
         if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
             threading.Thread(target=seat_brief.clone_guides, daemon=True).start()
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))
-        async with starlette_app.router.lifespan_context(starlette_app):
-            self._current = SimAuth(starlette_app, _token, "seat tools disabled")
+        async def route(scope: Any, receive: Any, send: Any) -> None:
+            path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
+            target = review_app if path.startswith("/review/") else starlette_app
+            await target(scope, receive, send)
+
+        async with (
+            starlette_app.router.lifespan_context(starlette_app),
+            review_app.router.lifespan_context(review_app),
+        ):
+            self._current = SimAuth(route, _token, "seat tools disabled")
             try:
                 yield
             finally:

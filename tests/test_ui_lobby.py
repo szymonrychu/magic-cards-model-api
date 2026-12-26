@@ -1406,7 +1406,7 @@ def _lobby_row(games: list[dict[str, Any]], saved: list[dict[str, Any]] = SAVED)
 
 def test_a_recording_row_shows_its_own_text_and_no_buttons_at_all() -> None:
     result = _lobby_row(GAMES_RECORDING)
-    assert result["stateText"] == "recording plays..."
+    assert result["stateText"] == "reviewing..."
     assert result["labels"] == []
     assert result["actionCount"] == 0
 
