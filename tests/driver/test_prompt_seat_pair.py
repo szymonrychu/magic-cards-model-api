@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
+from magic_cards_model_api.guides import NONE, Identification, parse_decklist
 from magic_cards_model_api.playscripts.report import DevelopmentCandidates
 from mtg_agent import seat_pair
 from mtg_agent.driver.config import DriverSettings
-from mtg_agent.driver.guides import NONE, Identification, parse_decklist
 from mtg_agent.driver.prompt import (
     HANDOVER_OPENING,
     WHOLE_GAME_TURN,

@@ -28,8 +28,8 @@ from pathlib import Path
 
 import pytest
 
-from mtg_agent.driver import guides as guides_module
-from mtg_agent.driver.guides import (
+from magic_cards_model_api import guides as guides_module
+from magic_cards_model_api.guides import (
     CONFIDENT,
     LOW,
     NONE,

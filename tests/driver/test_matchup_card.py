@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from mtg_agent.driver.guides import (
+from magic_cards_model_api.guides import (
     Decklist,
     GuideLibrary,
     load_signature,
@@ -26,7 +26,7 @@ from mtg_agent.driver.guides import (
 # Private because nothing outside the module should pick a rung of the trim
 # ladder - but the ORDER the rungs are taken in is exactly what
 # `test_truncation_shortens_watch_for_before_the_top_three_detail` pins.
-from mtg_agent.driver.matchup_card import (
+from magic_cards_model_api.matchup_card import (
     _TRIMS,
     CARD_HARD_CAP_BYTES,
     CARD_TARGET_BYTES,

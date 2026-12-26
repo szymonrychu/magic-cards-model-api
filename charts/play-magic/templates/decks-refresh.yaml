@@ -1,0 +1,78 @@
+{{- if .Values.decksRefresh.enabled }}
+# No data here on purpose: the Jobs fill it, and an upgrade leaves their keys alone.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mtg-decks-live
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mtg-decks-refresh
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mtg-decks-refresh
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["mtg-decks-live"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mtg-decks-refresh
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: mtg-decks-refresh
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: mtg-decks-refresh
+  apiGroup: rbac.authorization.k8s.io
+---
+# fills the ConfigMap with the image's lists, so DECKS_DIR is not empty before the first refresh
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mtg-decks-seed
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    {{- include "play-magic.decksPod" (dict "root" . "args" (list "--seed")) | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mtg-decks-refresh
+  labels:
+    {{- include "play-magic.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.decksRefresh.schedule | quote }}
+  timeZone: {{ .Values.decksRefresh.timeZone }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        {{- include "play-magic.decksPod" (dict "root" . "args" (list)) | nindent 8 }}
+{{- end }}

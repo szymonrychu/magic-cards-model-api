@@ -38,7 +38,7 @@ from fastapi import APIRouter, HTTPException, Request
 from magic_cards_model.models import Match
 from pydantic import BaseModel, Field, model_validator
 
-from . import ai_pregame, ai_seat, audit, game_access, lobby, oidc
+from . import ai_pregame, ai_seat, audit, game_access, lobby, oidc, session_seats
 from .agent_settings import AgentSettings, Effort
 from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
@@ -251,6 +251,11 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     # model and/or effort (T-156, reversing 2026-09-19); the thinking budget
     # and a buddy's settings stay a deployment choice.
     agents = {player.username: player.agent_settings() for player in req.players if player.ai}
+    if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
+        pools = session_seats.pools_from_env(os.environ)
+        for name, agent in agents.items():
+            if refused := session_seats.refusal_for(pools, agent.model, agent.effort):
+                raise ValueError(f"{name}: {refused}")
     # Keyed by uid, never by name - `repository.Advisor`'s own docstring
     # gives the reason (two advisors on one seat, and an advisor on a seat
     # that is itself an AI seat, both collide in a name-keyed map), which is

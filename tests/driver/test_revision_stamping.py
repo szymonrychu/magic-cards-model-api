@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from mtg_agent.driver.revision import GUIDES_REVISION_FILE, UNKNOWN_REVISION
+from magic_cards_model_api.guides_revision import GUIDES_REVISION_FILE, UNKNOWN_REVISION
 from tests.driver.world import build_world
 
 REVISION = "0123456789abcdef0123456789abcdef01234567"

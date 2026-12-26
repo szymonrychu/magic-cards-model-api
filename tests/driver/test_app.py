@@ -898,7 +898,7 @@ def test_the_real_game_server_carries_the_field_seat_decklist_reads():
                 f"/api/games/{booted['game_id']}", params={"key": booted["admin_key"]}
             )
 
-    from mtg_agent.driver.guides import parse_decklist
+    from magic_cards_model_api.guides import parse_decklist
 
     by_player = {seat["player"]: seat for seat in seats}
     assert by_player["bob"].get("decklist") == "56 Forest\n4 Grizzly Bears"
@@ -1094,7 +1094,7 @@ def world_plays_dir(world) -> Path:
 
 @pytest.mark.parametrize(("role", "uid"), [("seat", "secret-uid"), ("advisor", "advisor-uid")])
 def test_dispatch_registers_the_decks_plays_under_its_own_uid(world, role, uid):
-    from mtg_agent.driver.revision import guides_revision
+    from magic_cards_model_api.guides_revision import guides_revision
 
     response = dispatch_as(world.client, role, uid)
 
@@ -1225,14 +1225,14 @@ def test_the_scripts_listing_is_bounded(tmp_path):
     """A deck can carry any number of plays and each can be long-named. The
     briefing's listing has its own byte cap, so the briefing stays within
     the caps it already had however large the corpus grows."""
-    from magic_cards_model_api.playscripts.schema import PlaysError
-    from mtg_agent.driver.guides import (
+    from magic_cards_model_api.guides import (
         CONFIDENT,
         GuideLibrary,
         PlaysCorpus,
         ScriptsRegistration,
         parse_decklist,
     )
+    from magic_cards_model_api.playscripts.schema import PlaysError
     from mtg_agent.driver.prompt import PLAYS_SECTION_CAP_BYTES, Assignment, render_current_game
 
     world = build_world(tmp_path)
@@ -1282,8 +1282,8 @@ def test_the_real_game_server_accepts_the_corpus_the_driver_registers(tmp_path):
     """The join for the fake PUT in `world.py`: the body `assign` builds from
     the refreshed fixture corpus, inputs.json included, is one the real route
     admits and reads back whole."""
+    from magic_cards_model_api.guides import GuideLibrary
     from magic_cards_model_api.main import app as game_app
-    from mtg_agent.driver.guides import GuideLibrary
 
     world = build_world(tmp_path)
     (world_plays_dir(world) / "inputs.json").write_text(json.dumps(DECLARED_INPUTS))
