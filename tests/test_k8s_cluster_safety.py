@@ -30,7 +30,7 @@ from magic_cards_model_api.k8s_seats import (
     build_review_job,
     job_name,
 )
-from tests.test_k8s_manifests import by_name, rendered
+from tests.test_k8s_manifests import _api_env
 from tests.test_k8s_seats import ENV, FakeBatch, FakeCore, FakeDriverHttp
 
 AGENT = AgentSettings(model="sonnet", effort="high")
@@ -222,9 +222,7 @@ def test_a_stack_with_no_instance_id_reaps_nothing() -> None:
 
 
 def test_the_deployment_names_its_stack_instance() -> None:
-    deploy = by_name(rendered(), "Deployment", "mtg-stack")
-    (game,) = deploy["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e for e in game["env"]}
+    env = _api_env()
     value = env[k8s_seats.INSTANCE_ENV]["value"]
     assert K8sSettings.from_env({k8s_seats.INSTANCE_ENV: value}).instance_id == value
     assert k8s_seats.OUT_OF_CLUSTER_ENV not in env

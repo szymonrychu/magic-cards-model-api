@@ -825,7 +825,7 @@ def require_current_board(
 
 #: The operator's kill switch for agent-authored scripts,
 #: published on the API Deployment with a default of `"true"`
-#: (`deploy/k8s/50-deployment.yaml`, `deploy/k8s/README.md`).
+#: (`charts/play-magic/values.yaml`).
 SCRIPTS_ENABLED_ENV = "SCRIPTS_ENABLED"
 
 #: The spellings that switch scripts off. Unset, or anything else, leaves
@@ -872,7 +872,7 @@ def require_scripts_enabled(what: str) -> None:
 # such thing anywhere in this codebase to reuse (checked: `decks_api.py`,
 # `app.py`'s `_presents_admin_key`, `lobby.py`). So this is a new one,
 # env-configured the same way `SCRIPTS_ENABLED` already is
-# (`deploy/k8s/50-deployment.yaml`, `deploy/k8s/10-secret.template.yaml`) -
+# (`charts/play-magic/values.yaml`) -
 # never a values-file env name, per this project's own binding convention.
 
 #: The operator's cross-game ops token, published on the API Deployment from
