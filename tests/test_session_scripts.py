@@ -16,8 +16,6 @@ from magic_cards_model_api.store import store
 
 GUIDES = Path(__file__).parent / "fixtures" / "guides"
 PLAYS = GUIDES / "decks" / "dimir-frog" / "plays"
-REPO = "szymonrychu/mtg-workspace"
-BRANCH = f"https://github.com/{REPO}/tree/plays/7"
 
 
 @pytest.fixture(autouse=True)
@@ -43,14 +41,18 @@ def _game(client: TestClient, *, ai: bool = True, over: bool = True) -> dict[str
 
 def _call(tool: str, **arguments: Any) -> str:
     async def run() -> str:
-        async with Client(session_scripts.build_server(GUIDES, REPO)) as client:
+        async with Client(session_scripts.build_server(GUIDES)) as client:
             return (await client.call_tool(tool, arguments)).content[0].text
 
     return asyncio.run(run())
 
 
+def _scripts(**drafts: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"name": name, "content": json.dumps(doc)} for name, doc in drafts.items()]
+
+
 def _check(ticket: str, **drafts: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    scripts = [{"name": name, "content": json.dumps(doc)} for name, doc in drafts.items()]
+    scripts = _scripts(**drafts)
     answer = json.loads(_call("check_scripts", ticket=ticket, deck="dimir-frog", scripts=scripts))
     return {entry["name"]: entry for entry in answer["scripts"]}
 
@@ -105,17 +107,20 @@ def test_the_ticket_opens_its_own_finished_game_and_shows_no_uid(client: TestCli
         assert _call("game_record", ticket=refused).startswith("refused")
 
 
+FINE = {
+    "schema_version": 1,
+    "id": "hold-up",
+    "name": "Hold mana up",
+    "priority": 10,
+    "opposing_archetypes": ["*"],
+    "when": {"whose_turn": "theirs", "steps": ["end_step"], "stack": "empty"},
+}
+
+
 def test_check_refuses_card_names_conflicts_and_priority_changes(client: TestClient) -> None:
     ticket = session_scripts.ticket_for(_game(client)["game_id"])
     present = json.loads((PLAYS / "fetch-surveil-land.json").read_text())
-    fine = {
-        "schema_version": 1,
-        "id": "hold-up",
-        "name": "Hold mana up",
-        "priority": 10,
-        "opposing_archetypes": ["*"],
-        "when": {"whose_turn": "theirs", "steps": ["end_step"], "stack": "empty"},
-    }
+    fine = FINE
     named = {**fine, "id": "named", "true": [_hand_holds("Psychic Frog")]}
 
     first = _check(ticket, **{"hold-up": fine, "named": named})
@@ -144,24 +149,55 @@ def _hand_holds(subtype: str) -> dict[str, Any]:
     }
 
 
-def test_the_outcome_is_one_row_even_after_end_game(client: TestClient) -> None:
+def test_a_submit_that_fails_the_check_stores_nothing(client: TestClient) -> None:
+    ticket = session_scripts.ticket_for(_game(client)["game_id"])
+    named = {**FINE, "id": "named", "true": [_hand_holds("Psychic Frog")]}
+
+    answer = _call(
+        "submit_scripts",
+        ticket=ticket,
+        deck="dimir-frog",
+        scripts=_scripts(**{"hold-up": FINE, "named": named}),
+        reasons="both",
+    )
+
+    assert answer.startswith("refused") and "card-name-in-field" in answer
+    assert session_scripts.export_sets() == []
+
+
+def test_the_export_holds_one_set_without_uids_or_player_names(client: TestClient) -> None:
+    created = _game(client)
+    game_id = created["game_id"]
+    ticket = session_scripts.ticket_for(game_id)
+    uid = created["seat_uids"]["bot"]
+    submitted = {
+        "ticket": ticket,
+        "deck": "dimir-frog",
+        "scripts": _scripts(**{"hold-up": {**FINE, "intent": "Bot waited here."}}),
+        "reasons": f"bot ({uid}) wasted a turn",
+    }
+
+    first = _call("submit_scripts", **submitted)
+    again = _call("submit_scripts", **submitted)
+    sets = session_scripts.export_sets()
+
+    assert first == "recorded" and again.startswith("refused")
+    assert [(s["game"], s["deck"]) for s in sets] == [(game_id, "dimir-frog")]
+    assert json.loads(sets[0]["scripts"][0]["content"])["intent"] == "a player waited here."
+    text = json.dumps(sets).lower()
+    assert "bot" not in text and not any(u in text for u in created["seat_uids"].values())
+
+
+def test_an_empty_submit_is_recorded_after_end_game_and_not_exported(client: TestClient) -> None:
     created = _game(client)
     game_id = created["game_id"]
     ticket = session_scripts.ticket_for(game_id)
     client.delete(f"/api/lobby/games/{game_id}", params={"uid": created["seat_uids"]["you"]})
 
-    elsewhere = "https://github.com/someone/else/pull/1"
-    foreign = _call("report_scripts", ticket=ticket, names=["hold-up"], pull_request=elsewhere)
-    first = _call("report_scripts", ticket=ticket, names=["hold-up"], pull_request=BRANCH)
-    again = _call("report_scripts", ticket=ticket, names=[], reason="nothing to add")
+    answer = _call(
+        "submit_scripts", ticket=ticket, deck="", scripts=[], reasons="nothing worth writing"
+    )
 
-    assert foreign.startswith("refused")
-    assert first == "recorded" and again.startswith("refused")
-    rows = [
-        row["payload"]["detail"]
-        for row in store.records(game_id)
-        if row["payload"]["action"] == audit.PLAYS_OUTCOME_ACTION
-    ]
-    assert rows == [
-        {"role": "writer", "names": ["hold-up"], "pull_request": BRANCH, "reason": None}
-    ]
+    assert answer == "recorded"
+    assert session_scripts.reported(game_id)
+    assert session_scripts.export_sets() == []

@@ -1,8 +1,9 @@
-"""The script writer: one agent session that reads a finished interactive game, drafts play
-scripts and says which branch holds them.
+"""The script writer: one agent session that reads a finished interactive game and submits play
+scripts, which a workflow of the guides repo later fetches from `export_sets`.
 
-Its four tools are served at `/seat/scripts/mcp`. Each takes a ticket signed with
-`SEAT_MCP_TOKEN` for one game, so it opens that game only and survives an API restart.
+The writer reads text typed by players, so these tools are all it has. Its four tools are served
+at `/seat/scripts/mcp`. Each takes a ticket signed with `SEAT_MCP_TOKEN` for one game, so it
+opens that game only and survives an API restart.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,12 +37,16 @@ from .store import store
 logger = logging.getLogger(__name__)
 
 MAX_SCRIPTS = 3
+MAX_REASONS_CHARS = 4000
+EXPORT_DAYS = 30
+#: The writer's row is among the last of a finished game's ledger.
+_EXPORT_ROWS = 50
 #: What one `game_record` answer holds; a longer game has more parts.
 RECORD_PART_CHARS = 120_000
 #: `detail["role"]` of the writer's `plays_outcome` row.
 ROLE = "writer"
 _PREFIX = "scripts"
-_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+_NAME = re.compile(r"(?=.{1,80}$)[a-z0-9]+(-[a-z0-9]+)*")
 _REFUSED = "refused: unknown ticket, or its game cannot be read"
 
 
@@ -103,15 +109,24 @@ def brief(game_id: str) -> str | None:
 
 def _scrub(game_id: str, text: str) -> str:
     """`text` without any credential of the game: players write parts of it."""
+    archived = store.archived(game_id)
     secrets = [
-        *store.seat_uids(game_id),
+        *(archived.seat_uids if archived else []),
+        archived.admin_key if archived else None,
         *store.advisor_uids(game_id),
-        store.admin_key(game_id),
     ]
     for secret in secrets:
         if secret:
             text = text.replace(secret, "<redacted>")
     return text
+
+
+def _anonymous(game_id: str, text: str) -> str:
+    """`text` without credentials and player names, for what leaves with the export."""
+    archived = store.archived(game_id)
+    for player in archived.seat_uids.values() if archived else []:
+        text = re.sub(rf"(?<!\w){re.escape(player)}(?!\w)", "a player", text, flags=re.IGNORECASE)
+    return _scrub(game_id, text)
 
 
 def _decks(root: Path, game_id: str) -> dict[str, DeckGuide | None]:
@@ -207,79 +222,137 @@ def _problems(root: Path, deck: str, drafts: dict[str, Any]) -> dict[str, list[s
     return reasons
 
 
-def check(root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]]) -> str:
+def _checked(
+    root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]]
+) -> tuple[dict[str, Any], dict[str, list[str]]] | str:
+    """The drafts as they would be stored and what refuses each, or why none was looked at."""
     slugs = {guide.slug for guide in _decks(root, game_id).values() if guide is not None}
-    if deck not in slugs:
+    if deck not in slugs or not _NAME.fullmatch(deck):
         allowed = ", ".join(sorted(slugs)) or "none has a deck folder"
         return f"refused: deck must be one of this game's: {allowed}"
     if not 1 <= len(scripts) <= MAX_SCRIPTS:
         return f"refused: send 1 to {MAX_SCRIPTS} scripts"
     drafts: dict[str, Any] = {}
-    unread: dict[str, list[str]] = {}
+    refused: dict[str, list[str]] = {}
     for script in scripts:
         name, content = str(script.get("name")), script.get("content")
-        if not _NAME.fullmatch(name) or name == "inputs" or name in drafts or name in unread:
+        if not _NAME.fullmatch(name) or name == "inputs" or name in drafts or name in refused:
             return f"refused: {name!r} is not a script name, or is there twice"
         try:
             doc = json.loads(content) if isinstance(content, str) else content
         except ValueError:
             doc = None
-        if isinstance(doc, dict):
-            drafts[name] = doc
+        if not isinstance(doc, dict):
+            refused[name] = ["content is not a JSON object"]
+            continue
+        for key in lint.PROSE_KEYS:
+            if isinstance(doc.get(key), str):
+                doc[key] = _anonymous(game_id, doc[key])
+        dumped = json.dumps(doc, ensure_ascii=False)
+        if _anonymous(game_id, name) != name or _scrub(game_id, dumped) != dumped:
+            refused[name] = ["holds a player name in its id, or a credential of the game"]
         else:
-            unread[name] = ["content is not a JSON object"]
+            drafts[name] = doc
     try:
-        reasons = {**unread, **(_problems(root, deck, drafts) if drafts else {})}
+        reasons = {**refused, **(_problems(root, deck, drafts) if drafts else {})}
     except Exception as exc:  # noqa: BLE001 - nothing is accepted unchecked
         logger.warning("script check failed (%s)", type(exc).__name__)
         return "refused: the checker cannot run"
+    return drafts, reasons
+
+
+def _answer(reasons: dict[str, list[str]]) -> str:
     return json.dumps(
         {"scripts": [{"name": n, "ok": not why, "reasons": why} for n, why in reasons.items()]}
     )
 
 
+def check(root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]]) -> str:
+    checked = _checked(root, game_id, deck, scripts)
+    return checked if isinstance(checked, str) else _answer(checked[1])
+
+
+def submit(
+    root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]], reasons: str
+) -> str:
+    """Check the scripts again and store them all, or nothing."""
+    if not scripts:
+        return record_outcome(game_id, reasons=reasons)
+    if not interactive(game_id):
+        return "refused: the game was ended from the lobby; submit an empty list with the reason"
+    checked = _checked(root, game_id, deck, scripts)
+    if isinstance(checked, str):
+        return checked
+    drafts, problems = checked
+    if any(problems.values()):
+        return f"refused: nothing stored. {_answer(problems)}"
+    stored = [
+        {"name": name, "content": json.dumps(doc, indent=2, ensure_ascii=False) + "\n"}
+        for name, doc in drafts.items()
+    ]
+    return record_outcome(game_id, deck=deck, scripts=stored, reasons=reasons)
+
+
+def _writer_detail(row: dict[str, Any]) -> dict[str, Any] | None:
+    payload = row["payload"]
+    if payload["action"] != audit.PLAYS_OUTCOME_ACTION or payload["detail"].get("role") != ROLE:
+        return None
+    return payload["detail"]
+
+
 def reported(game_id: str) -> bool:
-    return any(
-        row["payload"]["action"] == audit.PLAYS_OUTCOME_ACTION
-        and row["payload"]["detail"].get("role") == ROLE
-        for row in store.records(game_id)
-    )
+    return any(_writer_detail(row) for row in store.records(game_id))
 
 
 def record_outcome(
     game_id: str,
     *,
-    names: Sequence[str] = (),
-    pull_request: str | None = None,
-    reason: str | None = None,
-    repo: str = "",
+    deck: str | None = None,
+    scripts: Sequence[dict[str, str]] = (),
+    reasons: str = "",
 ) -> str:
-    """The writer's one `plays_outcome` row: the URL of its branch or pull request in `repo`
-    (`owner/name`), or why there is none."""
+    """The writer's one `plays_outcome` row: accepted scripts, or why there are none."""
     if reported(game_id):
         return "refused: this game's outcome is already recorded"
-    if bool(pull_request) == bool(reason and reason.strip()):
-        return "refused: give a pull_request, or a reason for none"
-    if pull_request:
-        prefix = f"https://github.com/{repo}/"
-        if not (repo and names and pull_request.startswith(prefix)):
-            return f"refused: pull_request is a URL under {prefix}, with the script names it holds"
-    if len(names) > MAX_SCRIPTS or not all(_NAME.fullmatch(name) for name in names):
-        return f"refused: at most {MAX_SCRIPTS} script names"
+    if not scripts and not reasons.strip():
+        return "refused: no scripts needs a reason"
+    if len(reasons) > MAX_REASONS_CHARS:
+        return f"refused: reasons are at most {MAX_REASONS_CHARS} characters"
     audit.record(
         game_id,
         audit.PLAYS_OUTCOME_ACTION,
         role=ROLE,
-        names=list(names),
-        pull_request=pull_request or None,
-        reason=_scrub(game_id, reason) if reason else None,
+        deck=deck,
+        scripts=list(scripts),
+        reasons=_anonymous(game_id, reasons),
     )
     return "recorded"
 
 
-def build_server(root: Path, repo: str) -> MCPServer:
-    """The writer's tools over the guides at `root` (`decks/` and `meta/`), for scripts that go
-    to the GitHub repo `repo` (`owner/name`)."""
+def export_sets() -> list[dict[str, Any]]:
+    """The accepted script sets of the last `EXPORT_DAYS` days, oldest first
+    (`GET /seat/scripts/export`)."""
+    cutoff = datetime.now(UTC) - timedelta(days=EXPORT_DAYS)
+    found: list[tuple[datetime, dict[str, Any]]] = []
+    # A game created a day before the cutoff can still have been submitted after it.
+    for game_id in store.ids_since((cutoff - timedelta(days=1)).isoformat()):
+        for row in store.recent_records(game_id, _EXPORT_ROWS):
+            detail = _writer_detail(row)
+            at = datetime.fromisoformat(row["created_at"]) if detail else None
+            if detail and detail["scripts"] and at >= cutoff:
+                entry = {
+                    "game": game_id,
+                    "deck": detail["deck"],
+                    "title": f"plays: {detail['deck']} after game {game_id}",
+                    "reasons": detail["reasons"],
+                    "scripts": detail["scripts"],
+                }
+                found.append((at, entry))
+    return [entry for _, entry in sorted(found, key=lambda item: item[0])]
+
+
+def build_server(root: Path) -> MCPServer:
+    """The writer's tools over the guides at `root` (`decks/` and `meta/`)."""
     server = MCPServer(name="mtg-scripts")
     always = {"anthropic/alwaysLoad": True, "anthropic/maxResultSizeChars": 500_000}
 
@@ -305,19 +378,12 @@ def build_server(root: Path, repo: str) -> MCPServer:
         return check(root, game_id, deck, scripts) if game_id else _REFUSED
 
     @server.tool(meta=always)
-    def report_scripts(
-        ticket: str,
-        names: list[str],
-        pull_request: str | None = None,
-        reason: str | None = None,
-    ) -> str:
-        """Once, at the end: in `pull_request` the URL `publish-plays` printed for these scripts,
-        or in `reason` why there is none."""
+    def submit_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]], reasons: str) -> str:
+        """Once, at the end: the same check again, then the scripts are stored; one refusal
+        stores none. `reasons` says why, in plain lines; with an empty `scripts` it is required."""
         game_id = game_of(ticket)
         if game_id is None or not _finished(game_id):
             return _REFUSED
-        return record_outcome(
-            game_id, names=names, pull_request=pull_request, reason=reason, repo=repo
-        )
+        return submit(root, game_id, deck, scripts, reasons)
 
     return server
