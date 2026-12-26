@@ -66,7 +66,7 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             print("  decision:", question or state.get("prompt-box", "")[:120], flush=True)
             if _answer(page):
                 unanswered = 0
-                _until_answered(page, state)
+                _until_changed(page, state)
                 continue
             # buttons are off while the page's own request is in flight
             unanswered += 1
@@ -106,6 +106,7 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
                 continue
             if "stack-row" in state or not click("Pass until"):
                 click("Pass")
+            _until_changed(page, state)
     print(f"NOT FINISHED after {limit:.0f}s, clicks={clicks}")
     return False
 
@@ -133,12 +134,13 @@ def _answer(page: Page) -> bool:
     return False
 
 
-def _until_answered(page: Page, asked: dict) -> None:
-    """A slow server leaves the old question up for a while: do not answer it twice."""
-    keys = ("decision-window", "decision-popover", "prompt-box")
+def _until_changed(page: Page, before: dict) -> None:
+    """Wait for the board to show the last click. A click made while the page is still
+    reading the board throws that read away, so a slow server would never catch up."""
+    keys = ("turn-info", "step", "prompt-box", "decision-window", "decision-popover", "stack-row")
     for _ in range(60):
         now = page.state()
-        if any(now.get(k) != asked.get(k) for k in keys):
+        if any(now.get(k) != before.get(k) for k in keys):
             return
         time.sleep(0.5)
 
