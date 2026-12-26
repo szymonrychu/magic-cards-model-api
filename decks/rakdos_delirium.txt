@@ -1,0 +1,35 @@
+# Rakdos delirium - pilot Alexisonfir4, 2026-12-13, source mtgtop8-923566
+# mainboard 60, sideboard 15
+1 Arid Mesa
+1 Blackcleave Cliffs
+3 Blood Crypt
+4 Bloodstained Mire
+2 Marsh Flats
+1 Mountain
+2 Polluted Delta
+1 Raucous Theater
+2 Swamp
+4 Dark Matter Manipulator
+4 Detective's Phoenix
+4 Fear of Missing Out
+4 Moonshadow
+4 Nethergoyf
+2 Stitcher's Supplier
+4 Street Wraith
+1 Troll of Khazad-dûm
+1 Fatal Push
+3 Flare of Malice
+3 Lightning Bolt
+4 Thoughtseize
+1 Unholy Heat
+4 Mishra's Bauble
+
+2 Blood Moon
+2 Dauthi Voidwalker
+2 Fatal Push
+2 Glistening Deluge
+1 Grafdigger's Cage
+2 Meltdown
+2 Nihil Spellbomb
+1 Ob Nixilis, the Adversary
+1 Steel Wrecking Ball

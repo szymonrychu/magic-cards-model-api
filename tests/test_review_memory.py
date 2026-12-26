@@ -30,6 +30,7 @@ from magic_cards_model_api import audit
 from magic_cards_model_api.store import store
 
 DECKS = Path(__file__).resolve().parents[1] / "decks"
+FIXTURE_DECKS = Path(__file__).parent / "fixtures" / "decklists"
 
 #: The number of recorded states the long game carries - the size of the
 #: prod game that OOMed, and where the old path measured +440 MB per call.
@@ -53,7 +54,7 @@ def long_recorded_game(client: TestClient, states: int = STATES) -> dict[str, An
             "players": [
                 {
                     "username": "prowess",
-                    "decklist_text": (DECKS / "izzet_prowess.txt").read_text(),
+                    "decklist_text": (FIXTURE_DECKS / "izzet_prowess.txt").read_text(),
                 },
                 {"username": "boros", "decklist_text": (DECKS / "boros_aggro.txt").read_text()},
             ]

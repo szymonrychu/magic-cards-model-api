@@ -1,0 +1,34 @@
+# Golgari necrodominance - pilot Tommaso Uncini, 2026-12-13, source mtgtop8-924233
+# mainboard 60, sideboard 15
+2 Bloodstained Mire
+2 Blooming Marsh
+1 Castle Locthwain
+1 Overgrown Tomb
+3 Polluted Delta
+5 Swamp
+2 Underground Mortuary
+2 Verdant Catacombs
+4 Boggart Trawler
+3 Orcish Bowmasters
+3 Salt Vampire
+2 Sheoldred, the Apocalypse
+1 Cling to Dust
+4 Fatal Push
+2 Fell the Profane
+2 Force of Despair
+3 March of Wretched Sorrow
+1 Sheoldred's Edict
+4 Soul Spike
+4 Thoughtseize
+3 Witherbloom Charm
+4 Necrodominance
+2 Professor Dellian Fel
+
+2 Ashiok, Dream Render
+4 Break the Ice
+2 Culling Ritual
+2 Damping Sphere
+1 Force of Despair
+2 Nihil Spellbomb
+1 Requiting Hex
+1 Sheoldred's Edict
