@@ -85,6 +85,14 @@ spec:
                 name: mtg-metrics-deny
                 port:
                   number: 80
+          # /seat is the session seats' MCP endpoint: in-cluster only, like /sim.
+          - path: /seat
+            pathType: Prefix
+            backend:
+              service:
+                name: mtg-metrics-deny
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:

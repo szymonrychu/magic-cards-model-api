@@ -1,0 +1,383 @@
+"""AI seats as Sessions of the session operator (`AI_SEAT_MODE=session`).
+
+One Session per seat, keyed `seat/<game>/<player>`; the seat uid travels in the prompt only,
+never in the key or the labels. A monitor thread nudges a seat that owes a move and has made
+no tool call, stops the Sessions of finished games, and after a restart stops those with no
+live game and adopts the rest.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from .agent_operator import OperatorClient, secret_token_reader
+from .agent_settings import AgentSettings
+
+logger = logging.getLogger(__name__)
+
+MECHANISM = "session"
+DEFAULT_POOLS = "claude-opus-5-5/low=play-magic-seat,claude-sonnet-5/high=play-magic-seat-sonnet"
+FOLLOWUP = (
+    "The game is not over. Call wait_for_priority and go on until it shows a winner or a draw."
+)
+_KEY_PREFIX = "seat/"
+_ENDED = ("Finished", "Failed")
+
+#: What `probe(game_id, player)` answers.
+OVER, GONE_GAME, OWES, WAITS = "over", "gone", "owes", "waits"
+
+
+def pools_from_env(env: Mapping[str, str]) -> dict[tuple[str, str], str]:
+    """`SEAT_POOLS`: `model/effort=pool` entries, comma separated."""
+    pools = {}
+    for entry in (env.get("SEAT_POOLS") or DEFAULT_POOLS).split(","):
+        pair, _, pool = entry.strip().partition("=")
+        model, _, effort = pair.partition("/")
+        if not (model and effort and pool):
+            raise ValueError(f"SEAT_POOLS entry {entry!r} is not model/effort=pool")
+        pools[(model, effort)] = pool
+    return pools
+
+
+def refusal_for(pools: Mapping[tuple[str, str], str], model: str, effort: str) -> str | None:
+    if (model, effort) in pools:
+        return None
+    allowed = ", ".join(f"{m} at {e}" for m, e in pools)
+    return f"no AI seat pool plays {model} at {effort} effort; use one of: {allowed}"
+
+
+@dataclass
+class _Seat:
+    uid: str
+    game_id: str
+    player: str
+    pool: str
+    started: float
+    item: str | None = None
+    phase: str = "Queued"
+    session: str | None = None
+    nudged: float = 0.0
+    nudges: int = 0
+    stalled: str | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{_KEY_PREFIX}{self.game_id}/{self.player}"
+
+
+class SessionSeats:
+    def __init__(
+        self,
+        client: OperatorClient,
+        pools: Mapping[tuple[str, str], str],
+        *,
+        brief: Callable[[str, str, str], str],
+        probe: Callable[[str, str], str],
+        uid_of: Callable[[str, str], str | None],
+        stall_seconds: float = 180.0,
+        max_nudges: int = 3,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.client = client
+        self.pools = dict(pools)
+        self._brief = brief
+        self._probe = probe
+        self._uid_of = uid_of
+        self._stall = stall_seconds
+        self._max_nudges = max_nudges
+        self._clock = clock
+        self._lock = threading.RLock()
+        self._seats: dict[str, _Seat] = {}
+        self._calls: dict[str, float] = {}
+        self._inflight: dict[str, int] = {}
+        self._bound: dict[str, str] = {}
+        self._stopped: set[str] = set()
+        self._halt = threading.Event()
+
+    # -- the seat's own tool calls ---------------------------------------------
+
+    def bind(self, uid: str, session_uid: str) -> bool:
+        """The first Session to use a seat uid keeps it, and uses no other one."""
+        with self._lock:
+            owner = self._bound.get(uid)
+            if owner is not None:
+                return owner == session_uid
+            if session_uid in self._bound.values():
+                return False
+            self._bound[uid] = session_uid
+            return True
+
+    def is_bound(self, uid: str, session_uid: str) -> bool:
+        with self._lock:
+            return self._bound.get(uid) == session_uid
+
+    def call_started(self, uid: str) -> None:
+        with self._lock:
+            self._calls[uid] = self._clock()
+            self._inflight[uid] = self._inflight.get(uid, 0) + 1
+            seat = self._seats.get(uid)
+            if seat is not None:
+                seat.nudges, seat.stalled = 0, None
+
+    def call_ended(self, uid: str) -> None:
+        with self._lock:
+            self._calls[uid] = self._clock()
+            self._inflight[uid] = max(0, self._inflight.get(uid, 0) - 1)
+
+    def last_call(self, uid: str) -> float | None:
+        with self._lock:
+            return self._calls.get(uid)
+
+    # -- start, status, stop -----------------------------------------------------
+
+    def has(self, uid: str) -> bool:
+        with self._lock:
+            return uid in self._seats
+
+    def start(self, *, uid: str, game_id: str, player: str, agent: AgentSettings) -> dict[str, Any]:
+        """Never raises: a seat that could not be started answers `mechanism: fallback`."""
+        with self._lock:
+            seat = self._seats.get(uid)
+            if seat is not None and seat.stalled is None:
+                return self.status(uid)
+        refused = refusal_for(self.pools, agent.model, agent.effort)
+        if refused is None:
+            seat = _Seat(
+                uid, game_id, player, self.pools[(agent.model, agent.effort)], self._clock()
+            )
+            with self._lock:
+                self._calls.pop(uid, None)
+                self._seats[uid] = seat
+            try:
+                self._send(seat)
+                return self.status(uid)
+            except Exception as exc:  # noqa: BLE001 - reported to the caller, never raised
+                logger.warning("seat session start failed (%s)", type(exc).__name__)
+                refused = f"the agent operator did not take the seat ({type(exc).__name__})"
+                with self._lock:
+                    self._seats.pop(uid, None)
+        return {
+            "uid": uid,
+            "player": player,
+            "role": "seat",
+            "mechanism": "fallback",
+            "state": "not_started",
+            "reason": refused,
+        }
+
+    def status(self, uid: str) -> dict[str, Any] | None:
+        with self._lock:
+            seat = self._seats.get(uid)
+            if seat is None:
+                return None
+            if seat.stalled is not None:
+                state, reason = "stalled", seat.stalled
+            elif uid in self._calls and seat.phase not in _ENDED:
+                state, reason = "thinking", None
+            else:
+                state = "pending"
+                reason = "queued" if seat.phase == "Queued" else "starting"
+            return {
+                "uid": uid,
+                "player": seat.player,
+                "role": "seat",
+                "game_id": seat.game_id,
+                "mechanism": MECHANISM,
+                "state": state,
+                "reason": reason,
+                "session": seat.session,
+                "pool": seat.pool,
+            }
+
+    def stop(self, uid: str) -> bool:
+        with self._lock:
+            seat = self._seats.pop(uid, None)
+            self._calls.pop(uid, None)
+            self._bound.pop(uid, None)
+        if seat is None:
+            return False
+        self._halt_session(seat)
+        return True
+
+    def _halt_session(self, seat: _Seat) -> None:
+        try:
+            if seat.item:
+                self.client.delete_item(seat.pool, seat.item)
+            for session in self.client.sessions(seat.pool):
+                if session.get("key") == seat.key:
+                    self._stop_session(seat.pool, session)
+        except Exception as exc:  # noqa: BLE001 - the monitor's sweep tries again
+            logger.warning("seat session stop failed (%s)", type(exc).__name__)
+
+    def _stop_session(self, pool: str, session: Mapping[str, Any]) -> None:
+        if session["uid"] not in self._stopped:
+            self.client.stop(pool, session["name"])
+            self._stopped.add(session["uid"])
+
+    def _send(self, seat: _Seat) -> None:
+        answer = self.client.send(
+            pool=seat.pool,
+            message_id=f"seat-{uuid.uuid4().hex}",
+            key=seat.key,
+            text=self._brief(seat.uid, seat.game_id, seat.player),
+            followup=FOLLOWUP,
+            labels={"game": seat.game_id},
+        )
+        with self._lock:
+            # `item` means a new Session was queued: the old one's claim on the uid is over.
+            if answer.get("item"):
+                seat.item = answer["item"]
+                seat.phase = "Queued"
+                seat.started = self._clock()
+                self._bound.pop(seat.uid, None)
+            seat.session = answer.get("session") or None
+
+    # -- the monitor -------------------------------------------------------------
+
+    def tick(self) -> None:
+        for pool in dict.fromkeys(self.pools.values()):
+            try:
+                self._tick_pool(pool)
+            except Exception as exc:  # noqa: BLE001 - one pool down must not stop the others
+                logger.warning("seat monitor skipped pool %s (%s)", pool, type(exc).__name__)
+
+    def _tick_pool(self, pool: str) -> None:
+        living: dict[str, Mapping[str, Any]] = {}
+        for session in self.client.sessions(pool):
+            key = session.get("key") or ""
+            if not key.startswith(_KEY_PREFIX) or session["uid"] in self._stopped:
+                continue
+            game_id, _, player = key.removeprefix(_KEY_PREFIX).partition("/")
+            if self._probe(game_id, player) in (OVER, GONE_GAME):
+                self._stop_session(pool, session)
+            elif session.get("phase") not in _ENDED:
+                living[key] = session
+                self._adopt(pool, game_id, player)
+        with self._lock:
+            seats = [seat for seat in self._seats.values() if seat.pool == pool]
+        for seat in seats:
+            self._watch(seat, living.get(seat.key))
+
+    def _adopt(self, pool: str, game_id: str, player: str) -> None:
+        uid = self._uid_of(game_id, player)
+        with self._lock:
+            if uid is not None and uid not in self._seats:
+                self._seats[uid] = _Seat(uid, game_id, player, pool, self._clock())
+
+    def _watch(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
+        state = self._probe(seat.game_id, seat.player)
+        if state in (OVER, GONE_GAME):
+            self.stop(seat.uid)
+            return
+        if session is not None:
+            seat.session, seat.phase = session["name"], session.get("phase", "")
+        elif seat.item and self.client.item_state(seat.pool, seat.item) == "queued":
+            seat.phase = "Queued"
+        else:
+            seat.session, seat.phase = None, "Finished"
+        if state != OWES or seat.stalled is not None or seat.phase == "Queued":
+            return
+        with self._lock:
+            if self._inflight.get(seat.uid):
+                return
+            quiet_since = max(self._calls.get(seat.uid, 0.0), seat.nudged, seat.started)
+            if self._clock() - quiet_since < self._stall:
+                return
+            give_up = seat.nudges >= self._max_nudges
+        if give_up:
+            seat.stalled = f"the seat made no tool call after {seat.nudges} nudges"
+            self._halt_session(seat)
+            return
+        seat.nudges += 1
+        seat.nudged = self._clock()
+        self._send(seat)
+        if not self.has(seat.uid):  # released while the nudge was on its way
+            self._halt_session(seat)
+
+    def run(self, interval: float = 10.0) -> None:
+        self._halt.clear()
+
+        def loop() -> None:
+            while not self._halt.wait(interval):
+                self.tick()
+
+        threading.Thread(target=loop, daemon=True, name="seat-monitor").start()
+
+    def close(self) -> None:
+        self._halt.set()
+
+
+# -- the game, as the monitor reads it ----------------------------------------------
+
+
+def probe_game(game_id: str, player: str) -> str:
+    from . import ai_pregame, player_control
+    from .repository import GameUnloadable
+    from .store import store
+
+    try:
+        with store.locked(game_id) as game:
+            if game.is_over:
+                return OVER
+            if game.in_pregame:
+                return OWES if ai_pregame.obligation(game, {player}) else WAITS
+            paused = store.paused_command(game_id)
+            if paused is not None:
+                actor = paused[2].decision.player
+            else:
+                actor = game.priority.holder if game.priority is not None else None
+            mine = actor is not None and player_control.decider(game, actor) == player
+            return OWES if mine else WAITS
+    except (KeyError, GameUnloadable):
+        return GONE_GAME
+
+
+def seat_uid(game_id: str, player: str) -> str | None:
+    from .store import store
+
+    return next((u for u, name in store.seat_uids(game_id).items() if name == player), None)
+
+
+# -- the process's one instance -------------------------------------------------------
+
+_manager: SessionSeats | None = None
+_manager_lock = threading.Lock()
+
+
+def from_env(env: Mapping[str, str]) -> SessionSeats:
+    from . import seat_brief
+
+    url = (env.get("SESSION_OPERATOR_URL") or "").strip()
+    if not url:
+        raise ValueError("SESSION_OPERATOR_URL is not set")
+    namespace = (env.get("SESSION_NAMESPACE") or "ai").strip()
+    return SessionSeats(
+        OperatorClient(url, namespace, secret_token_reader(namespace)),
+        pools_from_env(env),
+        brief=seat_brief.build,
+        probe=probe_game,
+        uid_of=seat_uid,
+        stall_seconds=float(env.get("SEAT_STALL_SECONDS") or 180),
+        max_nudges=int(env.get("SEAT_MAX_NUDGES") or 3),
+    )
+
+
+def manager() -> SessionSeats:
+    global _manager
+    with _manager_lock:
+        if _manager is None:
+            _manager = from_env(os.environ)
+        return _manager
+
+
+def configure(instance: SessionSeats | None) -> None:
+    global _manager
+    with _manager_lock:
+        _manager = instance
