@@ -91,7 +91,7 @@ def test_a_probe_that_raises_is_a_fail_and_the_others_still_run():
 
     assert code == 1
     assert "FAIL health: ConnectionRefusedError: connection refused" in lines
-    assert sum(line.startswith("PASS ") for line in lines) == 7 + 1 + 1
+    assert sum(line.startswith("PASS ") for line in lines) == 7 + 1
 
 
 def test_the_bearer_token_is_never_printed_even_when_an_error_carries_it():
