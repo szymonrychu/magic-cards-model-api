@@ -431,10 +431,8 @@ def _redact_facedown_card(
     Exile is public - everybody sees a pile exists and roughly what is in it -
     but CR 406.3 lets a card sit there face down (foretell, CR 702.143a), and
     CR 703's face-down rule is the same "no name, no text, no characteristics
-    visible" whoever is looking, except the object's own controller and the
-    admin, who chose (or are owed) the look. `face_up` is already on every
-    card view (`serialize._card_view`); this is the one place that acts on it
-    for a *viewer other than the card's own controller*.
+    visible" whoever is looking, except a player the engine lets look
+    (`serialize.may_look`, which its owner need not be) and the admin.
 
     `exile_pile` (the marker/owner/turn-exiled fact, CR 406.4) is not hidden
     by this - "there is a foretold card in exile, owned by alice" is public;
@@ -442,9 +440,10 @@ def _redact_facedown_card(
     """
     if card.get("face_up", True) or viewer is ADMIN:
         return card
-    owner = card.get("controller") or card.get("owner")
-    if viewer is not None and (owner == viewer or owner in seen):
-        return card
+    if _looks(card, viewer, seen):
+        # An exiled card has no characteristics, so its `name` is blank even to a looker.
+        shown = {key: value for key, value in card.items() if key != "lookers"}
+        return {**shown, "name": shown.get("name") or shown.get("card_name")}
     return {
         "id": card.get("id"),
         "zone": card.get("zone"),
@@ -456,6 +455,10 @@ def _redact_facedown_card(
         "card_name": None,
         "exile_pile": card.get("exile_pile"),
     }
+
+
+def _looks(card: dict[str, Any], viewer: Viewer, seen: frozenset[str]) -> bool:
+    return not ({viewer} | seen).isdisjoint(card.get("lookers") or ())
 
 
 #: What a face-down permanent or spell shows everyone (CR 708.2, CR 708.5).
@@ -488,8 +491,10 @@ def _redact_facedown_object(
 ) -> dict[str, Any]:
     """A battlefield or stack entry: a face-down one of someone else's keeps only its
     face-down characteristics."""
-    if card.get("face_up", True) or viewer is ADMIN or card.get("controller") in seen:
+    if card.get("face_up", True) or viewer is ADMIN:
         return card
+    if _looks(card, viewer, seen):
+        return {key: value for key, value in card.items() if key != "lookers"}
     stub = {key: card[key] for key in _FACE_DOWN_PUBLIC if key in card}
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
 
@@ -758,32 +763,28 @@ def redact_snapshot(snapshot: dict[str, Any], viewer: str) -> dict[str, Any]:
     if face_down:
         exile = list(snapshot.get("exile") or [])
         for entry in face_down:
-            if entry["zone"] == "exile" and viewer not in (entry["controller"], entry["owner"]):
+            if entry["zone"] == "exile":
                 line = exile[entry["index"]]
                 _, mark, host = line.partition(" (attached:")
-                exile[entry["index"]] = f"a face-down card{mark}{host}"
+                seen = viewer in entry.get("lookers", ())
+                exile[entry["index"]] = (
+                    f"{entry['name'] if seen else 'a face-down card'}{mark}{host}"
+                )
         snapshot["exile"] = exile
     return snapshot
 
 
-def _face_down_names(snapshot: dict[str, Any], viewer: Viewer) -> set[str]:
-    """Names only a face-down object of someone else's carries in `snapshot`: face down and
-    shown nowhere on the table."""
-    hidden = {
-        entry["name"]
-        for entry in snapshot.get("face_down") or []
-        if viewer is None or viewer not in (entry["controller"], entry["owner"])
-    }
-    public = _public_names(snapshot) if hidden else ""
-    return {name for name in hidden if name.casefold() not in public}
-
-
-def _mask_names(value: Any, hidden: set[str]) -> Any:
-    if isinstance(value, list):
-        return [_mask_names(item, hidden) for item in value]
-    if isinstance(value, dict):
-        return {key: _mask_names(item, hidden) for key, item in value.items()}
-    return _HIDDEN if isinstance(value, str) and value in hidden else value
+def _went_face_down(entry: dict[str, Any]) -> bool:
+    """Whether the card this row names is the object it put face down: a foretell, or a cast
+    whose spell, the top of the stack, is face down. Another copy shown elsewhere says nothing
+    about this one."""
+    if entry.get("action") == "foretell":
+        return True
+    snapshot = entry.get("snapshot") or {}
+    top = len(snapshot.get("stack") or []) - 1
+    return entry.get("action") == "cast" and any(
+        face["zone"] == "stack" and face["index"] == top for face in snapshot.get("face_down", [])
+    )
 
 
 _HIDDEN_ZONES = {"hand", "library", "sideboard"}
@@ -947,11 +948,8 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
         entry["reasoning"] = None
         if entry.get("action") in (PLAN_ACTION, ADVICE_ACTION):
             entry["detail"] = {"player": detail_player} if detail_player else {}
-    if not own and (hidden := _face_down_names(entry.get("snapshot") or {}, viewer)):
-        entry["detail"] = {
-            key: _mask_names(value, hidden) if key in _BLIND_REFS else value
-            for key, value in (entry.get("detail") or {}).items()
-        }
+    if not own and _went_face_down(entry) and "card" in (entry.get("detail") or {}):
+        entry["detail"] = {**entry["detail"], "card": _HIDDEN}
     detail_notices = (entry.get("detail") or {}).get("notices")
     if detail_notices:
         entry["detail"] = {**entry["detail"], "notices": redact_notices(detail_notices, viewer)}
