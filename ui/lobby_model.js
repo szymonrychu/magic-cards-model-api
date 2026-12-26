@@ -8,32 +8,45 @@
 // opponent's model/effort (server-reported, read-only - see `archivedRow`/
 // `lobbyViewModel` below), and the two uids `handlers.startGame`/`DELETE`
 // need. `seatEntry` builds each `players[]` entry of the create-game
-// request, including the human seat's opt-in buddy (`buddy`), and
+// request, including the human seat's opt-in buddy (`buddy`) and the AI
+// seat's model and effort, and
 // `buddyControlState` says whether a seat's buddy toggle may be used.
 //
-// 2026-09-19 (owner direction, cost cutting): model, effort and thinking
-// budget are no longer a per-game choice. `NewUiPlayer` (the API's request
-// model) carries no field for any of them any more - the server always runs
-// `AgentSettings.default()`, fixed to Sonnet at high effort, for an AI seat
-// and a buddy alike. The picker this module used to build request bodies
-// from (`agentFrom`, `MODEL_SUGGESTIONS`, `EFFORTS`, `DEFAULT_MODEL`,
-// `thinkingTokensAreValid`) is gone with it; `seatEntry` sends `agent`/
-// `buddy_agent` for nothing, ever.
+// An AI seat's model and effort are picked per game from the pairs the server
+// offers (`orderSeatPairs`); a buddy's are a server-side choice.
 
 /** One `players[]` entry of `POST /api/lobby/games`, decided by whether the
  * seat is an AI seat - never by which controls happen to exist on the page.
- * Carries no `agent`/`buddy_agent` (2026-09-19: model is a server-side
- * choice, not a request field). An AI seat carries nothing beyond `ai`
- * itself: the server refuses a buddy on one (`decks_api.NewUiPlayer.buddy`),
- * since it plays through its own uid and never reads advice, so a `buddy`
- * asked for on an AI seat is dropped here rather than sent to be refused. A
- * human seat carries `buddy: true` only when opted in. */
-export function seatEntry({ username, decklistText, ai, buddy }) {
+ * The server refuses a buddy on an AI seat (`decks_api.NewUiPlayer.buddy`)
+ * and a model or effort on a human one, so each is dropped here rather than
+ * sent to be refused. */
+export function seatEntry({ username, decklistText, ai, buddy, model, effort }) {
   const entry = { username, decklist_text: decklistText, ai: Boolean(ai) };
+  if (entry.ai && model && effort) {
+    entry.model = model;
+    entry.effort = effort;
+  }
   if (!entry.ai && buddy) {
     entry.buddy = true;
   }
   return entry;
+}
+
+/** The server's `{model, effort}` pairs in the drop-down's order: opus before
+ * sonnet, high to low. The server's first pair is the default, so read it
+ * before sorting. */
+export function orderSeatPairs(pairs) {
+  const rank = (list, value) => {
+    const at = list.findIndex((item) => value.includes(item));
+    return at === -1 ? list.length : at;
+  };
+  const models = ["opus", "sonnet"];
+  const efforts = ["xhigh", "max", "high", "medium", "low"];
+  return [...pairs].sort(
+    (a, b) =>
+      rank(models, a.model) - rank(models, b.model) ||
+      rank(efforts, a.effort) - rank(efforts, b.effort)
+  );
 }
 
 /** Whether a seat's buddy toggle is usable: never on an AI seat, whatever
