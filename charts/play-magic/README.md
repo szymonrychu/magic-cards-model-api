@@ -20,3 +20,9 @@ Pod start, so restart `mtg-stack` after a change.
 `sessionSeats.enabled=true` runs AI seats as Sessions of the session operator. It adds
 `AI_SEAT_MODE`, the operator URL, the `/seat/mcp` bearer and the guides token on top of
 whatever `env` holds.
+
+`decksRefresh.enabled=true` adds a weekly CronJob (`scripts/decks_publish.py`) that writes the
+refreshed lists to ConfigMap `mtg-decks-live`, mounted as `DECKS_DIR`. A list is replaced only by a
+legal one the engine can play; a list that became illegal gets a `# NOT LEGAL` line and an entry in
+`report.json`. The spellslinger NetworkPolicy must admit pods `app.kubernetes.io/name:
+mtg-decks-refresh`, which also need the Kubernetes API and api.scryfall.com.
