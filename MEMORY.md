@@ -3680,7 +3680,8 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   counts are in memory (one API replica). Env: `SESSION_OPERATOR_URL`,
   `SESSION_NAMESPACE` (ai), `SEAT_POOLS` (`model/effort=pool,...`), `GH_PAT`
   (guides clone for the card), `SEAT_WAIT_SECONDS` (600, kept alive by MCP
-  progress notifications). Pool tokens are read from Secret `<pool>-token` over
+  progress notifications), `SEAT_STALL_ABORT_SECONDS` (1200: owing a move while
+  the game stands, whatever the seat calls). Pool tokens are read from Secret `<pool>-token` over
   the Kubernetes API. No buddy, review or play scripts in this mode yet.
 - 2026-12-26 (S-252, old AI seat path removed): `AI_SEAT_MODE` is `session` or
   `off`; an unknown value stops the process. Gone: `mtg_agent` (driver, wrapper,

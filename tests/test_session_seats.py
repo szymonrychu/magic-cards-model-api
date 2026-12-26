@@ -111,6 +111,7 @@ def test_a_seat_that_calls_once_per_nudge_is_nudged_a_bounded_number_of_times(
         probe=session_seats.probe_game,
         uid_of=session_seats.seat_uid,
         progress=lambda *_: len(operator.posts) if moves else 0,
+        abort_seconds=10**9,  # the other cap, tested below
         clock=lambda: now[0],
     )
     seats.start(uid=uid, game_id=game_id, player=holder, agent=AGENT)
@@ -126,3 +127,43 @@ def test_a_seat_that_calls_once_per_nudge_is_nudged_a_bounded_number_of_times(
     assert len(operator.posts) == 1 + nudges
     assert seats.status(uid)["state"] == "stalled"
     assert operator.stopped == ["session-1"] and operator.sessions == []
+
+
+def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
+    client: TestClient,
+) -> None:
+    """The clock runs from the game's last stored move, a restart included, and a stop
+    that fails is tried again."""
+    game_id = client.post(
+        "/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
+    ).json()["game_id"]
+    holder = client.get(f"/api/games/{game_id}").json()["priority_holder"]
+    operator = FakeOperator()
+    operator.sessions = [
+        {"name": "s1", "uid": "u1", "key": f"seat/{game_id}/{holder}", "phase": "Running"}
+    ]
+    moved = session_seats.moved_at_of(game_id)
+    now = [moved + 1190]
+    seats = session_seats.SessionSeats(
+        OperatorClient(
+            "http://operator", "ai", lambda pool: operator.token, httpx.MockTransport(operator)
+        ),
+        {("claude-opus-5-5", "low"): POOL},
+        brief=build,
+        probe=session_seats.probe_game,
+        uid_of=session_seats.seat_uid,
+        wall=lambda: now[0],
+    )
+    uid = session_seats.seat_uid(game_id, holder)
+    seats.call_started(uid)  # a call in flight does not save it
+    seats.tick()
+    assert seats.status(uid)["state"] == "thinking"
+
+    now[0] = moved + 1201
+    stop = seats.client.stop
+    seats.client.stop = lambda *_: (_ for _ in ()).throw(httpx.ConnectError("down"))
+    seats.tick()
+    assert seats.status(uid)["state"] == "stalled" and operator.stopped == []
+    seats.client.stop = stop
+    seats.tick()
+    assert operator.stopped == ["s1"] and operator.posts == []
