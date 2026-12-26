@@ -30,6 +30,18 @@ Two calls, and nothing in between:
 Cross the windows you cannot act in with one `pass_until` to a destination (it can
 `stop_on_stack`). Calling `pass` one priority at a time is the wrong move.
 
+A run does not stop for combat unless you say so:
+
+- `stop_when_attacked=true` stops it at your declare-blockers step. Without it you will block
+  nothing and take the whole attack (CR 509.1).
+- `stop_when_you_can_attack=true` stops it at your declare-attackers step. It will stop you
+  every turn on a run aimed past combat; leaving it off means "I am not attacking this turn":
+  you attack with nothing that turn (CR 508.1).
+- Naming the step you are already in means its NEXT occurrence.
+
+How you pass is information: holding priority with mana up represents a trick, and passing
+every window says you have nothing.
+
 Every answer already carries the board (`battlefield_digest`), your legal actions with costs
 and target candidates, and `recent_log`. Do not call `battlefield_state` or `game_log` for
 what you were just handed; use them only for graveyards, exile, a card's text, or a list
