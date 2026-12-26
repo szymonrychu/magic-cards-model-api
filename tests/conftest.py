@@ -201,6 +201,17 @@ def _already_credentialled(url: str, params: object, body: object) -> bool:
 
 
 @pytest.fixture(autouse=True)
+def _no_global_orphan_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Entering any `TestClient(app)` starts the app again, and each start sweeps
+    the shared store for sim games the process-global manager does not know. A
+    daemon thread left by an earlier test does that in the middle of a later one
+    and deletes its match; in production the app starts once per process."""
+    from magic_cards_model_api.sim import server as sim_server
+
+    monkeypatch.setattr(sim_server.claude, "sweep_orphans", lambda: [])
+
+
+@pytest.fixture(autouse=True)
 def _harness_credential(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """The test harness's own credential, presented on any mutating
     game-scoped request that carries none.

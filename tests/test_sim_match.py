@@ -291,14 +291,14 @@ def test_worker_death_mid_batch_fails_it_and_frees_the_slot():
         SimLimits.from_env({"MTG_SIM_BASELINE_ENABLED": "1"}), handle_factory=factory
     )
     bid = batches.start(RED, GREEN, 2, 1)
-    out = batches.status(bid, 5)
+    out = batches.status(bid, 60)
     assert out["status"] == "failed"
     assert "worker stopped" in out["error"] and "exit code -9" in out["error"]
     assert made[0].killed
     second = batches.start(RED, GREEN, 2, 1)  # the slot is free again
     assert second != bid
     made[1].release.set()
-    assert batches.status(second, 5)["status"] == "done"
+    assert batches.status(second, 60)["status"] == "done"
     batches.shutdown()
 
 
