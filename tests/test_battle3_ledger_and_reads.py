@@ -89,7 +89,7 @@ def test_an_imprinted_card_records_the_turn_it_was_exiled(client, game):
     board = state(client, game)
     (pile,) = [card["exile_pile"] for card in board["exile_pile"]]
     assert pile["marker"] == "imprinted", pile
-    assert pile["turn_exiled"] == board["turn_number"], pile
+    assert pile["turn_exiled"] == board["turns_taken"], pile
 
 
 def test_a_hidden_away_card_records_the_turn_it_was_exiled(client, game):
@@ -106,7 +106,7 @@ def test_a_hidden_away_card_records_the_turn_it_was_exiled(client, game):
     board = state(client, game)
     (pile,) = [card["exile_pile"] for card in board["exile_pile"]]
     assert pile["marker"] == "hideaway", pile
-    assert pile["turn_exiled"] == board["turn_number"], pile
+    assert pile["turn_exiled"] == board["turns_taken"], pile
 
 
 # -- B3-15: the zone a card was cast from --------------------------------------
@@ -150,7 +150,9 @@ def test_a_permission_cast_logs_the_exile_it_was_cast_from(client, game):
         f"/api/games/{game}/actions/plot",
         json={"player": "alice", "card": "Slickshot Show-Off", "mana_sources": mountains},
     )
-    store.get(game).turn.turn_number += 1  # CR 702.170d: castable on a later turn
+    turn = store.get(game).turn
+    turn.turn_number += 1
+    turn.turns_taken += 1  # CR 702.170d: castable on a later turn
     exiled = find(state(client, game)["exile"], "Slickshot Show-Off")["id"]
 
     cast = client.post(

@@ -171,13 +171,13 @@ class PatchCard(RequestModel):
     damage: int | None = None
     summoning_sick: bool | None = None
     counters: dict[str, int] | None = None
-    """Counter kind (e.g. "+1/+1", "loyalty") -> count to set."""
+    """Counter kind -> count to set; any name is accepted (e.g. "+1/+1", "chorus"; CR 122.1)."""
 
 
 class PatchPlayer(RequestModel):
     life: int | None = None
     counters: dict[str, int] | None = None
-    """Counter kind (e.g. "poison", "energy") -> count to set."""
+    """Counter kind -> count to set; any name is accepted (e.g. "poison", "energy", "rad")."""
 
 
 class ManaPoolUpdate(RequestModel):
@@ -2295,6 +2295,8 @@ class ExilePileView(BaseModel):
     marker: str
     owner: str | None = None
     turn_exiled: int | None = None
+    """Comparable with the state's `turns_taken` (every player's turns counted);
+    only a `foretold` card is stamped with `turn_number`."""
     linked_permanent_id: str | None = None
     """The permanent this card was exiled *with* - imprint, hideaway. Absent
     for every marker that links nothing, and a lookup that may find nothing

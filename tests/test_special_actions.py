@@ -30,21 +30,23 @@ def seats_for(client, game_id: str) -> dict[str, str]:
 
 
 def _bump_turn(game_id: str) -> None:
-    """Move the turn counter forward a turn, directly on the engine's own
-    `Turn` object (`turn_number` is a plain mutable field - see
+    """Move both turn counters forward a turn, directly on the engine's own
+    `Turn` object (plain mutable fields - see
     `machines/turn.py`) - the same "reach past the API, straight into the
     live engine object" already used for setup in `test_visibility.py`.
 
     Plot and foretell are only castable "on a later turn" (CR 702.170d, and
-    foretell's own equivalent) - a fact the engine reads off `turn_number`,
-    not off the number of `pass-priority`/`advance` calls made - so bumping
-    it directly is a legitimate, non-mocking way to set up "some later turn"
-    without re-driving the whole turn machine through the API one priority
-    pass at a time.
+    foretell's own equivalent) - a fact the engine reads off `turns_taken`
+    (plot) or `turn_number` (foretell), not off the number of
+    `pass-priority`/`advance` calls made - so bumping them directly is a
+    legitimate, non-mocking way to set up "some later turn" without
+    re-driving the whole turn machine through the API one priority pass at a
+    time.
     """
     game = store.get(game_id)
     assert game is not None and game.turn is not None
     game.turn.turn_number += 1
+    game.turn.turns_taken += 1
 
 
 def test_suspending_living_end_exiles_it_with_three_time_counters(client, game):
