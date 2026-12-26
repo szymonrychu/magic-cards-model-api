@@ -437,9 +437,14 @@ def test_wait_streams_heartbeats_and_returns_over_http(monkeypatch, fake_registr
         claude_manager.reap()
 
     seen: list[tuple[float, str | None]] = []
+    # Conceded once three reports have arrived, however long the client took to
+    # connect: the match stays live exactly as long as the heartbeats need.
+    conceder = threading.Thread(target=concede)
 
     async def on_progress(progress, total, message):
         seen.append((progress, message))
+        if len(seen) == 3:
+            conceder.start()
 
     async def drive(url: str) -> Any:
         http = httpx2.AsyncClient(headers={"Authorization": "Bearer t0k"}, timeout=30)
@@ -448,13 +453,9 @@ def test_wait_streams_heartbeats_and_returns_over_http(monkeypatch, fake_registr
                 "sim_match_claude_wait", {"match_id": match_id}, progress_callback=on_progress
             )
 
-    timer = threading.Timer(1.0, concede)
     with progress_app(monkeypatch, server, manager, claude=claude_manager) as url:
-        timer.start()
-        try:
-            result = asyncio.run(drive(url))
-        finally:
-            timer.join()
+        result = asyncio.run(drive(url))
+    conceder.join(10)
     assert not result.is_error
     assert len(seen) >= 3
     assert seen[0][1] is not None and seen[0][1].startswith("waiting:")
