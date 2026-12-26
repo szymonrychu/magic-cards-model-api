@@ -20,6 +20,7 @@ swap for an `httpx` call with no change to the caller.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -36,8 +37,9 @@ router = APIRouter(prefix="/api", tags=["decks"])
 
 #: `decks/*.txt`, the same bundled decklists `serve.py --deck`/`--match` read
 #: from, sitting at the repo root next to `pyproject.toml` (three parents up
-#: from this file: `src/magic_cards_model_api/api_decks.py`).
-DECKS_DIR = Path(__file__).resolve().parents[2] / "decks"
+#: from this file: `src/magic_cards_model_api/api_decks.py`). `DECKS_DIR` in
+#: the environment points it at lists from outside the image.
+DECKS_DIR = Path(os.environ.get("DECKS_DIR") or Path(__file__).resolve().parents[2] / "decks")
 
 
 class BundledDecksResponse(BaseModel):
@@ -89,10 +91,10 @@ def list_bundled_decks() -> dict[str, Any]:
 @router.get("/decks/{name}", response_model=BundledDeckText, response_model_exclude_unset=True)
 def bundled_deck_text(name: str) -> dict[str, Any]:
     """One bundled decklist's raw text, so the UI can preview or edit it
-    before starting a game. `name` is resolved strictly inside `DECKS_DIR` -
-    no `..` escape - since this is a bare filename off a URL path."""
-    candidate = (DECKS_DIR / name).resolve()
-    if candidate.parent != DECKS_DIR.resolve() or not candidate.is_file():
+    before starting a game. `name` must be a bare filename, since it comes off
+    a URL path; a symlinked list (a mounted ConfigMap) is still served."""
+    candidate = DECKS_DIR / name
+    if Path(name).name != name or not candidate.is_file():
         raise KeyError(f"no bundled deck {name!r}")
     return {"name": name, "text": candidate.read_text()}
 

@@ -20,6 +20,12 @@ prompt to run by hand in another terminal - the game is fully playable either
 way. See `ai_seat.py` and `src/magic_cards_model_api/docs/ai_seat_brief.md` for
 the mechanism and the brief the agent is given.
 
+`DECKS_DIR` in the environment serves the bundled lists from another directory,
+so they can change without a new image. `uv run python scripts/decks_refresh.py`
+(no login) pulls the last two weeks of Modern lists from spellslinger
+statistics, writes them with a dated report to `decks-refresh/`, and lists
+changed decks, banned cards and cards the engine does not handle. `--playable-only` writes only the lists the engine can play.
+
 ### The play screen
 
 The board is laid out the way MTGO and Arena lay it out: the opponent on top,
@@ -721,7 +727,7 @@ environment, no database and a memory cap.
   left); batches do not use the sandbox slot. `support_status` is `ok`, `pending` (not checked yet) or
   `unavailable` (lookup failed), and then `support_note` says results are not reliable. Caveats: the baseline plays weakly, so rates say
   little about real matchups, and a baseline game measured 85-140 s on the small fixture
-  decks, and the bundled 45c_aggro vs 45c_control finished 0 of 10 games in 300 s (about 0.55 s
+  decks, and a bundled aggro vs control pair finished 0 of 10 games in 300 s (about 0.55 s
   per step). The default wall-clock cap is 1500 s (about 25 min, `MTG_SIM_MATCH_WALL_S`,
   configurable by env; owner decision Q7), so 10 games normally finish and the chat polls
   `sim_match_status` meanwhile; slow decks can still hit the cap: status `capped` returns the
@@ -1011,7 +1017,7 @@ Deploy and smoke owner: the mtg-sim-retro session (T-201 decision 559).
   and cached to disk under `.scryfall-cache/` (`MCM_CACHE_DIR` moves it), so a
   card is fetched once. Before the network, the engine's scenario-test pool at
   `../magic-cards-model/tests/fixtures/cards` is read - read-only, never
-  written - which covers all but one card of every deck in `decks/` and takes
+  written - which covers most cards of the decks in `decks/` and takes
   a cold-cache decklist validation from ~35 seconds to instant.
   `MCM_FIXTURE_CARDS_DIR` points that elsewhere; an empty value turns it off,
   and a missing directory just means the network again.

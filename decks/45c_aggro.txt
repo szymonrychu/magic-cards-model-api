@@ -1,37 +1,32 @@
-# 45c aggro - pilot Pleyboy, 2026-08-29, source videre-58655679
+# 45c aggro - pilot Tetsubou, 2026-12-23, source mtgtop8-926910
 # mainboard 60, sideboard 15
-3 Phelia, Exuberant Shepherd
-4 Territorial Kavu
-4 Scion of Draco
-4 Lightning Bolt
-2 Arena of Glory
-4 Flooded Strand
+4 Bloodstained Mire
+1 Elegant Parlor
+4 Marsh Flats
 1 Mountain
-1 Plains
-1 Temple Garden
+1 Overgrown Tomb
+2 Sacred Foundry
+1 Steam Vents
+1 Swamp
+1 Underground Mortuary
+1 Watery Grave
 4 Wooded Foothills
-2 Steam Vents
-1 Thundering Falls
-4 Arid Mesa
-1 Indatha Triome
-4 Leyline Binding
-2 Consign to Memory
-4 Quantum Riddler
-1 Blood Crypt
-4 Leyline of the Guildpact
-1 Lush Portico
-1 Teferi, Time Raveler
+1 Zagoth Triome
+4 Doorkeeper Thrull
+4 Kroxa, Titan of Death's Hunger
 4 Ragavan, Nimble Pilferer
+4 Scion of Draco
+4 Territorial Kavu
+2 Fatal Push
+4 Lightning Bolt
 3 Stubborn Denial
+1 Winternight Stories
+4 Leyline Binding
+4 Leyline of the Guildpact
 
-Sideboard
-1 Rest in Peace
-2 Wrath of the Skies
+4 Consign to Memory
+2 High Noon
 3 Mystical Dispute
-1 Wear/Tear
-2 Obsidian Charmaw
-1 Containment Priest
-2 Consign to Memory
-1 Teferi, Time Raveler
-1 Brotherhood's End
-1 High Noon
+2 Strategic Betrayal
+1 Wear // Tear
+3 Wrath of the Skies
