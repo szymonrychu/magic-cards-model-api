@@ -14,7 +14,7 @@ import time
 from . import auto, game, server
 from .page import Page
 
-DECKS = ("boros_energy.txt", "dimir_frog.txt", "7")
+DECKS = ("boros_energy.txt", "dimir_control.txt", "7")
 
 
 def main(argv: list[str]) -> int:

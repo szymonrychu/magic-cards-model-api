@@ -17,7 +17,7 @@ Screenshots are in `.play/shots/`.
 
     mise run play:up
     p() { uv run python -m scripts.play "$@"; }
-    p new                                  # boros_energy vs dimir_frog, seed 7
+    p new                                  # boros_energy vs dimir_control, seed 7
     p new izzet_prowess.txt eldrazi_ramp.txt 3
     p state                                # the board in about 10 lines
     p click "Marsh Flats"                  # card name, button text, data-testid or card id
