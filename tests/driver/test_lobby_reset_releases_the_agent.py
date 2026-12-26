@@ -106,8 +106,16 @@ def world(tmp_path, monkeypatch):
     registry = ai_seat.AiSeatRegistry()
     monkeypatch.setattr(ai_seat, "registry", registry)
 
+    before = set(threading.enumerate())
     with game_client:
         yield game_client, driver_client, agent_state, memory
+        # The driver's background threads (handover, AI review) talk to the game
+        # server through a fresh `TestClient(game_app)`, which starts the app and
+        # sweeps sim games: left running, one deletes a later test's match.
+        for thread in set(threading.enumerate()) - before:
+            if thread.name.startswith("driver-"):
+                thread.join(30)
+                assert not thread.is_alive(), f"{thread.name} outlived the test"
 
 
 def boot(client: TestClient, *, seed: int) -> dict[str, Any]:

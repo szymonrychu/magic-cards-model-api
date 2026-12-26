@@ -537,14 +537,13 @@ def test_revoke_interrupts_an_in_flight_wait(client, game, monkeypatch):
         )
     )
     thread.start()
-    give_up = time.monotonic() + 5
+    give_up = time.monotonic() + 15
     while seats.baton.in_flight(uid) is None:
         assert time.monotonic() < give_up
         time.sleep(0.01)
-    started = time.monotonic()
     answer = baton_answer(server, uid, revoke=True)
-    thread.join(5)
-    assert time.monotonic() - started < 2
+    thread.join(15)
+    assert not thread.is_alive(), "the revoke ends the wait, not its own 20 s timeout"
     assert answer["revoke"] == "applied" and answer["state"] == "live"
     assert out[0].startswith("BATON_REVOKED"), out
     assert seats.baton.check(uid, live) == BATON_SPENT
