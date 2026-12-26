@@ -773,12 +773,10 @@ class AiSeatRegistry:
         """A seat as a Session of the agent operator, whatever `AI_SEAT_MODE` is: the lobby's
         in session mode, a simulator match's opponent always."""
         try:
-            if role != ROLE_SEAT:
-                raise ValueError("there is no buddy for session seats yet")
             manager = session_seats.manager()
             if manager.has(uid) and manager.status(uid)["state"] != "stalled":
                 return manager.status(uid)
-            status = manager.start(uid=uid, game_id=game_id, player=player, agent=agent)
+            status = manager.start(uid=uid, game_id=game_id, player=player, agent=agent, role=role)
         except ValueError as exc:
             status = {
                 "uid": uid,
@@ -796,12 +794,24 @@ class AiSeatRegistry:
             else:
                 self._unavailable.pop(uid, None)
                 self._fallbacks.pop(uid, None)
-                match_metrics.dispatched(game_id, uid, session_seats.MECHANISM)
+                if role == ROLE_SEAT:
+                    match_metrics.dispatched(game_id, uid, session_seats.MECHANISM)
                 note = f"started as an agent session in pool {status['pool']}"
         from . import audit  # lazy: ai_seat is imported by modules audit imports
 
         audit.record(game_id, "ai_seat", player=player, note=note, role=role)
         return status
+
+    def start_after_game(self, game_id: str) -> None:
+        """The finished game's after-game Sessions (`SessionSeats.start_after`)."""
+        with contextlib.suppress(ValueError):  # no session operator configured
+            session_seats.manager().start_after(game_id)
+
+    def after_game_pending(self, game_id: str) -> bool:
+        try:
+            return session_seats.manager().after_pending(game_id)
+        except ValueError:
+            return False
 
     def _session(self, uid: str) -> session_seats.SessionSeats | None:
         """The session-seat manager when it holds `uid`, in any mode."""

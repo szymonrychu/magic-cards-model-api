@@ -92,7 +92,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from . import ai_pregame, ai_seat, audit, k8s_seats
+from . import ai_pregame, ai_seat, audit, k8s_seats, session_seats
 from .repository import RECENT_RECORDS_WINDOW, GameUnloadable
 from .store import known_players, store
 from .visibility import SIM_OWNER
@@ -274,6 +274,12 @@ def retire_game(game_id: str) -> dict[str, Any]:
     kubernetes mode never got one.
     """
     watcher_stopped = ai_pregame.stop(game_id)
+    if (
+        ai_seat.ai_seat_mode() == session_seats.MECHANISM
+        and store.ai_players(game_id)
+        and store.owner_user_id(game_id) != SIM_OWNER
+    ):
+        ai_seat.registry.start_after_game(game_id)
     finishing = _finishing(game_id)
     human_reviews = _start_human_seat_reviews(game_id)
     covered: dict[str, Any] = {
@@ -607,6 +613,8 @@ def post_game_work(game_id: str) -> bool:
         return False
     if game is None or not game.is_over:
         return False
+    if ai_seat.registry.after_game_pending(game_id):
+        return True
     rows = _followup_rows(game_id)
     if not _followup_running(game_id, rows) and not any(
         ai_seat.registry.finishing(uid) for uid, _, _ in _runner_uids(game_id)

@@ -1,4 +1,5 @@
-"""The seat tools over HTTP, mounted at `/seat` (endpoint `/seat/mcp`) for session seats.
+"""The seat tools over HTTP, mounted at `/seat` (endpoint `/seat/mcp`) for session seats and
+buddies, and the post-game review's own two tools at `/seat/review/mcp` (`session_review`).
 
 The same tools as `mcp.py`, behind their own bearer token (`SEAT_MCP_TOKEN`). Only the MCP
 gateway of the session operator holds it, and names the calling Session in
@@ -22,18 +23,17 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 
-from . import session_seats
+from . import session_review, session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
 from .visibility import SIM_OWNER
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
-#: Tools a session seat does not have: the seat pair and the play scripts.
+#: Tools no session has: the seat pair and the play scripts.
 REMOVED_TOOLS = (
     "pass_baton",
     "await_baton",
-    "stage_advice",
     "stage_script",
     "run_script",
     "list_scripts",
@@ -99,14 +99,16 @@ def _spell_players(uid: str, arguments: dict[str, Any]) -> dict[str, Any]:
 Guard = Callable[[str, Any], Awaitable[str | Callable[[], None]]]
 
 
-async def _session_guard(uid: str, context: Any) -> str | Callable[[], None]:
-    """A session seat: the uid is bound to the first Session that uses it."""
+async def _session_guard(
+    uid: str, context: Any, known: Callable[[str], bool] = _is_seat_uid
+) -> str | Callable[[], None]:
+    """A session seat: the uid, or a ticket, is bound to the first Session that uses it."""
     session_uid = (context.headers or {}).get(SESSION_UID_HEADER)
     if not session_uid:
         return "refused: this server answers agent sessions only"
     manager = session_seats.manager()
     if not manager.is_bound(uid, session_uid):
-        if not await asyncio.to_thread(_is_seat_uid, uid):
+        if not await asyncio.to_thread(known, uid):
             return "refused: unknown player_uid"
         if not manager.bind(uid, session_uid):
             return "refused: that player_uid does not belong to this session"
@@ -115,12 +117,16 @@ async def _session_guard(uid: str, context: Any) -> str | Callable[[], None]:
 
 
 def build_seat_server(
-    seats: Seats, *, wait_seconds: float, guard: Guard = _session_guard
+    seats: Seats,
+    *,
+    wait_seconds: float,
+    guard: Guard = _session_guard,
+    removed: tuple[str, ...] = (*REMOVED_TOOLS, "stage_advice"),
 ) -> MCPServer:
     """The seat tools, every call admitted by `guard` on its `player_uid`; a tool added later
     with no `player_uid` argument is open."""
     server = build_server(seats, idle_reissue_seconds=wait_seconds)
-    for name in REMOVED_TOOLS:
+    for name in removed:
         server.remove_tool(name)
     seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
     call = server.call_tool
@@ -138,6 +144,24 @@ def build_seat_server(
             return await call(name, {**arguments, "player_uid": uid}, context)
         finally:
             beat.cancel()
+            admitted()
+
+    server.call_tool = guarded  # type: ignore[method-assign]
+    return server
+
+
+def _ticketed(server: MCPServer, known: Callable[[str], bool]) -> MCPServer:
+    """Every call of `server` names a ticket `known` to this server, bound to one Session."""
+    call = server.call_tool
+
+    async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        ticket = str(arguments.get("ticket") or "").strip()
+        admitted = await _session_guard(ticket, context, known)
+        if isinstance(admitted, str):
+            return _refused(admitted.replace("player_uid", "ticket"))
+        try:
+            return await call(name, {**arguments, "ticket": ticket}, context)
+        finally:
             admitted()
 
     server.call_tool = guarded  # type: ignore[method-assign]
@@ -187,16 +211,30 @@ class ToolMount:
 
         return run
 
+    def _servers(self) -> dict[str, MCPServer]:
+        """The servers of this mount by endpoint path; `/mcp` also answers any other path."""
+        return {"/mcp": self._build()}
+
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:
-        starlette_app = self._build().streamable_http_app(
-            stateless_http=True,
-            json_response=False,
-            streamable_http_path="/mcp",
-            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
-        )
-        async with starlette_app.router.lifespan_context(starlette_app):
-            self._current = SimAuth(starlette_app, self._token, self._disabled)
+        apps = {
+            path: server.streamable_http_app(
+                stateless_http=True,
+                json_response=False,
+                streamable_http_path=path,
+                transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+            )
+            for path, server in self._servers().items()
+        }
+
+        async def route(scope: Any, receive: Any, send: Any) -> None:
+            path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
+            await apps.get(path, apps["/mcp"])(scope, receive, send)
+
+        async with contextlib.AsyncExitStack() as stack:
+            for app in apps.values():
+                await stack.enter_async_context(app.router.lifespan_context(app))
+            self._current = SimAuth(route, self._token, self._disabled)
             try:
                 yield
             finally:
@@ -212,10 +250,18 @@ class SeatMount(ToolMount):
 
     @staticmethod
     def _server() -> MCPServer:
-        server = build_seat_server(seats_client(), wait_seconds=wait_seconds())
+        server = build_seat_server(
+            seats_client(), wait_seconds=wait_seconds(), removed=REMOVED_TOOLS
+        )
         for tool in server._tool_manager.list_tools():
             tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}
         return server
+
+    def _servers(self) -> dict[str, MCPServer]:
+        review = _ticketed(
+            session_review.build_server(), lambda t: session_review.game_of(t) is not None
+        )
+        return {**super()._servers(), "/review/mcp": review}
 
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:

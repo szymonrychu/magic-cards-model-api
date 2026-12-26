@@ -62,14 +62,18 @@ def _cards(decklist_text: str) -> str:
         return ""
 
 
-def build(uid: str, game_id: str, player: str) -> str:
+BRIEFS = {"seat": "seat_session_brief.md", "advisor": "buddy_session_brief.md"}
+
+
+def build(uid: str, game_id: str, player: str, role: str = "seat") -> str:
     from .store import store
 
     opponents = [name for name in store.seat_uids(game_id).values() if name != player]
     decklist = (store.decklists(game_id) or {}).get(player) or ""
+    owner = "Your" if role == "seat" else f"{player}'s"
     rules = (
         importlib.resources.files("magic_cards_model_api")
-        .joinpath("docs", "seat_session_brief.md")
+        .joinpath("docs", BRIEFS[role])
         .read_text()
     )
     return "\n\n".join(
@@ -78,7 +82,7 @@ def build(uid: str, game_id: str, player: str) -> str:
             rules.format(
                 uid=uid, game_id=game_id, player=player, opponent=", ".join(opponents) or "-"
             ),
-            f"## Your decklist\n\n```\n{decklist.strip()}\n```" if decklist else "",
+            f"## {owner} decklist\n\n```\n{decklist.strip()}\n```" if decklist else "",
             _cards(decklist) if decklist else "",
         )
         if part
