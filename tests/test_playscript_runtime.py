@@ -1722,19 +1722,26 @@ def test_a_decision_for_this_seat_while_waiting_for_own_priority_ends_the_run(
 def capped_fetch(
     client: TestClient, board: str, monkeypatch: pytest.MonkeyPatch, script: dict[str, Any]
 ) -> tuple[Seats, dict[str, Any]]:
-    """The fetch activated with nobody passing for bob, so the run hits its
-    time cap waiting for the ability to resolve."""
+    """The fetch activated with nobody passing for bob, cut off the way the time
+    cap cuts it once the run is waiting on bob. A wall-clock cap short enough for
+    a test can expire before a loaded machine has made the first move."""
     alice = seat_uid(board, "alice")
     register(client, board, alice, script)
     strand_board(client, board)
     seats = wired(monkeypatch, board)
     seat, _ = hooked_seat(seats, alice)
+
+    def waiting_on_bob() -> bool:
+        view = state(client, board)
+        return bool(view["stack"]) and view["priority_holder"] == "bob"
+
     result = run_script(
         seat,
         script_id=script["id"],
         reasoning=REASONING,
         corpora=seats.script_corpora,
-        max_seconds=0.5,
+        max_seconds=30,
+        should_stop=waiting_on_bob,
     )
     assert result.finished is False, result.to_dict()
     return seats, result.resume
@@ -1830,13 +1837,13 @@ def test_resume_after_the_start_record_is_refused_when_the_turn_moved(
     add_card(client, board, "Island", "alice", "hand")
     seats = wired(monkeypatch, board)
 
-    def slow_start(method: str, path: str, body: Any) -> None:
-        if method == "POST" and path.endswith("/script-runs") and body.get("phase") == "start":
-            time.sleep(0.4)
-
-    seat, _ = hooked_seat(seats, alice, after=slow_start)
+    seat, _ = hooked_seat(seats, alice)
     capped = run_script(
-        seat, script_id="drop", reasoning=REASONING, corpora=seats.script_corpora, max_seconds=0.3
+        seat,
+        script_id="drop",
+        reasoning=REASONING,
+        corpora=seats.script_corpora,
+        should_stop=lambda: bool(started(board)),
     )
     assert capped.finished is False, capped.to_dict()
     token = capped.resume
