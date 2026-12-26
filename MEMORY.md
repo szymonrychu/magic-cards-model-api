@@ -3494,4 +3494,182 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-11-12 T-123 Q8=A: `MTG_SIM_TOKEN` is an internal token the hive generates itself (`openssl rand -hex 32`), applied to Secret `mtg-sim` and set as a plain preset env (`{"value": ..., "expand": false}`), not an agents-vault entry. Why: agents cannot create vault entries and the user chose not to; the user accepted the value being readable in preset views and the orchestrator database as an exception to the secrets model. Rotation: new Secret value, restart mtg-stack, re-patch both presets, recreate sessions.
 - 2026-11-12 T-156 per-seat model and effort: Claude seats take model/effort per call (sim `sim_match_claude_start` model, effort, seat_a, seat_b; lobby `NewUiPlayer.model`/`effort`, AI seats only), validated against `MTG_SIM_CLAUDE_MODELS` and the `Effort` Literal, defaults `claude-opus-5-5` / `low` (sim env `MTG_SIM_CLAUDE_MODEL`/`MTG_SIM_CLAUDE_EFFORT`; lobby via prod `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT` in deploy/k8s/50-deployment.yaml, was opus-5/medium). Reverses the 2026-09-19 "no agent field" rule for model and effort only (the `agent` object, thinking budget and buddy settings stay deployment choices). `ai-seat/start` now restarts a seat with its recorded settings instead of always the current default, so a restart keeps the seat's choice (cost: an old game restarts on the model it was created with). `boot_decklist_game` takes an optional `agents` map for this.
 - 2026-11-12 T-156 review fix: `ai-seat/start` reuses the seat's recorded model/effort (user decision Q2), so old games keep their stored settings, including an expensive one chosen earlier; noted in README. The `NewUiPlayer` model allow-list is `decks_api.ALLOWED_SEAT_MODELS`, read once at import so a bad `MTG_SIM_*` env fails at startup instead of a per-request 422. The baseline guard in `BatchManager.start` and `SandboxManager.new(mode="play")` is covered by `test_batches_are_refused_while_the_baseline_is_off` and `test_play_mode_is_refused_while_the_baseline_is_off`.
-- 2026-11-12 T-157: `PATCH /api/games/{id}/cards/{card}` and `.../players/{name}` accept a counter of any name (`engine_api.parse_counter_kind`). It used to refuse every name outside the engine's `Counter` enum, so `sim_import_mtgo_log` died on Malcolm, Alluring Scoundrel's chorus counter ("unknown counter kind 'chorus'"). Why open and not one more string: CR 122.1 makes a counter's name its identity and the engine already keys counters by `Counter | str`. Only a name that cannot be printed on a card is refused (400): empty, over 40 characters, or outside letters, digits, single spaces and `+ / ' -`. Names are trimmed and lower-cased like the oracle readers key them; the enum names still come back as the enum. Tests: `tests/test_patch_named_counters.py`.
+- 2026-11-12 T-156 seat-blind MTGO review. The MTGO log is a public record (draws unnamed, hand cards named only when cast, played, discarded or revealed), so the leak was in the converter: `_Converter.source_card` put every card the target turn uses into its owner's setup hand, naming the opponent's future plays at the start of the turn. `sim_import_mtgo_log(player=...)` now keeps the opponent's not-yet-public hand cards out of the setup and adds each with an `add_card` step (new: `add_card` takes a `label`, registered like a spec label) right before the step that plays or casts it; cards from an earlier full-hand reveal (still held) or bounced to hand stay in the setup. Why materialise instead of refusing the turn: the scenario must still replay the opponent's logged actions, and a mid-script add with a label is a small, general sandbox change. Without `player` nothing changes. `sim_review_mtgo_log(log_text, player)` (`sim/review_mtgo.py`) is pure code (no worker, no slot): a per-turn timeline in log order with line numbers, reminder text dropped, `opp_known_hand` per turn, unmapped lines flagged; opponent lines moving cards into or out of hidden zones lose their names and export headers lose their text (the PDBot `[League]` line names both decks, which a player does not see). Life totals are not derivable from MTGO logs, so the timeline has none. The review itself is done by the chat agent from the guide in INSTRUCTIONS and the README (decision Q4=A).
+- 2026-11-12 T-158 board-photo advice tools. `sim_snapshot`/`sim_restore` (worker ops in the sandbox's own worker, `SandboxGame.snapshot/restore`) save `engine_api.copy_game` of the stored game AND a deepcopy of `store.paused_command`, and restore puts a fresh `copy_game` back with `store.replace` plus `store_paused_command`/`clear_paused_command` under `store.locked`. Why the paused command: a pending decision lives in the store's paused slot, not in the `Game` (a paused command leaves the stored game untouched), so a game-only copy would lose it. Ids `s1`, `s2`...; a reused label replaces its snapshot so the agent can keep naming lines without hitting the cap (`MTG_SIM_MAX_SNAPSHOTS`, default 16); board mode only (play mode would let the chat rewind against the baseline, and play mode is being retired). Restore appends an empty audit record; board mode never reads the log, so it is accepted.
+- 2026-11-12 T-158 verified on the engine: a player who draws from an empty library loses at the draw step (bob wins at alice's draw; `test_drawing_from_an_empty_library_loses_the_game`). Sandbox libraries start empty, so `SpecPlayer.library_filler {name, count 1-60}` puts copies under the library after the spec's own cards. `SpecCard.face_up` maps to `PutCard.face_up`; the admin view names a face-down card only in `card_name` (`name` is ""), so `compact_state` shows `card_name` and `face_down: true`. Hiding from the other seat applies to shared zones such as exile (`visibility._redact_facedown_card`), not to the battlefield.
+- 2026-11-12 T-158 `sim_card_lookup` (`sim/lookup.py`) runs in the server process (no worker, no slot): `scryfall.fetch_card` (cache, bundled printings, exact then fuzzy; an ambiguous fuzzy name 404s and reads `not_found`) and `decks.deck_support_warnings_from_cards` for `engine_support`. Bounded by 40 names and the call budget (`call_timeout_s - 5`); names past it come back `not_checked`.
+- 2026-11-12 T-158 board-photo guide decisions (user): confirm recognised cards only when a card is uncertain; the scenario holds only what the player sees; the opponent's next turn is reasoned in text, not simulated (the current turn is); candidate plays are compared with snapshot/restore in one sandbox. When the user names the opponent's deck, lines are tested against a few likely answers. No new engine support was needed: `sim_act add_card` (admin route) already adds a card mid-sandbox and answers `added.card_id`; the opponent must hold priority (the player passes first) to cast it. Labels exist only for setup cards, so the guide tells the agent to use the returned `card_id`. `restore` removes the added card with the rest of the line. Covered by `test_an_opponent_answer_can_be_added_mid_sandbox_and_restore_removes_it`.
+- 2026-11-13 - mtg-sim retro follow-ups (T-201, spec S-38; decisions 552-558). Q1=B: the store
+  leak guard covers more than games. `tests/conftest.py` `_no_leaked_games` (autouse, set up first,
+  torn down last so after `client`'s own cleanup) diffs a before/after snapshot of store games,
+  user preferences and the three module-level sim managers' held sandboxes, batches and Claude
+  matches, via new public accessors (`GameRepository.user_preference_subs`/`delete_user_preferences`,
+  `live_ids()` on `SandboxManager`/`BatchManager`/`ClaudeMatchManager`) instead of reaching into
+  private dicts. It diffs rather than asserting empty so a session-scoped fixture that owns a game
+  stays legal; it cleans up what leaked (games, preferences, sandboxes) and then fails the culprit
+  by node id, so one leak does not turn into a confusing victim. A session-end fixture asserts the
+  store holds no game, which catches a background thread creating one after its test returned
+  (`ClaudeMatchManager._start_in_background`). No opt-out marker: none is needed (zero leaks on
+  main). Runs on both passes. A batch or Claude match cannot be removed from its manager short of a
+  shutdown, so the guard only reports those. Why: a leaked game from a test that never used
+  `client` broke `test_listing_games_survives_one_that_cannot_be_decoded` on whichever test ran
+  after it on the same xdist worker (CI runs 43288555603 and 43278936127).
+- 2026-11-13 - the user-preferences ordering bug. `PUT /api/me/preferences` writes the singleton
+  store's `_user_preferences` and nothing cleared it, so `test_a_second_put_replaces_rather_than_merges`
+  running before `test_get_defaults_to_empty_for_a_first_time_user` on one worker failed the latter
+  (`{'c': 3} == {}`); file order hid it. Fixed in `tests/test_user_preferences.py` with an autouse
+  fixture that forgets all preferences before and after each test (no assertion was touched). A
+  unique `sub` per test would not have been enough: the leak guard would then flag the leftover rows.
+- 2026-11-13 - pytest-randomly 5.1 is a dev dependency (Q2=A, `uv add --dev`), with no workflow or
+  mise change: every `mise run test`/`test:pg` run, local and CI, is shuffled and prints its seed,
+  and `-p no:randomly` opts out (README "Shuffled test order"). The repo's `-q` addopts hides
+  pytest-randomly's own header line, so `tests/conftest.py` `pytest_terminal_summary` reprints the seed. Why: the #86 leak only surfaced
+  because xdist happened to hand the victim a different neighbour; shuffling varies that on every PR
+  and the guard names the culprit. The other candidate, a separate CI job with pytest-random-order,
+  would cost an extra runner for ~15-20 min and leave the default runs deterministic. Wall-clock
+  tests (`test_buddy_drafts` 2.5 s budget, sim worker start timeouts, the mtgo time budget) fail under
+  CPU load regardless of order; they are not ordering bugs (the ones the first shuffled runs hit
+  are fixed; see the shuffled-order flakes entry below).
+- 2026-11-13 - `test_a_multi_call_run_still_stops_at_its_own_declare_attackers_step` is deterministic
+  (Q3=A). It asserted `calls > 1` while bob ran as a free-running `Opponent` thread, so whether alice
+  ever saw "bob holds priority" (a hand-back, hence a second `pass_until` call) was scheduler luck
+  (measured: 2, 3 or 4 calls over 15 runs); CI run 43320061972 failed it. It now runs bob in lockstep
+  (`Opponent.answer_once`, once and synchronously, after each of alice's unfinished calls) and asserts
+  the exact count, 4 (upkeep, draw, main1, stop). Test-only change; the other tests keep the thread.
+- 2026-11-13 - `mise run k8s:smoke <version>` (Q4=A) is a separate task, run by hand after
+  `k8s:deploy`, and is not chained into it. Why: the deploy stays the plain phased apply it is, and the
+  smoke check needs `create pods/exec`, which a deploy-only kubeconfig may not have; it is a repeatable
+  check an owner runs when the rollout is done. It checks the image tag and rollout, the key NAMES of
+  Secret `mtg-agent` (never values), and runs `scripts/smoke_deploy.py` in the pod over `kubectl exec -i`
+  (health, MCP tool list with the pod's own `MTG_SIM_TOKEN`, lobby default claude-opus-5-5/low, seat Job
+  without `CLAUDE_CODE_EFFORT_LEVEL`). Non-zero on any failure; the token is never printed and is
+  scrubbed from error text. Owner: the mtg-sim-retro session (T-201 decision 559).
+  mise renders `{{ }}` as templates in `run`, so the Secret key go-template is wrapped in `{% raw %}`.
+- 2026-11-13 - preset check for the mtg-sim MCP server: the `mtg` and `marek-mtg` presets both already
+  have `mcp_servers.mtg-sim`, so no preset change was needed. `marek-mtg` allows `mcp__mtg-sim__*`;
+  `mtg` has only a deny list (nothing to widen). Outcomes of the end-to-end run and the deploy are filled
+  in by the later plan steps (6-7).
+- 2026-11-13 - guard cost and a catch while building it. The guard adds two cheap reads per test
+  (`ids()` and `user_preference_subs()`): about 0.9 ms against a real `PostgresRepository` (200-call
+  measurement), so roughly 9 s of CPU over the ~9.4k tests spread across six workers, and only if
+  the singleton is postgres. In `mise run test:pg` the singleton stays in-memory (only
+  `MCM_TEST_DATABASE_URL` is set), so the added cost there is negligible. The postgres pass also
+  caught a design mistake on its first run: `postgres_store_testkit.postgres_store` rebinds the
+  `store` name in every module, conftest included, and the swap is still in place when the guard
+  tears down, so the guard diffed the singleton before against a throwaway `PostgresRepository`
+  after and blamed `test_review[...-postgres]` for another test's leftover rows. The guard now
+  captures the singleton at import (`_SINGLETON_STORE`) and never reads the patched name.
+- 2026-11-13 - shuffled-order flakes found by the first full `-p randomly` runs (seeds 101/202/303),
+  all fixed test-side, no production change. (1) `bob_acts_then_passes` in `tests/test_autopass.py`
+  was a fire-and-forget 4000-poll thread joined for 1s: it kept polling (into 404s once the game was
+  deleted) and logging `httpx` lines into whatever test ran next on the worker. Reproduced on main
+  (`test_activity.py::test_a_half_written_line_is_held_until_its_newline_arrives`). It is now a context
+  manager that stops, joins and asserts the thread is gone, and exits on 404; the `agent_log` fixture
+  in `tests/wrapper/test_activity.py` also reads only the `agent` logger, which is what it names.
+  (2) `test_a_run_does_not_echo_its_own_declare_blockers_decision_when_the_commit_is_slow` slowed
+  every `_call_watching_for_self_decision` call, priority passes included (2.4s of sleep per lap, so
+  the 5s per-call bound failed under load), and never reached `perform_declare` at all: bob had no
+  creature, so "declare nobody" was forced and `auto_answer_forced` answered it. bob now has a
+  Llanowar Elves, only `perform_declare` is slowed, and the test asserts it was. (3)
+  `test_a_hand_back_that_actually_waited_says_how_long_and_how_many` ran a real 0.3s wait; a slow
+  first call left no time to retry. It now jumps seatkit's own clock after the second internal call.
+  (4) the driver's checkout-lock review test bounded the handover at 0.4s against a 0.5s review; it
+  now holds the review on an Event (`wrapper_review_gate` in `tests/driver/world.py`) and asserts no
+  review landed before the handover answered. (5) `test_exit_lifecycle.py` used `pkill`, missing in
+  the agent pods (procps), so it failed on every run there; it now finds the stub child through
+  `/proc` and sends SIGTERM itself.
+- 2026-11-13 - `test_a_401_fails_the_turn_instead_of_hanging_it` failed on main CI (seed 2554032565,
+  `assert 0 == 1`) as a timing race, not order pollution: the seed passes on `tests/wrapper` alone,
+  and a 50ms sleep in `Store.fail` fails it every run. `fail_on_fatal_output` clears `_current`
+  under the lock, then `_finish_failed` logs, records and delivers outside it (by design, the
+  callback never runs under the lock), so a test that waits on `current_turn_id is None` can read
+  `done` before the callback appends. The test now waits on `done`, then checks the cleared turn;
+  every sibling in `tests/wrapper` already waited on the callback list. No production change.
+
+- 2026-11-13 - v0.11.2 ships engine fix protection-battlefield-only (magic-cards-model PR 53,
+  merge d2bba857): protection now applies to permanents only (CR 702.16b), so a spell on the
+  stack such as Emrakul, the Promised End is a legal target for Consign to Memory. Tag v0.11.1
+  was cut from commit #92 at 13:58, before the engine fix merged, so v0.11.1 does not contain
+  the fix. No code change here: this repo consumes the engine as a path dependency and CI checks
+  out magic-cards-model main unpinned, and `scripts/next_version.py` prints nothing while HEAD
+  carries a tag (v0.11.0), so this release-note commit is what makes main untagged and cuts
+  v0.11.2 with rebuilt images.
+- 2026-11-16 - mcp 2.1.1 stateless streamable HTTP streams `notifications/progress` on the
+  tools/call SSE response. `json_response=False` is now passed explicitly in `SimMount.lifespan` so
+  a default change cannot silently turn the wait tool's heartbeats off. Proven by
+  `test_progress_notifications_stream_over_the_sim_mount`; Step 2 outcome: the test already PASSED
+  before the explicit flag (2.1.1 defaults to SSE), so the flag is a pin, not a fix.
+- 2026-11-16 - `sim/gamelog.py` (compact-v1 projection, pure): the ledger records blocks as action
+  `declare_blockers` with detail key `blocks` (app.py `action_declare_blockers`), so both `block`
+  and `declare_blockers` print the verb `block`. `LogLine.end_seq` is the last seq a collapsed
+  pass run covers, so a pager resumes at `end_seq or seq` with no overlap. `head_tail` caps the
+  kept head at three quarters of the budget so the newest lines always fit. Shared ledger
+  fixtures live in `tests/sim_claude_kit.py` (test modules cannot import each other's helpers).
+- 2026-11-16 - `sim_claude_matches` (revision `9b3e5d7a1c24`, head after `e7c4a913f256`) holds the
+  persisted Claude-seat match header: 13 columns, no seat uid column, `game_id` stored but never
+  answered. One writer (ClaudeMatchManager, Task 5); repository methods `put/get/list/
+  fail_live/delete_before` on both repositories, rows are plain dicts with aware datetimes.
+  `fail_live_sim_claude_matches` is one status-guarded UPDATE ... RETURNING. The postgres params
+  of `tests/test_sim_match_rows.py` and `test_head_creates_sim_claude_matches` only run under
+  `mise run test:pg` (no Docker in the agent pod).
+- 2026-11-16 - Every terminal transition of a Claude-seat match goes through
+  `ClaudeMatchManager._finish` (status-guarded claim under `match.lock`, `ended` event,
+  `mtg_sim_claude_matches_total{status}`, one cleanup outside the lock), so a cancel racing the
+  reaper stops each seat once. `_result_of` reads the game before the claim (no I/O under the lock);
+  a losing caller pays one wasted read. A start that the start thread loses (cancelled or start
+  deadline) still runs `_cleanup` from the thread, because the thread may have created more after
+  the winner's cleanup. `_log_lines_for(since_seq=N)` reads `records_since(N-1)` and uses row N only
+  as the delta baseline: it answers the rows after N.
+- 2026-11-16 - Claude match headers persist in `sim_claude_matches` (one writer, no seat uids; a
+  restart marks live rows failed with `RESTART_ERROR` because the sweep stops their seats; 30-day
+  retention `MTG_SIM_LOG_RETENTION_S`, pruned by `reap` at most hourly; the records follow the
+  game soft-delete retention unchanged). Write-through `_persist` takes its snapshot inside a
+  manager lock so the newest state is the last write, and swallows store errors (type name logged):
+  the match runs from memory when Postgres is down. `status` and `cancel` fall back to the row
+  for a match no longer held in memory (cancel of a terminal or row-only match is a no-op that
+  answers the final status). `test_finished_result_dropped_after_ttl` changed: after the TTL the
+  status now answers from the row, so the refusal moved behind deleting the row.
+- 2026-11-16 (S-69, T-551): no-progress watchdog. The progress signal is `max(records.seq)`,
+  read on the 30 s reaper pass (no new store hook). 900 s stall and 1800 s abort chosen to exceed
+  a slow high-effort decision (Q4 B). `stalled` stays non-terminal: it holds the slot, goes back
+  to `running` on a new record, and `_finish` claims `failed` from it like from `running`. The
+  first seq read only sets the baseline (`last_seq`); `last_progress` starts when the match
+  becomes `running`. Terminal checks (game gone, over, deadline, dead seats) run before the
+  stall checks. The stall gauge is set on every `reap` from the stalled matches.
+- 2026-11-16 (S-69, T-551): Claude-match row writes go through one background writer thread
+  (review I1/I2, controller ruling). `_persist` only snapshots under the match lock and enqueues
+  (newest snapshot per match_id wins); the writer writes outside every lock, logs failures by
+  exception type, keeps a failed snapshot and retries it on its next pass (5 s), and exits when
+  nothing is pending (restarted by the next enqueue). Why: a hung Postgres must not delay a tool
+  answer, the seat stop/game delete or the reaper. `_finish` now cleans up before enqueueing the
+  terminal row. `flush_persist(timeout)` is the deterministic test hook; `shutdown()` flushes
+  (bounded) and stops it, called from the app lifespan. Reads (list, status/cancel of an unheld
+  id) stay direct: the records ledger shares the DB, so a hung DB already stops the game.
+- 2026-11-17 (S-69, T-553): Claude-match delivery is one blocking `sim_match_claude_wait` (Q1 A)
+  because MCP delivers a tool result only as the tools/call response (no tasks extension, no
+  push). Heartbeats every `MTG_SIM_WAIT_HEARTBEAT_S` (60 s, must stay below 300) keep Claude
+  Code's 5-minute HTTP idle window open, and the first notification is sent at once to meet its
+  60 s first-byte timer. The progress value is a notification counter, not the last seq: MCP
+  progress must increase and a heartbeat carries no new seq; the message carries the content
+  (the newest compact line, read at most every 5 s). The wait returns on `stalled` too (Q6 A)
+  with the reason and a note, so a hung match never pins the caller. `wait_tick(read_log=False)`
+  is pure memory and runs on the event loop; every store read goes through `asyncio.to_thread`,
+  and `CancelledError` is never caught, so a dropped client ends the coroutine without touching
+  the match. The newest line is read with `_log_lines_for(since_seq=max_seq - 1)` because
+  since_seq=N answers the rows after N. The tool passes `tick_s=min(1, heartbeat)`.
+- 2026-11-17 (S-69, T-554): export is HTTP only (Q5 B). The two routes are added to the Starlette
+  app returned by `streamable_http_app` in `SimMount.lifespan`, so `SimAuth` guards them exactly
+  like `/sim/mcp`; the tool answers the URL, never the text. `render_jsonl(rows, scrub)` has no
+  `names` parameter (no consumer). Markdown reuses `project(reason_max=None)` and drops its
+  per-turn header lines (the `## Turn n (active p)` heading replaces them; the active player
+  comes from the rows). Secrets are removed per substring (`_scrubber`), never by replacing the
+  document. A match with no ledger exports its header plus a note, never a 500; only an unknown
+  id is a 404. `_read_ledger` is the one ledger read shared by the log projection and export.
+- 2026-11-16 (sim game log, S-69): the match export is HTTP-only under `/sim` with the shared bearer (Q5 B): no paged tool text, in-cluster only; `sim_match_claude_export` answers the URL.
+- 2026-11-16 (sim game log): reasoning is the seat's stated `reasoning` only (Q2 A); no transcript capture, so no seat image change.
+- 2026-11-16 (sim game log): the compact-v1 limits (300-char why, 40,000-char log answer, 45,000-char wait head/tail) are constants in `sim/gamelog.py`; re-measure them on the first real match.
+- 2026-11-16 (sim game log): the Claude tool texts no longer ask for polling: start answers `next` (call `sim_match_claude_wait` once) and `poll_every_s` is gone from every answer; status says "check at once (no waiting)". Why: one blocking wait call replaces a 300 s poll loop for the calling agent.
+- 2026-11-17 (S-69 final fix wave): a `sim_match_claude_wait` issued on an already-stalled match blocks until the match leaves stalled (then it is an ordinary wait: returns on terminal or on a new stall) or `max_wait_s`; a wait that saw the match running still returns on the stall (Q6 A). Why: "wait again" must really wait instead of spinning turns. Every wait tick now runs through `asyncio.to_thread`, because a match the process no longer holds is answered from its row (DB I/O).
+- 2026-11-17 (S-69 final fix wave): `_row` treats a live row this process does not hold as an orphan of a missed restart sweep: it answers and queues the row as `failed` with RESTART_ERROR (a snapshot still queued for the writer wins). Why: such a row never ends a wait and is never pruned by retention; its seats are gone with the old process.
+- 2026-11-17 (S-69 final fix wave): `_persist` stores `result` scrubbed per substring with the match secrets (`gamelog.scrub_values`), and `_why` scrubs before the 300-char trim. Why: `last_log` carries seat reasoning, the row outlives the in-memory redaction, and a trim must never leave a uid prefix.
+- 2026-11-17 (T-545): v0.12.0 live check in mtg-engine. Match 1: boros_aggro.txt vs boros_energy.txt, seed 12, both seats claude-opus-5-5/low: done, winner a, 5 turns, 1042.5 s. One `sim_match_claude_wait` call returned after 1044 s with 130 progress notifications (action lines with seat reasoning). Log compact-v1: 313 rows, not truncated; log lines text 12560 chars; whole wait result 13790 chars (well under the 60000 maxResultSizeChars). Export markdown 14467 bytes / 366 lines; jsonl 139878 bytes / 313 lines, every line valid JSON (about 450 bytes per ledger record). Both exports answer 401 without the bearer. Match 2: boros_energy.txt vs boros_aggro.txt, cancelled after 120 s at T1 precombat_main (last_seq 17): status cancelled, error "cancelled by caller: <reason>", both seats stopped, log kept (`sim_match_log` answers, log_tail 1432 chars), export md 2675 bytes, jsonl 14238 bytes / 27 lines. Gotchas: bundled deck names must include the .txt suffix (boros_aggro is refused, boros_aggro.txt works); `sim_match_claude_status`/`cancel` answers nest the game result under a "result" key (winner, drawn, turns, last_log), so a client must not unwrap structuredContent["result"] blindly. Why recorded: sizing for the wait answer cap and export use; a 5-turn game fits one wait answer, longer games will rely on truncation plus `sim_match_log` paging.
