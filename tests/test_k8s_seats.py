@@ -973,8 +973,8 @@ def test_the_seat_job_images_come_from_settings_not_the_template() -> None:
     test environment was in force, so the fixture tag `t1` was baked into
     every `image:` line, and the images were left out of
     `SEAT_JOB_PLACEHOLDERS`. `k8s_seats` then stopped reading `AGENT_IMAGE`
-    and `API_IMAGE` at all, while `deploy/k8s/50-deployment.yaml` went on
-    publishing both with the real `__TAG__`. Every seat Job in the cluster
+    and `API_IMAGE` at all, while the API Deployment went on
+    publishing both with the real tag. Every seat Job in the cluster
     asked for `...:t1`, which does not exist:
 
         Init:ErrImagePull
@@ -1470,13 +1470,13 @@ def test_the_role_job_still_validates_as_a_batch_v1_job(role: str) -> None:
 # directly rather than inferred from "role was passed in":
 #
 #   - the Job name says which kind it is at a glance (`mtg-buddy-...`),
-#   - `app.kubernetes.io/name` stays `mtg-agent`, so `deploy/k8s/
-#     45-networkpolicy.yaml`'s podSelector still selects the pod - without
+#   - `app.kubernetes.io/name` stays `mtg-agent`, so the chart's
+#     NetworkPolicy podSelector still selects the pod - without
 #     it the buddy can reach neither the api nor the Anthropic API,
 #   - `mtg/seat-uid` carries the *advisor's* uid, which is unique, so `_pod`
 #     lookup, `status()` and `release()` work unchanged.
 
-NETWORKPOLICY_PATH = REPO_ROOT / "deploy" / "k8s" / "45-networkpolicy.yaml"
+NETWORKPOLICY_PATH = REPO_ROOT / "charts" / "play-magic" / "templates" / "networkpolicy.yaml"
 
 
 def _build_advisor(env: dict[str, str] | None = None, **agent_kwargs) -> dict:
@@ -1534,7 +1534,9 @@ def test_a_seat_job_gains_no_role_label() -> None:
 
 
 def test_the_advisor_pod_still_matches_the_agent_networkpolicy() -> None:
-    policy = yaml.safe_load(NETWORKPOLICY_PATH.read_text())
+    # a Helm template: without its template lines it is plain YAML
+    lines = NETWORKPOLICY_PATH.read_text().splitlines()
+    policy = yaml.safe_load("\n".join(line for line in lines if "{{" not in line))
     selector = policy["spec"]["podSelector"]["matchLabels"]
     labels = _build_advisor()["spec"]["template"]["metadata"]["labels"]
     assert selector, "the NetworkPolicy selects by label - this test is meaningless without one"

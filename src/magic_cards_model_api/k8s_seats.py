@@ -34,10 +34,8 @@ game like any other Job.
 
 The `memory` volume mounts the `AGENT_MEMORY_PVC` claim (default
 `mtg-agent-memory`) into every concurrent seat's Pod at once, which requires
-the claim's access mode to be `ReadWriteMany`. Today's
-`deploy/k8s/30-storage.yaml` provisions it `ReadWriteOnce` - Task 10 must
-switch it to `ReadWriteMany` before two seats can run concurrently, or the
-second seat's Pod will stick in `ContainerCreating` waiting for the volume.
+the claim's access mode to be `ReadWriteMany`. The
+claim is created by any-helmfile, not by the chart.
 """
 
 from __future__ import annotations
@@ -75,7 +73,8 @@ LABEL_SEAT = "mtg/seat-uid"
 #: reader of them predates this label, and stamping `mtg/role: seat` onto
 #: them all would change every existing label set for no reader that wants
 #: it. `LABEL_APP` stays `APP_LABEL_VALUE` on both kinds, because
-#: `deploy/k8s/45-networkpolicy.yaml` selects the agent pods by it - a buddy
+#: the chart's
+#: networkpolicy.yaml selects the agent pods by it - a buddy
 #: that fell out of that selector could reach neither the api nor the
 #: Anthropic API.
 LABEL_ROLE = "mtg/role"
@@ -180,9 +179,9 @@ class K8sSettings:
     #: on its own, so without this a pod stuck exactly that way reports
     #: `pending` forever and `ai_pregame.py`'s backstop never fires.
     driver_grace_seconds: int = 60
-    #: Set by `deploy/k8s/50-deployment.yaml`, rendered per-deploy with the
-    #: pushed sha. Defaulted to the `:latest` tags only so a bare local run
-    #: has something syntactically valid; a real cluster always sets both.
+    #: Set by the chart `charts/play-magic`, to the release version. Defaulted
+    #: to the `:latest` tags only so a bare local run has something
+    #: syntactically valid; a real cluster always sets both.
     agent_image: str = "harbor.szymonrichert.pl/containers/magic-cards-model-agent:latest"
     api_image: str = "harbor.szymonrichert.pl/containers/magic-cards-model-api:latest"
     #: Which revision of the deck-guides corpus
@@ -282,9 +281,9 @@ SEAT_JOB_PLACEHOLDERS = (
     "__EFFORT__",
     "__MAX_THINKING_TOKENS__",
     #: The two images. These are placeholders and not baked into the template
-    #: on purpose: `mise run k8s:deploy` renders `50-deployment.yaml`'s
-    #: `AGENT_IMAGE`/`API_IMAGE` with the sha it just pushed, and the seat Job
-    #: has to name that same sha. A literal here is how every seat Job in the
+    #: on purpose: the chart sets
+    #: `AGENT_IMAGE`/`API_IMAGE` to the release version, and the seat Job has
+    #: to name that same version. A literal here is how every seat Job in the
     #: cluster ended up asking for a tag that never existed.
     "__AGENT_IMAGE__",
     "__API_IMAGE__",

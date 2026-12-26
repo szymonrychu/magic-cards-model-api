@@ -51,12 +51,7 @@
 # deploy-time configuration (secrets, the memory PVC name, the guides repo
 # URL, the job ttl, the spellslinger URL) that used to be
 # read from `K8sSettings`/env and is now baked into this committed file, the
-# same way `deploy/k8s/*.yaml` already bakes its own. One known gap this
-# leaves, accepted for this task (see T9's report):
-#   - image tags: still the literal `__TAG__` idiom `mise run k8s:deploy`
-#     substitutes for the other `deploy/k8s/*.yaml` manifests, but nothing
-#     in that pipeline touches this file yet - T20 is where the raw-manifest
-#     tag-pinning problem is actually fixed.
+# same way the chart's values bake its own.
 #
 # The `mcp-config` initContainer picks the seat's `mtg` MCP server by whether
 # `MCP_URL` is set. Empty (today's reality - the mcp service does not exist

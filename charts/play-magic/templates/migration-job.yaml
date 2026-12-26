@@ -1,0 +1,43 @@
+{{- if .Values.migration.enabled }}
+# alembic takes no lock: one Job before the new pod, never from the app
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mtg-migrate
+  labels:
+    app: mtg-migrate
+    {{- include "play-magic.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: mtg-migrate
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "play-magic.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "play-magic.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "play-magic.containerSecurityContext" . | nindent 12 }}
+          command: ["alembic", "upgrade", "head"]
+          env:
+            {{- range $name, $key := dict "POSTGRES_HOST" "host" "POSTGRES_PORT" "port" "POSTGRES_USER" "username" "POSTGRES_PASSWORD" "password" "POSTGRES_DB" "dbname" }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.database.existingSecret }}
+                  key: {{ $key }}
+            {{- end }}
+{{- end }}
