@@ -135,6 +135,13 @@ resources:
 migration:
   enabled: true
 
+# weekly CronJob that refreshes the bundled decks into ConfigMap mtg-decks-live, served as DECKS_DIR
+decksRefresh:
+  enabled: false
+  schedule: "0 10 * * 1"
+  timeZone: Europe/Warsaw
+  spellslingerUrl: http://spellslinger-mcp-http.spellslinger-development.svc.cluster.local:8080/mcp
+
 # NetworkPolicy of the AI seat pods
 networkPolicy:
   enabled: true
