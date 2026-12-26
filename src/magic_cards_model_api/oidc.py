@@ -106,8 +106,8 @@ __all__ = [
     "oidc_settings",
 ]
 
-#: oauth2-proxy's own login entry point, on the same host that fronts this
-#: api (`deploy/k8s/55-oauth2-proxy.yaml`); `rd` is where it returns after.
+#: The edge's login entry point, on the same host that fronts this
+#: api (any-helmfile's Envoy SecurityPolicy); `rd` is where it returns after.
 LOGIN_START_PATH = "/oauth2/start"
 
 

@@ -582,11 +582,8 @@ runs its `agent` and `driver` containers for the length of one match and is
 cleaned up automatically (`ttlSecondsAfterFinished`) once it finishes; deleting
 it early is what End game does.
 
-Deploying and operating the cluster - the ServiceAccount and RBAC, the
-`ReadWriteMany` memory claim (**the live cluster's existing claim is bound
-`ReadWriteOnce` and has to be recreated**, since a PVC's access mode is
-immutable once bound), the NetworkPolicy, and the image tags - is all in
-`deploy/k8s/README.md`.
+The cluster is deployed by any-helmfile from the chart `charts/play-magic`; what
+the chart needs beforehand is in its README.
 
 ## Measuring play strength
 
@@ -873,7 +870,7 @@ accepted as readable in preset views and the orchestrator database.
 
 If the preset sets `wrapper.permissions.allow`, a human must add `mcp__mtg-sim__*` there:
 agents may not widen their own allow lists. Creating and rotating the token (Secret `mtg-sim`
-is the same file; the value goes to the preset env) is in `deploy/k8s/README.md`.
+is the same file; the value goes to the preset env) is in `charts/play-magic/README.md`.
 
 ### Usage guide (for the agent)
 
@@ -934,7 +931,8 @@ mise run           # serves http://127.0.0.1:8000
 ```
 
 The engine is an editable path dependency pointing at
-`../magic-cards-model`, so that repo must sit next to this one.
+`../magic-cards-model`, so that repo must sit next to this one. CI and the
+release build the engine commit in `engine.ref`; bump it to ship a newer engine.
 
 ## Test and lint
 
@@ -980,15 +978,15 @@ test creates, in a `try`/`finally` or a fixture.
 
 ## Deploy, then smoke-check
 
-The release flow is: CI publishes the `X.Y.Z` images, then
+CI publishes the `X.Y.Z` images and the chart `charts/play-magic` with the same version
+(`oci://harbor.szymonrichert.pl/charts/play-magic`). any-helmfile deploys it; there is no
+deploy from this repo. After that rollout:
 
 ```sh
-mise run k8s:deploy 1.2.3   # phased apply: prerequisites, database, migration Job, app
-mise run k8s:smoke 1.2.3    # by hand, once the rollout is done
+mise run k8s:smoke 1.2.3    # by hand
 ```
 
-`k8s:smoke` is a separate task on purpose and is not chained into `k8s:deploy`.
-It fails (non-zero) if any check fails, prints one `PASS`/`FAIL` line each, and
+`k8s:smoke` fails (non-zero) if any check fails, prints one `PASS`/`FAIL` line each, and
 never prints a secret value. It checks that:
 
 - the `game` container of `deploy/mtg-stack` runs image tag `1.2.3` and the rollout completed;

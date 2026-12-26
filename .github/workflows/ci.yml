@@ -44,11 +44,16 @@ jobs:
       # own checkout, at ../magic-cards-model relative to the working
       # directory set above. This step goes away once T5 replaces the path
       # dependency with a git-sha dependency.
-      # The engine repo is public, so the default token checks it out.
+      # The engine repo is public, so the default token checks it out. The
+      # commit is pinned in engine.ref: bumping the engine is a change here.
+      - name: Read the engine pin
+        id: engine
+        run: echo "ref=$(cat magic-cards-model-api/engine.ref)" >> "$GITHUB_OUTPUT"
       - name: Checkout magic-cards-model (engine, sibling of this checkout)
         uses: actions/checkout@v7
         with:
           repository: szymonrychu/magic-cards-model
+          ref: ${{ steps.engine.outputs.ref }}
           path: magic-cards-model
 
       - name: Install mise
@@ -79,10 +84,10 @@ jobs:
       - name: Test postgres
         run: mise run test:pg
 
-  # Builds both images on every push and PR (verifies the Dockerfiles); on main it
-  # also releases: next semver from next_version.py, images pushed to Harbor as
-  # X.Y.Z only (never a sha tag), and the vX.Y.Z git tag pushed last so a failed
-  # run leaves no tag and a re-run repeats the same idempotent pushes.
+  # Builds both images and the chart on every push and PR (verifies them); on main
+  # it also releases: next semver from next_version.py, images and chart pushed to
+  # Harbor as X.Y.Z only (never a sha tag), and the vX.Y.Z git tag pushed last so
+  # a failed run leaves no tag and a re-run repeats the same idempotent pushes.
   images:
     needs: [test]
     runs-on: ubuntu-latest
@@ -105,10 +110,14 @@ jobs:
           path: magic-cards-model-api
           fetch-depth: 0
           fetch-tags: true
+      - name: Read the engine pin
+        id: engine
+        run: echo "ref=$(cat magic-cards-model-api/engine.ref)" >> "$GITHUB_OUTPUT"
       - name: Checkout magic-cards-model (engine, sibling of this checkout)
         uses: actions/checkout@v7
         with:
           repository: szymonrychu/magic-cards-model
+          ref: ${{ steps.engine.outputs.ref }}
           path: magic-cards-model
       # Prints nothing when HEAD is already in a vX.Y.Z tag; release steps then skip.
       - name: Compute version
@@ -124,6 +133,12 @@ jobs:
         run: >
           docker build -f magic-cards-model-api/Dockerfile.agent
           -t magic-cards-model-agent:ci .
+      - name: Package chart
+        env:
+          VERSION: ${{ steps.version.outputs.version || '0.0.0' }}
+        run: |
+          helm lint magic-cards-model-api/charts/play-magic
+          helm package magic-cards-model-api/charts/play-magic --version "$VERSION" --app-version "$VERSION"
       - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # main as of 2026-10-25
         if: steps.version.outputs.version != ''
       - name: Login to Harbor
@@ -145,6 +160,25 @@ jobs:
             regctl image import "$REGISTRY/$name:$VERSION" image.tar
             rm image.tar
           done
+      # Harbor keeps chart tags immutable, so a re-run after a failed tag push
+      # finds the chart already there.
+      - name: Push chart
+        if: steps.version.outputs.version != ''
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p ~/.config/helm/registry
+          printf '{"auths":{"%s":{"auth":"%s"}}}' "$HARBOR_URL" \
+            "$(printf '%s:%s' "$HARBOR_USERNAME" "$HARBOR_PASSWORD" | base64 -w0)" \
+            > ~/.config/helm/registry/config.json
+          if ! out="$(helm push "play-magic-$VERSION.tgz" "oci://$HARBOR_URL/charts" 2>&1)"; then
+            echo "$out"
+            echo "$out" | grep -q "configured as immutable"
+          else
+            echo "$out"
+          fi
       - name: Push git tag
         if: steps.version.outputs.version != ''
         working-directory: magic-cards-model-api
