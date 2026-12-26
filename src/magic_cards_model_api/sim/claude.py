@@ -1,34 +1,38 @@
-"""Async Claude-seat sim matches: two kubernetes AI seat Jobs play one game, known by id.
+"""Async simulator matches: the caller plays one seat, one Claude Session plays the other.
 
-The game is booted in this process (`decks_api.boot_decklist_game`), both seats AI, owner
-`SIM_OWNER`, outside the lobby (no slot, not listed, not reachable to an OIDC user). `start`
-answers at once: the boot (card resolution may be cold) and the two seat Job creates run in a
-background thread, so the tool call stays under the call cap; `status` says `starting` until
-then and `failed` if they fail. The lobby's pregame backstop (`ai_pregame`) watches the game, and
-a match whose seats are both gone or in error fails on the next reaper pass instead of holding
-the slot. A match is bounded by `claude_deadline_s` (the seat Job deadline), not by the
-engine-only batch cap. On game over, at the deadline or on failure the seats are stopped and the
-game is deleted; the result is kept `result_ttl_s` in memory and `log_retention_s` as a row. A
-start that has not finished `START_DEADLINE_S` after the call fails and frees the slot; a start
-thread that finishes later cleans up what it created. `cancel` stops a live match the same way
-(status `cancelled`) and keeps its log.
+The game is booted in this process (`decks_api.boot_decklist_game`), owner `SIM_OWNER`, outside
+the lobby (no slot, not listed, not reachable to an OIDC user). `start` answers at once with the
+uid of the caller's seat (`me`, played over `/sim/play/mcp`); the boot (card resolution may be
+cold) and the opponent's Session (`session_seats`, through the operator API) run in a background
+thread, so the tool call stays under the call cap; `status` says `starting` until then and
+`failed` if they fail. The pregame backstop (`ai_pregame`) acts for the opponent only. A match
+whose opponent is gone, or whose caller owes a move and makes none for `claude_stall_abort_s`,
+fails on a reaper pass instead of holding the slot. A match is bounded by `claude_deadline_s`.
+On game over, at the deadline or on failure the opponent is stopped and the game is deleted; the
+result is kept `result_ttl_s` in memory and `log_retention_s` as a row. A start that has not
+finished `START_DEADLINE_S` after the call fails and frees the slot; a start thread that
+finishes later cleans up what it created. `cancel` stops a live match the same way (status
+`cancelled`) and keeps its log.
+
+While a match is live, every answer holds only what the caller's seat can see: log rows pass
+`visibility.redact_blind_log_entry`, card ids resolve only to public or own cards, and a seed
+this server picked is not told. After any end everything opens.
 
 Every terminal transition (done, deadline, failed, cancelled) goes through `_finish`: one
 status-guarded claim under the match lock, the `ended` event, one count on
 `mtg_sim_claude_matches_total{status}` and one cleanup, so a racing cancel and reaper pass
-stop the seats exactly once.
+stop the opponent exactly once.
 
 `status` answers from cached match state only: no cluster read, no lock held across I/O, so a
 status call stays under MTG_SIM_CALL_TIMEOUT_S whatever the cluster does. The reaper (every
-30 s) reads the seats and the game and applies the transitions; it claims a transition under the
-match lock and runs the cleanup I/O after releasing it.
+30 s) reads the opponent and the game and applies the transitions; it claims a transition under
+the match lock and runs the cleanup I/O after releasing it.
 
 Match rows are written by one background writer thread that coalesces the newest snapshot per
 match and retries a failed write on its next pass; no tool call or reaper pass waits on the
 database to write (reads stay direct).
 
-Seat uids are credentials: no answer carries one (or the Job names that embed their prefix) and
-nothing here logs one.
+Seat uids are credentials: only `start` answers one, the caller's own, and nothing logs one.
 """
 
 from __future__ import annotations
@@ -42,14 +46,13 @@ import uuid
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, get_args
+from typing import Any
 from uuid import UUID
 
-from magic_cards_model.models import Game
+from magic_cards_model.models import CardState, Game, Zone
 from prometheus_client import Counter, Gauge
 
-from magic_cards_model_api import ai_seat, session_seats
-from magic_cards_model_api.agent_settings import Effort
+from magic_cards_model_api import ai_seat, session_seats, visibility
 from magic_cards_model_api.match_metrics import REGISTRY
 from magic_cards_model_api.sim import gamelog
 from magic_cards_model_api.sim.config import SimLimits
@@ -60,19 +63,19 @@ from magic_cards_model_api.sim.redact import redact, support_unknown
 
 logger = logging.getLogger(__name__)
 
-SIM_OWNER = "sim:claude"
+SIM_OWNER = visibility.SIM_OWNER
+ME, OPPONENT = "me", "opponent"
 EXPECTED_MINUTES = "33-55 per game"
 NEXT_HINT = (
-    "call sim_match_claude_wait(match_id) once; it returns when the match ends (or stalls)"
-    " with the result and the full log"
+    "brief one subagent with match_id, player_uid and your analysis and let it play that seat"
+    " over mtg-sim-play; do not play it yourself. When it is done, call"
+    " sim_match_claude_wait(match_id) once for the result and the full log"
 )
 _LAST_LOG = 10
-_SEATS = ("a", "b")
-_PREFIX_LEN = 8  # k8s Job names carry `uid[:8]` (`k8s_seats.job_name`)
-#: `K8sSeats.status` states in which nothing plays the seat any more.
+_SEATS = (ME, OPPONENT)
+_PREFIX_LEN = 8
+#: Seat states in which nothing plays the opponent any more.
 _DEAD_STATES = frozenset({"gone", "error"})
-#: `AI_SEAT_MODE` values under which each seat of a match runs on its own.
-_SEAT_MODES = ("kubernetes", session_seats.MECHANISM)
 #: Statuses that hold the match slot; every other status is in `TERMINAL`.
 _LIVE = ("starting", "running", "stalled")
 TERMINAL = frozenset({"done", "deadline", "failed", "cancelled"})
@@ -83,20 +86,19 @@ _RETENTION_EVERY_S = 3600
 _LIST_MAX = 50
 LOG_LIMIT_MAX = 500
 EXPORT_FORMATS = {"md": "text/markdown; charset=utf-8", "jsonl": "application/x-ndjson"}
-_EFFORTS = get_args(Effort)
-#: A start (boot with cold card resolution, two seat Job creates) that has not finished after
+#: A start (boot with cold card resolution, the opponent's Session) that has not finished after
 #: this long is failed by the reaper and its slot freed; a healthy start takes seconds.
 START_DEADLINE_S = 300.0
 
 MATCHES = Counter(
     "mtg_sim_claude_matches",
-    "Claude-seat sim matches by final status",
+    "Simulator matches by final status",
     ["status"],
     registry=REGISTRY,
 )
 STALL_SECONDS = Gauge(
     "mtg_sim_claude_stall_seconds",
-    "Seconds without a new record of the longest-stalled live Claude match (0 when none)",
+    "Seconds without a new record of the longest-stalled live simulator match (0 when none)",
     registry=REGISTRY,
 )
 
@@ -129,12 +131,17 @@ class _ClaudeMatch:
     match_id: str
     decks: dict[str, str]  # seat -> deck label
     seed: int
+    seed_given: bool  # the caller passed it, so it may be told while the match is live
     started: float
-    seat_settings: dict[str, tuple[str, str]]  # seat -> (model, effort)
+    opponent: tuple[str, str]  # (model, effort)
+    first: str  # the seat that takes the first turn
     game_id: str | None = None  # set once the background boot has booted the game
-    uids: dict[str, str] = field(default_factory=dict)  # seat -> uid; a credential, never answered
+    uids: dict[str, str] = field(default_factory=dict)  # seat -> uid; credentials
     status: str = "starting"
-    seat_states: dict[str, str] = field(default_factory=dict)
+    opponent_state: str = "unknown"
+    to_move: str | None = None
+    #: (clock time, newest game movement) since which the caller has owed a move.
+    owed: tuple[float, float] | None = None
     checked: float | None = None  # clock time of the reaper's last seat and game read
     booting: threading.Thread | None = None
     turn: int | None = None
@@ -184,36 +191,48 @@ class ClaudeMatchManager:
         with self._lock:
             return list(self._matches)
 
+    def is_caller_uid(self, uid: str) -> bool:
+        """Whether `uid` opens the caller's seat of a live match."""
+        with self._lock:
+            matches = list(self._matches.values())
+        return any(uid and m.status in _LIVE and m.uids.get(ME) == uid for m in matches)
+
     def start(
         self,
-        deck_a: str,
-        deck_b: str,
-        seed: int | None,
-        model: str | None = None,
-        effort: str | None = None,
-        seat_a: dict[str, Any] | None = None,
-        seat_b: dict[str, Any] | None = None,
+        deck: str,
+        opponent_deck: str,
+        opponent: dict[str, str] | None = None,
+        on_the_play: str | None = None,
+        seed: int | None = None,
     ) -> dict[str, Any]:
         mode = ai_seat.ai_seat_mode()
-        if mode not in _SEAT_MODES:
+        if mode != session_seats.MECHANISM:
             raise SimRefused(
-                "Claude-seat matches need AI_SEAT_MODE=session or kubernetes (each seat runs on"
-                f" its own); this deployment runs AI seats in {mode!r} mode."
+                "Simulator matches need AI_SEAT_MODE=session (the opponent is a Session); this"
+                f" deployment runs AI seats in {mode!r} mode."
             )
+        if on_the_play not in (None, *_SEATS):
+            raise SimRefused('on_the_play must be "me", "opponent" or null (random).')
         try:
-            label_a, text_a = resolve_deck(deck_a)
-            label_b, text_b = resolve_deck(deck_b)
+            label_me, text_me = resolve_deck(deck)
+            label_opponent, text_opponent = resolve_deck(opponent_deck)
         except ValueError as exc:
             raise SimRefused(str(exc)) from exc
-        settings = self._seat_settings(model, effort, {"a": seat_a, "b": seat_b})
+        settings = self._opponent_settings(opponent)
+        seed_given = seed is not None
         if seed is None:
             seed = random.SystemRandom().randrange(2**31)
+        first = on_the_play or (ME if random.Random(seed).random() < 0.5 else OPPONENT)
+        uid = uuid.uuid4().hex
         match = _ClaudeMatch(
             f"claude-{uuid.uuid4().hex}",
-            {"a": label_a, "b": label_b},
+            {ME: label_me, OPPONENT: label_opponent},
             seed,
+            seed_given,
             self._clock(),
             settings,
+            first,
+            uids={ME: uid},
         )
         with self._lock:
             active = [m for m in self._matches.values() if m.status in _LIVE]
@@ -222,7 +241,7 @@ class ClaudeMatchManager:
                 minutes = int((self._clock() - oldest.started) // 60)
                 verb = "being started" if oldest.status == "starting" else oldest.status
                 raise SimRefused(
-                    f"A Claude match is already {verb} ({minutes} min elapsed; it is bounded"
+                    f"A match is already {verb} ({minutes} min elapsed; it is bounded"
                     f" by the {self._limits.claude_deadline_s:g} s seat deadline). Only one"
                     " runs at a time: wait for it or retry later."
                 )
@@ -231,69 +250,46 @@ class ClaudeMatchManager:
         self._persist(match)
         match.booting = threading.Thread(
             target=self._start_in_background,
-            args=(match, text_a, text_b),
+            args=(match, {ME: text_me, OPPONENT: text_opponent}),
             daemon=True,
             name=f"{match.match_id}-start",
         )
         match.booting.start()
-        return {
+        out = {
             "match_id": match.match_id,
             "status": "starting",
+            "player_uid": uid,
             "expected_minutes": EXPECTED_MINUTES,
             "next": NEXT_HINT,
-            "seed": seed,
             "decks": dict(match.decks),
-            "seats": _seat_echo(settings),
+            "opponent": _echo(settings),
         }
-
-    def _seat_settings(
-        self, model: str | None, effort: str | None, seats: dict[str, dict[str, Any] | None]
-    ) -> dict[str, tuple[str, str]]:
-        """Each seat's (model, effort): the seat override, else the call's, else the env default.
-
-        Refuses a model outside `MTG_SIM_CLAUDE_MODELS` and an effort outside `Effort`, naming
-        the allowed values.
-        """
-        lim = self._limits
-        call_model, call_effort = model or lim.claude_model, effort or lim.claude_effort
-        out: dict[str, tuple[str, str]] = {}
-        for seat, override in seats.items():
-            where = f"seat_{seat}"
-            unknown = set(override or {}) - {"model", "effort"}
-            if unknown:
-                raise SimRefused(
-                    f"{where}: unknown field(s) {sorted(unknown)}; only model and effort"
-                    " are allowed."
-                )
-            seat_model = (override or {}).get("model") or call_model
-            seat_effort = (override or {}).get("effort") or call_effort
-            if seat_model not in lim.claude_models:
-                raise SimRefused(
-                    f"{where}: model {seat_model!r} is not allowed; use one of"
-                    f" {', '.join(lim.claude_models)}."
-                )
-            if seat_effort not in _EFFORTS:
-                raise SimRefused(
-                    f"{where}: effort {seat_effort!r} is not allowed; use one of"
-                    f" {', '.join(_EFFORTS)}."
-                )
-            if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
-                pools = session_seats.pools_from_env(os.environ)
-                if refused := session_seats.refusal_for(pools, seat_model, seat_effort):
-                    raise SimRefused(f"{where}: {refused}.")
-            out[seat] = (seat_model, seat_effort)
+        if seed_given:
+            out["seed"] = seed
         return out
 
-    def _start_in_background(self, match: _ClaudeMatch, text_a: str, text_b: str) -> None:
-        """Boot, start the pregame backstop and both seats; on any failure fail the match.
+    @staticmethod
+    def _opponent_settings(opponent: dict[str, str] | None) -> tuple[str, str]:
+        """The opponent's (model, effort): a pair a seat pool plays, the first pool by default."""
+        pools = session_seats.pools_from_env(os.environ)
+        if opponent is None:
+            return next(iter(pools))
+        if set(opponent) != {"model", "effort"}:
+            raise SimRefused("opponent: give exactly model and effort.")
+        pair = (opponent["model"], opponent["effort"])
+        if refused := session_seats.refusal_for(pools, *pair):
+            raise SimRefused(f"opponent: {refused}.")
+        return pair
+
+    def _start_in_background(self, match: _ClaudeMatch, texts: dict[str, str]) -> None:
+        """Boot, start the pregame backstop and the opponent; on any failure fail the match.
 
         The match holds its slot while this runs (status `starting`). A failure frees it:
-        whatever was created (the game, a seat already started, the backstop) is cleaned up
-        and the reason is a fixed text or an exception type, never a message that may name a
-        Job or echo a cluster error.
+        whatever was created (the game, the Session, the backstop) is cleaned up and the reason
+        is a fixed text or an exception type, never a message that may echo an operator error.
         """
         try:
-            error = self._boot(match, (text_a, text_b))
+            error = self._boot(match, texts)
         except BaseException as exc:  # noqa: BLE001 - a crashed start must free the slot
             logger.warning("claude sim match start failed (%s)", type(exc).__name__)
             error = f"The match could not be started ({type(exc).__name__}). Try again."
@@ -312,29 +308,30 @@ class ClaudeMatchManager:
         # everything it created (it may have created more after that cleanup).
         self._cleanup(match)
 
-    def _boot(self, match: _ClaudeMatch, texts: tuple[str, str]) -> str | None:
-        """The slow half of `start`. Returns `None` once both seats run, else the reason."""
+    def _boot(self, match: _ClaudeMatch, texts: dict[str, str]) -> str | None:
+        """The slow half of `start`. Returns `None` once the opponent runs, else the reason."""
         from magic_cards_model_api import ai_pregame
         from magic_cards_model_api.agent_settings import AgentSettings
         from magic_cards_model_api.decks_api import boot_decklist_game
 
         threading.Thread(
             target=self._compute_support,
-            args=(match, *texts),
+            args=(match, texts[ME], texts[OPPONENT]),
             daemon=True,
             name=f"{match.match_id}-support",
         ).start()
-        base = AgentSettings.default(os.environ)
-        agents = {
-            seat: base.model_copy(update={"model": model, "effort": effort})
-            for seat, (model, effort) in match.seat_settings.items()
-        }
+        model, effort = match.opponent
+        agent = AgentSettings.default(os.environ).model_copy(
+            update={"model": model, "effort": effort}
+        )
+        order = sorted(_SEATS, key=lambda seat: seat != match.first)
         try:
             game_id, by_name, _ = boot_decklist_game(
-                [(_SEATS[0], texts[0], True), (_SEATS[1], texts[1], True)],
+                [(seat, texts[seat], seat == OPPONENT) for seat in order],
                 match.seed,
                 SIM_OWNER,
-                agents,
+                {OPPONENT: agent},
+                {ME: match.uids[ME]},
             )
         except ValueError as exc:  # an illegal list: the message names the cards
             return str(exc)
@@ -345,27 +342,23 @@ class ClaudeMatchManager:
             match.game_id, match.uids = game_id, by_name
             if match.status != "starting":
                 return "abandoned"  # the start deadline passed; the caller cleans up
-        # The bot seats' pregame backstop, as the lobby route starts it: a seat that exits
-        # after its keep would otherwise leave the game in PREGAME_ACTIONS until the deadline.
-        ai_pregame.start(game_id, list(_SEATS))
-        api_base = ai_seat.api_service_url()
-        for seat in _SEATS:
-            if match.status != "starting":
-                return "abandoned"
-            try:
-                started = ai_seat.registry.start(
-                    uid=by_name[seat],
-                    game_id=game_id,
-                    player=seat,
-                    api_base=api_base,
-                    agent=agents[seat],
-                )
-            except Exception as exc:  # noqa: BLE001 - registry.start should never raise
-                logger.warning("claude sim seat start raised (%s)", type(exc).__name__)
-                started = {}
-            if started.get("mechanism") not in _SEAT_MODES:
-                # The fallback's reason may name the Job or echo a cluster error: not answered.
-                return f"Seat {seat} could not be started, so nothing is running. Retry later."
+        # The opponent's pregame backstop: a seat that exits after its keep would otherwise
+        # leave the game in PREGAME_ACTIONS until the deadline. The caller's seat is its own.
+        ai_pregame.start(game_id, [OPPONENT])
+        try:
+            started = ai_seat.registry.start(
+                uid=by_name[OPPONENT],
+                game_id=game_id,
+                player=OPPONENT,
+                api_base=ai_seat.api_service_url(),
+                agent=agent,
+            )
+        except Exception as exc:  # noqa: BLE001 - registry.start should never raise
+            logger.warning("claude sim seat start raised (%s)", type(exc).__name__)
+            started = {}
+        if started.get("mechanism") != session_seats.MECHANISM:
+            # The fallback's reason may echo an operator error: not answered.
+            return "The opponent could not be started, so nothing is running. Retry later."
         return None
 
     @staticmethod
@@ -395,7 +388,7 @@ class ClaudeMatchManager:
         return self._answer_from_row(row)
 
     def cancel(self, match_id: str, reason: str | None = None) -> dict[str, Any]:
-        """Stop a starting, running or stalled match: seats stopped, game deleted, slot freed,
+        """Stop a starting, running or stalled match: opponent stopped, game deleted, slot freed,
         log kept. A terminal match answers its final status unchanged, and so does a match
         known only from its persisted row (nothing in this process to stop)."""
         match = self._find(match_id)
@@ -416,8 +409,8 @@ class ClaudeMatchManager:
             error = f"{error}: {text}"
         self._finish(match, "cancelled", error)
         with match.lock:
-            game_id = match.game_id
-        lines = self._log_lines_for(game_id, match.secrets(), LogFilter())
+            game_id, status = match.game_id, match.status
+        lines = self._log_lines_for(game_id, match.secrets(), LogFilter(), blind=status in _LIVE)
         return {
             **self._answer(match),
             "log_tail": gamelog.render(lines[-TAIL_LINES:]),
@@ -482,7 +475,7 @@ class ClaudeMatchManager:
         if game_id is None:
             out["note"] = "the match has no game log (it failed before the game was booted)"
             return out
-        lines = self._log_lines_for(game_id, secrets, flt, since_seq)
+        lines = self._log_lines_for(game_id, secrets, flt, since_seq, blind=status in _LIVE)
         kept, more = gamelog.page(lines, limit, gamelog.LOG_ANSWER_MAX_CHARS)
         text = gamelog.render(kept)
         actions = [line for line in kept if not line.header]
@@ -522,7 +515,9 @@ class ClaudeMatchManager:
         if newest > after_seq:
             # since_seq=N answers the rows after N, so the newest row needs N = newest - 1.
             flt = LogFilter(board="none")
-            lines = self._log_lines_for(game_id, match.secrets(), flt, since_seq=newest - 1)
+            lines = self._log_lines_for(
+                game_id, match.secrets(), flt, since_seq=newest - 1, blind=status in _LIVE
+            )
             actions = [x for x in lines if not x.header]
             line = actions[-1].text if actions else None
         return WaitTick(status, turn, step, newest, line)
@@ -543,7 +538,7 @@ class ClaudeMatchManager:
             secrets = []  # the seat uids are gone with the process
         result = base.get("result") or {}
         status = base["status"]
-        lines = self._log_lines_for(game_id, secrets, LogFilter())
+        lines = self._log_lines_for(game_id, secrets, LogFilter(), blind=status in _LIVE)
         kept, truncated = gamelog.head_tail(lines, gamelog.WAIT_LOG_MAX_CHARS)
         marker = next((x for x in kept if x.header and x.text.startswith("... ")), None)
         total = self._max_seq(game_id)
@@ -556,9 +551,9 @@ class ClaudeMatchManager:
             "error": base.get("error"),
             "stalled_reason": stalled_reason,
             "duration_s": base["elapsed_s"],
-            "seats": {
-                seat: {"deck": base["decks"][seat], **base["seats"][seat]} for seat in _SEATS
-            },
+            "decks": base["decks"],
+            "opponent": base["opponent"],
+            "to_move": base.get("to_move"),
             "log": {
                 "format": gamelog.FORMAT,
                 "lines": gamelog.render(kept),
@@ -569,7 +564,7 @@ class ClaudeMatchManager:
                 "next_seq": marker.seq if truncated and marker is not None else None,
             },
             "export": self.export_handle(match_id),
-            **{key: value for key, value in base.items() if key.startswith("support_")},
+            **{key: base[key] for key in base if key == "seed" or key.startswith("support_")},
         }
         if status == "stalled":
             out["note"] = STALLED_NOTE
@@ -609,7 +604,7 @@ class ClaudeMatchManager:
             game_id, header["stalled_reason"] = row.get("game_id"), row.get("stalled_reason")
             secrets = []  # the seat uids are gone with the process
         scrub = self._scrubber(secrets)
-        ledger = self._read_ledger(game_id)
+        ledger = self._read_ledger(game_id, blind=header["status"] in _LIVE)
         rows, names = (ledger[0], ledger[2]) if ledger is not None else ([], lambda _v: None)
         if fmt == "jsonl":
             return gamelog.render_jsonl(rows, scrub), EXPORT_FORMATS[fmt]
@@ -633,7 +628,7 @@ class ClaudeMatchManager:
                 "match_id": row["match_id"],
                 "status": row["status"],
                 "decks": row["decks"],
-                "seats": row["seats"],
+                "opponent": row["seats"].get(OPPONENT),
                 "started_at": row["started_at"],
                 "finished_at": row["finished_at"],
                 "turns": result.get("turns"),
@@ -649,7 +644,7 @@ class ClaudeMatchManager:
                     "match_id": match.match_id,
                     "status": match.status,
                     "decks": dict(match.decks),
-                    "seats": _seat_echo(match.seat_settings),
+                    "opponent": _echo(match.opponent),
                     "started_at": match.started_wall,
                     "finished_at": match.finished_wall,
                     "turns": result.get("turns"),
@@ -703,7 +698,7 @@ class ClaudeMatchManager:
                     "game_id": match.game_id,
                     "decks": dict(match.decks),
                     "seed": match.seed,
-                    "seats": _seat_echo(match.seat_settings),
+                    "seats": {OPPONENT: _echo(match.opponent)},
                     "status": match.status,
                     "error": match.error,
                     # last_log carries seat reasoning: scrub it so no row ever holds a uid
@@ -800,12 +795,14 @@ class ClaudeMatchManager:
             "elapsed_s": round((end - started).total_seconds(), 1),
             "deadline_s": self._limits.claude_deadline_s,
             "decks": dict(row["decks"]),
-            "seed": row["seed"],
             "turn": None,
             "step": None,
-            "seats": {seat: {"state": "stopped", **row["seats"][seat]} for seat in _SEATS},
+            "to_move": None,
+            "opponent": {"state": "stopped", **(row["seats"].get(OPPONENT) or {})},
             **support_unknown("unavailable"),
         }
+        if status in TERMINAL:
+            out["seed"] = row["seed"]
         if row.get("result") is not None:
             out["result"] = row["result"]
         if row.get("error") is not None:
@@ -865,14 +862,20 @@ class ClaudeMatchManager:
 
     @staticmethod
     def _log_lines_for(
-        game_id: str | None, secrets: list[str], flt: LogFilter, since_seq: int = 0
+        game_id: str | None,
+        secrets: list[str],
+        flt: LogFilter,
+        since_seq: int = 0,
+        *,
+        blind: bool = False,
     ) -> list[LogLine]:
-        """The compact-v1 lines of a game's ledger, live or deleted, secrets scrubbed.
+        """The compact-v1 lines of a game's ledger, live or deleted, secrets scrubbed; `blind`
+        for a live match.
 
         `since_seq > 0` projects only the rows after `since_seq` (that row itself is read as
         the delta baseline). `[]` when there is no game or the read fails.
         """
-        ledger = ClaudeMatchManager._read_ledger(game_id, since_seq)
+        ledger = ClaudeMatchManager._read_ledger(game_id, since_seq, blind=blind)
         if ledger is None:
             return []
         rows, baseline, names = ledger
@@ -892,10 +895,11 @@ class ClaudeMatchManager:
 
     @staticmethod
     def _read_ledger(
-        game_id: str | None, since_seq: int = 0
+        game_id: str | None, since_seq: int = 0, *, blind: bool = False
     ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, gamelog.Names] | None:
         """(rows, baseline snapshot, card name resolver) of a live or archived game; None when
-        there is no game or the read fails (the answer stands without its log)."""
+        there is no game or the read fails (the answer stands without its log). `blind` cuts
+        rows and names to what the caller's seat can see."""
         from magic_cards_model_api.store import store
 
         if game_id is None:
@@ -928,10 +932,27 @@ class ClaudeMatchManager:
                 return None
             return getattr(found, "name", None)
 
-        return rows, baseline, names
+        if not blind:
+            return rows, baseline, names
+        rows = [
+            {**row, "payload": payload}
+            for row in rows
+            if (payload := visibility.redact_blind_log_entry(row["payload"], ME)) is not None
+        ]
+        if baseline is not None:
+            baseline = visibility.redact_snapshot(baseline, ME)
+        public = _visible_ids(game)
+
+        def seen_names(value: str) -> str | None:
+            try:
+                return names(value) if UUID(value) in public else "card"
+            except ValueError:
+                return None
+
+        return rows, baseline, seen_names
 
     def _advance(self, match: _ClaudeMatch) -> None:
-        """The reaper's pass over one match: read seats and game, apply the transitions.
+        """The reaper's pass over one match: read opponent and game, apply the transitions.
 
         All reads and the cleanup run without `match.lock`; the lock only guards the cached
         fields and the claim of a transition, so `status` never waits on cluster I/O.
@@ -948,24 +969,29 @@ class ClaudeMatchManager:
                 return
             else:
                 start_timed_out = False
-                uids, game_id = dict(match.uids), match.game_id
+                uid, game_id = match.uids[OPPONENT], match.game_id
         if start_timed_out:
             # Cleans up what the start created so far; its thread cleans up the rest.
             self._finish(
                 match,
                 "failed",
                 f"The match did not finish starting within {self._start_deadline_s():g} s"
-                " (card resolution or the seat Jobs hung), so it stopped. Try again.",
+                " (card resolution or the agent operator hung), so it stopped. Try again.",
                 expect=("starting",),
             )
             return
-        states = {seat: _seat_state(uid) for seat, uid in uids.items()}
+        state = _seat_state(uid)
         try:
             game = store.get(game_id)
         except GameUnloadable:
             game = None
         turn = game.turn if game is not None else None
         seq = self._max_seq(game_id) if game is not None else None
+        to_move, moved = None, 0.0
+        if game is not None and not game.is_over:
+            to_move = _to_move(game_id)
+            if to_move == ME:
+                moved = self._moved_at(game_id)
         status, error = None, None
         if game is None:
             status = "failed"
@@ -974,17 +1000,18 @@ class ClaudeMatchManager:
             status = "done"
         elif self._clock() - match.started >= self._limits.claude_deadline_s:
             status = "deadline"
-        elif states and all(state in _DEAD_STATES for state in states.values()):
+        elif state in _DEAD_STATES:
             status = "failed"
             error = (
-                "Both seats stopped (gone or error) before the game ended, so the match"
-                " stopped; the result is the game so far."
+                "The opponent's seat stopped (gone or error) before the game ended, so the"
+                " match stopped; the result is the game so far."
             )
+        abort = self._limits.claude_stall_abort_s
         with match.lock:
             if match.status not in ("running", "stalled"):
                 return
             now = self._clock()
-            match.seat_states, match.checked = states, now
+            match.opponent_state, match.checked, match.to_move = state, now, to_move
             if game is not None:
                 match.turn = turn.turn_number if turn is not None else None
                 match.step = str(turn.step) if turn is not None else None
@@ -996,15 +1023,28 @@ class ClaudeMatchManager:
                 changed = True
                 if match.status == "stalled":
                     match.status, match.stalled_reason = "running", None
+            if to_move != ME:
+                match.owed = None
+            elif match.owed is None or match.owed[1] != moved:
+                match.owed = (now, moved)
+            owed_s = now - match.owed[0] if match.owed is not None else 0.0
+            if to_move == ME and match.status == "stalled":
+                match.status, match.stalled_reason, changed = "running", None, True
             idle = now - (match.last_progress if match.last_progress is not None else match.started)
+        if status is None and owed_s >= abort:
+            status = "failed"
+            error = (
+                f"Your seat (me) owed a move for {owed_s:.0f} s and made none (limit"
+                f" {abort:g} s), so the match stopped and the opponent with it."
+            )
         if status is not None:
             self._finish(match, status, error)
             return
-        # A failed progress read (seq None) is no information, not "no progress".
-        if seq is not None and idle >= self._limits.claude_stall_s:
-            reason = self._stall_reason(game_id, game, states, idle)
-            if idle >= self._limits.claude_stall_abort_s:
-                abort = self._limits.claude_stall_abort_s
+        # A failed progress read (seq None) is no information, not "no progress"; and the
+        # opponent waiting for the caller is not stalled.
+        if seq is not None and to_move != ME and idle >= self._limits.claude_stall_s:
+            reason = self._stall_reason(game_id, game, state, idle)
+            if idle >= abort:
                 self._finish(
                     match, "failed", f"aborted after {abort:g} s without progress: {reason}"
                 )
@@ -1018,6 +1058,14 @@ class ClaudeMatchManager:
             self._persist(match)
 
     @staticmethod
+    def _moved_at(game_id: str) -> float:
+        try:
+            return session_seats.moved_at_of(game_id)
+        except Exception as exc:  # noqa: BLE001 - no read: the caller's clock runs on
+            logger.warning("claude sim progress read failed (%s)", type(exc).__name__)
+            return 0.0
+
+    @staticmethod
     def _max_seq(game_id: str | None) -> int | None:
         from magic_cards_model_api.store import store
 
@@ -1029,9 +1077,7 @@ class ClaudeMatchManager:
             logger.warning("claude sim progress read failed (%s)", type(exc).__name__)
             return None
 
-    def _stall_reason(
-        self, game_id: str, game: Game | None, states: dict[str, str], idle_s: float
-    ) -> str:
+    def _stall_reason(self, game_id: str, game: Game | None, state: str, idle_s: float) -> str:
         """One ASCII line on why the match looks stuck; a part whose data is missing is left
         out. Reads the store without `match.lock`."""
         from magic_cards_model_api.store import store
@@ -1053,13 +1099,14 @@ class ClaudeMatchManager:
             parts.append(f"priority: {payload['priority_holder']}")
         if pending is not None:
             kind = getattr(pending.kind, "value", pending.kind)
-            prompt = str(pending.prompt)[:120]
-            parts.append(f"pending decision: {kind} ({pending.player}): {prompt}")
+            # The opponent's question can name a card of its hidden zones.
+            prompt = f": {str(pending.prompt)[:120]}" if pending.player == ME else ""
+            parts.append(f"pending decision: {kind} ({pending.player}){prompt}")
         stack = (payload.get("snapshot") or {}).get("stack") or []
         if stack:
             top = stack[-1]
             parts.append(f"stack top: {top.get('name') if isinstance(top, dict) else top}")
-        parts.append("seats " + " ".join(f"{seat}={state}" for seat, state in states.items()))
+        parts.append(f"opponent seat {state}")
         return gamelog.ascii_text("; ".join(parts))
 
     def _start_deadline_s(self) -> float:
@@ -1079,9 +1126,10 @@ class ClaudeMatchManager:
 
     @staticmethod
     def _cleanup(match: _ClaudeMatch) -> None:
-        """Stop the seats and delete the game; call without `match.lock` (cluster I/O)."""
+        """Stop the opponent and delete the game; call without `match.lock` (cluster I/O)."""
         with match.lock:
-            game_id, uids = match.game_id, list(match.uids.values())
+            game_id = match.game_id
+            uids = [uid for seat, uid in match.uids.items() if seat == OPPONENT]
         if game_id is not None:
             _stop_and_delete(game_id, uids)
 
@@ -1089,17 +1137,15 @@ class ClaudeMatchManager:
         with match.lock:
             status, turn, step = match.status, match.turn, match.step
             result, error, finished = match.result, match.error, match.finished
-            seat_states, checked = dict(match.seat_states), match.checked
+            opponent_state, checked = match.opponent_state, match.checked
             last_seq, last_progress = match.last_seq, match.last_progress
-            stalled_reason = match.stalled_reason
+            stalled_reason, to_move = match.stalled_reason, match.to_move
         if status == "starting":
-            states = {seat: "starting" for seat in _SEATS}
+            state = "starting"
         elif status in ("running", "stalled"):
-            states = {seat: seat_states.get(seat, "unknown") for seat in _SEATS}
+            state = opponent_state
         else:
-            states = {seat: "stopped" for seat in _SEATS}
-        echo = _seat_echo(match.seat_settings)
-        seats = {seat: {"state": states[seat], **echo[seat]} for seat in _SEATS}
+            state, to_move = "stopped", None
         end = finished if finished is not None else self._clock()
         out: dict[str, Any] = {
             "match_id": match.match_id,
@@ -1107,12 +1153,14 @@ class ClaudeMatchManager:
             "elapsed_s": round(end - match.started, 1),
             "deadline_s": self._limits.claude_deadline_s,
             "decks": dict(match.decks),
-            "seed": match.seed,
             "turn": turn,
             "step": step,
-            "seats": seats,
+            "to_move": to_move,
+            "opponent": {"state": state, **_echo(match.opponent)},
             **match.support,
         }
+        if match.seed_given or status in TERMINAL:
+            out["seed"] = match.seed
         if status in ("running", "stalled"):
             out["last_seq"] = last_seq
             out["last_progress_s_ago"] = (
@@ -1120,7 +1168,7 @@ class ClaudeMatchManager:
             )
             if status == "stalled":
                 out["stalled_reason"] = stalled_reason
-            # Seat states, turn and step are the reaper's last read (every 30 s).
+            # Opponent state, turn, step and to_move are the reaper's last read (every 30 s).
             out["checked_s_ago"] = None if checked is None else round(self._clock() - checked, 1)
         if result is not None:
             out["result"] = result
@@ -1129,8 +1177,9 @@ class ClaudeMatchManager:
         return redact(out, match.secrets())
 
     def reap(self) -> list[str]:
-        """Refresh each match's seat states, turn and step; apply the start-deadline, game-over,
-        deadline and dead-seat transitions; drop old results. Runs on the reaper thread."""
+        """Refresh each match's opponent state, turn and step; apply the start-deadline,
+        game-over, deadline, dead-opponent and stall transitions; drop old results. Runs on the
+        reaper thread."""
         with self._lock:
             matches = list(self._matches.values())
         for match in matches:
@@ -1218,8 +1267,33 @@ class ClaudeMatchManager:
             logger.info("claude sim sweep failed %d orphaned match row(s)", len(failed))
 
 
-def _seat_echo(settings: dict[str, tuple[str, str]]) -> dict[str, dict[str, str]]:
-    return {seat: {"model": model, "effort": effort} for seat, (model, effort) in settings.items()}
+def _echo(settings: tuple[str, str]) -> dict[str, str]:
+    return {"model": settings[0], "effort": settings[1]}
+
+
+def _to_move(game_id: str) -> str | None:
+    """Whose move the game waits for, `None` when neither or unreadable."""
+    try:
+        return next(
+            (s for s in _SEATS if session_seats.probe_game(game_id, s) == session_seats.OWES),
+            None,
+        )
+    except Exception as exc:  # noqa: BLE001 - no read: nobody is blamed
+        logger.warning("claude sim turn read failed (%s)", type(exc).__name__)
+        return None
+
+
+def _visible_ids(game: Game | None) -> set[UUID]:
+    """Ids of the cards the caller's seat may name: the table's, and its own hand."""
+    if game is None:
+        return set()
+    cards = [c for z in (Zone.BATTLEFIELD, Zone.EXILE) for c in game.shared_zones.get(z, [])]
+    for player in game.players:
+        cards += list(player.graveyard)
+        if player.username == ME:
+            cards += list(player.hand)
+    cards += list(game.stack)
+    return {c.id for c in cards if not isinstance(c, CardState) or c.face_up}
 
 
 def _seat_state(uid: str) -> str:

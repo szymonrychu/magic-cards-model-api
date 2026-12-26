@@ -774,22 +774,27 @@ environment, no database and a memory cap.
   read, with the reason). Opponent cards are named only from the line that made them public;
   in a line the parser could not read and that is not the reviewed player's, a card name stays only if an earlier line made it public (else "a card"). The full game is the default view; optional `upto_turn` cuts the timeline after that turn and gives no winner. Export
   headers (which name both decks) lose their text. MTGO logs no life totals, so there are none.
-- Claude matches: `sim_match_claude_start(deck_a, deck_b, seed=None, model=None, effort=None,
-  seat_a=None, seat_b=None)` starts one game between two
-  Claude AI seat Jobs (kubernetes seat mode only) and answers a `match_id` at once. `model` and
-  `effort` apply to both seats (defaults `claude-opus-5-5` at `low`); `seat_a` / `seat_b`
-  (`{"model": ..., "effort": ...}`) override one seat. A model outside `MTG_SIM_CLAUDE_MODELS` or an
-  effort outside the five levels is refused, and the start and status answers echo each seat's
-  model and effort. The flow is start, then `sim_match_claude_wait` once, with `sim_match_log`,
-  `sim_match_claude_cancel`, `sim_match_claude_list`, `sim_match_claude_export` and
-  `sim_match_claude_status` as the side tools (none of them needs polling);
-  `sim_match_claude_status(match_id)` answers at once from the last background check (every 30 s). One
-  match at a time. A game takes about 33-55 min, and the match is bounded by the seat deadline
-  (`MTG_SIM_CLAUDE_DEADLINE_S`), not by the engine-only batch cap.
+- Matches: `sim_match_claude_start(deck, opponent_deck, opponent=None, on_the_play=None,
+  seed=None)` starts one game between the caller's seat (`me`) and ONE Claude opponent, a Session
+  started through the operator API from the seat pool of `opponent` (`{"model": ..., "effort":
+  ...}`, default the first of `SEAT_POOLS`; a pair without a pool is refused). `AI_SEAT_MODE=session`
+  only. `on_the_play` is `me`, `opponent` or null (random). It answers at once with `match_id` and
+  `player_uid`, the uid of the caller's seat. The caller does not play: it briefs one subagent with
+  `player_uid` and its analysis, the subagent plays over `/sim/play/mcp`, then the caller calls
+  `sim_match_claude_wait` once. `sim_match_claude_status(match_id)` answers at once from the last
+  background check (every 30 s) and says whose move it is (`to_move`). One match at a time. A game
+  takes about 33-55 min and is bounded by the seat deadline (`MTG_SIM_CLAUDE_DEADLINE_S`). If the
+  caller's seat owes a move and makes none for `MTG_SIM_CLAUDE_STALL_ABORT_S`, the match fails and
+  the opponent is stopped; the opponent waiting for the caller is never nudged or counted stalled.
+- Hidden information: while a match is live, every answer of `/sim/mcp`, `/sim/play/mcp` and the
+  export routes holds only what the caller's seat sees: not the opponent's hand, library, refused
+  attempts, reasoning, plans, bug reports or uid, and not a seed the server picked. After any end
+  (done, deadline, failed, cancelled) everything opens, with both seats' reasoning.
   `sim_match_claude_wait(match_id, max_wait_s=None)` is the one call to make after the start: it
   blocks until the match ends, is `stalled` (answered with `stalled_reason` and a note: cancel it
   or wait again) or `max_wait_s` passes (answered `running` with `waited_s` and a note), and
-  returns the result (`winner`, `drawn`, `turns`, `error`, `duration_s`, `seats`) plus the
+  returns the result (`winner`, `drawn`, `turns`, `error`, `duration_s`, `decks`, `opponent`,
+  `to_move`) plus the
   `compact-v1` log (head and tail within 45000 characters; `truncated` and `next_seq` page the cut
   middle with `sim_match_log`). While it waits it sends MCP progress: one notification at once,
   the newest action line at most every 5 s when there are new records, and a heartbeat every
@@ -797,11 +802,12 @@ environment, no database and a memory cap.
   the only call allowed past the call timeout; it declares `anthropic/maxResultSizeChars` 60000.
   A terminal match answers at once, and re-issuing it after a broken stream answers the same.
   `sim_match_claude_cancel(match_id, reason=None)` stops a starting, running or stalled match
-  (seats stopped, game deleted, slot freed, status `cancelled`) and answers the last 20 log lines
+  (the opponent stopped, game deleted, slot freed, status `cancelled`) and answers the last 20 log lines
   as `log_tail`; a finished match answers its final status unchanged.
   `sim_match_log(match_id, since_seq=0, limit=200, turn=None, seat=None, kinds="plays",
   reasoning=True, board="changes")` answers a page (`compact-v1` text in `lines`, under 40000
-  characters) of every action with the seat's stated reasoning, live or finished; page with
+  characters) of the actions: live, what the caller's seat sees; finished, everything with both
+  seats' stated reasoning. `seat` is `me` or `opponent`. Page with
   `since_seq=next_seq` while `more`. A match that failed before the game booted answers an empty
   log and a `note`.
   `sim_match_claude_export(match_id, format="markdown")` answers where to download the whole
@@ -815,7 +821,7 @@ environment, no database and a memory cap.
   in-cluster only (`/sim` is denied at the public ingress). A match with no game log exports its
   header and an empty log. The cancel and wait answers carry the same links as `export`.
   `sim_match_claude_list(limit=10)` lists recent matches (1-50, newest first) from the persisted
-  table: `match_id`, `status`, `decks`, `seats`, `started_at`, `finished_at`, `turns`, `winner`,
+  table: `match_id`, `status`, `decks`, `opponent`, `started_at`, `finished_at`, `turns`, `winner`,
   `error`; use it to find a `match_id` after a restart or a lost context. Match headers are
   written to Postgres by a background writer (eventually, a failed write is retried) and kept `MTG_SIM_LOG_RETENTION_S`, so `sim_match_claude_status`
   and `sim_match_claude_cancel` still answer after the in-memory result is gone; a restart marks
@@ -836,17 +842,25 @@ environment, no database and a memory cap.
   | `MTG_SIM_MAX_BATCHES` | 1 | engine-only batches at once |
   | `MTG_SIM_MAX_SCRIPT_STEPS` | 200 | steps of one `sim_run_script` scenario |
   | `MTG_SIM_WORKER_MAX_RSS_MB` | 1024 | resident memory cap of a sim worker process |
-  | `MTG_SIM_MAX_CLAUDE_MATCHES` | 1 | Claude matches at once |
+  | `MTG_SIM_MAX_CLAUDE_MATCHES` | 1 | matches at once |
   | `MTG_SIM_CLAUDE_DEADLINE_S` | 14400 | seat deadline of a Claude match (not the batch cap) |
   | `MTG_SIM_CLAUDE_STALL_S` | 900 | seconds without a new action before a Claude match is `stalled` (non-terminal, holds the slot) |
   | `MTG_SIM_CLAUDE_STALL_ABORT_S` | 1800 | seconds without a new action before a stalled match is failed and cleaned up (must exceed the stall window) |
-  | `MTG_SIM_CLAUDE_MODEL` | claude-opus-5-5 | default model of a Claude match seat |
-  | `MTG_SIM_CLAUDE_EFFORT` | low | default effort of a Claude match seat |
-  | `MTG_SIM_CLAUDE_MODELS` | claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5 | allowed models (comma list) |
+  | `MTG_SIM_CLAUDE_MODELS` | claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5 | allowed models of a lobby AI seat (comma list) |
   | `MTG_SIM_RESULT_TTL_S` | 86400 | how long finished batch and match results are kept |
   | `MTG_SIM_LOG_RETENTION_S` | 2592000 (30 days) | how long a finished match's status, log and export stay readable |
   | `MTG_SIM_MAX_SNAPSHOTS` | 16 | snapshots per sandbox (`sim_snapshot`) |
   | `MTG_SIM_WAIT_HEARTBEAT_S` | 60 | heartbeat interval of `sim_match_claude_wait` (above 0, below the 300 s client idle window) |
+  | `MTG_SIM_PLAY_WAIT_S` | 100 | longest one wait call of `/sim/play/mcp` (the client moves calls over 2 minutes to the background) |
+
+### The caller's seat (`/sim/play/mcp`)
+
+The second server, `mtg-sim-play`, at `http://mtg-stack.mtg-engine.svc.cluster.local:8000/sim/play/mcp`
+with the same bearer: the seat tools of `/seat/mcp` plus `play_guide()`. It admits only the
+`player_uid` of the caller's seat of a live match; the opponent's uid, a lobby seat and a finished
+match are refused. No operator session header. A wait returns after at most `MTG_SIM_PLAY_WAIT_S`
+with a "nothing new yet" answer: call it again. Lead with `mtg-sim` only, and give `mtg-sim-play`
+to the playing subagent.
 
 ### Preset entry (operator)
 
@@ -916,14 +930,15 @@ is the same file; the value goes to the preset env) is in `charts/play-magic/REA
   so. Say that the baseline plays weakly and that a `capped` batch is partial.
 - "Let me play it" (only when the baseline is enabled): `sim_play_new`, keep with `mulligan` `{"take": false}`, play with `sim_act`
   as `you`, finish with `sim_end`.
-- A Claude-vs-Claude match only when the user accepts 33-55 min per game:
-  `sim_match_claude_start`, then call `sim_match_claude_wait` once; it returns when the match ends
-  with the result and the log (`sim_match_log` reads it live, `sim_match_claude_cancel` stops it).
+- A real game against a Claude opponent only when the user accepts 33-55 min:
+  `sim_match_claude_start`, brief one subagent with `player_uid` and the analysis to play over
+  `mtg-sim-play`, then call `sim_match_claude_wait` once; it returns when the match ends with the
+  result and the full log (`sim_match_claude_cancel` stops it).
 - Always relay `support_warnings` (and `support_note`) to the user. Never claim a result for a
   card the engine runs as silent; say the result is unreliable.
 - When a tool refuses with "slot in use" (or a batch or match is already running), tell the
   user, say how long the holder has left, and retry later; do not loop.
-- Tool answers never contain admin keys or seat uids; do not ask for them.
+- Tool answers never contain admin keys or seat uids, except `player_uid`, your own seat.
 
 ## Run it
 

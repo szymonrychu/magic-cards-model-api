@@ -155,6 +155,7 @@ def boot_decklist_game(
     seed: int | None,
     owner_user_id: str | None,
     agents: dict[str, AgentSettings] | None = None,
+    uids_by_player: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, str], Match]:
     """Boot one game from `(username, decklist_text, ai)` seats.
 
@@ -165,7 +166,8 @@ def boot_decklist_game(
     the game is not a UI game, is not listed by the lobby and does not count
     against `MAX_LIVE_GAMES`; the caller owns that and starting any seat.
     `agents` (player name to settings) overrides the recorded AI seat settings,
-    which default to `AgentSettings.default`; the sim's Claude matches use it.
+    which default to `AgentSettings.default`; the sim's Claude matches use it, and
+    `uids_by_player` to hand a seat its uid before the boot.
 
     `store.create` is the api half's plain, cap-unaware create (M8: "the api
     half keeps a plain `create`") - not routed through `api_client.ApiClient`,
@@ -180,6 +182,8 @@ def boot_decklist_game(
     game = match.games[-1]
     game_id = store.create(game, owner_user_id=owner_user_id)
     uids = new_seat_uids(game)
+    if uids_by_player:
+        uids = {uids_by_player.get(name, uid): name for uid, name in uids.items()}
     store.register_seats(game_id, uids)
     store.register_decklists(game_id, {name: text for name, text, _ in players})
     store.register_agent_settings(
