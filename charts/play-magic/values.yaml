@@ -1,11 +1,7 @@
 image:
   repository: harbor.szymonrichert.pl/containers/magic-cards-model-api
-  tag: ""  # defaults to appVersion; also the tag of the AI seat image
+  tag: ""  # defaults to appVersion
   pullPolicy: IfNotPresent
-
-# image of the AI seat Jobs the API creates
-agentImage:
-  repository: harbor.szymonrichert.pl/containers/magic-cards-model-agent
 
 imagePullSecrets:
   - name: regcred
@@ -23,8 +19,8 @@ scryfallCache:
 database:
   existingSecret: mtg-database-app
 
-# AI seats as Sessions of the session operator. Off by default. Enabled, it sets
-# AI_SEAT_MODE=session (in place of the entry in `env`) and adds the variables below, so no
+# AI seats as Sessions of the session operator. Off by default: no AI opponent plays until
+# it is enabled. It adds AI_SEAT_MODE=session and the variables below to `env`, so no
 # override of the `env` list is needed.
 sessionSeats:
   enabled: false
@@ -40,34 +36,16 @@ sessionSeats:
 
 # tpl is applied, so values may use chart templates
 env:
-  - name: AI_SEAT_MODE
-    value: kubernetes
   - name: AGENT_DEFAULT_MODEL
     value: claude-opus-5-5
   - name: ADVISOR_MODEL
     value: claude-opus-5
-  - name: SEAT_AGENT_CHANNEL
-    value: "off"
-  - name: SEAT_SUBAGENT_MODEL
-    value: claude-opus-5
-  - name: SEAT_SUBAGENT_EFFORT
-    value: ""
   - name: AGENT_DEFAULT_EFFORT
     value: low
   - name: ADVISOR_EFFORT
     value: medium
-  - name: AGENT_NAMESPACE
-    value: mtg-engine
-  - name: MTG_STACK_INSTANCE_ID
-    value: mtg-engine.mtg-stack
-  - name: AGENT_IMAGE
-    value: '{{ .Values.agentImage.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
-  - name: API_IMAGE
-    value: '{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
   - name: API_SERVICE_URL
     value: http://mtg-stack.mtg-engine.svc.cluster.local:8000
-  - name: GUIDES_REF
-    value: main
   - name: SCRIPTS_ENABLED
     value: "true"
   - name: OPS_TOKEN
@@ -82,8 +60,6 @@ env:
         name: mtg-sim
         key: MTG_SIM_TOKEN
         optional: true
-  - name: SPELLSLINGER_MCP_URL
-    value: http://spellslinger-mcp-http.spellslinger-development.svc.cluster.local:8080/mcp
   - name: MAX_LIVE_GAMES
     value: "12"
   - name: MALLOC_ARENA_MAX
@@ -133,10 +109,6 @@ resources:
     memory: 4Gi
 
 migration:
-  enabled: true
-
-# NetworkPolicy of the AI seat pods
-networkPolicy:
   enabled: true
 
 httpRoute:

@@ -1,39 +1,7 @@
+# the API reads the session operator's pool tokens as this account (Role beside the pools)
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: mtg-api
   labels:
     {{- include "play-magic.labels" . | nindent 4 }}
----
-# the API creates one Job per AI seat and reads its Pods
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: mtg-api
-  labels:
-    {{- include "play-magic.labels" . | nindent 4 }}
-rules:
-  - apiGroups: ["batch"]
-    resources: ["jobs"]
-    verbs: ["create", "get", "list", "watch", "delete"]
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list", "watch"]
-  - apiGroups: [""]
-    resources: ["pods/log"]
-    verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: mtg-api
-  labels:
-    {{- include "play-magic.labels" . | nindent 4 }}
-subjects:
-  - kind: ServiceAccount
-    name: mtg-api
-    namespace: {{ .Release.Namespace }}
-roleRef:
-  kind: Role
-  name: mtg-api
-  apiGroup: rbac.authorization.k8s.io
