@@ -27,7 +27,8 @@ Screenshots are in `.play/shots/`.
     p key F6                               # F2 Pass, F6 Pass until
     p size 844 390 mobile                  # 1440 900 to go back
     p shot board                           # prints the file path
-    p js "document.body.dataset.waitingFor"
+    p js "document.body.dataset.waitingFor"   # me, decision, opponent or over
+    p click pass                            # also pass-until, decision-confirm
     mise run play:down
 
 Logs: `.play/api.log`, `.play/chrome.log`, `.play/opponent.log`. Ports 8137 and 9337, override with

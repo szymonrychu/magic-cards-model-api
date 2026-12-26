@@ -290,33 +290,22 @@ def is_forced(game: Game, owed: tuple[str, str]) -> bool:
     return len(legal_moves(game, owed)) == 1
 
 
-def stall_text(game_id: str, owed: tuple[str, str], why: str) -> str:
+def stall_text(owed: tuple[str, str]) -> str:
     """What a human at a panel, and an agent reading the board, are told when
     the backstop declines to answer.
 
     Failing closed is only better than a silent wrong answer when it is loud,
-    so this names all four things a reader needs: which seat, which move, the
-    evidence that nothing is playing that seat, and every way out of it. The
-    project's standing preference, and the same shape as the unread-trigger
-    and unread-spell notices.
+    so this names which seat, which move and every way out of it. The evidence
+    that nothing is playing the seat stays in the stall record's `reason`: it
+    names server internals a player cannot act on.
     """
     kind, name = owed
-    move = "CR 103.5 mulligan declaration" if kind == "mulligan" else "CR 103.6 opening-hand window"
-    cost = (
-        "a hand kept is kept for the rest of the game"
-        if kind == "mulligan"
-        else "a window passed is handed to the next seat and never reopens"
-    )
+    mulligan = kind == "mulligan"
+    move = "mulligan decision (CR 103.5)" if mulligan else "opening-hand actions (CR 103.6)"
     return (
-        f"{name}'s {move} is owed, and nothing is playing that seat: {why}. The pregame is "
-        f"HELD here rather than answered for {name}: that move has more than one legal "
-        f"answer, and {cost}, so the automatic backstop will not choose it on a seat's "
-        f"behalf. It is still {name}'s to make - an agent that arrives late makes it "
-        f"itself and this notice clears. To move the game on now: start {name}'s agent "
-        f"again, or decide for it yourself with this game's admin key "
-        f"(POST /api/games/{game_id}/pregame/"
-        f"{'mulligan' if kind == 'mulligan' else 'opening-hand/finish'}), which is recorded "
-        f"as your decision and not as a default, or abandon the game from the lobby."
+        f"Waiting for {name}'s {move}, and nothing is playing that seat. The game is held "
+        f"rather than decided for {name}. Start {name}'s agent again, decide for it with "
+        f"this game's admin key, or abandon the game from the lobby."
     )
 
 
@@ -329,7 +318,7 @@ def stall(game_id: str, owed: tuple[str, str], reason: str | None) -> dict[str, 
     """
     kind, name = owed
     why = reason or "nothing is playing this seat"
-    text = stall_text(game_id, owed, why)
+    text = stall_text(owed)
     if store.record_pregame_stall(game_id, name, kind, why, text):
         audit.record(
             game_id,

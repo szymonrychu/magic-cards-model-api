@@ -106,7 +106,7 @@ export function renderDecision(pending, app, handlers) {
   const buttons = h("div", { class: "chip-row" });
   if (vm.submit) {
     buttons.appendChild(
-      h("button", { class: "primary", disabled: !vm.submit.enabled, onClick: () => handlers.onDecide(vm.submit.answer) }, vm.submit.label)
+      h("button", { class: "primary", dataset: { testid: "decision-confirm" }, disabled: !vm.submit.enabled, onClick: () => handlers.onDecide(vm.submit.answer) }, vm.submit.label)
     );
   }
   if (vm.secondary) {

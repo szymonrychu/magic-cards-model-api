@@ -250,6 +250,10 @@ h3 { font-size: 14px; }
   border-collapse: collapse;
   font-size: 13px;
 }
+/* On a phone the table scrolls inside itself rather than widening the page. */
+@media (max-width: 600px) {
+  #games-table { display: block; overflow-x: auto; }
+}
 #games-table th, #games-table td {
   text-align: left;
   padding: 7px 10px;
@@ -509,6 +513,8 @@ h3 { font-size: 14px; }
   gap: 12px;
   font-size: 13px;
 }
+#banners > div { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+#banners > div > span { min-width: 0; }
 #ai-stall-banner { background: #2a1c1c; border: 1px solid var(--warn); }
 #ai-stall-banner .why { color: var(--ink-dim); }
 #ai-loading-banner { background: #17202a; border: 1px solid var(--accent); }
@@ -1562,7 +1568,10 @@ h3 { font-size: 14px; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  /* Under the top row: the bottom of the window is the player's own hand. */
+  top: calc(60px + var(--safe-top));
+  width: max-content;
+  max-width: min(640px, calc(100vw - 16px));
   transform: translateX(-50%);
   z-index: 70;
   pointer-events: none;
@@ -1893,7 +1902,18 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
 .dw-pick.at-cap { opacity: 0.55; }
 .decision-window .card img { -webkit-user-drag: none; user-select: none; }
 .decision-window .card:hover { transform: none; }
-.dw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+/* Stuck to the window's foot: on a short screen the cards scroll, the buttons stay. */
+.dw-actions {
+  position: sticky;
+  bottom: -12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px -12px -12px;
+  padding: 8px 12px 12px;
+  background: var(--bg-raised);
+}
 .decision-pointer { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 
 .combat-prompt .combat-list { margin: 4px 0; padding-left: 18px; font-size: 12px; }
@@ -1910,6 +1930,8 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
 
 /* The "Automation" group heading above the three auto-answer ticks, same
    treatment as the stops-grid's own "my turn"/"their turn" header row. */
+.stops-steps summary { cursor: pointer; font-size: 12px; margin-top: 4px; }
+.stops-steps .stops-grid { margin-top: 6px; }
 .stops-heading { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--ink-faint); margin: 4px 0 2px; }
 
 /* The always-yield list: one compact row per remembered trigger, a remove
@@ -2061,6 +2083,8 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
     font-weight: 600;
     line-height: 1.15;
   }
+  /* It may not sit over the top row, so that row's height is not its to use. */
+  .decision-window { max-height: calc(100vh - var(--strip-h) - 8px - var(--safe-top) - var(--safe-bottom)); }
   /* `#replay-bar`'s own `left/right: 8px` would run the full width under
      `#drawer-toggle`'s rail - the same `--rail-w + 16px` margin `#game`'s
      own padding already reserves for it, so the transport stops short of

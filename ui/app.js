@@ -1070,6 +1070,7 @@ function menuOptions(items, run) {
  * nulled `event.currentTarget` by then. */
 function openActionMenu(card, event, items, run) {
   if (!items.length) return;
+  if (items.length === 1 && store.get().stops.oneClick) return run(items[0].key);
   const anchor = actionAnchor(card, event);
   openCardMenuAt(anchor, card, items, run);
   return enrichActionMenu(anchor, card, items, run);
@@ -1195,7 +1196,8 @@ async function onHandCardImpl(card, event) {
   const actingFor = actingForCard(app.state, card);
   return openActionMenu(card, event, M.handMenuItems(plan, card, actingFor), (key) => {
     if (key === "play") return playLand(card);
-    if (key === "cast") return beginCast(card);
+    if (key === "cast") return beginCast(card, null, { plain: M.listsEveryAlternative(card) });
+    if (key.startsWith("alt:")) return beginCast(card, null, { altName: key.slice("alt:".length) });
     // CR 709.3/CR 715.3: `cast:<face>` is the half the player picked, keyed
     // by the engine's own `spell_face` string (`menus.handMenuItems`).
     if (key.startsWith("cast:")) return beginCast(card, key.slice("cast:".length));
@@ -1209,10 +1211,10 @@ export const onHandCard = guardReplay(onHandCardImpl);
  * split half, CR 715.3's Adventure). `spellFace` rides on the action from
  * here: `actions.js`'s `affordanceQuery` asks the server what THAT half
  * targets, and its `bodyFor` sends it as `CastRequest.spell_face`. */
-async function beginCast(card, spellFace) {
+async function beginCast(card, spellFace, alternative) {
   hidePopover();
   store.set({
-    action: A.begin("cast", card, { spellFace: spellFace || null }),
+    action: A.begin("cast", card, { spellFace: spellFace || null, ...alternative }),
     preview: null,
     pendingRelease: null,
   });
@@ -1853,6 +1855,7 @@ export async function declareNoBlockers() {
  * a leftover number from a previous game must never suppress this game's
  * own first combat pause. */
 let autoAnsweredCombatGeneration = null;
+let draftGeneration = null;
 
 /** `declare_attackers`/`declare_blockers` (CR 508.1, CR 509.1) answered
  * "none" on this seat's behalf - owner spec: automatically, the instant
@@ -1891,6 +1894,12 @@ async function maybeAutoAnswerCombatDeclaration(app) {
   const kind = pending.kind;
   if (kind !== "declare_attackers" && kind !== "declare_blockers") return false;
   const generation = generationOf(pending);
+  // A draft belongs to one declaration: a creature clicked after the last one
+  // was confirmed must not come back preselected, or jam this one.
+  if (generation !== draftGeneration) {
+    draftGeneration = generation;
+    store.set({ combatDraft: {} });
+  }
   if (generation !== null && generation === autoAnsweredCombatGeneration) return false;
   const possible =
     kind === "declare_attackers" ? C.attackCandidates(state).length > 0 : C.blockCandidates(state).length > 0;
@@ -1963,7 +1972,7 @@ function autoPassBoardKey(state) {
 async function maybeAutoPass(app) {
   const state = app.state;
   if (app.stops.autoPassNothing === false) return false;
-  if (!state || state.pending_decision || !seatHoldsPriority(state)) return false;
+  if (app.action || !state || state.pending_decision || !seatHoldsPriority(state)) return false;
   const key = autoPassBoardKey(state);
   if (key === autoPassKey) return false;
   autoPassKey = key;
@@ -2044,6 +2053,8 @@ async function advanceStep() {
  * `priority.js`'s `stopReason` says to stop. */
 async function onVerb(verb) {
   const app = store.get();
+  // A pass while a cast is being announced moves the game on under it.
+  if (app.action) return;
   if (verb === "pass") {
     await passOnce();
     return refresh();
@@ -2073,7 +2084,7 @@ export async function tickRun() {
   if (await maybeAutoAnswerCombatDeclaration(app)) return;
   if (await maybeAutoAnswerForced(app)) return;
   if (await maybeAutoPass(store.get())) return;
-  if (!app.run) return;
+  if (!app.run || store.get().action) return;
   // A decision addressed to someone else freezes the game exactly the same
   // way (`priority_holder` is stale for the whole freeze, not just for the
   // declare_attackers case above) - `stopReason` no longer ends the run for
@@ -2359,6 +2370,7 @@ export async function startGame(created, { navigate = true } = {}) {
   // had open before must never suppress that new game's own first combat
   // pause (`maybeAutoAnswerCombatDeclaration`'s own dedupe guard).
   autoAnsweredCombatGeneration = null;
+  draftGeneration = null;
   autoForcedGeneration = null;
   autoPassKey = null;
   autoPassSeen = [];
@@ -2725,6 +2737,7 @@ async function main() {
     },
     onPregame,
     onAdvance: advanceStep,
+    onLeaveGame: leaveGame,
   });
   // The complex decisions (scry, surveil, every `choose_cards`,
   // `order_triggers`, this seat's own mulligan), answered with real cards in

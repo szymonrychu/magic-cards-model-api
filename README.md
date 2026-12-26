@@ -34,14 +34,12 @@ asks you sits in one side panel on the right, top to bottom: the prompt, the
 casting strip, the priority verbs, the stops panel, and the mtg-buddy
 advisor's current proposal. There is no confirm ribbon and no modal dialog.
 
-**One click when there is nothing left to choose.** Clicking a land in your
-hand plays it. Clicking a spell that has no modes, no X, no alternative cost
-and nothing to target dry-runs the cast with automatic mana payment and, if
-the engine allows it, casts it there and then - the lands it is about to tap
-show a tap preview, then tap. Clicking a permanent you control that has
-exactly one activated ability activates it, mana abilities included. A
-permanent with several abilities (or an ability plus Crew) opens a small menu
-anchored to the card, listing each ability with its cost.
+**A click opens the card's menu.** A small menu anchored to the card lists
+what it can do: play it, cast it (with "Dash" or another keyword alternative
+cost beside "Cast"), or each ability with its cost. With "One click plays a
+card with a single action" ticked (off by default) a card with exactly one
+item acts at once instead. A cast with nothing left to choose then pays its
+mana automatically and goes on the stack.
 
 **Slots.** A spell that still has something to choose lifts into a casting
 strip above your hand, and the board becomes the prompt, in this order: modes,

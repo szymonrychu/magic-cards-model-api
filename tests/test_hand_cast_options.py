@@ -249,3 +249,12 @@ def test_casting_wistfulness_the_ordinary_way_still_costs_its_printed_cost(clien
     ).json()
     assert outcome["allowed"] is False
     assert "{3}{G/U}{G/U}" in outcome["reason"]
+
+
+def test_another_permanents_free_cast_is_published_on_the_hand_card(client, game):
+    """Omniscience: without the entry the browser casts at the printed cost and
+    never asks."""
+    add_card(client, game, "Omniscience", "alice", "battlefield")
+    add_card(client, game, "Grizzly Bears", "alice", "hand")
+    entries = hand_card(client, game, "Grizzly Bears")["cast_options"]
+    assert [(e["keyword"], e["alternative_cost"]) for e in entries] == [(None, "Omniscience")]

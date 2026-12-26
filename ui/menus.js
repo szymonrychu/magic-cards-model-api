@@ -201,6 +201,19 @@ export function handMenuItems(plan, card, actingFor) {
   }));
 }
 
+/** The CR 118.9 alternative costs a keyword offers from hand (dash, evoke),
+ * read off the board view's `cast_options`, so the first menu can name them. */
+function alternativesOf(card) {
+  return ((card && card.cast_options) || []).filter((o) => o.keyword && o.alternative_cost && o.cost);
+}
+
+/** Whether that menu names every alternative cost the card has, so picking
+ * plain "Cast" there declines them all. */
+export function listsEveryAlternative(card) {
+  const offered = ((card && card.cast_options) || []).filter((o) => !o.pays_mana_cost);
+  return offered.length > 0 && offered.length === alternativesOf(card).length;
+}
+
 function ownHandMenuItems(plan, card) {
   const specialActions = (card && card.special_actions) || {};
   const cardId = card && card.id;
@@ -241,6 +254,11 @@ function ownHandMenuItems(plan, card) {
           match("cast")
         )
       );
+      for (const option of alternativesOf(card)) {
+        const entry = item(`alt:${option.keyword}`, option.keyword, option.cost, null);
+        if (option.usable_now === false) Object.assign(entry, { disabled: true, sublabel: option.why_not || option.cost });
+        items.push(entry);
+      }
     }
   }
   // CR 712.12's land face, beside the cast rather than instead of it. The
