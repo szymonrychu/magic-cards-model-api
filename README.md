@@ -197,6 +197,12 @@ times without moving the game and ten times a game at most, then marked
 
 The pool's token is read from Secret `<pool>-token` over the Kubernetes API.
 
+A human seat's buddy is a session of its own (`SEAT_BUDDY_POOL`, `play-magic-buddy`)
+behind the read-only advisor uid. When a game with an AI seat ends, one more session
+(`SEAT_REVIEW_POOL`, `play-magic-review`) reads the record through
+`/seat/review/mcp` and files the review the Replay shows; the lobby row reads
+"reviewing..." until then, at most 30 minutes.
+
 ## Several games at once
 
 The lobby (`http://127.0.0.1:8000/`) lists every live game side by side -
