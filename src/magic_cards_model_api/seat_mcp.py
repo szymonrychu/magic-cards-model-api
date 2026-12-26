@@ -27,10 +27,8 @@ from .seatkit import Seats
 from .sim.server import SimAuth
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
-#: Tools a session seat does not have: the seat pair and the play scripts.
+#: Tools a session seat does not have: a buddy's proposal and the play scripts.
 REMOVED_TOOLS = (
-    "pass_baton",
-    "await_baton",
     "stage_advice",
     "stage_script",
     "run_script",

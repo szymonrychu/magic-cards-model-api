@@ -317,9 +317,7 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     # `AiSeatRegistry.start` makes internally) so a test posting here with
     # `ai: true` never spawns a real `claude` process just because one
     # happens to be on this machine's PATH.
-    mode = ai_seat.ai_seat_mode()
-    api_base = ai_seat.api_service_url()
-    if mode != "subprocess" or ai_seat.claude_available():
+    if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
         for player in req.players:
             if not player.ai:
                 continue
@@ -327,7 +325,6 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
                 uid=seat_uids[player.username],
                 game_id=game_id,
                 player=player.username,
-                api_base=api_base,
                 agent=agents[player.username],
             )
         # The buddies, beside them and through the same registry - the same
@@ -341,7 +338,6 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
                 uid=uid,
                 game_id=game_id,
                 player=advisor.player,
-                api_base=api_base,
                 agent=advisor.agent or AgentSettings.advisor_default(os.environ),
                 role=ai_seat.ROLE_ADVISOR,
             )

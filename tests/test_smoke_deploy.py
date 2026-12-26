@@ -22,31 +22,11 @@ TOKEN = "s3cr3t-bearer-value"
 GOOD_TOOLS = [*smoke.PRESENT_TOOLS, "sim_new", "sim_act", "sim_end"]
 
 
-def _seat_job(env_by_container: dict[str, list[str]], init: dict[str, list[str]] | None = None):
-    def containers(spec):
-        return [
-            {"name": name, "env": [{"name": var, "value": "x"} for var in names]}
-            for name, names in spec.items()
-        ]
-
-    return {
-        "spec": {
-            "template": {
-                "spec": {
-                    "initContainers": containers(init or {}),
-                    "containers": containers(env_by_container),
-                }
-            }
-        }
-    }
-
-
 def _run(**overrides):
     probes = {
         "get_health": lambda: (200, {"status": "ok"}),
         "list_tools": lambda: list(GOOD_TOOLS),
         "default_settings": lambda: ("claude-opus-5-5", "low"),
-        "seat_job": lambda: _seat_job({"agent": ["EFFORT", "MODEL"]}),
         "secret": TOKEN,
     }
     probes.update(overrides)
@@ -60,7 +40,7 @@ def test_all_good_exits_zero_with_one_pass_line_per_check():
 
     assert code == 0
     pass_lines = [line for line in lines if line.startswith("PASS ")]
-    assert len(pass_lines) == 1 + 7 + 1 + 1
+    assert len(pass_lines) == 1 + 7 + 1
     assert not any(line.startswith("FAIL") for line in lines)
     assert lines[-1] == "smoke: all checks passed"
 
@@ -103,24 +83,6 @@ def test_the_real_default_settings_match_the_prod_env(monkeypatch):
     assert smoke._default_settings() == ("claude-opus-5-5", "low")
 
 
-def test_the_effort_level_env_in_any_seat_container_fails():
-    job = _seat_job({"agent": ["EFFORT"]}, init={"mcp-config": [smoke.FORBIDDEN_SEAT_ENV]})
-
-    code, lines = _run(seat_job=lambda: job)
-
-    assert code == 1
-    assert any(
-        line.startswith("FAIL seat Job has no CLAUDE_CODE_EFFORT_LEVEL") and "mcp-config" in line
-        for line in lines
-    )
-
-
-def test_the_job_k8s_seats_really_renders_passes_the_check():
-    job = smoke._seat_job()
-
-    assert smoke.check_seat_job_env(job).ok
-
-
 def test_a_probe_that_raises_is_a_fail_and_the_others_still_run():
     def boom():
         raise ConnectionRefusedError("connection refused")
@@ -129,7 +91,7 @@ def test_a_probe_that_raises_is_a_fail_and_the_others_still_run():
 
     assert code == 1
     assert "FAIL health: ConnectionRefusedError: connection refused" in lines
-    assert sum(line.startswith("PASS ") for line in lines) == 7 + 1 + 1
+    assert sum(line.startswith("PASS ") for line in lines) == 7 + 1
 
 
 def test_the_bearer_token_is_never_printed_even_when_an_error_carries_it():

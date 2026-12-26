@@ -45,7 +45,6 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from magic_cards_model_api import ai_pregame, ai_seat, audit
@@ -79,20 +78,6 @@ def concede(client: TestClient, booted: dict[str, Any], player: str = "alice") -
     )
     assert response.status_code == 200, response.text
     return response.json()
-
-
-@pytest.fixture()
-def subprocess_seat(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Subprocess mode, the way `test_lobby_reset.py` does it: a real OS
-    process spawned through the real code path, without paying for a real
-    `claude`."""
-    monkeypatch.setenv("AI_SEAT_MODE", "subprocess")
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: True)
-    monkeypatch.setattr(
-        ai_seat,
-        "command_for",
-        lambda prompt, agent: ["python3", "-c", "import time; time.sleep(60)"],
-    )
 
 
 def wait_until(predicate, *, max_seconds: float = 10.0, poll: float = 0.02) -> None:
@@ -146,27 +131,16 @@ def test_a_concede_stops_the_pregame_watcher(client: TestClient) -> None:
     wait_until(lambda: not any(t.is_alive() for t in threads))
 
 
-def test_a_concede_does_not_release_the_ai_seat(client: TestClient, subprocess_seat: None) -> None:
-    """A3 inverted this. The AI seat's post-game work - the reflection turn,
-    the Opus review, the handover - runs on the seat's own uid after the
-    game is over, so a concession leaves the runner exactly where it was.
-    The pod releases itself once that work is done; End game and the
-    bounded backstop (`test_post_game_lifecycle.py`) are the only things
-    that release it from here."""
+def test_a_concede_does_not_release_the_ai_seat(client: TestClient, session_operator) -> None:
+    """Retiring releases nothing: the seat monitor stops the sessions of a finished game,
+    and End game is the hard stop."""
     booted = boot(client, seed=13, ai=True)
     ai_uid = booted["seat_uids"]["bob"]
-    started = client.post(
-        f"/api/lobby/games/{booted['game_id']}/ai-seat/start", json={"uid": ai_uid}
-    ).json()
-    assert started["mechanism"] == "subprocess"
-    runner = ai_seat.registry._runners[ai_uid]
-    wait_until(runner.running)
 
     concede(client, booted)
 
-    assert runner.running()
     assert ai_seat.registry.status(ai_uid) is not None
-    runner.stop()
+    assert session_operator.stopped == []
 
 
 def test_a_concede_writes_the_retirement_into_the_ended_games_log(client: TestClient) -> None:

@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
+
+from magic_cards_model_api.agent_settings import Effort
+from magic_cards_model_api.sim.config import DEFAULT_CLAUDE_MODELS
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sim"
 RED = (FIXTURES / "red_burn.txt").read_text()
@@ -90,6 +93,14 @@ def ledger(turns: int, per_turn: int, *, start_seq: int = 1) -> list[dict[str, A
     return rows
 
 
+#: A pool for every model and effort a match may name.
+ALL_POOLS = ",".join(
+    f"{model}/{effort}=pool"
+    for model in (*DEFAULT_CLAUDE_MODELS, "m1", "m2", "m3")
+    for effort in get_args(Effort)
+)
+
+
 class FakeRegistry:
     """Stands in for `ai_seat.registry`: records start/stop, answers a seat state."""
 
@@ -109,14 +120,14 @@ class FakeRegistry:
             return {"uid": kw["uid"], "mechanism": "fallback", "reason": f"job {kw['uid']} refused"}
         return {
             "uid": kw["uid"],
-            "mechanism": "kubernetes",
+            "mechanism": "session",
             "state": "pending",
-            "job": f"mtg-seat-{kw['game_id'][:8]}-{kw['uid'][:8]}",
+            "session": f"session-{kw['game_id'][:8]}-{kw['uid'][:8]}",
         }
 
     def status(self, uid: str) -> dict[str, Any]:
         state = self.states.get(self.players.get(uid, ""), self.state)
-        return {"uid": uid, "mechanism": "kubernetes", "state": state, "job": uid}
+        return {"uid": uid, "mechanism": "session", "state": state, "session": uid}
 
     def stop(self, uid: str) -> bool:
         self.stopped.append(uid)
@@ -137,7 +148,8 @@ def fake_registry(monkeypatch):
 
     fake = FakeRegistry()
     monkeypatch.setattr(ai_seat, "registry", fake)
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "kubernetes")
+    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "session")
+    monkeypatch.setenv("SEAT_POOLS", ALL_POOLS)
     monkeypatch.setattr(
         ai_pregame,
         "start",

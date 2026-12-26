@@ -12,7 +12,7 @@ import pytest
 
 from magic_cards_model_api import ai_seat, match_metrics
 from magic_cards_model_api.agent_settings import AgentSettings
-from magic_cards_model_api.k8s_seats import ROLE_ADVISOR, ROLE_SEAT
+from magic_cards_model_api.ai_seat import ROLE_ADVISOR, ROLE_SEAT
 
 
 class Clock:
@@ -64,13 +64,6 @@ def test_pvai_when_a_seat_was_never_dispatched(clock: Clock) -> None:
     clock.now += 100
     match_metrics.game_over("g-pvai", seats=2)
     assert count("pvai", "subprocess") == before + 1
-
-
-def test_mode_label_kubernetes(clock: Clock) -> None:
-    before = count("pvai", "kubernetes")
-    match_metrics.dispatched("g-k8s", "u1", "kubernetes")
-    match_metrics.game_over("g-k8s", seats=2)
-    assert count("pvai", "kubernetes") == before + 1
 
 
 def test_first_dispatch_wins(clock: Clock) -> None:
@@ -141,80 +134,28 @@ def test_buckets_cover_the_target_ladder() -> None:
 
 
 def test_registry_start_records_seat_dispatch_only(
-    monkeypatch: pytest.MonkeyPatch, clock: Clock
+    session_operator, client, game, clock: Clock
 ) -> None:
     registry = ai_seat.AiSeatRegistry()
-    monkeypatch.setenv("AI_SEAT_MODE", "wrapper")
-    monkeypatch.setattr(
-        registry,
-        "_dispatch_to_driver",
-        lambda **kw: {"uid": kw["uid"], "mechanism": "wrapper", "driver": "d"},
-    )
     base = {
-        "game_id": "g-reg",
-        "player": "p",
-        "api_base": "x",
-        "agent": AgentSettings(model="sonnet"),
+        "game_id": game,
+        "player": "alice",
+        "agent": AgentSettings(model="claude-opus-5-5", effort="low"),
     }
     registry.start(uid="buddy", role=ROLE_ADVISOR, **base)
     clock.now += 5
-    assert match_metrics.game_over("g-reg", seats=1) is None
+    assert match_metrics.game_over(game, seats=1) is None
 
     registry.start(uid="seat", role=ROLE_SEAT, **base)
     clock.now += 7
-    assert match_metrics.game_over("g-reg", seats=1) == 7
+    assert match_metrics.game_over(game, seats=1) == 7
 
 
-def test_registry_start_ignores_a_failed_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
-    registry = ai_seat.AiSeatRegistry()
-    monkeypatch.setenv("AI_SEAT_MODE", "kubernetes")
-    monkeypatch.setattr(
-        registry,
-        "_dispatch_to_kubernetes",
-        lambda **kw: {"uid": kw["uid"], "mechanism": "fallback", "reason": "no cluster"},
-    )
-    registry.start(
-        uid="s", game_id="g-fail", player="p", api_base="x", agent=AgentSettings(model="sonnet")
+def test_registry_start_ignores_a_failed_dispatch() -> None:
+    ai_seat.AiSeatRegistry().start(
+        uid="s", game_id="g-fail", player="p", agent=AgentSettings(model="sonnet")
     )
     assert match_metrics.game_over("g-fail", seats=1) is None
-
-
-def test_kubernetes_dispatch_records_mode_kubernetes(
-    monkeypatch: pytest.MonkeyPatch, clock: Clock
-) -> None:
-    registry = ai_seat.AiSeatRegistry()
-    monkeypatch.setenv("AI_SEAT_MODE", "kubernetes")
-    monkeypatch.setattr(
-        registry,
-        "_dispatch_to_kubernetes",
-        lambda **kw: {"uid": kw["uid"], "mechanism": "kubernetes", "job": "j"},
-    )
-    registry.start(
-        uid="s", game_id="g-k", player="p", api_base="x", agent=AgentSettings(model="sonnet")
-    )
-    before = count("aivai", "kubernetes")
-    match_metrics.game_over("g-k", seats=1)
-    assert count("aivai", "kubernetes") == before + 1
-
-
-def test_subprocess_start_records_mode_subprocess(
-    monkeypatch: pytest.MonkeyPatch, clock: Clock
-) -> None:
-    registry = ai_seat.AiSeatRegistry()
-    monkeypatch.setenv("AI_SEAT_MODE", "subprocess")
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: True)
-    registry.start(
-        uid="s",
-        game_id="g-sub",
-        player="p",
-        api_base="x",
-        agent=AgentSettings(model="sonnet"),
-    )
-    before = count("aivai", "subprocess")
-    clock.now += 3
-    assert match_metrics.game_over("g-sub", seats=1) == 3
-    assert count("aivai", "subprocess") == before + 1
-    registry.stop("s")
 
 
 def test_game_end_through_the_app_observes_once(client, game, clock: Clock) -> None:

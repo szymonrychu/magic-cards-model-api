@@ -1256,7 +1256,7 @@ def mcp_server(game_id: str) -> Any:
     return build_server(seats_for(game_id))
 
 
-def test_the_buddy_gets_the_same_thirty_one_tools(client: TestClient, game: str) -> None:
+def test_the_buddy_gets_the_same_twenty_nine_tools(client: TestClient, game: str) -> None:
     """One server, one toolset: there is no advisor-only tool and no tool an
     advisor is denied - `contract/tools.json` is the committed list, and this
     pins that advise mode did not fork it."""
@@ -1267,9 +1267,9 @@ def test_the_buddy_gets_the_same_thirty_one_tools(client: TestClient, game: str)
     }
 
     assert names == committed
-    assert len(names) == 31, (
+    assert len(names) == 29, (
         "19 plus run_script, list_scripts, equip, stage_advice, stage_script, "
-        "turn_face_up, bring_companion, unlock_door, pass_baton, await_baton, "
+        "turn_face_up, bring_companion, unlock_door, "
         "level_up, reconfigure"
     )
 

@@ -417,3 +417,11 @@ def test_eval_report_lists_plays_outcomes_and_never_as_unclassified() -> None:
     text = render(report)
     assert "PLAYS OUTCOMES" in text
     assert "g1 bob (seat): unfinished" in text
+
+
+def test_the_eval_report_never_grades_the_followup_row_as_play() -> None:
+    """Old ledgers carry it, and it names a player, so an unclassified row would be read
+    as that seat's move."""
+    from scripts import eval_report
+
+    assert audit.PLAYS_OUTCOME_FOLLOWUP_ACTION in eval_report.NOT_PLAY

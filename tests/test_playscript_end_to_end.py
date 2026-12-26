@@ -49,11 +49,11 @@ from magic_cards_model_api.store import store
 TESTS = Path(__file__).resolve().parent
 GUIDES = TESTS / "fixtures" / "guides"
 #: Every deck's `decklist.txt` (the guides slice carries only six of them).
-DECKLISTS = TESTS / "driver" / "fixtures" / "mtg-decks"
+DECKLISTS = TESTS / "fixtures" / "mtg-decks"
 #: The pin both slices share, read from where it is written down.
 GUIDES_REVISION = re.search(
     r'^MTG_DECKS_SHA = "([0-9a-f]{40})"$',
-    (TESTS / "driver" / "test_guides.py").read_text(),
+    (TESTS / "test_guides.py").read_text(),
     re.MULTILINE,
 ).group(1)
 #: `boros-aggro`'s `open-fetch-unlocks`, the M2 regression play ("a fetch's
@@ -148,7 +148,7 @@ VENDORED_PLAY_LOCATIONS = (GUIDES / "decks", DECKLISTS, GUIDES / "ahead-of-pin" 
 
 
 def test_no_vendored_play_id_disagrees_with_itself_across_locations() -> None:
-    """`tests/fixtures/guides/decks`, `tests/driver/fixtures/mtg-decks` and
+    """`tests/fixtures/guides/decks`, `tests/fixtures/mtg-decks` and
     `tests/fixtures/guides/ahead-of-pin/decks` each vendor their own copy of
     (a subset of) the same mtg-decks corpus. A `(slug, play id)` pair that
     exists in more than one of them is supposed to be the SAME play, byte for

@@ -200,7 +200,6 @@ def test_the_reset_is_written_into_the_ended_games_log(client: TestClient) -> No
     note = detail["note"]
     assert "ended from the lobby" in note
     assert "seat uid(s) invalidated" in note
-    assert "memory volume is untouched" in note
     # It is the last thing in that game's transcript.
     assert log[-1]["action"] == "game_reset"
 
@@ -214,44 +213,19 @@ def test_end_game_reports_what_it_covered(client: TestClient) -> None:
     assert covered["deleted"] is True
 
 
-def test_the_subprocess_seat_is_terminated_and_forgotten_when_ended(
-    client: TestClient, monkeypatch
+def test_the_session_seat_is_stopped_and_forgotten_when_ended(
+    client: TestClient, session_operator
 ) -> None:
-    """Subprocess mode. A real OS process holds the seat - not the real
-    `claude` (that costs money and time), but a real long-lived process
-    spawned through the same code path, the `command_for` stand-in
-    `test_ai_seat.py` established. Ending the game kills it and drops every
-    record of the uid, so no stale status can be polled back out."""
-    monkeypatch.setenv("AI_SEAT_MODE", "subprocess")
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: True)
-    monkeypatch.setattr(
-        ai_seat,
-        "command_for",
-        lambda prompt, agent: ["python3", "-c", "import time; time.sleep(60)"],
-    )
     booted = boot(client, seed=1, ai=True)
     ai_uid = booted["seat_uids"]["bob"]
-    started = client.post(
-        f"/api/lobby/games/{booted['game_id']}/ai-seat/start", json={"uid": ai_uid}
-    ).json()
-    assert started["mechanism"] == "subprocess"
-    runner = ai_seat.registry._runners[ai_uid]
-    wait_until(runner.running)
 
     covered = end(client, booted)
-    wait_until(lambda: not runner.running())
+
+    assert session_operator.stopped == ["session-1"]
     assert ai_seat.registry.status(ai_uid) is None
     # And the reset says which seat it stopped.
-    assert covered["ai_seats_released"] == [
-        {
-            "uid": ai_uid,
-            "mechanism": "subprocess",
-            "subprocess_stopped": True,
-            "driver": None,
-            "was_unavailable": None,
-            "player": "bob",
-        }
-    ]
+    released = {"uid": ai_uid, "mechanism": "session", "player": "bob"}
+    assert covered["ai_seats_released"] == [released]
 
 
 def test_a_game_the_lobby_did_not_boot_is_left_alone(client: TestClient) -> None:
@@ -294,36 +268,12 @@ def test_a_rejected_decklist_does_not_touch_the_running_game(client: TestClient)
 
 
 def test_deleting_a_game_outright_releases_everything_end_game_releases(
-    client: TestClient, monkeypatch
+    client: TestClient, session_operator
 ) -> None:
-    """`DELETE /api/games/{id}` is the other way a game ends, and until this
-    test it recorded the deletion and dropped the game without releasing
-    anything: the pregame watcher kept polling, and the registry kept both
-    the seat's process and its pollable status. In `wrapper` mode that leak
-    is permanent - the driver stays assigned to a game that no longer exists
-    and 409s every later dispatch (`mtg_agent.driver.app`: "it plays one
-    match per container and is free again once that game ends"), because
-    nothing ever tells it the game ended.
-
-    So this route delegates to the same `lobby.reset_game` End game uses.
-    Subprocess mode here, for the same reason
-    `test_the_subprocess_seat_is_terminated_and_forgotten_when_ended` uses
-    it: a real OS process, through the real code path, without paying for
-    the real `claude`.
-    """
-    monkeypatch.setenv("AI_SEAT_MODE", "subprocess")
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: True)
-    monkeypatch.setattr(
-        ai_seat,
-        "command_for",
-        lambda prompt, agent: ["python3", "-c", "import time; time.sleep(60)"],
-    )
+    """`DELETE /api/games/{id}` is the other way a game ends, so it delegates to the same
+    `lobby.reset_game` End game uses: the watcher and the seat's session stop."""
     booted = boot(client, seed=1, ai=True)
     game_id, ai_uid = booted["game_id"], booted["seat_uids"]["bob"]
-    started = client.post(f"/api/lobby/games/{game_id}/ai-seat/start", json={"uid": ai_uid}).json()
-    assert started["mechanism"] == "subprocess"
-    runner = ai_seat.registry._runners[ai_uid]
-    wait_until(runner.running)
     assert ai_pregame.is_watching(game_id)
 
     deleted = client.delete(f"/api/games/{game_id}", params={"key": booted["admin_key"]})
@@ -331,10 +281,8 @@ def test_deleting_a_game_outright_releases_everything_end_game_releases(
     assert deleted.json() == {"deleted": game_id}
 
     assert not ai_pregame.is_watching(game_id), "the watcher was left polling a deleted game"
-    wait_until(lambda: not runner.running())
-    assert ai_seat.registry.status(ai_uid) is None, (
-        "the registry still answers for a seat of a game that no longer exists"
-    )
+    assert session_operator.stopped == ["session-1"]
+    assert ai_seat.registry.status(ai_uid) is None
 
     log = audit.entries(game_id)
     assert log[-1]["action"] == "delete_game"

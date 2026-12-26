@@ -148,59 +148,6 @@ function baseState(overrides) {
 """
 
 
-def test_ai_panel_shows_a_fallback_status_with_the_command_and_opens_it_on_click() -> None:
-    """`ai_seat.py`'s real fallback shape once a spawned runner's process
-    itself failed: `mechanism: "fallback"` alongside `state: "error"` (never
-    `"not_started"` - that earlier, distinct case reads as plain "AI seat:
-    not started" through `renderAiPanel`'s own first guard) and a `prompt`
-    carrying the full command a human would run by hand."""
-    result = run_module(
-        "render/panels.js",
-        FAKE_DOM
-        + """
-        (() => {
-          const store = makeStore({
-            state: baseState(),
-            aiStatus: null,
-            aiUid: "ai-uid",
-            connection: "ok",
-          });
-          m.mountTopbar(document, store, {
-            onLeaveGame: NOOP, onPassForAiSeat: NOOP, onReportProblem: NOOP,
-          });
-          store.set({
-            aiStatus: {
-              uid: "ai-uid", player: "claude", mechanism: "fallback", state: "error",
-              command: 'claude --print --dangerously-skip-permissions --allowedTools Bash -- "..."',
-              prompt: "the full agent prompt, including the game id and the opponent's uid",
-            },
-          });
-          const panel = document.querySelector("#ai-panel");
-          const before = {
-            panelText: panel.textContent,
-            modalHiddenBefore: document.querySelector("#modal").hidden,
-          };
-          const button = findByText(panel, "button", "Run it by hand");
-          click(button);
-          const modal = document.querySelector("#modal");
-          return {
-            ...before,
-            found: button !== null,
-            modalHiddenAfter: modal.hidden,
-            modalText: modal.textContent,
-          };
-        })()
-        """,
-    )
-    assert "AI seat: no agent running" in result["panelText"]
-    assert result["modalHiddenBefore"] is True
-    assert result["found"] is True
-    assert result["modalHiddenAfter"] is False
-    assert (
-        "the full agent prompt, including the game id and the opponent's uid" in result["modalText"]
-    )
-
-
 def test_the_stall_banner_offers_a_pass_priority_button_for_the_ai_seat() -> None:
     """`aiStallNotice` (`ui/store.js`) reports a message the instant the AI
     seat's own status carries an error - `renderAiStallBanner` turns that

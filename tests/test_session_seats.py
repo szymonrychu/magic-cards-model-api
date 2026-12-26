@@ -7,6 +7,7 @@ import json
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from session_seats_testkit import POOL, FakeOperator
 
 from magic_cards_model_api import session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
@@ -14,39 +15,7 @@ from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.seat_brief import build
 from magic_cards_model_api.store import store
 
-POOL = "play-magic-seat"
 AGENT = AgentSettings(model="claude-opus-5-5", effort="low")
-
-
-class FakeOperator:
-    def __init__(self) -> None:
-        self.posts: list[dict] = []
-        self.sessions: list[dict] = []
-        self.stopped: list[str] = []
-        self.token = "old"
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if request.headers["authorization"] != f"Bearer {self.token}":
-            return httpx.Response(404)
-        path = request.url.path
-        if path == "/v1/messages":
-            body = json.loads(request.content)
-            self.posts.append(body)
-            if any(s["key"] == body["key"] for s in self.sessions):
-                return httpx.Response(202, json={"session": "s", "state": "pending"})
-            name = f"session-{len(self.posts)}"
-            self.sessions.append(
-                {"name": name, "uid": f"u-{name}", "key": body["key"], "phase": "Running"}
-            )
-            return httpx.Response(202, json={"session": "", "item": "i", "state": "queued"})
-        if path == "/v1/sessions":
-            return httpx.Response(200, json={"sessions": self.sessions})
-        if path.endswith("/stop"):
-            name = path.split("/")[-2]
-            self.stopped.append(name)
-            self.sessions = [s for s in self.sessions if s["name"] != name]
-            return httpx.Response(202)
-        return httpx.Response(404)
 
 
 def test_start_nudge_give_up_stop_and_sweep(client: TestClient) -> None:

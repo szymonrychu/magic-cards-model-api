@@ -1006,20 +1006,6 @@ def test_an_ai_review_for_a_game_that_never_existed_is_a_404(client: TestClient)
 # ---------------------------------------------------------------------------
 
 
-def test_the_review_module_states_the_ai_review_row_is_never_read_back() -> None:
-    """The decision itself, pinned in words where a reader of `review.py`
-    would look for it: its own module docstring. T16 exists because the
-    `ai_review` row used to be written and never read by anything, with no
-    line anywhere saying that was the plan rather than a gap - this asserts
-    the statement is there, not merely that the behaviour happens to hold."""
-    from mtg_agent.driver import review
-
-    docstring = review.__doc__ or ""
-    assert "ai_review" in docstring
-    assert "human-facing" in docstring
-    assert "never read" in docstring or "not read" in docstring
-
-
 def test_an_ai_review_is_still_recorded_even_though_nothing_reads_it_back(
     client: TestClient,
 ) -> None:

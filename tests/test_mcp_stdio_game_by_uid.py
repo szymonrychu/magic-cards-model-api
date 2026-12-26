@@ -5,15 +5,20 @@ seat of the one that is not listed first must still be served."""
 
 from __future__ import annotations
 
+import asyncio
 import json
+from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
-from test_mcp_baton import call
 
 from magic_cards_model_api import mcp
 from magic_cards_model_api.main import app
 from magic_cards_model_api.store import store
+
+
+def call(server: Any, name: str, arguments: dict[str, Any]) -> str:
+    return asyncio.run(server.call_tool(name, arguments)).content[0].text
 
 
 def test_stdio_without_game_resolves_every_call_by_seat_uid(client, game, monkeypatch):

@@ -105,7 +105,6 @@ def start_ai_seat(game_id: str, req: StartAiSeat) -> dict[str, Any]:
         uid=uid,
         game_id=game_id,
         player=player,
-        api_base=ai_seat.api_service_url(),
         agent=agent,
         role=role,
     )
