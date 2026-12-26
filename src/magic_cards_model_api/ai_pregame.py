@@ -300,7 +300,8 @@ def stall_text(owed: tuple[str, str]) -> str:
     names server internals a player cannot act on.
     """
     kind, name = owed
-    move = "mulligan decision (CR 103.5)" if kind == "mulligan" else "opening-hand actions (CR 103.6)"
+    mulligan = kind == "mulligan"
+    move = "mulligan decision (CR 103.5)" if mulligan else "opening-hand actions (CR 103.6)"
     return (
         f"Waiting for {name}'s {move}, and nothing is playing that seat. The game is held "
         f"rather than decided for {name}. Start {name}'s agent again, decide for it with "
