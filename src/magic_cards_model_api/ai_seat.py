@@ -106,10 +106,8 @@ class AiSeatRegistry:
         try:
             if ai_seat_mode() == OFF:
                 raise ValueError("AI seats are off on this server")
-            if role != ROLE_SEAT:
-                raise ValueError("there is no buddy for session seats yet")
             status = session_seats.manager().start(
-                uid=uid, game_id=game_id, player=player, agent=agent
+                uid=uid, game_id=game_id, player=player, agent=agent, role=role
             )
         except ValueError as exc:
             status = {
@@ -126,12 +124,30 @@ class AiSeatRegistry:
                 note = f"NOT STARTED - {status['reason']}"
             else:
                 self._fallbacks.pop(uid, None)
-                match_metrics.dispatched(game_id, uid, session_seats.MECHANISM)
+                if role == ROLE_SEAT:
+                    match_metrics.dispatched(game_id, uid, session_seats.MECHANISM)
                 note = f"started as an agent session in pool {status['pool']}"
         from . import audit  # lazy: ai_seat is imported by modules audit imports
 
         audit.record(game_id, "ai_seat", player=player, note=note, role=role)
         return status
+
+    def start_review(self, game_id: str) -> bool:
+        """The finished game's review session. Never raises."""
+        try:
+            if ai_seat_mode() != session_seats.MECHANISM:
+                return False
+            return session_seats.manager().start_review(game_id)
+        except ValueError:
+            return False
+
+    def review_pending(self, game_id: str) -> bool:
+        if ai_seat_mode() != session_seats.MECHANISM:
+            return False
+        try:
+            return session_seats.manager().review_pending(game_id)
+        except ValueError:
+            return False
 
     def activity(self, uid: str) -> str:
         """Is anything playing this seat right now: `WORKING`, `STARTING` or `GONE`.

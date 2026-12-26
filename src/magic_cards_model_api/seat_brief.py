@@ -19,6 +19,9 @@ GUIDES_REPO = "https://github.com/szymonrychu/mtg-decks.git"
 CARDS_CAP_BYTES = 11 * 1024
 
 
+BRIEFS = {"seat": "seat_session_brief.md", "advisor": "buddy_session_brief.md"}
+
+
 def guides_root() -> Path:
     return Path(os.environ.get("GUIDES_ROOT") or "/tmp/mtg-decks")
 
@@ -62,14 +65,14 @@ def _cards(decklist_text: str) -> str:
         return ""
 
 
-def build(uid: str, game_id: str, player: str) -> str:
+def build(uid: str, game_id: str, player: str, role: str = "seat") -> str:
     from .store import store
 
     opponents = [name for name in store.seat_uids(game_id).values() if name != player]
     decklist = (store.decklists(game_id) or {}).get(player) or ""
     rules = (
         importlib.resources.files("magic_cards_model_api")
-        .joinpath("docs", "seat_session_brief.md")
+        .joinpath("docs", BRIEFS[role])
         .read_text()
     )
     return "\n\n".join(

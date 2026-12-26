@@ -50,6 +50,7 @@ from prometheus_client import Counter, Gauge
 
 from magic_cards_model_api import ai_seat, session_seats
 from magic_cards_model_api.agent_settings import Effort
+from magic_cards_model_api.lobby import SIM_OWNER
 from magic_cards_model_api.match_metrics import REGISTRY
 from magic_cards_model_api.sim import gamelog
 from magic_cards_model_api.sim.config import SimLimits
@@ -60,7 +61,6 @@ from magic_cards_model_api.sim.redact import redact, support_unknown
 
 logger = logging.getLogger(__name__)
 
-SIM_OWNER = "sim:claude"
 EXPECTED_MINUTES = "33-55 per game"
 NEXT_HINT = (
     "call sim_match_claude_wait(match_id) once; it returns when the match ends (or stalls)"

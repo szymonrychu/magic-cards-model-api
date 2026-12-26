@@ -372,7 +372,7 @@ function renderGamesTable(root, handlers, rows) {
     // "recording" reads as its own sentence, not the bare state word every
     // other row gets - it is the one state that offers nothing to click, so
     // the cell is the only place left to say what is actually happening.
-    stateTd.textContent = state === "recording" ? "recording plays..." : state;
+    stateTd.textContent = state === "recording" ? "reviewing..." : state;
     // A pill, not plain text - so the one row that can actually be acted on
     // right now (`playing`) reads differently at a glance from a finished,
     // ended, or unreadable one, the same idiom `render/panels.js` already

@@ -47,6 +47,7 @@ for the one game id their caller named and proved a credential for.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from . import ai_pregame, ai_seat, audit
@@ -54,6 +55,8 @@ from .repository import GameUnloadable
 from .store import known_players, store
 
 DEFAULT_REASON = "ended from the lobby"
+#: The owner of the games `sim/claude.py` boots.
+SIM_OWNER = "sim:claude"
 DEFAULT_ACTION = "game_reset"
 
 #: What `retire_game` records itself under, and why. A separate name from
@@ -114,6 +117,12 @@ def retire_game(game_id: str) -> dict[str, Any]:
     and its uids where they are. Recorded as `game_retired` when a watcher was
     still running."""
     watcher_stopped = ai_pregame.stop(game_id)
+    # A sim match's game is deleted when it is done, so nothing would show its review.
+    if store.ai_players(game_id) and store.owner_user_id(game_id) != SIM_OWNER:
+        # Off this thread: the game's lock is held, and the operator may be slow.
+        threading.Thread(
+            target=ai_seat.registry.start_review, args=(game_id,), daemon=True
+        ).start()
     covered: dict[str, Any] = {
         "seats_invalidated": 0,
         "advisors_invalidated": 0,
@@ -127,9 +136,9 @@ def retire_game(game_id: str) -> dict[str, Any]:
 
 
 def post_game_work(game_id: str) -> bool:
-    """Whether a finished game's AI is still working on it. Nothing is, until the
-    post-game review runs as a session."""
-    return False
+    """Whether a finished game is still being reviewed (`session_review`); the lobby row
+    offers no End or Forget meanwhile."""
+    return ai_seat.registry.review_pending(game_id)
 
 
 def reset_game(

@@ -31,11 +31,19 @@ class FakeOperator:
                 return httpx.Response(202, json={"session": "s", "state": "pending"})
             name = f"session-{len(self.posts)}"
             self.sessions.append(
-                {"name": name, "uid": f"u-{name}", "key": body["key"], "phase": "Running"}
+                {
+                    "name": name,
+                    "uid": f"u-{name}",
+                    "key": body["key"],
+                    "phase": "Running",
+                    "pool": body["pool"],
+                }
             )
             return httpx.Response(202, json={"session": "", "item": "i", "state": "queued"})
         if path == "/v1/sessions":
-            return httpx.Response(200, json={"sessions": self.sessions})
+            pool = request.url.params["pool"]
+            listed = [s for s in self.sessions if s.get("pool", POOL) == pool]
+            return httpx.Response(200, json={"sessions": listed})
         if path.endswith("/stop"):
             name = path.split("/")[-2]
             self.stopped.append(name)

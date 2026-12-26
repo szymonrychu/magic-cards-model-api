@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 import json
+import time
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from session_seats_testkit import POOL, FakeOperator
 
-from magic_cards_model_api import session_seats
+from magic_cards_model_api import session_review, session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
 from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.seat_brief import build
 from magic_cards_model_api.store import store
 
 AGENT = AgentSettings(model="claude-opus-5-5", effort="low")
+
+
+def wait_until(predicate) -> None:
+    deadline = time.monotonic() + 5
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert predicate()
 
 
 def test_start_nudge_give_up_stop_and_sweep(client: TestClient) -> None:
@@ -167,3 +175,41 @@ def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
     seats.client.stop = stop
     seats.tick()
     assert operator.stopped == ["s1"] and operator.posts == []
+
+
+def test_a_buddy_and_the_review_play_in_their_own_pools(
+    client: TestClient, session_operator: FakeOperator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SEAT_MCP_TOKEN", "t")
+    deck = "52 Mountain\n4 Grizzly Bears\n4 Lightning Bolt"
+    booted = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "you", "decklist_text": deck, "buddy": True},
+                {"username": "bot", "decklist_text": deck, "ai": True},
+            ]
+        },
+    ).json()
+    game_id, buddy = booted["game_id"], booted["advisor_uids"]["you"]
+    posts = {post["key"].split("/")[0]: post for post in session_operator.posts}
+    assert posts["buddy"]["pool"] == "play-magic-buddy"
+    assert buddy in posts["buddy"]["text"] and "propose" in posts["buddy"]["text"]
+
+    client.post(
+        f"/api/games/{game_id}/actions/concede",
+        json={"player": "you"},
+        params={"uid": booted["seat_uids"]["you"]},
+    ).raise_for_status()
+    wait_until(lambda: any(p["pool"] == "play-magic-review" for p in session_operator.posts))
+    manager = session_seats.manager()
+    assert manager.review_pending(game_id)
+
+    # Game over: the sweep stops the players' sessions; the review runs until it is filed.
+    manager.tick()
+    assert len(session_operator.stopped) == 2
+    assert session_review.post(game_id, "bot", "Good game.", {}) == "filed"
+    assert not manager.review_pending(game_id)
+    session_operator.sessions[0]["phase"] = "Finished"
+    manager.tick()
+    assert len(session_operator.stopped) == 3 and session_operator.sessions == []
