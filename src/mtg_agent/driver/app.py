@@ -81,6 +81,7 @@ from magic_cards_model_api.guides import (
     ScriptsRegistration,
     parse_decklist,
 )
+from magic_cards_model_api.guides_revision import guides_revision
 from magic_cards_model_api.playscripts.report import (
     DevelopmentCandidates,
     development_candidates,
@@ -90,7 +91,6 @@ from magic_cards_model_api.playscripts.report import (
     offer_table,
     script_run_table,
 )
-from magic_cards_model_api.revision import guides_revision
 
 from ..seat_pair import pair_active
 from ..wrapper.config import Settings as _WrapperSettings

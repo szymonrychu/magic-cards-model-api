@@ -64,7 +64,7 @@ import time
 import zlib
 from bisect import bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
@@ -75,6 +75,7 @@ from magic_cards_model.models import Game
 
 from .agent_settings import AgentSettings
 from .commands import Command
+from .revision import changes_game, holds_game
 
 #: How long a reservation (`GameRepository.reserve_slot`) counts against the
 #: cap before it is swept as abandoned - the "stale reservation from a
@@ -1241,6 +1242,7 @@ class InMemoryRepository:
         with self._lock:
             return set(self._automatic_pregame.get(game_id, {}).get(player, set()))
 
+    @changes_game
     def record_pregame_stall(
         self, game_id: str, player: str, kind: str, reason: str, text: str
     ) -> bool:
@@ -1256,6 +1258,7 @@ class InMemoryRepository:
             }
             return True
 
+    @changes_game
     def clear_pregame_stall(self, game_id: str, player: str, kind: str) -> None:
         with self._lock:
             self._pregame_stalls.get(game_id, {}).pop((player, kind), None)
@@ -1264,7 +1267,7 @@ class InMemoryRepository:
         with self._lock:
             return [dict(stall) for stall in self._pregame_stalls.get(game_id, {}).values()]
 
-    @contextmanager
+    @holds_game
     def locked(self, game_id: str) -> Iterator[Game]:
         """Hold `game_id`'s mutation lock for a whole request, yielding the
         `Game`. Raises `KeyError` for an unknown game before taking any lock.
@@ -1282,6 +1285,7 @@ class InMemoryRepository:
         with lock:
             yield game
 
+    @changes_game
     def store_paused_command(
         self,
         game_id: str,
@@ -1303,6 +1307,7 @@ class InMemoryRepository:
         with self._lock:
             return self._paused_commands.get(game_id)
 
+    @changes_game
     def clear_paused_command(self, game_id: str) -> None:
         with self._lock:
             self._paused_commands.pop(game_id, None)
@@ -1422,6 +1427,7 @@ class InMemoryRepository:
         with self._lock:
             return self._games.get(game_id)
 
+    @changes_game
     def replace(self, game_id: str, game: Game, *, record: dict[str, Any] | None = None) -> int:
         with self._lock:
             if game_id not in self._games:
@@ -1429,6 +1435,7 @@ class InMemoryRepository:
             self._games[game_id] = game
             return self._append_record_locked(game_id, record or {})
 
+    @changes_game
     def delete(self, game_id: str) -> bool:
         # `self._records` is deliberately NOT popped here (T10, matching
         # `db.py`'s dropped `ForeignKey` on the postgres side) - the audit
@@ -1515,6 +1522,7 @@ class InMemoryRepository:
         )
         return seq
 
+    @changes_game
     def append_record(self, game_id: str, payload: dict[str, Any]) -> int:
         with self._lock:
             return self._append_record_locked(game_id, payload)

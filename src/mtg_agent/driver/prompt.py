@@ -29,6 +29,7 @@ from magic_cards_model_api.guides import (
     Identification,
     ScriptsRegistration,
 )
+from magic_cards_model_api.guides_revision import UNKNOWN_REVISION
 from magic_cards_model_api.matchup_card import (
     guide_paths,
     load_boarding_plan,
@@ -44,7 +45,6 @@ from magic_cards_model_api.playscripts.schema import (
     MAX_PREFER,
     MAX_STEPS,
 )
-from magic_cards_model_api.revision import UNKNOWN_REVISION
 
 from .. import seat_pair
 from .handover import HANDOVER_BUDGET_SECONDS, NUDGE_AFTER_SECONDS

@@ -182,7 +182,7 @@ spec:
         # is writable, so the script accepts only `main` and refuses anything
         # else with a message saying so. What it checked out is written to
         # `/guides/.guides-revision`, where the driver reads it back
-        # (`magic_cards_model_api/revision.py`) and stamps it into the briefing
+        # (`magic_cards_model_api/guides_revision.py`) and stamps it into the briefing
         # and the game's plan file.
         - name: GUIDES_REF
           value: __GUIDES_REF__

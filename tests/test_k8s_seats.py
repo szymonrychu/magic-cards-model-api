@@ -15,6 +15,7 @@ from kubernetes.client.exceptions import ApiException
 
 from magic_cards_model_api import k8s_seats
 from magic_cards_model_api.agent_settings import AgentSettings
+from magic_cards_model_api.guides_revision import GUIDES_REVISION_FILE
 from magic_cards_model_api.k8s_seats import (
     SEAT_JOB_PLACEHOLDERS,
     K8sSeats,
@@ -23,7 +24,6 @@ from magic_cards_model_api.k8s_seats import (
     job_name,
     render_seat_job_template,
 )
-from magic_cards_model_api.revision import GUIDES_REVISION_FILE
 
 ENV = {
     "AGENT_NAMESPACE": "mtg-engine",
