@@ -368,8 +368,9 @@ def build_world(tmp_path, clock=None, sleep=None, channel=Channel.OFF) -> Simple
         if state["agent"] == "html":
             submitted.append(body)
             return PlainTextResponse("<html>502 Bad Gateway</html>")
-        submitted.append(body)
+        # events first: tests wake on `submitted` and then read `events`
         events.append("message")
+        submitted.append(body)
         return {"turnId": f"turn-{len(submitted)}"}
 
     @wrapper.delete("/v1/session", status_code=202)
