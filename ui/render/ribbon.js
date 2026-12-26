@@ -998,7 +998,7 @@ function renderCastingStrip(el, app, handlers) {
         h("input", {
           type: "checkbox",
           // Untouched (`null`), the tick shows the standing default it follows.
-          checked: action.holdPriority ?? app.stops.keepPriority === true,
+          checked: action.holdPriority ?? app.stops.keepPriorityByDefault !== false,
           onChange: (e) => handlers.onHoldPriority(e.target.checked),
         }),
         " keep priority (CR 117.3c)"
@@ -1184,17 +1184,17 @@ function renderStopsBox(el, app, handlers) {
   );
   // Beside it, not inside either step column, for the same reason: it is not
   // a step, it fires (or rather, doesn't) regardless of which one you are
-  // in. Off by default - casting a spell or activating an ability keeps
-  // priority only when this is ticked (`priority.js`'s `DEFAULT_STOPS` comment
-  // has the reasoning).
+  // in. On by default - casting a spell or activating an ability keeps
+  // priority unless this is unticked (`priority.js`'s `DEFAULT_STOPS` comment
+  // has the reasoning). Absent reads as ticked, like the stack tick.
   el.appendChild(
     h(
       "label",
       { class: "stops-anything" },
       h("input", {
         type: "checkbox",
-        checked: app.stops.keepPriority === true,
-        onChange: () => handlers.onToggleKeepPriority(),
+        checked: app.stops.keepPriorityByDefault !== false,
+        onChange: () => handlers.onToggleKeepPriorityByDefault(),
       }),
       " Keep priority by default"
     )

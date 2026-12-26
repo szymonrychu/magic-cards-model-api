@@ -2083,6 +2083,8 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
     font-weight: 600;
     line-height: 1.15;
   }
+  /* It may not sit over the top row, so that row's height is not its to use. */
+  .decision-window { max-height: calc(100vh - var(--strip-h) - 8px - var(--safe-top) - var(--safe-bottom)); }
   /* `#replay-bar`'s own `left/right: 8px` would run the full width under
      `#drawer-toggle`'s rail - the same `--rail-w + 16px` margin `#game`'s
      own padding already reserves for it, so the transport stops short of

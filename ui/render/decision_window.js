@@ -854,6 +854,11 @@ export function mountDecisionWindow(root, store, handlers, opts) {
     applyPosition(clampPosition(positionNow(), measure(), viewportOf(view), limits()));
   };
   win.__reclamp = reclamp;
+  // The content grows after the window is placed (card pictures land, a lane
+  // fills): clamp again, or the buttons end up below the screen.
+  const Observer = view && view.ResizeObserver;
+  const observer = Observer ? new Observer(() => !windowDrag && reclamp()) : null;
+  if (observer) observer.observe(win);
 
   // -- rendering
   const render = (app) => {
@@ -1030,6 +1035,7 @@ export function mountDecisionWindow(root, store, handlers, opts) {
   }
 
   const unmount = () => {
+    if (observer) observer.disconnect();
     untrack();
     for (const [target, type, fn] of permanent) target.removeEventListener(type, fn);
     if (typeof unsubscribe === "function") unsubscribe();

@@ -170,7 +170,7 @@ export function begin(kind, card, extra) {
     affordance: null,
     error: null,
     // The casting strip's per-action keep-priority tick. `null` until the
-    // player touches it, meaning "follow `stops.keepPriority`".
+    // player touches it, meaning "follow `stops.keepPriorityByDefault`".
     holdPriority: null,
     done: false,
   };

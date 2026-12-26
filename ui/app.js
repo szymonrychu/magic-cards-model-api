@@ -958,10 +958,10 @@ function generationOf(pending) {
 /** Whether this seat keeps priority after one of its own stack actions.
  * CR 117.3c already gives you priority back after casting or activating;
  * `tick` is that one action's keep-priority tick, and untouched (`null` or
- * absent) it follows the stops panel's standing `keepPriority`,
- * read fresh here and off unless explicitly `true`. */
+ * absent) it follows the stops panel's standing `keepPriorityByDefault`,
+ * read fresh here and on unless explicitly `false`. */
 function holdsPriority(tick) {
-  return tick ?? store.get().stops.keepPriority === true;
+  return tick ?? store.get().stops.keepPriorityByDefault !== false;
 }
 
 /** What follows this seat's own cast, activation, equip or cycle once the
@@ -1855,6 +1855,7 @@ export async function declareNoBlockers() {
  * a leftover number from a previous game must never suppress this game's
  * own first combat pause. */
 let autoAnsweredCombatGeneration = null;
+let draftGeneration = null;
 
 /** `declare_attackers`/`declare_blockers` (CR 508.1, CR 509.1) answered
  * "none" on this seat's behalf - owner spec: automatically, the instant
@@ -1892,9 +1893,13 @@ async function maybeAutoAnswerCombatDeclaration(app) {
   if (!pending || !decisionIsMine(state, pending)) return false;
   const kind = pending.kind;
   if (kind !== "declare_attackers" && kind !== "declare_blockers") return false;
-  const live = C.liveDraft(app.combatDraft, state);
-  if (Object.keys(live).length !== Object.keys(app.combatDraft).length) store.set({ combatDraft: live });
   const generation = generationOf(pending);
+  // A draft belongs to one declaration: a creature clicked after the last one
+  // was confirmed must not come back preselected, or jam this one.
+  if (generation !== draftGeneration) {
+    draftGeneration = generation;
+    store.set({ combatDraft: {} });
+  }
   if (generation !== null && generation === autoAnsweredCombatGeneration) return false;
   const possible =
     kind === "declare_attackers" ? C.attackCandidates(state).length > 0 : C.blockCandidates(state).length > 0;
@@ -2365,6 +2370,7 @@ export async function startGame(created, { navigate = true } = {}) {
   // had open before must never suppress that new game's own first combat
   // pause (`maybeAutoAnswerCombatDeclaration`'s own dedupe guard).
   autoAnsweredCombatGeneration = null;
+  draftGeneration = null;
   autoForcedGeneration = null;
   autoPassKey = null;
   autoPassSeen = [];
@@ -2698,13 +2704,13 @@ async function main() {
       }),
     // The boolean ticks beside the two step lists (not steps, so no fake
     // `side`), all through `toggleStopFlag`. `fire()` reads
-    // `keepPriority` fresh on every action;
+    // `keepPriorityByDefault` fresh on every action;
     // `maybeAutoAnswerCombatDeclaration` reads `askAttackers`/`askBlockers`,
     // `maybeAutoAnswerForced` `autoForced`, `maybeAutoPass`
     // `autoPassNothing`, and `toastTapped` `tappedToast`, all on every tick.
     onToggleStopFlag: toggleStopFlag,
     onToggleStackStop: () => toggleStopFlag("onStack"),
-    onToggleKeepPriority: () => toggleStopFlag("keepPriority"),
+    onToggleKeepPriorityByDefault: () => toggleStopFlag("keepPriorityByDefault"),
     onToggleAskAttackers: () => toggleStopFlag("askAttackers"),
     onToggleAskBlockers: () => toggleStopFlag("askBlockers"),
     onToggleAutoForced: () => toggleStopFlag("autoForced"),

@@ -202,7 +202,7 @@ const HANDLERS = {
   onUnfill: NOOP, onSetShare: NOOP, onDone: NOOP, onCast: NOOP, onCancel: NOOP,
   onHoldPriority: NOOP, onDecisionDraft: NOOP, onDecide: NOOP, onVerb: NOOP,
   onStopRun: NOOP, onToggleStop: NOOP, onToggleStackStop: NOOP,
-  onToggleKeepPriority: NOOP,
+  onToggleKeepPriorityByDefault: NOOP,
   onToggleAskAttackers: NOOP, onToggleAskBlockers: NOOP,
   onAttackConfirm: NOOP, onAttackNone: NOOP,
   onBlockConfirm: NOOP, onBlockNone: NOOP, onConcede: NOOP, onPregame: NOOP,
@@ -1310,8 +1310,9 @@ def test_the_mine_declare_attackers_tick_carries_no_helper_text() -> None:
 
 def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None:
     """The standing tick beside "anything on the stack": casting a spell or
-    activating an ability keeps priority only when it is ticked. Absent from
-    the stops object reads as unticked."""
+    activating an ability keeps priority unless it is unticked. Absent from
+    the stops object reads as ticked, the same `!== false` reading as the
+    stack tick."""
     result = run_module(
         "render/ribbon.js",
         FAKE_DOM
@@ -1322,7 +1323,7 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
             const toggled = [];
             m.mountRibbon(document, store, {
               ...HANDLERS,
-              onToggleKeepPriority: () => toggled.push(1),
+              onToggleKeepPriorityByDefault: () => toggled.push(1),
             });
             store.set({});
             const box = document.querySelector("#stops-box");
@@ -1340,8 +1341,8 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
           };
           return {
             absent: look({ mine: [], theirs: [] }),
-            off: look({ mine: [], theirs: [], keepPriority: false }),
-            on: look({ mine: [], theirs: [], keepPriority: true }),
+            off: look({ mine: [], theirs: [], keepPriorityByDefault: false }),
+            on: look({ mine: [], theirs: [], keepPriorityByDefault: true }),
           };
         })()
         """,
@@ -1353,7 +1354,7 @@ def test_the_stops_box_offers_keep_priority_by_default_and_wires_it_up() -> None
     assert off["toggles"] == 1, "clicking the tick reaches no handler"
     assert on["offered"] is True
     assert on["checked"] is True
-    assert absent["checked"] is False, "a stops object with no setting must read as unticked"
+    assert absent["checked"] is True, "a stops object with no setting must read as ticked"
 
 
 def test_the_stops_box_offers_ask_attackers_and_ask_blockers_and_wires_them_up() -> None:
@@ -1415,7 +1416,7 @@ def test_the_stops_box_offers_the_automation_ticks_grouped_under_a_heading() -> 
     mana") - grouped under a small "Automation" heading, each its own
     dedicated handler (`onToggleAutoForced`/`onToggleAutoPassNothing`/
     `onToggleTappedToast`), same `!== false` absent-reads-as-ticked shape and
-    same markup/handler pattern as `onToggleKeepPriority` above -
+    same markup/handler pattern as `onToggleKeepPriorityByDefault` above -
     the existing stops-tick wiring in `app.js`, no new dispatch mechanism."""
     result = run_module(
         "render/ribbon.js",
@@ -1599,8 +1600,8 @@ def test_the_per_action_tick_starts_from_the_standing_default_and_reports_an_unt
           };
           return {
             fresh: look(null, { mine: [], theirs: [] }),
-            freshOff: look(null, { mine: [], theirs: [], keepPriority: false }),
-            unticked: look(false, { mine: [], theirs: [], keepPriority: true }),
+            freshOff: look(null, { mine: [], theirs: [], keepPriorityByDefault: false }),
+            unticked: look(false, { mine: [], theirs: [], keepPriorityByDefault: true }),
           };
         })()
         """,
@@ -1632,7 +1633,7 @@ def test_the_per_action_tick_starts_from_the_standing_default_and_reports_an_unt
         },
     )
     assert result["fresh"]["offered"] is True
-    assert result["fresh"]["checked"] is False, "the per-action tick must start unticked"
+    assert result["fresh"]["checked"] is True, "the per-action tick must start ticked"
     assert result["fresh"]["reported"] == [False]
     assert result["freshOff"]["checked"] is False
     assert result["unticked"]["checked"] is False

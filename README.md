@@ -96,8 +96,8 @@ your postcombat main, the opponent's declare attackers and the opponent's end
 step, and whatever you check is saved in `localStorage` under `mcm.stops.v2`,
 so it survives a reload - a panel saved before the stack tick existed reads
 back with it on, and step ticks saved under the older `mcm.stops.v1` still
-load. Beside the stack tick, "Keep priority by default" (off unless ticked)
-keeps priority after you cast a spell or activate
+load. Beside the stack tick, "Keep priority by default" (on unless unticked,
+never carried over from v1) keeps priority after you cast a spell or activate
 a non-mana ability instead of auto-passing it. Untap and cleanup give nobody priority (CR 502.4, CR 514.3)
 and the game crosses them itself (CR 500.3); in the rare state where one is
 still showing, the box offers an Advance button instead of a pass, which is the
@@ -107,7 +107,7 @@ takes two clicks: the first arms the button, the second sends it, and any
 pass verb disarms it again. Once somebody has won or the game is drawn it
 goes away. The "keep priority" checkbox on
 the casting strip is CR 117.3c's retained priority for that one action: it
-starts from the standing default, and ticking it keeps priority after that action.
+starts from the standing default, and unticking it passes after that action.
 
 Below "Keep priority by default", the stops panel has an **Automation**
 group of three more ticks, all on by default: "Auto-answer forced choices"

@@ -211,7 +211,7 @@ function alternativesOf(card) {
  * plain "Cast" there declines them all. */
 export function listsEveryAlternative(card) {
   const offered = ((card && card.cast_options) || []).filter((o) => !o.pays_mana_cost);
-  return offered.length === alternativesOf(card).length;
+  return offered.length > 0 && offered.length === alternativesOf(card).length;
 }
 
 function ownHandMenuItems(plan, card) {

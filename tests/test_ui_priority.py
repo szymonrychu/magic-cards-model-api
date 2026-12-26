@@ -45,7 +45,7 @@ def test_default_stops_are_mtgo_like() -> None:
         "mine": ["precombat_main", "declare_attackers", "postcombat_main"],
         "theirs": ["declare_attackers", "end_step"],
         "onStack": True,
-        "keepPriority": False,
+        "keepPriorityByDefault": True,
         "oneClick": False,
         "askAttackers": True,
         "askBlockers": True,
@@ -75,10 +75,12 @@ def test_the_stack_tick_is_a_stop_of_its_own_and_starts_on() -> None:
     assert run_module("priority.js", "m.DEFAULT_STOPS")["onStack"] is True
 
 
-def test_keep_priority_by_default_starts_off() -> None:
-    """As MTGO and Arena do (S-252): a spell resolves without an extra Pass
-    unless the player ticks the setting."""
-    assert run_module("priority.js", "m.DEFAULT_STOPS")["keepPriority"] is False
+def test_keep_priority_by_default_starts_on() -> None:
+    """The owner's words: casting a spell without keeping priority was too
+    easy, and the same must hold for activating an ability. CR 117.3c already
+    hands you priority back after either; the standing setting now keeps it
+    unless you untick it."""
+    assert run_module("priority.js", "m.DEFAULT_STOPS")["keepPriorityByDefault"] is True
 
 
 def _map_storage() -> str:
@@ -89,21 +91,22 @@ def _map_storage() -> str:
     )
 
 
-def test_empty_storage_releases_priority_by_default() -> None:
+def test_empty_storage_keeps_priority_by_default() -> None:
     result = run_module(
         "priority.js",
         "(() => { " + _map_storage() + "return m.loadStops(storage); })()",
         seed={},
     )
-    assert result["keepPriority"] is False
+    assert result["keepPriorityByDefault"] is True
 
 
 def test_stops_round_trip_through_storage_under_the_v2_key() -> None:
-    """Every tick round-trips under `mcm.stops.v2`."""
+    """Standing OFF persists - and it persists under `mcm.stops.v2`, the key
+    that only ever held the new default."""
     result = run_module(
         "priority.js",
         "(() => { " + _map_storage() + "m.saveStops(storage, { mine: ['upkeep'], theirs: [], "
-        "onStack: false, keepPriority: false }); "
+        "onStack: false, keepPriorityByDefault: false }); "
         "return { keys: [...store.keys()], loaded: m.loadStops(storage) }; })()",
         seed={},
     )
@@ -112,7 +115,7 @@ def test_stops_round_trip_through_storage_under_the_v2_key() -> None:
         "mine": ["upkeep"],
         "theirs": [],
         "onStack": False,
-        "keepPriority": False,
+        "keepPriorityByDefault": False,
         "oneClick": False,
         "askAttackers": True,
         "askBlockers": True,
@@ -126,7 +129,7 @@ def test_ask_attackers_and_ask_blockers_round_trip_through_storage() -> None:
     result = run_module(
         "priority.js",
         "(() => { " + _map_storage() + "m.saveStops(storage, { mine: [], theirs: [], "
-        "onStack: true, keepPriority: true, askAttackers: false, askBlockers: false }); "
+        "onStack: true, keepPriorityByDefault: true, askAttackers: false, askBlockers: false }); "
         "return m.loadStops(storage); })()",
         seed={},
     )
@@ -149,16 +152,18 @@ def test_ask_attackers_and_ask_blockers_absent_reads_as_ticked() -> None:
     assert result["askBlockers"] is True
 
 
-def test_a_v1_payload_keeps_its_step_and_stack_ticks() -> None:
-    """The step ticks and the stack tick in an `mcm.stops.v1` payload were
-    real choices and still read back."""
+def test_a_v1_payload_never_carries_the_old_off_default_forward() -> None:
+    """`mcm.stops.v1` was written while the setting defaulted off, so a stored
+    `false` there says nothing about what the player chose - it is ignored,
+    not migrated. The step ticks and the stack tick in it were real choices
+    and still read back."""
     result = run_module(
         "priority.js",
         "(() => { " + _map_storage() + "return m.loadStops(storage); })()",
         seed={
             "mcm.stops.v1": (
                 '{"mine": ["upkeep"], "theirs": ["end_step"], "onStack": false, '
-                '"keepPriorityAfterCasting": false, "keepPriority": false}'
+                '"keepPriorityAfterCasting": false, "keepPriorityByDefault": false}'
             )
         },
     )
@@ -166,7 +171,7 @@ def test_a_v1_payload_keeps_its_step_and_stack_ticks() -> None:
         "mine": ["upkeep"],
         "theirs": ["end_step"],
         "onStack": False,
-        "keepPriority": False,
+        "keepPriorityByDefault": True,
         "oneClick": False,
         "askAttackers": True,
         "askBlockers": True,
@@ -180,11 +185,11 @@ def test_a_v2_payload_wins_over_a_v1_payload() -> None:
         "(() => { " + _map_storage() + "return m.loadStops(storage); })()",
         seed={
             "mcm.stops.v1": '{"mine": ["upkeep"], "theirs": [], "keepPriorityAfterCasting": true}',
-            "mcm.stops.v2": '{"mine": ["draw"], "theirs": [], "keepPriority": false}',
+            "mcm.stops.v2": '{"mine": ["draw"], "theirs": [], "keepPriorityByDefault": false}',
         },
     )
     assert result["mine"] == ["draw"]
-    assert result["keepPriority"] is False
+    assert result["keepPriorityByDefault"] is False
 
 
 def test_stops_saved_before_the_stack_tick_existed_read_back_with_it_on() -> None:
@@ -201,7 +206,7 @@ def test_stops_saved_before_the_stack_tick_existed_read_back_with_it_on() -> Non
         "mine": ["upkeep"],
         "theirs": ["end_step"],
         "onStack": True,
-        "keepPriority": False,
+        "keepPriorityByDefault": True,
         "oneClick": False,
         "askAttackers": True,
         "askBlockers": True,
@@ -212,7 +217,7 @@ def test_stops_saved_before_the_stack_tick_existed_read_back_with_it_on() -> Non
 def test_a_broken_storage_yields_defaults() -> None:
     result = run_module("priority.js", "m.loadStops({ getItem() { throw new Error('nope'); } })")
     assert result == run_module("priority.js", "m.DEFAULT_STOPS")
-    assert result["keepPriority"] is False
+    assert result["keepPriorityByDefault"] is True
 
 
 def test_stored_stops_that_parse_to_the_wrong_shape_yield_defaults() -> None:
