@@ -1,0 +1,43 @@
+# Chord toolbox - pilot Trinax72, 2026-12-11, source mtgtop8-922448
+# mainboard 60, sideboard 15
+2 Boseiju, Who Endures
+3 City of Brass
+1 Dryad Arbor
+1 Godless Shrine
+1 Lush Portico
+1 Misty Rainforest
+1 Overgrown Tomb
+1 Snow-Covered Forest
+1 Stomping Ground
+1 Temple Garden
+4 Verdant Catacombs
+4 Windswept Heath
+1 Wooded Foothills
+4 Ajani, Nacatl Pariah
+2 Carrion Feeder
+4 Cauldron Familiar
+2 Delighted Halfling
+4 Gilded Goose
+1 Haywire Mite
+4 Samwise Gamgee
+1 Sylvan Safekeeper
+1 Viscera Seer
+1 Yawgmoth, Thran Physician
+3 Young Wolf
+4 Chord of Calling
+4 Birthing Ritual
+3 Goblin Bombardment
+
+1 Containment Priest
+1 Drannith Magistrate
+1 Endurance
+1 Erode
+1 Fatal Push
+2 Force of Vigor
+1 Gaddock Teeg
+1 Prismatic Ending
+1 Sanctifier en-Vec
+1 Sanctum Prelate
+1 Skyclave Apparition
+2 Thoughtseize
+1 Vexing Bauble

@@ -1,0 +1,30 @@
+# Landless belcher - pilot bugzbugs, 2026-12-19, source mtgtop8-925302
+# mainboard 60, sideboard 15
+4 Hydroelectric Specimen
+4 Tameshi, Reality Architect
+2 Beyeen Veil
+2 Counterspell
+4 Disrupting Shoal
+3 Force of Negation
+3 Into the Flood Maw
+4 Jwari Disruption
+4 Preordain
+4 Sea Gate Restoration
+4 Sink into Stupor
+3 Spell Snare
+1 Stern Scolding
+4 Suppression Ray
+2 Waterlogged Teachings
+4 Whir of Invention
+4 Goblin Charbelcher
+4 Lotus Bloom
+
+3 Consign to Memory
+1 Engineered Explosives
+1 Flusterstorm
+1 Island
+3 Mystical Dispute
+1 Stock Up
+1 The Theorist, Jace Beleren
+1 Tormod's Crypt
+3 Unable to Scream

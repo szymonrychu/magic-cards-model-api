@@ -25,7 +25,7 @@ SERVE_CONSOLE = textwrap.dedent(
     --- game 1/2 ---
     game 635713ddc45a4ecf9913ba0761dbb502 ready: agent vs baseline
       agent: 75 cards (60 mainboard, 15 sideboard) from decks/boros_energy.txt
-      baseline: 75 cards (60 mainboard, 15 sideboard) from decks/dimir_frog.txt
+      baseline: 75 cards (60 mainboard, 15 sideboard) from decks/dimir_control.txt
       seed: 1
       opening hands (as dealt; CR 103.5 is the seats' own to declare): agent 7, baseline 7
       first player: agent (turn 0, mulligan step)
@@ -36,7 +36,7 @@ SERVE_CONSOLE = textwrap.dedent(
     --- game 2/2 ---
     game de413e4540a74b13a02eb29cf194db03 ready: agent vs baseline
       agent: 75 cards (60 mainboard, 15 sideboard) from decks/boros_energy.txt
-      baseline: 75 cards (60 mainboard, 15 sideboard) from decks/dimir_frog.txt
+      baseline: 75 cards (60 mainboard, 15 sideboard) from decks/dimir_control.txt
       seed: 2
       opening hands (as dealt; CR 103.5 is the seats' own to declare): agent 7, baseline 7
       first player: agent (turn 0, mulligan step)
