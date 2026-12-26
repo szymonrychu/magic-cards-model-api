@@ -23,7 +23,7 @@ from magic_cards_model_api.k8s_seats import (
     job_name,
     render_seat_job_template,
 )
-from mtg_agent.driver.revision import GUIDES_REVISION_FILE
+from magic_cards_model_api.revision import GUIDES_REVISION_FILE
 
 ENV = {
     "AGENT_NAMESPACE": "mtg-engine",

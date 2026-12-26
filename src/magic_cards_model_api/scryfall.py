@@ -124,7 +124,7 @@ def name_faces(name: str) -> list[str]:
     separator here is what lets one lookup rule serve both.
 
     Public because the same two spellings collide outside card lookup:
-    `mtg_agent.driver.guides.held_faces` intersects a boarding plan's swap
+    `magic_cards_model_api.guides.held_faces` intersects a boarding plan's swap
     names against the list the server dealt, and a plan writing "1 Wear"
     against a list writing "Wear // Tear" names the same card there too.
     """

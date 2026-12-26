@@ -50,7 +50,21 @@ spec:
             - name: game
               containerPort: 8000
           env:
-            {{- tpl (toYaml .Values.env) . | nindent 12 }}
+            {{- $env := .Values.env }}
+            {{- with .Values.sessionSeats }}
+            {{- if .enabled }}
+            {{- $env = list }}
+            {{- range $.Values.env }}
+            {{- if ne .name "AI_SEAT_MODE" }}{{ $env = append $env . }}{{ end }}
+            {{- end }}
+            {{- $env = concat $env (list
+                  (dict "name" "AI_SEAT_MODE" "value" "session")
+                  (dict "name" "SESSION_OPERATOR_URL" "value" .operatorUrl)
+                  (dict "name" "SEAT_MCP_TOKEN" "valueFrom" (dict "secretKeyRef" .mcpTokenSecret))
+                  (dict "name" "GH_PAT" "valueFrom" (dict "secretKeyRef" .guidesTokenSecret))) }}
+            {{- end }}
+            {{- end }}
+            {{- tpl (toYaml $env) . | nindent 12 }}
             {{- if .Values.decksRefresh.enabled }}
             - name: DECKS_DIR
               value: /app/decks-live

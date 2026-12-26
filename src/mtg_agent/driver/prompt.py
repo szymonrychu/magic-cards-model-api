@@ -18,17 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from magic_cards_model_api.playscripts.gitwork import PRIORITY_STEP_LIMIT
-from magic_cards_model_api.playscripts.report import DevelopmentCandidates
-from magic_cards_model_api.playscripts.schema import (
-    MAX_CONDITIONS,
-    MAX_MOVES,
-    MAX_PREFER,
-    MAX_STEPS,
-)
-
-from .. import seat_pair
-from .guides import (
+from magic_cards_model_api.guides import (
     CONFIDENT,
     LOW,
     NONE,
@@ -39,15 +29,25 @@ from .guides import (
     Identification,
     ScriptsRegistration,
 )
-from .handover import HANDOVER_BUDGET_SECONDS, NUDGE_AFTER_SECONDS
-from .matchup_card import (
+from magic_cards_model_api.matchup_card import (
     guide_paths,
     load_boarding_plan,
     matchup_note_key,
     matchup_row,
     render_matchup_card,
 )
-from .revision import UNKNOWN_REVISION
+from magic_cards_model_api.playscripts.gitwork import PRIORITY_STEP_LIMIT
+from magic_cards_model_api.playscripts.report import DevelopmentCandidates
+from magic_cards_model_api.playscripts.schema import (
+    MAX_CONDITIONS,
+    MAX_MOVES,
+    MAX_PREFER,
+    MAX_STEPS,
+)
+from magic_cards_model_api.revision import UNKNOWN_REVISION
+
+from .. import seat_pair
+from .handover import HANDOVER_BUDGET_SECONDS, NUDGE_AFTER_SECONDS
 
 UNKNOWN_DECK = "unknown-deck"
 

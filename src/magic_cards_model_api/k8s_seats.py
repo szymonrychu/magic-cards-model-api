@@ -190,7 +190,7 @@ class K8sSettings:
     #: clone the agent commits on, so it accepts only `main` and refuses
     #: anything else with a message saying so. Whatever it resolves to is
     #: recorded in the guides volume and ends up in the agent's briefing and
-    #: in the game's plan file (`mtg_agent/driver/revision.py`).
+    #: in the game's plan file (`magic_cards_model_api/revision.py`).
     guides_ref: str = "main"
     #: This stack's identity, stamped on every Job it creates as
     #: `LABEL_INSTANCE` and the only Jobs its `reconcile` will delete. Empty

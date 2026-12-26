@@ -61,6 +61,7 @@ from . import (
     review,
     review_cache,
     scryfall,
+    seat_mcp,
     serialize,
     symbology,
     visibility,
@@ -183,7 +184,11 @@ logger = logging.getLogger(__name__)
 # naming the env var, instead of failing at the first lobby or seat creation.
 validate_agent_env(os.environ)
 
-app = FastAPI(title="magic-cards-model-api", version="0.1.0", lifespan=sim_server.lifespan)
+app = FastAPI(
+    title="magic-cards-model-api",
+    version="0.1.0",
+    lifespan=seat_mcp.mount.lifespan(sim_server.lifespan),
+)
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
 # swallows an unknown keyword into `**extra` rather than raising, which is
 # its own trap) - the router it builds internally is what actually carries
@@ -201,6 +206,8 @@ app.include_router(assets.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 app.mount("/sim", sim_server.mount)
+# The session seats' tools, behind SEAT_MCP_TOKEN; kept off public hosts like /sim.
+app.mount("/seat", seat_mcp.mount)
 
 
 # -- error mapping ---------------------------------------------------------

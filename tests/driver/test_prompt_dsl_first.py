@@ -13,7 +13,7 @@ admit them.
 
 from __future__ import annotations
 
-from mtg_agent.driver.guides import NONE, Identification, parse_decklist
+from magic_cards_model_api.guides import NONE, Identification, parse_decklist
 from mtg_agent.driver.prompt import Assignment, advisor_turn_zero, turn_zero
 from mtg_agent.driver.review import (
     ADHOC_SCRIPTS_HEADING,

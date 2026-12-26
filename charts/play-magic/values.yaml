@@ -23,6 +23,21 @@ scryfallCache:
 database:
   existingSecret: mtg-database-app
 
+# AI seats as Sessions of the session operator. Off by default. Enabled, it sets
+# AI_SEAT_MODE=session (in place of the entry in `env`) and adds the variables below, so no
+# override of the `env` list is needed.
+sessionSeats:
+  enabled: false
+  operatorUrl: http://any-agents-session-operator-api.ai.svc.cluster.local:8080
+  # bearer of /seat/mcp
+  mcpTokenSecret:
+    name: mtg-seat
+    key: token
+  # read token of the deck guides repository, for the seat's matchup card
+  guidesTokenSecret:
+    name: mtg-decks-git
+    key: GH_PAT
+
 # tpl is applied, so values may use chart templates
 env:
   - name: AI_SEAT_MODE

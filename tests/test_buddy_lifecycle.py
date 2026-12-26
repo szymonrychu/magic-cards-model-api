@@ -810,7 +810,7 @@ def test_the_advisor_prose_says_what_reasoning_is_for(prose: str) -> None:
     buddy runs under either."""
     from pathlib import Path
 
-    from mtg_agent.driver.guides import NONE, Identification
+    from magic_cards_model_api.guides import NONE, Identification
     from mtg_agent.driver.prompt import Assignment, advisor_turn_zero
 
     if prose == "brief":
@@ -844,7 +844,7 @@ def test_the_advisor_prose_says_what_reasoning_is_for(prose: str) -> None:
 def test_advisor_turn_zero_is_its_own_function_and_never_the_seats() -> None:
     from pathlib import Path
 
-    from mtg_agent.driver.guides import NONE, Identification
+    from magic_cards_model_api.guides import NONE, Identification
     from mtg_agent.driver.prompt import Assignment, advisor_turn_zero, turn_zero
 
     assignment = Assignment(
@@ -993,7 +993,7 @@ def test_the_advisor_wrapper_prose_never_claims_every_tool_takes_dry_run() -> No
     import re
     from pathlib import Path
 
-    from mtg_agent.driver.guides import NONE, Identification
+    from magic_cards_model_api.guides import NONE, Identification
     from mtg_agent.driver.prompt import Assignment, advisor_turn_zero
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -1066,7 +1066,7 @@ def test_the_advisor_wrapper_prose_never_claims_every_tool_takes_dry_run() -> No
 def _collapsed_advisor_turn_zero() -> str:
     from pathlib import Path
 
-    from mtg_agent.driver.guides import NONE, Identification
+    from magic_cards_model_api.guides import NONE, Identification
     from mtg_agent.driver.prompt import Assignment, advisor_turn_zero
 
     text = advisor_turn_zero(

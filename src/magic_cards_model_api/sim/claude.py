@@ -48,7 +48,7 @@ from uuid import UUID
 from magic_cards_model.models import Game
 from prometheus_client import Counter, Gauge
 
-from magic_cards_model_api import ai_seat
+from magic_cards_model_api import ai_seat, session_seats
 from magic_cards_model_api.agent_settings import Effort
 from magic_cards_model_api.match_metrics import REGISTRY
 from magic_cards_model_api.sim import gamelog
@@ -71,6 +71,8 @@ _SEATS = ("a", "b")
 _PREFIX_LEN = 8  # k8s Job names carry `uid[:8]` (`k8s_seats.job_name`)
 #: `K8sSeats.status` states in which nothing plays the seat any more.
 _DEAD_STATES = frozenset({"gone", "error"})
+#: `AI_SEAT_MODE` values under which each seat of a match runs on its own.
+_SEAT_MODES = ("kubernetes", session_seats.MECHANISM)
 #: Statuses that hold the match slot; every other status is in `TERMINAL`.
 _LIVE = ("starting", "running", "stalled")
 TERMINAL = frozenset({"done", "deadline", "failed", "cancelled"})
@@ -193,10 +195,10 @@ class ClaudeMatchManager:
         seat_b: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         mode = ai_seat.ai_seat_mode()
-        if mode != "kubernetes":
+        if mode not in _SEAT_MODES:
             raise SimRefused(
-                "Claude-seat matches need AI_SEAT_MODE=kubernetes (each seat runs as its own"
-                f" Job); this deployment runs AI seats in {mode!r} mode."
+                "Claude-seat matches need AI_SEAT_MODE=session or kubernetes (each seat runs on"
+                f" its own); this deployment runs AI seats in {mode!r} mode."
             )
         try:
             label_a, text_a = resolve_deck(deck_a)
@@ -275,6 +277,10 @@ class ClaudeMatchManager:
                     f"{where}: effort {seat_effort!r} is not allowed; use one of"
                     f" {', '.join(_EFFORTS)}."
                 )
+            if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
+                pools = session_seats.pools_from_env(os.environ)
+                if refused := session_seats.refusal_for(pools, seat_model, seat_effort):
+                    raise SimRefused(f"{where}: {refused}.")
             out[seat] = (seat_model, seat_effort)
         return out
 
@@ -357,12 +363,9 @@ class ClaudeMatchManager:
             except Exception as exc:  # noqa: BLE001 - registry.start should never raise
                 logger.warning("claude sim seat start raised (%s)", type(exc).__name__)
                 started = {}
-            if started.get("mechanism") != "kubernetes":
+            if started.get("mechanism") not in _SEAT_MODES:
                 # The fallback's reason may name the Job or echo a cluster error: not answered.
-                return (
-                    f"Seat {seat} could not be scheduled as a kubernetes Job, so nothing is"
-                    " running. Retry later."
-                )
+                return f"Seat {seat} could not be started, so nothing is running. Retry later."
         return None
 
     @staticmethod
