@@ -38,13 +38,13 @@ from test_mcp_input_required import call_tool, wired
 from test_playscript_runtime import finished, opponent_passes, seat_uid
 
 from magic_cards_model_api import audit, scryfall, seatkit
+from magic_cards_model_api.guides import parse_decklist
 from magic_cards_model_api.main import app
 from magic_cards_model_api.mcp import build_server
 from magic_cards_model_api.playscripts import report, runtime
 from magic_cards_model_api.playscripts.selectors import compare, matches, parse_type_line
 from magic_cards_model_api.repository import Advisor
 from magic_cards_model_api.store import store
-from mtg_agent.driver.guides import parse_decklist
 
 TESTS = Path(__file__).resolve().parent
 GUIDES = TESTS / "fixtures" / "guides"

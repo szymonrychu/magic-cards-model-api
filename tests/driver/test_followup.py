@@ -20,10 +20,10 @@ import time
 import pytest
 
 from magic_cards_model_api.agent_settings import AgentSettings
+from magic_cards_model_api.guides import NONE, Identification, parse_decklist
 from magic_cards_model_api.k8s_seats import FOLLOWUP_ACTIVE_DEADLINE_SECONDS, driver_seat_state
 from magic_cards_model_api.playscripts.report import DevelopmentCandidates
 from mtg_agent.driver import handover
-from mtg_agent.driver.guides import NONE, Identification, parse_decklist
 from mtg_agent.driver.prompt import (
     FOLLOWUP_BUDGET_SECONDS,
     FOLLOWUP_NUDGE_AFTER_SECONDS,

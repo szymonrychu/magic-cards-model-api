@@ -37,10 +37,9 @@ import httpx
 from .config import DriverSettings
 
 if TYPE_CHECKING:
+    from magic_cards_model_api.guides import ScriptsRegistration
     from magic_cards_model_api.playscripts.lint import PlaysWarning
     from magic_cards_model_api.playscripts.report import DevelopmentCandidates
-
-    from .guides import ScriptsRegistration
 
 log = logging.getLogger("driver.handover")
 
