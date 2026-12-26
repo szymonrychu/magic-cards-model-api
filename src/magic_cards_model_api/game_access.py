@@ -535,14 +535,16 @@ def _may_name(game: Any, game_id: str, card: Any, seats: set[str], subject: bool
     face-down permanent or spell, which can be pointed at."""
     from magic_cards_model.models import Zone
 
-    private = card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD)
-    if card.owner in seats or (not private and card.controller in seats):
-        return True
-    if not private and card.face_up:
-        return True
-    if any(p.card_id == card.id and p.player in seats for p in game.play_permissions):
-        return True
-    if any(e.card_id == card.id for seat in seats for e in game.known_to(seat)):
+    from .serialize import may_look
+
+    if card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD):
+        if card.owner in seats or any(
+            p.card_id == card.id and p.player in seats for p in game.play_permissions
+        ):
+            return True
+        if any(e.card_id == card.id for seat in seats for e in game.known_to(seat)):
+            return True
+    elif card.face_up or not seats.isdisjoint(may_look(game, card)):
         return True
     paused = store.paused_command(game_id)
     decision = paused[2].decision if paused is not None else None
@@ -591,7 +593,12 @@ async def _unseen_card(request: Request, game_id: str) -> str | None:
         return None
     for card_id, subject in ids:
         card = game.find_by_id(card_id)
-        if isinstance(card, CardState) and not _may_name(game, game_id, card, seats, subject):
+        unknown = card is None and subject  # no different from one that is hidden
+        if (
+            unknown
+            or isinstance(card, CardState)
+            and not _may_name(game, game_id, card, seats, subject)
+        ):
             return UNSEEN_CARD
     return None
 

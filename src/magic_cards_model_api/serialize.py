@@ -22,6 +22,7 @@ from magic_cards_model.machines.legal_actions import suspend_at_its_least_x
 from magic_cards_model.machines.turn import PHASE_OF
 from magic_cards_model.models import CardState, Game, Player, Supertype, Type, Zone
 from magic_cards_model.models.card import Layout
+from magic_cards_model.models.card_state import ExileMarker
 from magic_cards_model.models.game import KnownCard
 from magic_cards_model.models.mana import ManaPool
 
@@ -684,6 +685,8 @@ def _card_view(game: Game, state: CardState, images: dict[str, dict[str, str]]) 
         "owner": state.owner,
         "tapped": state.tapped,
         "face_up": state.face_up,
+        # Read and removed by `visibility.redact_view`.
+        **({} if state.face_up else {"lookers": sorted(may_look(game, state))}),
         "counters": dict(state.counters.root),
         "damage": state.damage,
         "summoning_sick": state.is_summoning_sick(game),
@@ -887,6 +890,24 @@ def _mana_pool_view(pool: ManaPool) -> dict[str, Any]:
 
 
 @on_one_board
+def may_look(game: Game, state: CardState) -> set[str]:
+    """Who may look at this face-down object: whoever the engine says knows it (a look or a
+    standing permission, CR 406.3) or may play it, a foretold card's owner (CR 702.143e), and a
+    face-down permanent's or spell's controller (CR 708.5). Owning a card is not enough."""
+    lookers = {p.player for p in game.play_permissions if p.card_id == state.id}
+    lookers |= {
+        player.username
+        for player in game.players
+        if any(entry.card_id == state.id for entry in game.known_to(player.username))
+    }
+    if state.zone in (Zone.BATTLEFIELD, Zone.STACK) and state.controller:
+        lookers.add(state.controller)
+    annotation = state.exile_annotation
+    if annotation is not None and annotation.marker is ExileMarker.FORETOLD:
+        lookers.add(annotation.owner)
+    return lookers
+
+
 def snapshot(game: Game) -> dict[str, Any]:
     """A compact, full-information snapshot for the audit log.
 
@@ -1014,8 +1035,7 @@ def snapshot(game: Game) -> dict[str, Any]:
         {
             "zone": zone,
             "index": index,
-            "controller": state.controller,
-            "owner": state.owner,
+            "lookers": sorted(may_look(game, state)),
             "name": state.card.name,
         }
         for zone, states in (

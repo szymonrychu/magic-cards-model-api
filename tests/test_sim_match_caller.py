@@ -270,7 +270,7 @@ def test_a_live_match_tells_only_what_the_callers_seat_sees(
             ).text,
         ]
     )
-    for opened in (WHY, MINE, seed, foretold, spell):
+    for opened in (WHY, MINE, seed, foretold, spell, "Thought-Knot Seer"):
         assert opened in after, opened
     assert their_uid not in after
     assert "refused" in play("wait_for_priority", player_uid=me)
