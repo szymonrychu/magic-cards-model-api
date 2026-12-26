@@ -37,6 +37,15 @@ def alive(pid: int) -> bool:
         return bool(out.stdout.strip()) and not out.stdout.strip().startswith("Z")
 
 
+def process_state(pid: int) -> str:
+    out = subprocess.run(
+        ["ps", "-o", "pid=,ppid=,pgid=,stat=,wchan=,args=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+    )
+    return f"still running: {out.stdout.strip()}"
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -132,10 +141,12 @@ def test_close_kills_the_whole_process_group_and_escalates_to_sigkill(tmp_path):
     proc.wait()
     assert time.monotonic() - started < 8
     assert not alive(child)
-    deadline = time.monotonic() + 2
+    # SIGKILL is delivered asynchronously and `close` does not wait for orphans,
+    # so a loaded runner may take a moment to end the grandchild.
+    deadline = time.monotonic() + 15
     while alive(grandchild) and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert not alive(grandchild)
+    assert not alive(grandchild), process_state(grandchild)
 
 
 @pytest.fixture
