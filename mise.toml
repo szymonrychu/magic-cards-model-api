@@ -9,7 +9,7 @@ uv = "latest"
 # `tests/ui_node.py::run_module`) passes on it, and an LTS line rather than
 # the Current release track this machine happens to have installed.
 node = "24.21.0"
-# k8s:deploy shells out to kubectl; pinned so it never falls back to a stale
+# k8s:smoke shells out to kubectl; pinned so it never falls back to a stale
 # system symlink (the Homebrew Docker cask one went dangling 2026-10-14).
 kubectl = "1.37.0"
 
@@ -357,159 +357,77 @@ echo "${HARBOR}/magic-cards-model-agent:${TAG}"
 description = "Push both images to harbor"
 depends = ["docker:push:api", "docker:push:agent"]
 
-# The manifests carry the literal placeholder __TAG__ on every image: line.
 [tasks."k8s:render"]
 usage = 'arg "[version]" env="MTG_VERSION"'
-description = "Render deploy/k8s with the sha substituted, to stdout - a single concatenated dump for looking, NOT the apply order k8s:deploy actually uses (that task applies in phases: pre-req objects, then the database, then a migration Job it waits on, then the Deployment/Service/Ingress - see its own comment)"
+description = "Render the play-magic chart and one seat and buddy Job, to stdout - for looking only, any-helmfile deploys"
 run = """
 set -eu
-VERSION="${usage_version:-}"
-case "$VERSION" in
-  ""|*[!0-9.]*) echo "k8s: pass an X.Y.Z release version (argument or MTG_VERSION), got '${VERSION}'" >&2; exit 1 ;;
-esac
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || { echo "k8s: version must be X.Y.Z (digits), got '${VERSION}'" >&2; exit 1; }
-TAG="$VERSION"
-for f in deploy/k8s/*.yaml; do
-  case "$f" in *.template.yaml) continue ;; esac
-  echo "---"
-  sed "s|__TAG__|${TAG}|g" "$f"
-done
+VERSION="${usage_version:-0.0.0}"
+helm template play-magic charts/play-magic -n mtg-engine --set image.tag="$VERSION"
 # The per-game seat Job and buddy Job are built at runtime from deploy/seat-job.yaml;
 # render one of each so the seat-vs-buddy differences (model, role, baton) are visible.
 uv run python scripts/render_seat_jobs.py
 """
 
-[tasks."k8s:deploy"]
+[tasks."k8s:smoke"]
 usage = 'arg "<version>" env="MTG_VERSION"'
-description = "Apply the released X.Y.Z images (pushed by CI), then apply in phases: prerequisites, the database, a migration Job (waited on), then the app"
-# No push here: CI (the `images` job) publishes both images as X.Y.Z on every
-# main push, so the version argument (or MTG_VERSION) names images that already
-# exist. Anything not matching ^[0-9]+[.][0-9]+[.][0-9]+$ is refused. Use
-# `k8s:render` if you only want to look.
-#
-# THIS IS NOT A SINGLE `kubectl apply -f -` OF THE WHOLE DIRECTORY ANY MORE,
-# and a future edit must not collapse it back into one. Alembic takes no lock
-# of its own - a concurrent or premature `upgrade head` is a real corruption
-# hazard, not a hypothetical one - so the migration Job has to run to
-# completion, on the new schema, before the Deployment is allowed to roll
-# onto code that expects it. `strategy: Recreate` on the Deployment means the
-# old Pod (old schema expectations) is already gone by the time a new one
-# starts, so there is no additional rolling-overlap window to guard against -
-# only the ordering between "schema migrated" and "new Deployment applied".
-#
-# Phases:
-#   1. Everything except the migration Job, Deployment, Service, Ingress -
-#      namespace, the database Cluster, storage, rbac, networkpolicy.
-#   2. Wait for the CNPG Cluster to report Ready. A generous timeout (300s)
-#      covers first-ever provisioning (pulling the Postgres image, running
-#      initdb, binding two Ceph RBD volumes); a re-apply against an
-#      already-Ready cluster returns almost immediately regardless. `kubectl
-#      wait` exits non-zero on its own timeout, and with `set -eu` and no pipe
-#      after it, nothing here swallows that exit code - a timed-out wait
-#      aborts the task right there.
-#   3. Apply the migration Job. Its name carries __TAG__, so a new tag is
-#      always a fresh Job object; re-applying an unchanged tag is a no-op
-#      against an already-`Complete` Job (Job specs are otherwise immutable).
-#   4. Wait for the Job to reach a terminal state, distinguishing three
-#      outcomes explicitly - success, failure, timeout - not two. A plain
-#      `kubectl wait --for=condition=complete` sits for the FULL timeout when
-#      the Job instead goes `Failed` (which, with `backoffLimit: 0`, can
-#      happen within seconds): it does not return early on failure, so a
-#      naive script wastes the whole window reporting a generic timeout
-#      instead of the real, immediate cause. mise's task shell here is plain
-#      `sh` (`mise settings get unix_default_file_shell_args` -> `sh`, no
-#      bash 4.3+ `wait -n`), so this polls `kubectl get job ... -o jsonpath`
-#      for the Complete/Failed conditions on a short interval against its own
-#      deadline instead of backgrounding two `kubectl wait`s - portable, no
-#      job-control assumptions. On failure it prints the Job's pod logs to
-#      stderr before exiting non-zero, so the actual migration error is
-#      visible in this same command's output. On timeout (neither condition
-#      true within the deadline) it exits non-zero with wording that says
-#      "did not finish within Ns" - deliberately different from the failure
-#      message, since they call for different next actions (timeout: check
-#      back later; failure: the schema change itself needs fixing).
-#   5. Only once step 4 reports success: apply the Deployment, Service,
-#      Ingress trio - exactly what the old single-shot apply did for these
-#      three, unchanged.
+description = "Post-deploy smoke check, run BY HAND after an any-helmfile deploy: the rolled-out image is X.Y.Z, the sim MCP tool list, the lobby default and the seat Job env are as released (never prints secret values)"
+# A separate, repeatable check an owner runs when the rollout is done. Needs, in namespace mtg-engine: get deployments,
+# get secrets, create pods/exec. It reads Secret key NAMES only (go-template over
+# .data keys), never a value, and scripts/smoke_deploy.py never prints the bearer
+# token it reads from the pod's own environment. Every check runs even after a
+# failure; the exit status is non-zero if any failed.
 run = """
 set -eu
 VERSION="${usage_version:-}"
 case "$VERSION" in
-  ""|*[!0-9.]*) echo "k8s: pass an X.Y.Z release version (argument or MTG_VERSION), got '${VERSION}'" >&2; exit 1 ;;
+  ""|*[!0-9.]*) echo "k8s:smoke: pass an X.Y.Z release version (argument or MTG_VERSION), got '${VERSION}'" >&2; exit 1 ;;
 esac
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || { echo "k8s: version must be X.Y.Z (digits), got '${VERSION}'" >&2; exit 1; }
-TAG="$VERSION"
+printf '%s' "$VERSION" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || { echo "k8s:smoke: version must be X.Y.Z (digits), got '${VERSION}'" >&2; exit 1; }
 NS=mtg-engine
-JOB_NAME="mtg-migrate-${TAG}"
+FAILED=0
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1" >&2; FAILED=1; }
 
-render() {
-  sed "s|__TAG__|${TAG}|g" "$1"
-}
+# --- 0. access: exec is the one permission a read-only kubeconfig lacks ------
+if [ "$(kubectl auth can-i create pods/exec -n "$NS" 2>/dev/null || true)" != "yes" ]; then
+  echo "k8s:smoke: this kubeconfig cannot 'create pods/exec' in ${NS}; ask for exec on deploy/mtg-stack" >&2
+  exit 1
+fi
 
-# --- 1. everything except the migration Job, Deployment, Service, Ingress --
-for f in deploy/k8s/*.yaml; do
-  case "$f" in
-    *.template.yaml) continue ;;
-    deploy/k8s/25-migration-job.yaml) continue ;;
-    deploy/k8s/50-deployment.yaml) continue ;;
-    deploy/k8s/60-service.yaml) continue ;;
-    deploy/k8s/70-ingress.yaml) continue ;;
-  esac
-  echo "---"
-  render "$f"
-done | kubectl apply -f -
-
-# --- 2. wait for the database to be ready (first-ever provisioning is slow;
-# a re-apply against an already-Ready cluster returns almost instantly) -----
-kubectl wait --for=condition=Ready "cluster/mtg-database" -n "$NS" --timeout=300s
-
-# --- 3. apply the migration Job -------------------------------------------
-render deploy/k8s/25-migration-job.yaml | kubectl apply -f -
-
-# --- 4. poll for Complete/Failed/timeout, distinctly ------------------------
-# Deadline is 320s, safely past the Job's own `activeDeadlineSeconds: 300`
-# (deploy/k8s/25-migration-job.yaml) - a genuinely hung migration must be
-# killed by Kubernetes and land in the "failed" branch below, with its logs
-# printed, before this poll loop gives up and reports the generic "timeout"
-# branch instead.
-deadline=$(($(date +%s) + 320))
-outcome="timeout"
-while [ "$(date +%s)" -lt "$deadline" ]; do
-  conditions="$(kubectl get "job/${JOB_NAME}" -n "$NS" \
-    -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}{" "}{.status.conditions[?(@.type=="Failed")].status}' \
-    2>/dev/null || true)"
-  complete="${conditions%% *}"
-  failed="${conditions#* }"
-  if [ "$complete" = "True" ]; then
-    outcome="success"
-    break
-  fi
-  if [ "$failed" = "True" ]; then
-    outcome="failed"
-    break
-  fi
-  sleep 3
-done
-
-case "$outcome" in
-  success)
-    echo "k8s:deploy: migration job/${JOB_NAME} completed"
-    ;;
-  failed)
-    echo "k8s:deploy: migration job/${JOB_NAME} FAILED - logs follow" >&2
-    kubectl -n "$NS" logs "job/${JOB_NAME}" >&2 || true
-    echo "k8s:deploy: to retry, delete the failed job first: kubectl -n ${NS} delete job/${JOB_NAME}" >&2
-    exit 1
-    ;;
-  timeout)
-    echo "k8s:deploy: migration job/${JOB_NAME} did not finish within 320s (neither Complete nor Failed yet) - check back later" >&2
-    exit 1
-    ;;
+# --- 1. the Deployment runs the released image and the rollout finished ------
+IMAGE="$(kubectl -n "$NS" get deploy/mtg-stack -o jsonpath='{.spec.template.spec.containers[?(@.name=="game")].image}')"
+case "$IMAGE" in
+  *":${VERSION}") pass "deploy/mtg-stack container game image tag is ${VERSION}" ;;
+  *) fail "deploy/mtg-stack container game image is '${IMAGE}', want tag ${VERSION}" ;;
 esac
+if kubectl -n "$NS" rollout status deploy/mtg-stack --timeout=300s; then
+  pass "deploy/mtg-stack rollout complete"
+else
+  fail "deploy/mtg-stack rollout did not complete within 300s"
+fi
 
-# --- 5. only on migration success: the app itself --------------------------
-for f in deploy/k8s/50-deployment.yaml deploy/k8s/60-service.yaml deploy/k8s/70-ingress.yaml; do
-  echo "---"
-  render "$f"
-done | kubectl apply -f -
+# --- 2. Secret mtg-agent: key NAMES only, never values -----------------------
+if KEYS="$(kubectl -n "$NS" get secret mtg-agent -o go-template='{% raw %}{{range $k, $v := .data}}{{$k}}{{"\\n"}}{{end}}{% endraw %}')"; then
+  if printf '%s\\n' "$KEYS" | grep -qx 'CLAUDE_CODE_EFFORT_LEVEL'; then
+    fail "secret mtg-agent carries the key CLAUDE_CODE_EFFORT_LEVEL (it would override each seat's --effort)"
+  else
+    pass "secret mtg-agent has no CLAUDE_CODE_EFFORT_LEVEL key"
+  fi
+else
+  fail "could not read the key names of secret mtg-agent"
+fi
+
+# --- 3. in-pod checks: health, MCP tool list, lobby default, seat Job env ----
+if kubectl -n "$NS" exec -i deploy/mtg-stack -c game -- python - < scripts/smoke_deploy.py; then
+  pass "in-pod checks (scripts/smoke_deploy.py)"
+else
+  fail "in-pod checks (scripts/smoke_deploy.py) reported failures above"
+fi
+
+if [ "$FAILED" -ne 0 ]; then
+  echo "k8s:smoke: FAILED" >&2
+  exit 1
+fi
+echo "k8s:smoke: all checks passed for ${VERSION}"
 """

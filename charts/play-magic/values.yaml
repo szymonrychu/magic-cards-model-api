@@ -1,0 +1,130 @@
+image:
+  repository: harbor.szymonrichert.pl/containers/magic-cards-model-api
+  tag: ""  # defaults to appVersion; also the tag of the AI seat image
+  pullPolicy: IfNotPresent
+
+# image of the AI seat Jobs the API creates
+agentImage:
+  repository: harbor.szymonrichert.pl/containers/magic-cards-model-agent
+
+imagePullSecrets:
+  - name: regcred
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8000"
+  prometheus.io/path: /metrics
+
+# claim for the Scryfall card cache (not created by this chart)
+scryfallCache:
+  existingClaim: mtg-scryfall-cache
+
+# Secret with host, port, username, password, dbname (CNPG <cluster>-app)
+database:
+  existingSecret: mtg-database-app
+
+# tpl is applied, so values may use chart templates
+env:
+  - name: AI_SEAT_MODE
+    value: kubernetes
+  - name: AGENT_DEFAULT_MODEL
+    value: claude-opus-5-5
+  - name: ADVISOR_MODEL
+    value: claude-opus-5
+  - name: SEAT_AGENT_CHANNEL
+    value: "off"
+  - name: SEAT_SUBAGENT_MODEL
+    value: claude-opus-5
+  - name: SEAT_SUBAGENT_EFFORT
+    value: ""
+  - name: AGENT_DEFAULT_EFFORT
+    value: low
+  - name: ADVISOR_EFFORT
+    value: medium
+  - name: AGENT_NAMESPACE
+    value: mtg-engine
+  - name: MTG_STACK_INSTANCE_ID
+    value: mtg-engine.mtg-stack
+  - name: AGENT_IMAGE
+    value: '{{ .Values.agentImage.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
+  - name: API_IMAGE
+    value: '{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
+  - name: API_SERVICE_URL
+    value: http://mtg-stack.mtg-engine.svc.cluster.local:8000
+  - name: GUIDES_REF
+    value: main
+  - name: SCRIPTS_ENABLED
+    value: "true"
+  - name: OPS_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: mtg-ops
+        key: OPS_TOKEN
+        optional: true
+  - name: MTG_SIM_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: mtg-sim
+        key: MTG_SIM_TOKEN
+        optional: true
+  - name: SPELLSLINGER_MCP_URL
+    value: http://spellslinger-mcp-http.spellslinger-development.svc.cluster.local:8080/mcp
+  - name: MAX_LIVE_GAMES
+    value: "12"
+  - name: MALLOC_ARENA_MAX
+    value: "2"
+  - name: ACCESS_LOG_QUIET
+    value: "1"
+  - name: REQUIRE_POSTGRES
+    value: "1"
+  - name: OIDC_ISSUER
+    value: https://auth.szymonrichert.pl/realms/spellslinger
+  - name: OIDC_JWKS_URL
+    value: https://auth.szymonrichert.pl/realms/spellslinger/protocol/openid-connect/certs
+  - name: OIDC_AUDIENCE
+    value: magic-trainer-webui
+  - name: POSTGRES_HOST
+    valueFrom:
+      secretKeyRef:
+        name: '{{ .Values.database.existingSecret }}'
+        key: host
+  - name: POSTGRES_PORT
+    valueFrom:
+      secretKeyRef:
+        name: '{{ .Values.database.existingSecret }}'
+        key: port
+  - name: POSTGRES_USER
+    valueFrom:
+      secretKeyRef:
+        name: '{{ .Values.database.existingSecret }}'
+        key: username
+  - name: POSTGRES_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: '{{ .Values.database.existingSecret }}'
+        key: password
+  - name: POSTGRES_DB
+    valueFrom:
+      secretKeyRef:
+        name: '{{ .Values.database.existingSecret }}'
+        key: dbname
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+
+migration:
+  enabled: true
+
+# NetworkPolicy of the AI seat pods
+networkPolicy:
+  enabled: true
+
+httpRoute:
+  enabled: false
+  parentRefs: []
+  hostnames: []

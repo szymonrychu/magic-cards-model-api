@@ -1,0 +1,7 @@
+apiVersion: v2
+name: play-magic
+description: play-magic (magic-cards-model-api) - play UI and API that creates one Job per AI seat
+type: application
+# both set by CI to the release version, the same as the image tags
+version: 0.0.0
+appVersion: "0.0.0"

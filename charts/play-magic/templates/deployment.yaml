@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mtg-stack
+  labels:
+    app: mtg-stack
+    {{- include "play-magic.labels" . | nindent 4 }}
+spec:
+  # must stay 1: the pregame watcher and the seat registry are process-local
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mtg-stack
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: mtg-stack
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Always
+      serviceAccountName: mtg-api
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "play-magic.podSecurityContext" . | nindent 8 }}
+      volumes:
+        - name: scryfall-cache
+          persistentVolumeClaim:
+            claimName: {{ .Values.scryfallCache.existingClaim }}
+      containers:
+        - name: game
+          image: {{ include "play-magic.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "play-magic.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: game
+              containerPort: 8000
+          env:
+            {{- tpl (toYaml .Values.env) . | nindent 12 }}
+          volumeMounts:
+            - name: scryfall-cache
+              mountPath: /app/.scryfall-cache
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

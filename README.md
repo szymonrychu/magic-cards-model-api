@@ -582,11 +582,8 @@ runs its `agent` and `driver` containers for the length of one match and is
 cleaned up automatically (`ttlSecondsAfterFinished`) once it finishes; deleting
 it early is what End game does.
 
-Deploying and operating the cluster - the ServiceAccount and RBAC, the
-`ReadWriteMany` memory claim (**the live cluster's existing claim is bound
-`ReadWriteOnce` and has to be recreated**, since a PVC's access mode is
-immutable once bound), the NetworkPolicy, and the image tags - is all in
-`deploy/k8s/README.md`.
+The cluster is deployed by any-helmfile from the chart `charts/play-magic`; what
+the chart needs beforehand is in its README.
 
 ## Measuring play strength
 
@@ -676,14 +673,28 @@ environment, no database and a memory cap.
 - Auth: `Authorization: Bearer <MTG_SIM_TOKEN>`. Unset token answers 503 (disabled), a wrong or
   missing one 401. The token comes from the `mtg-sim` Secret; it is not `OPS_TOKEN`.
 - Reach: in-cluster only. `/sim` is denied at the public ingresses like `/metrics`.
-- Tools: `sim_new`, `sim_state`, `sim_legal_actions`, `sim_act`, `sim_run_script`,
-  `sim_import_mtgo_log`, `sim_end`, `sim_match_claude_start`, `sim_match_claude_status`; and,
+- Tools: `sim_card_lookup`, `sim_new`, `sim_state`, `sim_legal_actions`, `sim_act`, `sim_snapshot`, `sim_restore`,
+  `sim_run_script`, `sim_import_mtgo_log`, `sim_review_mtgo_log`, `sim_end`, `sim_match_claude_start`, `sim_match_claude_status`,
+  `sim_match_claude_wait`, `sim_match_claude_cancel`, `sim_match_log`, `sim_match_claude_export`,
+  `sim_match_claude_list`; and,
   only when `MTG_SIM_BASELINE_ENABLED` is set, `sim_play_new`, `sim_match`, `sim_match_status`.
   The engine baseline AI is off as an opponent by default: with the flag unset those three tools
   are not registered and `BatchManager.start` / `SandboxManager.new(mode="play")` refuse with a
   message naming the flag. `answers: "baseline"` of `sim_run_script` (the engine's default
   decision answer) and the MTGO import are not affected.
   Cards carry labels (`"label": "bolt"` in the spec, `"@bolt"` in action bodies).
+- Card names: `sim_card_lookup(names)` checks up to 40 names through the Scryfall lookup the
+  sandboxes use (cache first; exact, then fuzzy) and answers per name the canonical name, mana
+  cost, type line, `exact` (false and status `fuzzy` when the canonical name differs from the query),
+  a short oracle text, power/toughness or loyalty and `engine_support`
+  (`handled`, or the `support_warnings` status with the unsupported clauses), or `not_found`
+  (unknown or ambiguous). It uses no sandbox slot.
+- Snapshots: `sim_snapshot(sandbox_id, label=None)` saves the board (a pending decision
+  included) inside the sandbox's own worker and answers its id (`s1`, `s2`, ...);
+  `sim_restore(sandbox_id, snapshot)` (id or label) puts a fresh copy back, so the snapshot can be
+  restored again after acting. A label used again replaces that snapshot. Board mode only, at most
+  `MTG_SIM_MAX_SNAPSHOTS` per sandbox, gone when the sandbox ends. Every answer lists them under
+  `snapshots`.
 - Scenarios: `sim_run_script(script, keep=False)` builds the sandbox from `setup` and runs
   `steps` in one call, returning per-step results, the initial and final board and a diff. It
   stops at the first refused act, at a decision the next step does not answer (`answers:
@@ -744,16 +755,68 @@ environment, no database and a memory cap.
   died may still be on the rebuilt battlefield and life totals stay at 20 unless a logged line
   changes them. Correct the setup before trusting a result. `run=true` also runs the scenario
   (it uses the sandbox slot and ends it) and adds `run` with the `sim_run_script` answer.
+  `player` (a player name as in the log) rebuilds the turn from that seat: the opponent's hand
+  cards the log first shows in that turn stay out of the setup, and an `add_card` step (which
+  takes a `label`) adds each one right before the opponent plays or casts it, so the opponent's
+  own actions still come from the log. Cards the opponent revealed earlier or got back to hand
+  stay in the setup. `perspective` in the answer says how many cards were hidden; without
+  `player` the scenario names every card the turn uses.
+- MTGO review: `sim_review_mtgo_log(log_text, player)` answers at once (no worker, no slot) with
+  a compact per-turn timeline of the first game seen from `player`'s seat: `players`, `you`,
+  `opponent`, `winner` (if logged), `turns`, `notes`, `pregame` and `timeline`. Each turn has the
+  active player, the events in log order as `"<line>: <text>"` (reminder text dropped),
+  `opp_known_hand` (the opponent's hand cards known at the end of the turn, from full-hand
+  reveals and bounces, minus what they played since) and `unmapped` (lines the parser could not
+  read, with the reason). Opponent cards are named only from the line that made them public;
+  in a line the parser could not read and that is not the reviewed player's, a card name stays only if an earlier line made it public (else "a card"). The full game is the default view; optional `upto_turn` cuts the timeline after that turn and gives no winner. Export
+  headers (which name both decks) lose their text. MTGO logs no life totals, so there are none.
 - Claude matches: `sim_match_claude_start(deck_a, deck_b, seed=None, model=None, effort=None,
   seat_a=None, seat_b=None)` starts one game between two
   Claude AI seat Jobs (kubernetes seat mode only) and answers a `match_id` at once. `model` and
   `effort` apply to both seats (defaults `claude-opus-5-5` at `low`); `seat_a` / `seat_b`
   (`{"model": ..., "effort": ...}`) override one seat. A model outside `MTG_SIM_CLAUDE_MODELS` or an
   effort outside the five levels is refused, and the start and status answers echo each seat's
-  model and effort;
-  `sim_match_claude_status(match_id)` answers from the last background check (every 30 s). One
+  model and effort. The flow is start, then `sim_match_claude_wait` once, with `sim_match_log`,
+  `sim_match_claude_cancel`, `sim_match_claude_list`, `sim_match_claude_export` and
+  `sim_match_claude_status` as the side tools (none of them needs polling);
+  `sim_match_claude_status(match_id)` answers at once from the last background check (every 30 s). One
   match at a time. A game takes about 33-55 min, and the match is bounded by the seat deadline
   (`MTG_SIM_CLAUDE_DEADLINE_S`), not by the engine-only batch cap.
+  `sim_match_claude_wait(match_id, max_wait_s=None)` is the one call to make after the start: it
+  blocks until the match ends, is `stalled` (answered with `stalled_reason` and a note: cancel it
+  or wait again) or `max_wait_s` passes (answered `running` with `waited_s` and a note), and
+  returns the result (`winner`, `drawn`, `turns`, `error`, `duration_s`, `seats`) plus the
+  `compact-v1` log (head and tail within 45000 characters; `truncated` and `next_seq` page the cut
+  middle with `sim_match_log`). While it waits it sends MCP progress: one notification at once,
+  the newest action line at most every 5 s when there are new records, and a heartbeat every
+  `MTG_SIM_WAIT_HEARTBEAT_S` otherwise, so the client's 5-minute idle window never closes. It is
+  the only call allowed past the call timeout; it declares `anthropic/maxResultSizeChars` 60000.
+  A terminal match answers at once, and re-issuing it after a broken stream answers the same.
+  `sim_match_claude_cancel(match_id, reason=None)` stops a starting, running or stalled match
+  (seats stopped, game deleted, slot freed, status `cancelled`) and answers the last 20 log lines
+  as `log_tail`; a finished match answers its final status unchanged.
+  `sim_match_log(match_id, since_seq=0, limit=200, turn=None, seat=None, kinds="plays",
+  reasoning=True, board="changes")` answers a page (`compact-v1` text in `lines`, under 40000
+  characters) of every action with the seat's stated reasoning, live or finished; page with
+  `since_seq=next_seq` while `more`. A match that failed before the game booted answers an empty
+  log and a `note`.
+  `sim_match_claude_export(match_id, format="markdown")` answers where to download the whole
+  log, never the text: `{match_id, format, url, media_type, fetch}`. Two plain HTTP routes serve
+  it behind the same bearer as `/sim/mcp` (401 wrong or missing, 503 without `MTG_SIM_TOKEN`; an
+  unknown match is 404): `GET /sim/matches/{match_id}/export.md` (`text/markdown`: header table,
+  one `## Turn n` section per turn with the untrimmed reasoning, final board) and
+  `GET /sim/matches/{match_id}/export.jsonl` (`application/x-ndjson`: one object per ledger
+  record with `seq, ts, turn, step, phase, actor, action, detail, life, reasoning`). The
+  `fetch` field is `curl -fsS -H "Authorization: Bearer $MTG_SIM_TOKEN" -o <file> <url>`;
+  in-cluster only (`/sim` is denied at the public ingress). A match with no game log exports its
+  header and an empty log. The cancel and wait answers carry the same links as `export`.
+  `sim_match_claude_list(limit=10)` lists recent matches (1-50, newest first) from the persisted
+  table: `match_id`, `status`, `decks`, `seats`, `started_at`, `finished_at`, `turns`, `winner`,
+  `error`; use it to find a `match_id` after a restart or a lost context. Match headers are
+  written to Postgres by a background writer (eventually, a failed write is retried) and kept `MTG_SIM_LOG_RETENTION_S`, so `sim_match_claude_status`
+  and `sim_match_claude_cancel` still answer after the in-memory result is gone; a restart marks
+  every match that was still live as `failed` ("the server restarted during the match; the log
+  so far is kept").
 - Caps, all read by `sim/config.py` (`SimLimits.from_env`) from the environment of the
   `mtg-stack` pod:
 
@@ -771,10 +834,15 @@ environment, no database and a memory cap.
   | `MTG_SIM_WORKER_MAX_RSS_MB` | 1024 | resident memory cap of a sim worker process |
   | `MTG_SIM_MAX_CLAUDE_MATCHES` | 1 | Claude matches at once |
   | `MTG_SIM_CLAUDE_DEADLINE_S` | 14400 | seat deadline of a Claude match (not the batch cap) |
+  | `MTG_SIM_CLAUDE_STALL_S` | 900 | seconds without a new action before a Claude match is `stalled` (non-terminal, holds the slot) |
+  | `MTG_SIM_CLAUDE_STALL_ABORT_S` | 1800 | seconds without a new action before a stalled match is failed and cleaned up (must exceed the stall window) |
   | `MTG_SIM_CLAUDE_MODEL` | claude-opus-5-5 | default model of a Claude match seat |
   | `MTG_SIM_CLAUDE_EFFORT` | low | default effort of a Claude match seat |
   | `MTG_SIM_CLAUDE_MODELS` | claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5 | allowed models (comma list) |
   | `MTG_SIM_RESULT_TTL_S` | 86400 | how long finished batch and match results are kept |
+  | `MTG_SIM_LOG_RETENTION_S` | 2592000 (30 days) | how long a finished match's status, log and export stay readable |
+  | `MTG_SIM_MAX_SNAPSHOTS` | 16 | snapshots per sandbox (`sim_snapshot`) |
+  | `MTG_SIM_WAIT_HEARTBEAT_S` | 60 | heartbeat interval of `sim_match_claude_wait` (above 0, below the 300 s client idle window) |
 
 ### Preset entry (operator)
 
@@ -802,24 +870,51 @@ accepted as readable in preset views and the orchestrator database.
 
 If the preset sets `wrapper.permissions.allow`, a human must add `mcp__mtg-sim__*` there:
 agents may not widen their own allow lists. Creating and rotating the token (Secret `mtg-sim`
-is the same file; the value goes to the preset env) is in `deploy/k8s/README.md`.
+is the same file; the value goes to the preset env) is in `charts/play-magic/README.md`.
 
 ### Usage guide (for the agent)
 
 - Questions about an interaction or a position: `sim_new` with a minimal board (only the cards
   that matter), `sim_act` with `dry_run` first, then the real act, `sim_state` to read the board,
   `sim_end` when done. Free the slot always.
+- A board photo with "what should I play now?": read the zones from the photo (both battlefields
+  with tapped state and counters, graveyards, exile, your hand, life totals, the phase if told;
+  crop per zone when cards are small) and verify every name with `sim_card_lookup`. Ask the user
+  to confirm the recognised cards only when a card is uncertain (`not_found`, status `fuzzy`, a doubtful read);
+  otherwise proceed. Build only what the player can see with `sim_new` (`tapped`, `counters`,
+  `face_up`, and `library_filler` so a draw step does not lose to an empty library); never invent
+  the opponent's hidden hand. `sim_snapshot` the root and compare the candidate plays inside that
+  one sandbox: `sim_act` the steps of the current turn, read the end state (life, board, cards,
+  mana left), `sim_restore` the root and try the next. The opponent's next turn is not
+  simulated: reason about it in text. If the user names the opponent's deck or archetype, test
+  each line against a few likely answers from it: pass priority to the opponent, `sim_snapshot`,
+  `sim_act` `add_card` (the answer, `player` the opponent, `zone` hand, plus lands on the
+  battlefield for mana; the answer carries the new `card_id`), cast it as the opponent, read the
+  result and `sim_restore` for the next answer or line. Reply with the recognised board and its
+  doubts, the best play as ordered steps, a short why, the alternatives and answers tried, the
+  expected opponent turn and caveats (unsupported cards, guesses).
 - Reproducing a game someone described: write the scenario and call `sim_run_script`.
 - An MTGO log the user pasted: `sim_import_mtgo_log`, read `unsupported` and `board_caveats`,
   tell the user what could not be used and fix dead creatures and life totals in the setup, then
   call again with `run=true` (or feed `scenario` to `sim_run_script`).
+- Reviewing an MTGO game: never review in the main agent. Hand the review to a SUBAGENT (the
+  chat agent's own Agent/Task tool); the subagent calls `sim_review_mtgo_log(log_text, player=...)`
+  with the user's player name as in the log. Skip obvious or forced decisions (the only land drop, the only
+  legal play, a forced discard). Name only the decisive moments, the turns that swung the game
+  in life, board, cards or tempo, and the mistakes; for each give the turn, what happened, the
+  better line and why. The review subagent judges each decision with what the player could see,
+  the information public up to that turn: their own cards, the public events so far and `opp_known_hand`, never a
+  card the log shows later (it may fetch the prefix with `sim_review_mtgo_log(..., upto_turn=N)`). To test an
+  alternative line, `sim_import_mtgo_log(log_text, upto_turn=N, player=...)` (the opponent's
+  unseen hand cards are added only when the log shows them played), then `sim_run_script` or
+  `sim_run_script(keep=true)` plus `sim_act`. Keep the review short: a few lines per moment.
 - List against list (only when the baseline is enabled): `sim_match`; if it answers `running`, poll `sim_match_status` every 20 s or
   so. Say that the baseline plays weakly and that a `capped` batch is partial.
 - "Let me play it" (only when the baseline is enabled): `sim_play_new`, keep with `mulligan` `{"take": false}`, play with `sim_act`
   as `you`, finish with `sim_end`.
 - A Claude-vs-Claude match only when the user accepts 33-55 min per game:
-  `sim_match_claude_start`, then poll `sim_match_claude_status` every few minutes (about 300 s),
-  never in a tight loop.
+  `sim_match_claude_start`, then call `sim_match_claude_wait` once; it returns when the match ends
+  with the result and the log (`sim_match_log` reads it live, `sim_match_claude_cancel` stops it).
 - Always relay `support_warnings` (and `support_note`) to the user. Never claim a result for a
   card the engine runs as silent; say the result is unreliable.
 - When a tool refuses with "slot in use" (or a batch or match is already running), tell the
@@ -836,7 +931,8 @@ mise run           # serves http://127.0.0.1:8000
 ```
 
 The engine is an editable path dependency pointing at
-`../magic-cards-model`, so that repo must sit next to this one.
+`../magic-cards-model`, so that repo must sit next to this one. CI and the
+release build the engine commit in `engine.ref`; bump it to ship a newer engine.
 
 ## Test and lint
 
@@ -852,6 +948,62 @@ deployed. Before any merge to `main`, `lint`, `test` and `test:pg` must be
 green on the rebased branch, against the engine revision it will ship with
 (`../magic-cards-model` at its own green `main`, whose `test:full` must be
 green too).
+
+### Shuffled test order
+
+`pytest-randomly` is a dev dependency, so every `mise run test` and `test:pg`
+run (local and CI) executes in a random order and prints `Using
+--randomly-seed=N` in its header. To replay a failure, pass the seed back:
+
+```sh
+uv run pytest -p randomly --randomly-seed=<seed from the log> tests/path_to_test.py
+uv run pytest -p no:randomly tests/path_to_test.py   # file order, no shuffling
+```
+
+`-p no:randomly` opts out; `--randomly-dont-reorganize` keeps the order but
+still reseeds `random`. Shuffling is what exposes a test that depends on
+another having run first, so a failure that only shows up under one seed is a
+real isolation bug to fix, not a flake to rerun.
+
+### Store leak guard
+
+`tests/conftest.py` has an autouse fixture (`_no_leaked_games`) that snapshots
+the process-wide singletons before each test - games and user preferences in
+`store`, and the sandboxes, batches and Claude matches held by the module-level
+sim managers - and fails the test that left something new behind, by node id,
+after cleaning it up. A session-end fixture also fails if any game is still in
+the store (a background thread can create one after its test returned). It runs
+on both the in-memory and the postgres pass and has no opt-out: delete what your
+test creates, in a `try`/`finally` or a fixture.
+
+## Deploy, then smoke-check
+
+CI publishes the `X.Y.Z` images and the chart `charts/play-magic` with the same version
+(`oci://harbor.szymonrichert.pl/charts/play-magic`). any-helmfile deploys it; there is no
+deploy from this repo. After that rollout:
+
+```sh
+mise run k8s:smoke 1.2.3    # by hand
+```
+
+`k8s:smoke` fails (non-zero) if any check fails, prints one `PASS`/`FAIL` line each, and
+never prints a secret value. It checks that:
+
+- the `game` container of `deploy/mtg-stack` runs image tag `1.2.3` and the rollout completed;
+- Secret `mtg-agent` has no `CLAUDE_CODE_EFFORT_LEVEL` key (key names only are read);
+- inside the pod (`kubectl exec`, `scripts/smoke_deploy.py` on the image's own Python):
+  `/api/health` answers `ok`; the sim MCP tool list (`/sim/mcp`, bearer `MTG_SIM_TOKEN`
+  from the pod's environment) has no `sim_match`, `sim_match_status` or `sim_play_new`
+  and does have `sim_review_mtgo_log`, `sim_card_lookup`, `sim_snapshot`, `sim_restore`;
+  the lobby default is `claude-opus-5-5` at `low`; and a seat Job rendered by
+  `k8s_seats.build_job` does not set `CLAUDE_CODE_EFFORT_LEVEL`.
+
+Access needed in namespace `mtg-engine`: `get deployments`, `get secrets` and
+`create pods/exec` (the task checks `kubectl auth can-i create pods/exec` first and
+says so if it is missing). The preset requirement (the `mtg-sim` MCP server in the
+agent's preset) is under "Preset entry (operator)" above.
+
+Deploy and smoke owner: the mtg-sim-retro session (T-201 decision 559).
 
 ## How it works
 
