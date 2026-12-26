@@ -17,3 +17,8 @@ read at Pod start, so restart `mtg-stack` after a change. `SCRIPTS_ENABLED=false
 agent-authored scripts and guide changes off.
 
 `env` is a list, so an override replaces all of it.
+
+`decksRefresh.enabled=true` adds a weekly CronJob (`scripts/decks_publish.py`) that writes the
+refreshed lists to ConfigMap `mtg-decks-live`, mounted as `DECKS_DIR`. A list is replaced only when
+the engine handles all its cards; `report.json` in the ConfigMap names the missing ones. The
+spellslinger NetworkPolicy must admit pods `app.kubernetes.io/name: mtg-decks-refresh`.

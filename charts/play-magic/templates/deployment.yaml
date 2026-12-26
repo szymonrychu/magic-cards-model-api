@@ -34,6 +34,12 @@ spec:
         - name: scryfall-cache
           persistentVolumeClaim:
             claimName: {{ .Values.scryfallCache.existingClaim }}
+        {{- if .Values.decksRefresh.enabled }}
+        - name: decks
+          configMap:
+            name: mtg-decks-live
+            optional: true
+        {{- end }}
       containers:
         - name: game
           image: {{ include "play-magic.image" . }}
@@ -45,9 +51,18 @@ spec:
               containerPort: 8000
           env:
             {{- tpl (toYaml .Values.env) . | nindent 12 }}
+            {{- if .Values.decksRefresh.enabled }}
+            - name: DECKS_DIR
+              value: /app/decks-live
+            {{- end }}
           volumeMounts:
             - name: scryfall-cache
               mountPath: /app/.scryfall-cache
+            {{- if .Values.decksRefresh.enabled }}
+            - name: decks
+              mountPath: /app/decks-live
+              readOnly: true
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /api/health
