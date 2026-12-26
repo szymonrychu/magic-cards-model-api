@@ -458,7 +458,8 @@ def _printed_alternative_cost_views(
     game: Game, state: CardState, caster: str
 ) -> list[dict[str, Any]]:
     """The card's own printed CR 118.9 offers - Force of Negation's and Force
-    of Will's pitch, Snuff Out's life payment - as `cast_options` entries.
+    of Will's pitch, Snuff Out's life payment - and another permanent's free
+    cast, as `cast_options` entries.
     They carry no keyword, so they used to appear nowhere a seat reads a hand
     card: a live seat went looking in `cast_options` for Force of Negation's
     spelling and found nothing. `alternative_cost` is the one value to send
@@ -466,7 +467,9 @@ def _printed_alternative_cost_views(
     `legal-actions` row prints)."""
     views: list[dict[str, Any]] = []
     for option in game.alternative_costs_for(state, caster):
-        if str(option.source.value) != "printed":
+        # "static" is another permanent's grant (Omniscience): without it here
+        # the browser casts the card at its printed cost and never asks.
+        if str(option.source.value) not in ("printed", "static"):
             continue
         views.append(
             {

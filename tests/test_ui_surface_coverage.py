@@ -412,21 +412,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "the engine's own copy of the enumeration the browser already announces from, "
         "`CastHintsView.additional_costs` (`ui/actions.js`'s `announceable`)",
     ),
-    ("Action", "alternative_cost"): _Reason(
-        "superseded",
-        "the browser picks an alternative cost from `CardView.cast_options` and names the "
-        "keyword back in the request body; the row's echo of it is read by nothing",
-    ),
-    ("AlternativeCostView", "alternative_cost"): _Reason(
-        "agent-facing",
-        "the one `alternative_cost` string an MCP seat should send for this option; the "
-        "browser's pitch tray announces the option by its `index` instead",
-    ),
-    ("CastOptionView", "alternative_cost"): _Reason(
-        "agent-facing",
-        "the one `alternative_cost` string an MCP seat should send for this option; the "
-        "browser names the option by `keyword` or fetches the affordance for it",
-    ),
     ("Action", "attacker_id"): _Reason(
         "superseded",
         "blocker drafting happens on the board's own combat view in `ui/combat.js`, which "
@@ -526,11 +511,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         "how many legal candidates lie past `affordances.CANDIDATE_SLOT_CAP`; the browser "
         "renders the capped list with nothing on screen saying it was capped",
-    ),
-    ("CastOptionView", "pays_mana_cost"): _Reason(
-        "cosmetic",
-        "whether this keyword option still pays the printed mana cost; the menu shows the "
-        "option's own `cost` string, which already says what will be paid",
     ),
     ("ExilePileView", "turn_exiled"): _Reason(
         "cosmetic",

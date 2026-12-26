@@ -38,28 +38,22 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             continue
         state = page.state()
         buttons, info = state["buttons"], state.get("turn-info", "")
-        if "Game over" in state.get("prompt-box", ""):
+        if page.js("document.body.dataset.waitingFor") == "over":
             page.shot(f"{tag}-end")
             seconds = time.time() - start
-            print(f"{state['prompt-box']} clicks={clicks} seconds={seconds:.0f}", flush=True)
+            result = state.get("prompt-box", "Game over")
+            print(f"{result} clicks={clicks} seconds={seconds:.0f}", flush=True)
             return True
         key = info.split("priority")[0]
         if key != turn:
             turn, tried = key, set()
             me = state.get("my-badge", "")[:20]
             print(f"{time.time() - start:4.0f}s {info} | {me}", flush=True)
-        asked = (
-            "decision-window" in state
-            or "decision-popover" in state
-            or page.visible("#prompt-box button:enabled")
-        )
-        if (
-            "Stop" in buttons
-            or not (buttons or asked)
-            or ("priority you" not in info and not asked)
-        ):
+        waiting = page.js("document.body.dataset.waitingFor")
+        asked = waiting == "decision" and "casting-strip" not in state
+        if "Stop" in buttons or waiting == "opponent" or not (buttons or asked):
             time.sleep(0.5)
-        elif asked and "casting-strip" not in state:
+        elif asked and not {"Attack", "No attack", "Block", "No block"} & set(buttons):
             page.shot(f"{tag}-decision-{clicks}")
             clicks += 1
             question = (state.get("decision-window") or state.get("decision-popover") or "")[:120]
@@ -92,20 +86,20 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             time.sleep(0.5)
             if "casting-strip" in page.state():
                 click("Cancel")
-        elif "Pass (confirm attackers)" in buttons or "Attack" in buttons:
+        elif "Attack" in buttons or "No attack" in buttons:
             _attack(page)
             page.shot(f"{tag}-attack-{clicks}")
-            click("pass") if "Attack" in buttons else click("Pass (confirm attackers)")
-        elif "Pass (confirm blockers)" in buttons or "No block" in buttons:
+            click("decision-confirm")
+        elif "Block" in buttons or "No block" in buttons:
             page.shot(f"{tag}-block-{clicks}")
-            click("pass") if "No block" in buttons else click("Pass (confirm blockers)")
+            click("decision-confirm")
         else:
             main_phase = "active you" in info and state.get("step", "").startswith("MAIN")
             mine = main_phase and "stack-row" not in state
             if mine and (_crack(page, tried, click) or _act(page, state, tried, click)):
                 continue
-            if "stack-row" in state or not click("Pass until"):
-                click("Pass")
+            if "stack-row" in state or not click("pass-until"):
+                click("pass")
             _until_changed(page, state)
     print(f"NOT FINISHED after {limit:.0f}s, clicks={clicks}")
     return False

@@ -156,6 +156,8 @@ function renderAiPanel(root, app) {
   if (!panel) return;
   clear(panel);
   const status = app.aiStatus;
+  // No uid for the other seat: there is no AI seat here to report on.
+  if (!app.aiUid) return;
   if (!status || status.state === "not_started") {
     panel.appendChild(h("span", { class: "pill" }, "AI seat: not started"));
     return;

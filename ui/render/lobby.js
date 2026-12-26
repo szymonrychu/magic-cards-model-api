@@ -72,6 +72,19 @@ function escapeHtml(s) {
   );
 }
 
+/** What each picker starts on: the last bundled deck picked in this browser,
+ * else these two, so a game is one click away. */
+const DEFAULT_DECKS = { "#you-bundled": "boros_energy.txt", "#ai-bundled": "dimir_control.txt" };
+const DECKS_KEY = "mcm.decks.v1";
+
+function rememberedDecks() {
+  try {
+    return JSON.parse(currentStorage().getItem(DECKS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
 async function loadBundledDecks(root) {
   const { decks } = await api("GET", `${apiBase()}/decks`);
   for (const selId of ["#you-bundled", "#ai-bundled"]) {
@@ -83,7 +96,20 @@ async function loadBundledDecks(root) {
       opt.textContent = name;
       sel.appendChild(opt);
     }
+    const picked = rememberedDecks()[selId] || DEFAULT_DECKS[selId];
+    // a deck that has left the bundle falls back to the first one there
+    const wanted = decks.includes(picked) ? picked : decks[0];
+    const text = $(root, selId.replace("bundled", "text"));
+    if (wanted && text && !text.value) {
+      sel.value = wanted;
+      await loadDeckText(root, text, wanted);
+    }
   }
+}
+
+async function loadDeckText(root, textarea, name) {
+  const { text } = await api("GET", `${apiBase()}/decks/${encodeURIComponent(name)}`);
+  textarea.value = text;
 }
 
 function wireDeckPicker(root, prefix) {
@@ -91,8 +117,13 @@ function wireDeckPicker(root, prefix) {
   if (bundled) {
     bundled.addEventListener("change", async (e) => {
       if (!e.target.value) return;
-      const { text } = await api("GET", `${apiBase()}/decks/${encodeURIComponent(e.target.value)}`);
-      $(root, `#${prefix}-text`).value = text;
+      try {
+        const picked = { ...rememberedDecks(), [`#${prefix}-bundled`]: e.target.value };
+        currentStorage().setItem(DECKS_KEY, JSON.stringify(picked));
+      } catch {
+        // no storage: the defaults next time
+      }
+      await loadDeckText(root, $(root, `#${prefix}-text`), e.target.value);
     });
   }
   const upload = $(root, `#${prefix}-upload`);

@@ -194,7 +194,7 @@ def test_a_new_prompt_opens_the_drawer_once_and_a_closed_drawer_stays_closed() -
 
 
 @requires_node
-def test_plain_priority_never_opens_the_drawer_but_every_real_question_still_does() -> None:
+def test_the_drawer_opens_only_for_a_question_answered_inside_it() -> None:
     """Each question is shown to a closed drawer that has just seen plain
     priority, so the opening comes from the question and not from a key that
     changed on the way in."""
@@ -243,8 +243,11 @@ def test_plain_priority_never_opens_the_drawer_but_every_real_question_still_doe
     assert result["priority"] is False
     assert result["priorityNewStack"] is False
     assert result["priorityNewStep"] is False
-    for name in ("decision", "combat", "windowSubject", "mulligan", "pregame", "action"):
+    for name in ("decision", "pregame", "action"):
         assert result[name] == {"before": False, "after": True}, (name, result[name])
+    # Combat is declared on the board, and the decision window floats on its own.
+    for name in ("combat", "windowSubject", "mulligan"):
+        assert result[name] == {"before": False, "after": False}, (name, result[name])
 
 
 @requires_node

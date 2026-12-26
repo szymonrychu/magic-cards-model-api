@@ -129,7 +129,8 @@ def up() -> bool:
         spawn(
             "chrome",
             [chromium(), "--headless", f"--remote-debugging-port={CDP_PORT}"]
-            + [f"--user-data-dir={RUN / 'profile'}", "--no-first-run", "about:blank"],
+            + [f"--user-data-dir={RUN / 'profile'}", "--no-first-run"]
+            + ["--window-size=1440,900", "about:blank"],
         )
         _wait(f"{CDP}/json", "chrome")
         started = True

@@ -1095,3 +1095,17 @@ def test_a_real_unreadable_mode_is_named_on_the_menu_before_the_cast_begins(
     assert item["sublabel"] == f"mode {UNREADABLE_MODE} cannot be read by this engine"
     assert item["title"] == cast_row["unreadable_modes"][0]["notice"]
     assert "CR 700.2a" in item["title"], item["title"]
+
+
+def test_plain_cast_declines_only_alternatives_the_menu_listed():
+    """A free cast granted by another permanent (keywordless) and an empty
+    list both leave the question to the casting strip."""
+    dash = {
+        "keyword": "Dash",
+        "alternative_cost": "Dash",
+        "cost": "{1}{R}",
+        "pays_mana_cost": False,
+    }
+    static = {"keyword": None, "alternative_cost": "Omniscience", "pays_mana_cost": False}
+    cards = [{"cast_options": [dash]}, {"cast_options": [dash, static]}, {}]
+    assert call("cards.map(m.listsEveryAlternative)", cards=cards) == [True, False, False]

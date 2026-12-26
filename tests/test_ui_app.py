@@ -551,6 +551,34 @@ def test_the_auto_answer_logs_a_one_line_toast() -> None:
     assert result == {"text": "no attack (auto)", "hidden": False}
 
 
+def test_a_combat_draft_does_not_outlive_its_declaration() -> None:
+    result = run_app(
+        _fetch_stub_body()
+        + """
+        (async () => {
+          const ask = (generation) => ({
+            you: "alice", step: "beginning_of_combat", turn_number: 1,
+            active_player: "alice", priority_holder: "bob", battlefield: [ATTACKER],
+            stack: [], combat: { attacks: [] }, winner: null, drawn: false,
+            players: [{ username: "alice" }, { username: "bob" }],
+            pending_decision: { player: "alice", kind: "declare_attackers", generation },
+          });
+          const tick = async (generation) => {
+            m.store.set({ gameId: "g1", uid: "u1", run: null, state: ask(generation),
+                          stops: { mine: [], theirs: [] } });
+            await m.tickRun();
+            return Object.keys(m.store.get().combatDraft);
+          };
+          await tick(1);
+          m.store.set({ combatDraft: { c1: "bob" } });
+          return [await tick(1), await tick(2)];
+        })()
+        """,
+        ATTACKER=COMBAT_CREATURE,
+    )
+    assert result == [["c1"], []]
+
+
 def test_ticking_run_declares_no_attackers_when_ticked_but_nothing_is_possible() -> None:
     """Owner spec (a): no possible declaration answers "none" automatically
     regardless of the tick - here `askAttackers` is on and the board carries

@@ -120,6 +120,8 @@ export const VERB_LABELS = {
 // activating an ability. The casting strip's per-action tick starts from
 // it and overrides it for that one action. Mana abilities and land plays
 // never auto-pass either way.
+// `oneClick`, off by default, lets a click on a card with exactly one action
+// take it at once instead of opening the one-item menu first.
 // `askAttackers`/`askBlockers` sit beside `onStack`/`keepPriorityByDefault`
 // for the identical structural reason: neither is a step, and both fire (or
 // rather, decide whether NOT to fire) regardless of which one the board is
@@ -143,6 +145,7 @@ export const DEFAULT_STOPS = {
   theirs: ["declare_attackers", "end_step"],
   onStack: true,
   keepPriorityByDefault: true,
+  oneClick: false,
   askAttackers: true,
   askBlockers: true,
   autoForced: true,
@@ -190,6 +193,7 @@ export function normalizeStops(parsed, isV2) {
     theirs: parsed.theirs || [],
     onStack: parsed.onStack !== false,
     keepPriorityByDefault: isV2 ? parsed.keepPriorityByDefault !== false : true,
+    oneClick: parsed.oneClick === true,
     askAttackers: parsed.askAttackers !== false,
     askBlockers: parsed.askBlockers !== false,
     autoForced: parsed.autoForced !== false,
@@ -504,7 +508,7 @@ export function passButtonsFor(state) {
   // CR 723.5: a priority this seat decides for is its to pass - including a
   // player it controls, and never its own while somebody controls it (the
   // engine refuses that pass).
-  if (!holdsPriority(state)) return [];
+  if (state.winner || state.drawn || !holdsPriority(state)) return [];
   if (state.pending_decision) {
     // Your own decision is answered through the decision panel, not a
     // pass, but the pass button has always stayed live alongside it (a
@@ -539,6 +543,7 @@ export function passButtonsFor(state) {
 // button to press. Offered only to the player whose turn it is, in the one
 // step it does something in.
 export function advanceOffered(state) {
+  if (state.winner || state.drawn || state.pending_decision) return false;
   return decidesFor(state).has(state.active_player) && (state.step === "untap" || state.step === "cleanup");
 }
 
