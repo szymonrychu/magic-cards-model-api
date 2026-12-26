@@ -64,19 +64,20 @@ IMAGE_SIZES: tuple[str, ...] = ("normal", "small", "art_crop")
 _CACHE_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 
-def image_proxy_url(name: str, size: str) -> str:
+def image_proxy_url(name: str, size: str, face: str | None = None) -> str:
     """This api's own URL for one card's art, in place of a raw Scryfall
     one. Built even when the underlying link may not exist - callers only
     call this once they have already checked `image_uris()` carries `size`."""
-    return f"/api/card-art?name={quote(name, safe='')}&size={size}"
+    url = f"/api/card-art?name={quote(name, safe='')}&size={size}"
+    return f"{url}&face={quote(face, safe='')}" if face else url
 
 
-def proxy_image_links(name: str, links: dict[str, str]) -> dict[str, str]:
+def proxy_image_links(name: str, links: dict[str, str], face: str | None = None) -> dict[str, str]:
     """A raw Scryfall `image_uris`-shaped dict, rewritten to this api's own
     proxy URLs - one entry per size that was actually present, so a card
     missing (say) `art_crop` stays missing rather than gaining a link to
     nothing. Never emits a `scryfall.io` URL."""
-    return {size: image_proxy_url(name, size) for size in IMAGE_SIZES if links.get(size)}
+    return {size: image_proxy_url(name, size, face) for size in IMAGE_SIZES if links.get(size)}
 
 
 def _asset_cache_path(upstream_url: str) -> Path:
@@ -110,9 +111,9 @@ def _serve(upstream_url: str) -> Response:
 
 
 @router.get("/card-art")
-def card_art(name: str, size: ImageSize) -> Response:
+def card_art(name: str, size: ImageSize, face: str | None = None) -> Response:
     raw = scryfall.fetch_card(name)
-    url = scryfall.image_uris(raw).get(size)
+    url = scryfall.image_uris(scryfall.face_of(raw, face)).get(size)
     if not url:
         raise HTTPException(status_code=404, detail=f"no {size!r} image for {name!r}")
     return _serve(url)
