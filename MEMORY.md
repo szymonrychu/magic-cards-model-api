@@ -3683,3 +3683,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   progress notifications), `SEAT_STALL_ABORT_SECONDS` (1200: owing a move while
   the game stands, whatever the seat calls). Pool tokens are read from Secret `<pool>-token` over
   the Kubernetes API. No buddy, review or play scripts in this mode yet.
+- 2026-12-26 (S-252) simulator matches: the caller plays seat `me` over `/sim/play/mcp`, one opponent Session. While live, rows go through `visibility.redact_blind_log_entry` (also behind `GET .../log` for `SIM_OWNER` games, so the seat tools get it): the plain per-seat view still shows the other seat's refused attempts, report_problem text, unrevealed names, decision prompts and the seed, each enough to read a hand when the reader chose both lists. A new answer or ledger row kind of a sim game must pass it; `tests/test_sim_match_caller.py` searches every answer.
