@@ -29,7 +29,6 @@ from . import assets, commands, player_control, scryfall
 from .affordances import cast_hints
 from .alternative_cost_names import canonical_value
 from .board_scope import on_one_board, read_on_one_board
-from .commands import paused_game
 from .decisions import PendingDecision
 from .engine_api import list_abilities
 from .opening import pregame_view
@@ -149,10 +148,10 @@ def _current_colors(game: Game, state: CardState) -> list[str]:
 #: moment later, because validating a decklist writes fresh printings into the
 #: cache while the game is running. An `lru_cache` here would pin that miss for
 #: the life of the process and the art would never appear.
-_image_memo: dict[str, dict[str, str]] = {}
+_image_memo: dict[tuple[str, str | None], dict[str, str]] = {}
 
 
-def _image_links(name: str) -> dict[str, str]:
+def _image_links(name: str, face: str | None = None) -> dict[str, str]:
     """Image links for one card name, from LOCAL DISK ONLY.
 
     Two tiers, both local: the Scryfall disk cache, then the engine's fixture
@@ -174,13 +173,13 @@ def _image_links(name: str) -> dict[str, str]:
     Memoised because a printing's image links never change, and without it a
     hundred-card board reparses a hundred JSON files on every poll.
     """
-    hit = _image_memo.get(name)
+    hit = _image_memo.get((name, face))
     if hit is not None:
         return hit
     raw = scryfall.load_cached(name) or scryfall.load_pooled(name)
-    links = scryfall.image_uris(raw) if raw else {}
+    links = scryfall.image_uris(scryfall.face_of(raw, face)) if raw else {}
     if links:
-        _image_memo[name] = links
+        _image_memo[(name, face)] = links
     return links
 
 
@@ -644,9 +643,20 @@ def _mana_value(game: Game, state: CardState) -> float:
     return base + x_count * game.cast_record(state).x_value
 
 
+def _back_face_up(state: CardState) -> str | None:
+    """The name of the up face when it is not the front one (CR 712.8e, 712.8f),
+    so the card is drawn with that face's art."""
+    face = state.up_face
+    faces = state.card.card_faces
+    if face is None or not faces or face.name == faces[0].name:
+        return None
+    return face.name
+
+
 def _card_view(game: Game, state: CardState, images: dict[str, dict[str, str]]) -> dict[str, Any]:
-    image = images.get(state.card.name, {})
-    proxied = assets.proxy_image_links(state.card.name, image) if image else {}
+    face = _back_face_up(state)
+    image = _image_links(state.card.name, face) if face else images.get(state.card.name, {})
+    proxied = assets.proxy_image_links(state.card.name, image, face) if image else {}
     type_line, power, toughness = _current_characteristics(game, state)
     view = {
         "id": str(state.id),
@@ -1082,7 +1092,7 @@ def _known_entries(game: Game, paused: Game | None, player: str) -> list[KnownCa
     Thoughtseize revealing a hand before its choice, CR 701.20a keeping it
     revealed "for as long as necessary to complete the parts of the effect
     that card is relevant to" - left nothing in the committed game until the
-    answer arrived. `paused` is that half-applied game (`commands.paused_game`),
+    answer arrived. `paused` is that half-applied game (`state_view`),
     read and never committed. A record from it counts only for a card that is
     still that object in the committed game - the same id in the same zone,
     and in a library the same position - so nothing it says can describe a
@@ -1320,10 +1330,9 @@ def state_view(game: Game, game_id: str, *, include_contents: bool = False) -> d
         board = commands.board_at_pause(game, paused[0], paused[1]) or game
     overlay = _paused_overlay(game_id, committed, paused) if game is committed else {}
     images = _images_for(board) if board is game else {**_images_for(game), **_images_for(board)}
-    # Replayed before any board is read, never part-way through the view: a
-    # replay runs a command on a copy, and a change announced while a board
-    # snapshot is open drops the board every later read would have shared.
-    known_paused = paused_game(committed, paused[0], paused[1]) if paused is not None else None
+    # The same replay is the half-applied game `_known_cards_view` reads: one
+    # replay per view, and its boards are computed inside the scope below.
+    known_paused = board if board is not committed else None
     return read_on_one_board(
         lambda: _state_view_on(
             game_id,
