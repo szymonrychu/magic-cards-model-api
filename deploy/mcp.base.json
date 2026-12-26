@@ -17,7 +17,7 @@
     },
     "spellslinger": {
       "type": "http",
-      "url": "https://mcp.szymonrichert.pl/mcp",
+      "url": "${SPELLSLINGER_MCP_URL:-http://host.docker.internal:18080/mcp}",
       "alwaysLoad": true
     }
   }
