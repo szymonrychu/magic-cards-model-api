@@ -17,6 +17,7 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
     clicks = 0
     tried: set[str] = set()
     turn = None
+    unanswered = 0
 
     def click(what: str) -> bool:
         nonlocal clicks
@@ -59,10 +60,16 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
             clicks += 1
             question = (state.get("decision-window") or state.get("decision-popover") or "")[:120]
             print("  decision:", question or state.get("prompt-box", "")[:120], flush=True)
-            if not _answer(page):
+            if _answer(page):
+                unanswered = 0
+                _until_answered(page, state)
+                continue
+            # buttons are off while the page's own request is in flight
+            unanswered += 1
+            if unanswered > 60:
                 print("  stuck on", state, flush=True)
                 return False
-            _until_answered(page, state)
+            time.sleep(1)
         elif "casting-strip" in state:
             for _ in range(20):
                 state = page.state()
