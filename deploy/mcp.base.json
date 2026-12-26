@@ -17,7 +17,7 @@
     },
     "spellslinger": {
       "type": "http",
-      "url": "${SPELLSLINGER_MCP_URL:-http://host.docker.internal:8080/mcp}",
+      "url": "${SPELLSLINGER_MCP_URL:-http://host.docker.internal:18080/mcp}",
       "alwaysLoad": true
     }
   }
