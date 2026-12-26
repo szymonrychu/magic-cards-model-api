@@ -90,6 +90,8 @@ class _Seat:
     #: start or queue. `0` when unknown (a seat adopted after a restart).
     moved_at: float = 0.0
     begun: float = 0.0
+    #: A sweep found the game standing too long; the next one has to agree.
+    overdue: bool = False
     stalled: str | None = None
 
     @property
@@ -302,7 +304,9 @@ class SessionSeats:
         uid = self._uid_of(game_id, player)
         with self._lock:
             if uid is not None and uid not in self._seats:
-                self._seats[uid] = _Seat(uid, game_id, player, pool, self._clock())
+                # An outage is not the seat's silence: the game stood with nobody to serve it.
+                seat = _Seat(uid, game_id, player, pool, self._clock(), begun=self._wall())
+                self._seats[uid] = seat
 
     def _watch(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
         state = self._probe(seat.game_id, seat.player)
@@ -326,11 +330,18 @@ class SessionSeats:
         if progress > seat.progress:
             seat.progress, seat.nudges = progress, 0
         if state != OWES or seat.phase == "Queued":
+            seat.overdue = False
             return
         since = max(seat.moved_at, seat.begun)
         if not since:
             seat.begun = since = self._wall()
-        if self._wall() - since >= self._abort:
+        if self._wall() - since < self._abort:
+            seat.overdue = False
+        elif not seat.overdue:
+            # A move is committed before its ledger row: it may be landing right now.
+            seat.overdue = True
+            return
+        else:
             self._give_up(seat, f"the seat owed a move for {self._abort:.0f} s and the game stood")
             return
         with self._lock:
