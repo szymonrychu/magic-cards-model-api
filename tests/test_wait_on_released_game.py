@@ -52,6 +52,23 @@ def delete_after(client: TestClient, game_id: str, uid: str, seconds: float) -> 
     return statuses
 
 
+def delete_after_first_read(monkeypatch, client: TestClient, game_id: str, uid: str) -> list[int]:
+    """Delete the game right after the wait's first read of it, so it is gone
+    mid-wait however long the caller took to get that far."""
+    statuses: list[int] = []
+    fetch = seatkit.Seat.fetch_state
+
+    def fetch_then_delete(seat: Any, **kwargs: Any) -> dict[str, Any]:
+        state = fetch(seat, **kwargs)
+        if not statuses:
+            response = client.delete(f"/api/games/{game_id}", params={"uid": uid})
+            statuses.append(response.status_code)
+        return state
+
+    monkeypatch.setattr(seatkit.Seat, "fetch_state", fetch_then_delete)
+    return statuses
+
+
 def stop_after(seconds: float) -> Any:
     started = time.monotonic()
     return lambda: time.monotonic() - started >= seconds
@@ -145,7 +162,7 @@ def test_a_stop_signal_ends_pass_until_retries_and_keeps_the_resume_token(
 def test_the_mcp_wait_tool_answers_game_gone_for_a_game_deleted_mid_wait(client, game, monkeypatch):
     seats, uids = wired(monkeypatch, game)
     server = build_server(seats)
-    delete_after(client, game, uids["alice"], 0.5)
+    deleted = delete_after_first_read(monkeypatch, client, game, uids["alice"])
 
     started = time.monotonic()
     answer = call_mcp_tool(
@@ -154,6 +171,7 @@ def test_the_mcp_wait_tool_answers_game_gone_for_a_game_deleted_mid_wait(client,
 
     assert answer["wake_reason"] == seatkit.GAME_GONE
     assert time.monotonic() - started < 2.5
+    assert deleted == [200]
 
 
 def test_the_mcp_pass_until_tool_answers_game_gone_for_a_game_deleted_mid_wait(
@@ -163,7 +181,7 @@ def test_the_mcp_pass_until_tool_answers_game_gone_for_a_game_deleted_mid_wait(
     server = build_server(seats)
     stock_libraries(client, game)
     set_step(client, game, "upkeep")
-    delete_after(client, game, uids["bob"], 0.5)
+    deleted = delete_after_first_read(monkeypatch, client, game, uids["bob"])
 
     started = time.monotonic()
     answer = call_mcp_tool(
@@ -179,19 +197,21 @@ def test_the_mcp_pass_until_tool_answers_game_gone_for_a_game_deleted_mid_wait(
 
     assert answer["stopped_because"] == seatkit.GAME_GONE
     assert time.monotonic() - started < 2.5
+    assert deleted == [200]
 
 
 def test_the_cli_wait_answers_game_gone_for_a_game_deleted_mid_wait(
     client, game, monkeypatch, capsys
 ):
     seats, uids = wired(monkeypatch, game)
-    delete_after(client, game, uids["alice"], 0.5)
+    deleted = delete_after_first_read(monkeypatch, client, game, uids["alice"])
 
     started = time.monotonic()
     seat_cli.run(["--uid", uids["bob"], "--game", game, "wait", "--max-seconds", "10"])
 
     assert json.loads(capsys.readouterr().out)["wake_reason"] == seatkit.GAME_GONE
     assert time.monotonic() - started < 2.5
+    assert deleted == [200]
 
 
 def test_the_cancel_probe_reads_the_requests_cancellation():
