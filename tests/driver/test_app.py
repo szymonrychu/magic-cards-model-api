@@ -1094,7 +1094,7 @@ def world_plays_dir(world) -> Path:
 
 @pytest.mark.parametrize(("role", "uid"), [("seat", "secret-uid"), ("advisor", "advisor-uid")])
 def test_dispatch_registers_the_decks_plays_under_its_own_uid(world, role, uid):
-    from magic_cards_model_api.revision import guides_revision
+    from magic_cards_model_api.guides_revision import guides_revision
 
     response = dispatch_as(world.client, role, uid)
 

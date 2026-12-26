@@ -198,7 +198,7 @@ def test_the_slow_decks_validate_off_the_pool_alone(deck, pool, cold_cache):
     still empty - an empty cache directory is a proof that not one network
     request was made. If a deck later gains a card the pool lacks, this fails
     loudly here rather than as a 35-second spinner in someone's browser."""
-    text = (DECKS_DIR / f"{deck}.txt").read_text()
+    text = (Path(__file__).parent / "fixtures" / "decklists" / f"{deck}.txt").read_text()
 
     start = time.monotonic()
     result = validate_decklist_text(text)
