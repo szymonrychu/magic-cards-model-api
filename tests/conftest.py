@@ -7,7 +7,6 @@ import contextlib
 import os
 from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 os.environ["MCM_CACHE_DIR"] = str(Path(__file__).parent / "fixtures" / "scryfall")
@@ -16,7 +15,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from magic_cards_model.machines import Step  # noqa: E402
 
-from magic_cards_model_api import ai_seat, lobby  # noqa: E402
+from magic_cards_model_api import lobby  # noqa: E402
 from magic_cards_model_api.main import app  # noqa: E402
 from magic_cards_model_api.store import store  # noqa: E402
 
@@ -253,57 +252,22 @@ def _harness_credential(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
 
 
 def _no_cluster(*args: object, **kwargs: object) -> None:
-    raise RuntimeError(
-        "the test suite never reaches a Kubernetes cluster - install a fake with "
-        "k8s_seats.set_for_tests(...)"
-    )
-
-
-class _NoClusterBatch:
-    """An empty in-memory stand-in for `BatchV1Api`: the default seat
-    backend every test gets, so a test that switches to
-    `AI_SEAT_MODE=kubernetes` without installing its own fake schedules
-    into nothing rather than into whatever cluster the machine can reach."""
-
-    def __init__(self) -> None:
-        self.jobs: dict[str, SimpleNamespace] = {}
-
-    def create_namespaced_job(self, namespace: str, body: dict) -> SimpleNamespace:
-        name = body["metadata"]["name"]
-        self.jobs[name] = SimpleNamespace(
-            metadata=SimpleNamespace(name=name, labels=body["metadata"]["labels"]),
-            status=SimpleNamespace(active=1, succeeded=0, failed=0),
-        )
-        return self.jobs[name]
-
-    def list_namespaced_job(self, namespace: str, label_selector: str | None = None, **kw):
-        return SimpleNamespace(items=list(self.jobs.values()))
-
-    def delete_namespaced_job(self, name: str, namespace: str, body: object = None) -> None:
-        self.jobs.pop(name, None)
-
-
-class _NoClusterCore:
-    def list_namespaced_pod(self, namespace: str, label_selector: str | None = None, **kw):
-        return SimpleNamespace(items=[])
+    raise RuntimeError("the test suite never reaches a Kubernetes cluster")
 
 
 @pytest.fixture(autouse=True)
 def _no_real_cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """2026-09-27: a test set `AI_SEAT_MODE=kubernetes` without stubbing
-    `k8s_seats.get`, which then loaded the laptop's kubeconfig - prod - and
-    reconciled a live game's seat Job away. Three independent lines now:
-    every kubernetes config loader raises, `KUBECONFIG` points nowhere, and
-    `get()` hands out an in-memory fake backend unless a test installs its
-    own."""
+    """2026-09-27: a test once loaded the laptop's kubeconfig - prod - and reconciled a
+    live game away. Every kubernetes config loader raises, `KUBECONFIG` points nowhere,
+    AI seats are off, and no session-seat manager outlives its test."""
     import kubernetes.config as k8s_config
     from kubernetes.config import incluster_config, kube_config
 
-    from magic_cards_model_api import k8s_seats
+    from magic_cards_model_api import session_seats
 
     monkeypatch.setenv("KUBECONFIG", "/nonexistent")
-    monkeypatch.delenv(k8s_seats.OUT_OF_CLUSTER_ENV, raising=False)
-    monkeypatch.setenv(k8s_seats.INSTANCE_ENV, "pytest")
+    monkeypatch.delenv("AI_SEAT_MODE", raising=False)
+    monkeypatch.delenv("SESSION_OPERATOR_URL", raising=False)
     for module in (k8s_config, kube_config):
         for name in (
             "load_kube_config",
@@ -316,39 +280,23 @@ def _no_real_cluster(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
                 monkeypatch.setattr(module, name, _no_cluster)
     for module in (k8s_config, incluster_config):
         monkeypatch.setattr(module, "load_incluster_config", _no_cluster)
-    k8s_seats.set_for_tests(
-        k8s_seats.K8sSeats(
-            k8s_seats.K8sSettings(instance_id="pytest"), _NoClusterBatch(), _NoClusterCore()
-        )
-    )
     yield
-    k8s_seats.set_for_tests(None)
+    session_seats.configure(None)
 
 
-@pytest.fixture(autouse=True)
-def _no_real_claude_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`POST /api/lobby/games` now starts each `ai: true` seat itself, right
-    after booting the game - which, in `subprocess` mode, means a game
-    created in a test would otherwise spawn a *real* `claude` process the
-    moment this dev machine happens to have one on PATH (it does).
+@pytest.fixture()
+def session_operator(monkeypatch: pytest.MonkeyPatch):
+    """`AI_SEAT_MODE=session` over a fake operator, which is returned."""
+    from session_seats_testkit import FakeOperator, fake_seats
 
-    `AiSeatRegistry.start` already refuses to spawn when `claude_available()`
-    is false, reporting a harmless fallback instead - so defaulting it to
-    false here is already enough to keep every test safe without touching the
-    mechanism itself. `command_for` is defaulted to a harmless stand-in too,
-    as a second, independent line of defense at the actual spawn boundary -
-    belt and suspenders against a future bug that calls `subprocess.Popen`
-    without checking `claude_available()` first.
+    from magic_cards_model_api import session_seats
 
-    Tests that exercise the real spawn path or the real argv/fallback text
-    (`test_ai_seat.py`, `test_ai_seat_settings.py`, `test_lobby_reset.py`,
-    `test_mulligans.py`) override one or both back themselves - `command_for`
-    either to their own stand-in or to the real function captured at import
-    time, before this fixture ever ran."""
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: False)
-    monkeypatch.setattr(
-        ai_seat, "command_for", lambda prompt, agent: ["python3", "-c", "print('DONE')"]
-    )
+    operator = FakeOperator()
+    monkeypatch.setenv("AI_SEAT_MODE", "session")
+    monkeypatch.setenv("AGENT_DEFAULT_MODEL", "claude-opus-5-5")
+    monkeypatch.setenv("AGENT_DEFAULT_EFFORT", "low")
+    session_seats.configure(fake_seats(operator))
+    return operator
 
 
 @pytest.fixture

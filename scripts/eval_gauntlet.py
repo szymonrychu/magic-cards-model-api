@@ -16,8 +16,8 @@ claiming a change made the agent play better:
   control (see that module for the policy and why it cannot stall).
 - **The agent seat** plays the other, started through the api's own
   `POST /api/lobby/games/{id}/ai-seat/start` in whatever `AI_SEAT_MODE` says.
-  `wrapper` is the default here: the driver holds a long-lived interactive
-  claude, which is the shape a real match is played in.
+  `session` is the default here: the seat plays as an agent session, which is
+  the shape a real match is played in.
 - **`scripts/watch_game.py`** decides when a game is finished with. It is an
   edge trigger rather than a status poll - "the run stops on the *first*
   problem report, not when the players happen to finish" - and its four edges
@@ -159,11 +159,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--agent",
-        choices=("wrapper", "baseline", "none"),
-        default="wrapper",
+        choices=("session", "baseline", "none"),
+        default="session",
         help=(
-            "who plays the first seat: `wrapper` starts the api's own agent seat in "
-            "wrapper mode, `baseline` puts a second greedy baseline there (a zero-LLM "
+            "who plays the first seat: `session` starts the api's own agent seat, "
+            "`baseline` puts a second greedy baseline there (a zero-LLM "
             "control run), `none` leaves it to whoever is already dispatched"
         ),
     )
@@ -231,7 +231,7 @@ def boot_server(args: argparse.Namespace, seeds: list[int], database_url: str) -
         # The seat kind the games are played with. `subprocess` (the default)
         # is a one-shot `claude --print` per game, which is not the shape a
         # real match is played in.
-        "AI_SEAT_MODE": os.environ.get("AI_SEAT_MODE", "wrapper"),
+        "AI_SEAT_MODE": os.environ.get("AI_SEAT_MODE", "session"),
         # The child's stdout is a file, so it is block-buffered by default and
         # the console log runs a whole block behind the game. An operator
         # watching a two-hour gauntlet needs it live.
@@ -552,7 +552,7 @@ def run(args: argparse.Namespace) -> int:
             # (`DELETE /api/games/{id}` accepts either seat's credential) -
             # this is not a per-seat action, just a way in the door.
             booted.append((game_id, next(iter(uids.values()))))
-            if args.agent == "wrapper":
+            if args.agent == "session":
                 status = start_agent_seat(api, game_id, uids[agent_player])
                 started.append((game_id, uids[agent_player]))
                 print(

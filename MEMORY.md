@@ -3682,3 +3682,9 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   (guides clone for the card), `SEAT_WAIT_SECONDS` (600, kept alive by MCP
   progress notifications). Pool tokens are read from Secret `<pool>-token` over
   the Kubernetes API. No buddy, review or play scripts in this mode yet.
+- 2026-12-26 (S-252, old AI seat path removed): `AI_SEAT_MODE` is `session` or
+  `off`; an unknown value stops the process. Gone: `mtg_agent` (driver, wrapper,
+  seat pair), `k8s_seats`, `baton`, the agent image, play-script handover and
+  pushes to mtg-decks (`plays priority|admit|no-change`, `guides propose`),
+  follow-up and review Jobs. Kept: the play-script DSL and `plays check`, the
+  `plays-outcome` route (old ledgers), the review and reflection routes.

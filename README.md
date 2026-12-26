@@ -13,12 +13,7 @@ is served at `/frontend`.
 (`ui/`, plain HTML/CSS/JS - no npm, no framework) over exactly the seat API
 below: load a bundled decklist from `decks/` or paste/upload your own,
 validate it (`Deck.check_legality`, CR 100.2a/100.4a), and start a game where
-you click one seat and a headless `claude` subprocess plays the other,
-driving `seat_cli` the same way a human dispatched to that seat would. If
-`claude` is not on `PATH`, the UI falls back to showing the exact command and
-prompt to run by hand in another terminal - the game is fully playable either
-way. See `ai_seat.py` and `src/magic_cards_model_api/docs/ai_seat_brief.md` for
-the mechanism and the brief the agent is given.
+you click one seat and the AI plays the other. See "AI seats" below.
 
 ### The play screen
 
@@ -164,250 +159,44 @@ up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End
 game** is the only reset there is - a human picks a game in the lobby and ends
 it, rather than starting a new one silently ending an old one. Ending a game
 stops opening its seat uids, stops its pregame watcher thread, and stops its
-AI seat - a subprocess is terminated, a wrapper-mode seat is handed back to
-the driver, a kubernetes-mode seat's Job is deleted - freeing a slot under the
-cap. It is written to the game's own audit log (`game_reset`), so a transcript
-ends with the reset rather than trailing off. What the continuous agent has
-learned is untouched: that lives in `./memory`, and nothing in the reset
-writes there. See `lobby.py`.
+AI seat's session - freeing a slot under the cap. It is written to the game's
+own audit log (`game_reset`), so a transcript ends with the reset rather than
+trailing off. See `lobby.py`.
 
 **A game that ends retires itself.** Conceding is the obvious way to do that
 (CR 104.3a - the Concede button, two clicks), and a lethal-damage sweep or a
 draw is the same thing arrived at differently: the moment the game is over,
-the pregame watcher stops and a `game_retired` row says so. Nothing else is
-released. The AI seat (and a buddy, the same way) still has post-game work
-to do on its own uid - the reflection turn, the Opus review, the handover -
-and its pod releases itself when that is done. While it works the lobby row
-reads "recording plays..." (`post_game_work` on `GET /api/lobby/games`).
-The work is bounded by `lobby.POSTGAME_RELEASE_SECONDS` (about an hour after
-the `game_over` row): past that, whatever is still running is hard-released
-once and a second `game_retired` row says "post-game work overran". The game
-itself is **not** deleted: it is still there to open, still refuses every
-action with "the game is over", and still has a review. End game is the hard
-stop at any time, and the only thing that clears the row.
+the pregame watcher stops and a `game_retired` row says so, and the seat
+monitor stops the sessions. The game itself is **not** deleted: it is still
+there to open, still refuses every action with "the game is over", and still
+has its Replay. End game is the only thing that clears the row.
 
-**An unfinished handover gets one follow-up.** Every handover files a
-`plays_outcome` row (`POST /api/games/{id}/plays-outcome`). When it says
-`unfinished` - nudged, timed out, a write that did not land, development
-still open after the re-push - the api schedules one **follow-up
-DSL-development Job** for that seat or buddy (`lobby.schedule_followup`,
-kubernetes mode only): a fresh `/guides` clone and one bounded Opus turn
-(`AgentSettings.review_default()`, 45 minutes with a nudge at 40, the Job's
-own `activeDeadlineSeconds: 3600`) that finishes the guide updates and the
-mandatory script development. It runs as the original seat's (or buddy's)
-own uid, so it can act as that player and nobody else. Its assignment is
-built server-side from the ledger when it is scheduled - the deck, the
-revealed opponent, the run, offer and hand-played tables and the unfinished
-reasons - so a later archive costs it nothing. It files its own
-`plays_outcome` row with `followup: true`, and that row never schedules
-another: one follow-up per (game, uid), deduped by the Job's
-`mtg/followup-of` label and by the ledger's `plays_outcome_followup` row.
-Every other `AI_SEAT_MODE` records that row as `unavailable`. While it runs
-the lobby row stays "recording plays...", bounded by the follow-up's own
-window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End game deletes the Job at once,
-and Forget has reconcile delete it within a minute - its driver stops the
-turn and files the outcome as `stopped`.
+## AI seats
 
-## Play against a continuous agent
+`AI_SEAT_MODE` is `session` or `off` (the default, and what `docker compose up`
+runs). In `session` mode each AI seat is one Session of the session operator,
+keyed `seat/<game>/<player>` (`session_seats.py`): it plays over `/seat/mcp`
+(`seat_mcp.py`, bearer `SEAT_MCP_TOKEN`), and its seat uid is bound to the first
+session that uses it. A seat that owes a move and goes quiet is nudged, three
+times without moving the game and ten times a game at most, then marked
+`stalled` and its session stopped.
 
-`docker compose up --build` brings up three containers, running the
-`AI_SEAT_MODE=wrapper` seat: the game (this repo, with the play UI at `/`), an
-**agent** running one interactive `claude` under a PTY for the length of one
-match, and a **driver** that tells the agent what it is playing and recycles
-it between matches. Compose's agent container is a single continuous agent,
-one per stack - see "Several games at once" below for the modes that run more
-than one agent side by side.
-
-The difference from the bundled AI seat is memory. The bundled seat is a
-one-shot `claude --print` that forgets the game when it ends. The agent runs
-in the interactive harness a human gets, and carries what it learned from one
-game to the next through notes it writes itself.
-
-**One container plays exactly one match.** When the game ends the driver
-pushes a single reflection turn, then sends `DELETE /v1/session`; the agent
-process exits, `restart: unless-stopped` brings up a fresh container, and the
-next game starts with a brand-new `claude` session. The same thing happens if
-the supervised `claude` dies mid-game: a session that can never serve another
-turn takes the container down with it rather than sitting there "running".
-
-So nothing crosses a match boundary except `./memory`, the host bind-mount the
-agent writes its notes into. That is deliberate: a session that remembered
-game one directly would carry its whole transcript - and its mistaken reads -
-into game two, while a note has to be written down to survive.
-
-A dispatch that lands while the replacement container is still booting (pty
-spawn, bypass dialog and quiescence take up to about two minutes) is accepted
-with `pending: true`, and the driver keeps offering turn 0 until the agent
-answers or the boot budget (`AGENT_BOOT_WAIT_SECONDS`, default 360) runs out.
-A second *different* game arriving while a match is live is refused with a 409
-naming the game in progress - compose's one agent container plays one game at
-a time. That limit is specific to `wrapper` mode's single agent container;
-`kubernetes` mode gives every AI seat its own Job and has no such limit (see
-"Several games at once" below).
-
-What it knows before its first action:
-
-- its own decklist, and which guided deck under `$MTG_DECKS/decks/` that is;
-- that deck's `GAMEPLAN_GUIDE.md`, `SIDEBOARD_GUIDE.md` and per-matchup files;
-- every note it has written itself, under `./memory/<deck>/`.
-
-What it is deliberately NOT told: anything about your deck. It works the
-matchup out from the cards you play, then opens the matching guide. Getting
-that read right sooner is what the notes are for.
-
-On the reflection turn - the last thing it does before the container exits -
-it writes `./memory/<deck>/games/<game-id>.md` and revises
-`./memory/<deck>/vs-<archetype>.md`. That directory is a host bind-mount, so
-it survives every restart and every rebuild - and you can read and edit it
-yourself.
-
-| what | where |
+| env | what |
 |---|---|
-| play | http://127.0.0.1:8000/ (`/play/` redirects here) |
-| agent turns, probe, interrupt | http://127.0.0.1:8080/v1/... |
-| which deck the driver identified | http://127.0.0.1:8090/status |
-| the agent's notes | `./memory/` |
+| `SESSION_OPERATOR_URL` | the operator API |
+| `SESSION_NAMESPACE` | where the pools are (`ai`) |
+| `SEAT_POOLS` | `model/effort=pool,...`; other pairs are refused |
+| `GH_PAT` | read token of the deck guides, for the matchup card |
+| `SEAT_WAIT_SECONDS` | how long one wait call may last (600) |
 
-Set `AI_SEAT_MODE=subprocess` (the default outside compose) to go back to the
-one-shot seat, or `AI_SEAT_MODE=kubernetes` to schedule each AI seat as its own
-Job - see "Several games at once" below.
-
-### The guides clone and the handover
-
-`docker compose up` also runs a one-shot **guides-init** service before the
-agent starts: it clones github.com/szymonrychu/mtg-decks writably into the
-named `agent-guides` volume, using the token in `MTG_DECKS_GH_PAT` (see
-`.env.example`) and `deploy/guides-clone.sh` - the same script and image the
-kubernetes `guides` initContainer runs (`deploy/seat-job.yaml`). `agent`
-mounts that volume read-write and waits for `guides-init` to finish; `driver`
-mounts the same volume read-only. The `MTG_DECKS_GH_PAT` secret is mounted
-only into `guides-init` and `agent` - never `driver` or `game` - at
-`/var/run/mtg-decks-git/GH_PAT`, the same path the agent's git credential
-helper reads (`wrapper/bootstrap.py`). Your own `$MTG_DECKS` checkout stays
-mounted read-only into `game` for deck browsing, and is never mounted
-writable into the agent - the agent's writes go to `agent-guides` and get
-pushed upstream, not to your local clone.
-
-**Handover.** The agent can edit a deck's guide mid-play (`boarding-plan.json`
-matchup notes and appended `origin: "seat"` rows, `NOTES.md`, a stub deck's
-`NOTES.md` for an opponent archetype with no guide) and hand it over with
-`mcp-seat guides propose --deck SLUG [--deck SLUG ...]`: render, gate, commit
-and push straight to mtg-decks main, the same as `mcp-seat plays admit` does
-for play scripts. Nobody reviews or merges either afterwards. When main moved
-under the edit it is replayed onto it; a clash comes back as `conflict` with
-the markers left in the files for the agent to resolve and run again, and
-three lost push races come back as a retryable `error`.
-
-After a game ends, the lobby reveals both decklists to the game's own seats,
-and the driver runs the opponent's through the same classifier that picked
-the seat's own guide. The reflection turn and the handover then name that
-deck (slug, confidence, archetype, the seat's own plan row for it, and the
-runners-up when the match is weak), and the handover makes three guide
-updates a required step: the seat's own `decks/<own>/NOTES.md` (how the game
-was won or lost, what to watch for), the opponent's `decks/<opp>/NOTES.md`
-(their strategy; a stub deck when no guide matches, with the existing stubs
-listed for reuse), and the plan's matchup row (or an appended `origin:
-"seat"` row) on how to win the matchup - all landed by one `guides propose`
-call. A mirror is one update under a single `--deck`; a seat whose own list
-has no guide skips its own-deck update. The post-game reviewer gets the same
-block. That handover runs at the natural
-points where the agent stops playing: when a game ends, and when the driver's
-`POST /release` is called (a human taking the seat back, or a buddy standing
-down). A plain `docker compose stop` or `docker compose down` does **not**
-run a handover - it just stops the containers, mid-match state and all;
-`agent`/`driver` are given a 92-minute `stop_grace_period` (mirroring the k8s
-Job's 5520 s `terminationGracePeriodSeconds`; the driver's handover itself
-gives up at 28 minutes, after a push-now nudge at 23, and `retire` then joins
-the post-game AI review's own thread for up to another 62 minutes) purely so
-an *in-flight* handover or review from one of those two triggers has room to
-finish before compose sends SIGKILL, not to start one on its own.
-
-### What `docker compose logs` shows
-
-Three containers, three different things worth watching:
-
-- **game** - one line per game action (the audit log), and, in a banner at
-  WARNING, every `report_problem` a seat files, its text included. That call
-  is the agent saying the engine got a rule wrong while it was playing, so it
-  is deliberately the loudest thing in the log. `grep "PROBLEM REPORTED"`.
-- **driver** - the whole match lifecycle: which deck it identified and how well
-  it matched, `turn ... started: game=... seat=... deck=...` for every turn it
-  pushes, the agent's own account of every finished turn (trimmed - the full
-  text is on `GET /v1/messages/{turnId}` in the agent), the game ending, the
-  reflection turn, the handover, and the retirement that stops the agent
-  (the driver ends its own pod after the handover; the api no longer
-  releases it at game over).
-- **agent** - session boot, turn submitted/complete with its stop reason,
-  suspected stalls, interrupts, a dead `claude` with the tail of its terminal,
-  and - on the `agent` logger - a running account of what the seat is doing:
-
-      INFO agent says: Bolting the Ragavan before it connects.
-      INFO agent calls Bash mtg-seat cast 'Lightning Bolt' --target ragavan
-      WARNING agent tool failed: Exit code 1 it is not your priority
-
-  That comes from tailing the JSONL transcript claude writes as it goes
-  (`wrapper/activity.py`), not from scraping the terminal. Each event is
-  emitted whole, with its whitespace collapsed so one event stays one
-  physical line; `thinking` blocks (which arrive carrying a signature and no
-  text at all) and successful tool *results* are left out on purpose, and
-  anything shaped like an API key or bearer token is redacted.
-
-  The same tail also publishes one coarse word for what the agent is doing
-  right now - `waiting`, `reading_board`, `reading_cards`, `reading_rules`,
-  `deciding`, `acting`, `thinking` or `working` - on `GET /v1/session` as
-  `activity: {state, seconds, seq}`. The driver carries it on its own
-  `GET /status` as `agentActivity`, the game server puts it on the seat
-  status, and the play UI's AI pill reads "AI (claude): reading cards"
-  instead of a flat "thinking" for the whole match. Only the word crosses:
-  no tool argument, no card name and none of the agent's prose is on that
-  wire, because the human at the other seat is reading that pill mid-game.
-
-Nothing here needs `LOG_LEVEL=debug`; that is for the wrapper's own internals.
-
-### Turning the volume up or down
-
-| env var | default | what it does |
-|---|---|---|
-| `ACCESS_LOG_QUIET` | `1` | Drops uvicorn access lines for *successful reads* of the polled routes on all three services: `/api/health`, `/healthz`, `/readyz`, `/status`, `/api/games/{id}`, `/api/games/{id}/log` and `/api/ui/games/{id}/ai-seat/status`. Those polls are the whole of the idle log. A POST is never dropped, and neither is any response that is not 2xx/3xx - a poll answering 404 or 500 is the thing worth reading. Set to `0` for uvicorn's unfiltered log. (`access_log.py`) |
-| `AGENT_LOG_LEVEL` | `tools` | How much of the agent's activity the agent container prints: `off`, `turns` (boundaries only), `messages` (+ the agent's prose), `tools` (+ every tool call and every tool failure). (`wrapper/activity.py`) |
-
-Both are read from `.env` by `docker compose`, so
-`ACCESS_LOG_QUIET=0 docker compose up` is enough to get everything back.
+The pool's token is read from Secret `<pool>-token` over the Kubernetes API.
 
 ## Several games at once
 
 The lobby (`http://127.0.0.1:8000/`) lists every live game side by side -
 starting one never ends another - with its own model, effort and lobby
-controls per game. How many AI seats can actually run *at the same time*
-depends on `AI_SEAT_MODE`:
-
-| `AI_SEAT_MODE` | what plays each AI seat | how many games at once |
-|---|---|---|
-| `subprocess` (default outside compose) | a one-shot `claude --print` per seat per game (one subprocess plays the whole match agentically, then forgets it) | as many as the process can spawn; each seat is independent, nothing shared to contend over |
-| `wrapper` (what `docker compose up` runs) | one continuous interactive `claude` under a PTY, in the compose stack's single **agent** container, recycled between matches (see "Play against a continuous agent" above) | one - a second game's dispatch is refused with a 409 while the one agent container is mid-match |
-| `kubernetes` | one Kubernetes Job per AI seat, each carrying its own `agent` + `driver` sidecar, scheduled through the Kubernetes API (`src/magic_cards_model_api/k8s_seats.py`) | as many as the cluster and `MAX_LIVE_GAMES` allow - every seat gets its own Job, so nothing serializes them |
-
-Compose stays a single continuous agent by design - it is one process
-supervising one PTY, and that does not multiply. Running several games
-against continuous agents at once means running against a cluster in
-`kubernetes` mode instead.
-
-**Opus-vs-Opus in compose (DR7).** `docker-compose.yml`'s single `agent`/
-`driver` cannot play *both* seats of one game either - a second dispatch to
-the same driver hits the same "one container, one match" 409. A dedicated
-`docker-compose.aivai.yml` (`mise run compose:aivai`) brings up two full
-agent/driver pairs instead - `agent-p1`/`driver-p1` and `agent-p2`/
-`driver-p2`, each with its own writable guides checkout (`agent-guides-p1`/
-`agent-guides-p2`, so two git indexes never collide) and its own host port
-(`8080`/`8081`) - plus `game` configured with `DRIVER_URLS` (a
-comma-separated list, not the single `DRIVER_URL`): `ai_seat.driver_urls()`
-reads it, and `_dispatch_to_driver` sends each seat to the first driver whose
-own `/status` reports idle, retrying the next candidate on a `409` from a
-race. Both seats default to `claude-opus-5` at `low` effort (`CLAUDE_MODEL`/
-`CLAUDE_EFFORT`, same variables as the single-seat file) - a cheap, fast
-self-play loop; the post-game review stays the fixed Opus-`high`
-`agent_settings.review_default()` regardless. Bring it down with
-`mise run compose:aivai:down`.
+controls per game. How many AI seats play at once is each pool's `maxSessions`;
+the rest wait in its queue.
 
 ### The lobby
 
@@ -425,11 +214,7 @@ self-play loop; the post-game review stays the fixed Opus-`high`
   browser any more).
 - **End game**: `DELETE /api/ui/games/{id}?uid=` (or `?key=` with the game's
   admin key) is the only thing that deletes a game. It stops that game's AI
-  seat - subprocess terminated, wrapper dispatch handed back to the driver,
-  or kubernetes Job deleted - and deletes the game, freeing a slot under the
-  cap. It never touches `./memory`. A game that reaches its own ending (a
-  concession included) releases all the same runners by itself and keeps the
-  row.
+  sessions and deletes the game, freeing a slot under the cap.
 - **The cap**: `MAX_LIVE_GAMES` (env, default 4) counts lobby games that are
   not yet over; starting a new one past the cap is refused with a 409 naming
   the count. A finished game does not count against it; only End game frees a
@@ -471,67 +256,6 @@ before, just never chosen per game.
   from `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT`, since those name what a
   seat *plays* with. See "Post-game AI review" below.
 
-In `wrapper` mode this is not just carried in a dispatch payload and ignored:
-the driver's `assign` reads the wrapper's current settings (`GET
-/v1/session`) and, if they differ from this seat's `agent`, pushes the new
-ones (`POST /v1/session`) before turn 0. The wrapper restarts its supervised
-claude with them - there is no way to change `--model`/`--effort` on an
-already-running claude. An older wrapper that predates the route answers 404
-to both calls, which the driver treats as "not supported, continue": the seat
-still plays, just with whatever model/effort it booted with.
-
-**Breaking change for scrapes**: the wrapper's `ccw_turn_tokens_total`
-Prometheus counter (`/metrics`) carries `model` and `effort` labels now, in
-addition to `type` - one time series per (type, model, effort) combination
-rather than one per `type` alone. A query or dashboard panel that assumed
-exactly one series per `type` (grouping only `by (type)`, or reading
-`ccw_turn_tokens_total{type="output"}` expecting a single value) will now see
-one series per model/effort choice instead, and needs an explicit `sum by
-(type)` (or similar) to collapse back to the old shape.
-
-### Post-game AI review
-
-When a game ends, the winning/losing/drawing seat's own driver already ran a
-"reflection turn" (the seat's own Sonnet session writes a short account of
-the game to its memory and posts it to `POST /api/games/{id}/reflection`,
-`audit.REFLECTION_ACTION` - this is the "handoff", and it predates this
-feature). Right after that reflection is posted, and before the agent
-retires, the same driver now also generates a second, independent critique
-on Opus (`AgentSettings.review_default()`, fixed - never
-`AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT`, which name the play default
-only) and files it separately.
-
-The mechanism (`mtg_agent/driver/review.py`, `mtg_agent/wrapper/oneshot.py`):
-
-1. The driver fetches the game's own `GET /api/games/{id}/review` body (the
-   same declarations/advice a human reviewer reads in the Replay's own
-   thinking log - see below).
-2. It builds a prompt from that plus the reflection text just posted
-   (`review.review_prompt`), and POSTs it to the AGENT container's wrapper -
-   `POST /v1/review` - since the driver's own container (`Dockerfile`)
-   carries no `claude` binary; only the agent image
-   (`Dockerfile.agent`) does.
-3. The wrapper runs a single, bounded, non-PTY `claude --print` subprocess
-   (`REVIEW_TIMEOUT_SECONDS`, default 1200s) - entirely separate from its
-   supervised interactive session, which stays on whatever it was playing
-   with and is never touched by this call. It runs in the agent's own
-   workspace and HOME with a tool allowlist (`wrapper/oneshot.py`'s
-   `REVIEW_TOOLS`/`REVIEW_ALLOWED_TOOLS`: the file tools, and Bash only for
-   four `mcp-seat` subcommands), so the review can take play content back
-   to the deck's guide the same way the seat's handover turn does. The two
-   really do run at once, and `playscripts.gitwork.checkout_lock`
-   serializes them on the `/guides` clone.
-4. The result is filed under `POST /api/games/{id}/ai-review`
-   (`audit.AI_REVIEW_ACTION`), shown last in the Replay's log - after the
-   reflection, both written once the result is already known
-   (`ui/replay_model.js`'s `logMessages`).
-
-Every step is best-effort: an unreachable game server, an unreachable
-wrapper, or a `claude` failure logs a warning and is simply skipped - never
-blocks the handover or retirement that follows it. Not deduplicated across
-seats (see `review.py`'s own module docstring for why); the Replay reads the
-newest row of its kind rather than assuming exactly one exists.
-
 ### The Replay
 
 A finished game's lobby row offers a "Replay" button (`reviewable(row)`,
@@ -568,19 +292,6 @@ state and board shape, just not byte-identical to a live `GameStateView`
 (no exact attachment lines, exile with no owner). A response for a step the
 viewer has already left is dropped rather than clobbering the one on
 screen.
-
-### Seeing the Jobs (`kubernetes` mode)
-
-```sh
-kubectl -n mtg-engine get jobs -l app.kubernetes.io/name=mtg-agent
-kubectl -n mtg-engine logs job/<name> -c agent
-```
-
-Every seat Job carries `app.kubernetes.io/name=mtg-agent` plus `mtg/game-id`
-and `mtg/seat-uid`, so `-l mtg/game-id=<id>` narrows to one game's seat. A Job
-runs its `agent` and `driver` containers for the length of one match and is
-cleaned up automatically (`ttlSecondsAfterFinished`) once it finishes; deleting
-it early is what End game does.
 
 The cluster is deployed by any-helmfile from the chart `charts/play-magic`; what
 the chart needs beforehand is in its README.
@@ -978,7 +689,7 @@ test creates, in a `try`/`finally` or a fixture.
 
 ## Deploy, then smoke-check
 
-CI publishes the `X.Y.Z` images and the chart `charts/play-magic` with the same version
+CI publishes the `X.Y.Z` image and the chart `charts/play-magic` with the same version
 (`oci://harbor.szymonrichert.pl/charts/play-magic`). any-helmfile deploys it; there is no
 deploy from this repo. After that rollout:
 
@@ -990,15 +701,13 @@ mise run k8s:smoke 1.2.3    # by hand
 never prints a secret value. It checks that:
 
 - the `game` container of `deploy/mtg-stack` runs image tag `1.2.3` and the rollout completed;
-- Secret `mtg-agent` has no `CLAUDE_CODE_EFFORT_LEVEL` key (key names only are read);
 - inside the pod (`kubectl exec`, `scripts/smoke_deploy.py` on the image's own Python):
   `/api/health` answers `ok`; the sim MCP tool list (`/sim/mcp`, bearer `MTG_SIM_TOKEN`
   from the pod's environment) has no `sim_match`, `sim_match_status` or `sim_play_new`
   and does have `sim_review_mtgo_log`, `sim_card_lookup`, `sim_snapshot`, `sim_restore`;
-  the lobby default is `claude-opus-5-5` at `low`; and a seat Job rendered by
-  `k8s_seats.build_job` does not set `CLAUDE_CODE_EFFORT_LEVEL`.
+  the lobby default is `claude-opus-5-5` at `low`.
 
-Access needed in namespace `mtg-engine`: `get deployments`, `get secrets` and
+Access needed in namespace `mtg-engine`: `get deployments` and
 `create pods/exec` (the task checks `kubectl auth can-i create pods/exec` first and
 says so if it is missing). The preset requirement (the `mtg-sim` MCP server in the
 agent's preset) is under "Preset entry (operator)" above.

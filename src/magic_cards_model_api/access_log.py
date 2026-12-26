@@ -1,16 +1,15 @@
-"""Keep the polling out of uvicorn's access log, on all three containers.
+"""Keep the polling out of uvicorn's access log.
 
 `docker compose up` shows one interleaved stream, and almost every line in it
 used to be a poll:
 
-    driver-1  | INFO: 172.18.0.2:58554 - "GET /status HTTP/1.1" 200 OK
     game-1    | INFO: ... - "GET /api/lobby/games/<id>/seats" 200 OK
     game-1    | INFO: ... - "GET /api/games/<id>?uid=... HTTP/1.1" 200 OK
     game-1    | INFO: ... - "GET /api/games/<id>/log?since=2&uid=... HTTP/1.1" 200 OK
 
 The browser re-reads the game and long-polls its log every ~1.2s, the play UI
 re-reads its seats (agent settings and AI-seat liveness together, 2b's T8)
-every 5s, the game server re-reads the driver's `/status`, and the compose
+every 5s, and the compose
 healthcheck probes `/api/health` every five seconds. Together that is tens of
 thousands of lines a day, and it buries the only thing anyone opens the log
 for: what the AI opponent is
@@ -39,21 +38,10 @@ safety argument:
 `ACCESS_LOG_QUIET=0` in the environment turns the whole thing off and gives
 back uvicorn's unfiltered log.
 
-Installed from each service's entry point (`magic_cards_model_api.main`,
-`mtg_agent.driver.__main__`, `mtg_agent.wrapper.__main__`), which run after
-uvicorn has configured logging - so the filter is attached to the logger
-uvicorn actually built, not to one it is about to replace.
-
-`QUIET_PATHS` used to be one constant, a union of four future services'
-routes - `magic-cards-api`, `magic-cards-lobby`, and the wrapper and driver
-entry points that both ship in `magic-cards-claude-wrapper`. Phase 2b's T13
-splits it into four named tuples below, one per owner, so each repo's copy of
-this file (copied whole at the stage-B cut) keeps only the one or two
-patterns it actually serves rather than carrying the other three services'
-routes along for no reason. `install()` takes the caller's own tuple; there
-is deliberately no module-wide default any more; `main.py`, still serving
-both the api's and the lobby's routes pre-cut, installs both of its tuples
-together.
+Installed from the entry point (`magic_cards_model_api.main`), which runs after
+uvicorn has configured logging - so the filter is attached to the logger uvicorn
+actually built. `install()` takes the caller's own tuple of patterns; `main.py`
+serves both the api's and the lobby's routes and installs both.
 """
 
 from __future__ import annotations
@@ -97,24 +85,6 @@ API_QUIET_PATHS: tuple[re.Pattern[str], ...] = (
 LOBBY_QUIET_PATHS: tuple[re.Pattern[str], ...] = (
     re.compile(r"/api/lobby/games/[^/]+/seats"),
     re.compile(r"/api/lobby/games"),
-)
-
-#: Read-only, high-frequency routes on the wrapper entry point of
-#: `magic-cards-claude-wrapper`: its own `startupProbe`/`readinessProbe`
-#: (`k8s_seats.py`'s `agent` container, port 8080).
-WRAPPER_QUIET_PATHS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"/healthz"),
-    re.compile(r"/readyz"),
-)
-
-#: Read-only, high-frequency routes on the driver entry point of
-#: `magic-cards-claude-wrapper`: its own `readinessProbe` (`k8s_seats.py`'s
-#: `driver` container, port 8090) and the assignment poll read by the game
-#: server's AI seat (`ai_seat.py`) and by the k8s reconcile loop
-#: (`k8s_seats.K8sSeats._driver_status`).
-DRIVER_QUIET_PATHS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"/healthz"),
-    re.compile(r"/status"),
 )
 
 #: Methods that can be silenced. Everything else - POST, DELETE, PATCH - is a
@@ -177,9 +147,8 @@ def install(
     """Attach the filter to `uvicorn.access`, at most once.
 
     `patterns` is the caller's own owner tuple - `main.py` installs
-    `API_QUIET_PATHS + LOBBY_QUIET_PATHS` (it still serves both, pre-cut),
-    the wrapper installs `WRAPPER_QUIET_PATHS`, the driver
-    `DRIVER_QUIET_PATHS`. There is deliberately no default: a call site that
+    `API_QUIET_PATHS + LOBBY_QUIET_PATHS` (it serves both). There is
+    deliberately no default: a call site that
     forgot its tuple should fail loudly at import, not silently filter
     nothing (or, worse, another service's routes).
 

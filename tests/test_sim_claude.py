@@ -95,12 +95,12 @@ def test_second_claude_match_refused(fake_registry):
     _finish(manager, first["match_id"])
 
 
-def test_refused_outside_kubernetes_mode(fake_registry, monkeypatch):
+def test_refused_outside_session_mode(fake_registry, monkeypatch):
     from magic_cards_model_api import ai_seat
     from magic_cards_model_api.sim.manager import SimRefused
 
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "subprocess")
-    with pytest.raises(SimRefused, match="kubernetes"):
+    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "off")
+    with pytest.raises(SimRefused, match="AI_SEAT_MODE=session"):
         _manager().start(RED, GREEN, seed=1)
     assert fake_registry.started == []
 
@@ -331,7 +331,7 @@ def test_boot_failure_reports_failed_by_type_and_frees_the_slot(fake_registry, m
     from magic_cards_model_api import ai_pregame, ai_seat
 
     monkeypatch.setattr(ai_seat, "registry", fake_registry)
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "kubernetes")
+    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "session")
     monkeypatch.setattr(ai_pregame, "start", lambda game_id, players: None)
     monkeypatch.setattr(ai_pregame, "stop", lambda game_id: None)
     again = _start(manager, RED, GREEN, seed=2)  # the slot is free

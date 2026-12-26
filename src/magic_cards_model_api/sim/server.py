@@ -358,8 +358,8 @@ def build_sim_server(
 
     @server.tool(
         description=(
-            "Start one game between two Claude AI seats (each a kubernetes seat Job of about"
-            " 1.5Gi, playing like a real AI seat) and return a match_id at once.\n"
+            "Start one game between two Claude AI seats (each its own agent session,"
+            " playing like a real AI seat) and return a match_id at once.\n"
             "deck_a / deck_b: a bundled deck name or the decklist text (multi-line); seed makes"
             " the shuffle repeatable (random when omitted, and reported).\n"
             "model / effort: the Claude model and effort of both seats (defaults"
@@ -368,8 +368,8 @@ def build_sim_server(
             f" Models: {', '.join(limits.claude_models)}; efforts: {', '.join(get_args(Effort))}."
             " Anything else is refused. The answer echoes each seat's model and effort.\n"
             f"Only {limits.max_claude_matches} match runs at a time; a second start is refused."
-            " A game takes about 33-55 min. The two seat Jobs may stay Pending while the"
-            " cluster is full, which counts toward the time. A match is bounded by the seat"
+            " A game takes about 33-55 min. The two seats may wait while their"
+            " pool is full, which counts toward the time. A match is bounded by the seat"
             f" deadline ({limits.claude_deadline_s:g} s, env MTG_SIM_CLAUDE_DEADLINE_S), not by"
             " the 5-minute engine-only cap of sim_match. Then call sim_match_claude_wait(match_id)"
             " once: it returns when the match ends with the result and the full log."
@@ -391,9 +391,9 @@ def build_sim_server(
     @server.tool(
         description=(
             "Check a Claude-seat match at once (no waiting): answers from the last background"
-            " check (every 30 s, checked_s_ago). status: starting (booting the game and creating"
-            " the seat Jobs; failed if not done within 5 minutes), running (turn, step and each"
-            " seat's state: pending while the cluster is full, then thinking or idle), stalled"
+            " check (every 30 s, checked_s_ago). status: starting (booting the game and starting"
+            " the seats; failed if not done within 5 minutes), running (turn, step and each"
+            " seat's state: pending while queued or starting, then thinking), stalled"
             f" (no new action for {limits.claude_stall_s:g} s: not final, back to running on"
             f" progress, failed after {limits.claude_stall_abort_s:g} s; stalled_reason says where"
             " it hangs; running and stalled also answer last_seq and last_progress_s_ago), done"

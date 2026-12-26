@@ -35,11 +35,10 @@ import inspect
 from pathlib import Path
 from typing import Any
 
-from magic_cards_model_api import ai_seat, seat_cli
 from magic_cards_model_api import mcp as mcp_module
+from magic_cards_model_api import seat_cli
 from magic_cards_model_api.mcp import build_server
 from magic_cards_model_api.seatkit import Seats
-from mtg_agent.driver import prompt as prompt_module
 
 #: The two verbs a seat has, and the only two.
 PASS_VERBS = ("pass", "pass_until")
@@ -92,14 +91,15 @@ def agent_facing_texts() -> dict[str, str]:
     """Every word an agent seat is given about what it may do, by source.
 
     The MCP module docstring and each tool's own docstring are what an MCP
-    client's `tools/list` shows the model; `prompt.py` is the driver's system
-    prompt; `ai_seat_brief.md` is what a `claude --print` seat is handed.
+    client's `tools/list` shows the model; `seat_session_brief.md` is what a
+    session seat is handed.
     """
     texts = {
         "mcp.py module docstring": mcp_module.__doc__ or "",
         "seat_cli.py module docstring": seat_cli.__doc__ or "",
-        "src/mtg_agent/driver/prompt.py": Path(prompt_module.__file__).read_text(),
-        "docs/ai_seat_brief.md": ai_seat.load_brief(),
+        "docs/seat_session_brief.md": (
+            Path(mcp_module.__file__).parent / "docs" / "seat_session_brief.md"
+        ).read_text(),
     }
     for name, fn in tool_functions().items():
         texts[f"the {name} tool docstring"] = inspect.getdoc(fn) or ""
@@ -135,10 +135,8 @@ def test_the_plain_pass_takes_no_run_arguments() -> None:
     framework-injected `ctx: Context` parameter now (the MCP protocol-version
     fix, so its answer can be shaped for whichever revision the caller
     actually negotiated), which the framework itself excludes from what a
-    caller can see or pass, same as it always excluded `self`. `baton` is
-    left out the same way: it is the seat-pair access token every acting tool
-    takes (`baton.py`), not an argument about the run."""
-    parameters = set(tool_registry()["pass"].parameters.get("properties", {})) - {"baton"}
+    caller can see or pass, same as it always excluded `self`."""
+    parameters = set(tool_registry()["pass"].parameters.get("properties", {}))
     assert parameters == {"player_uid", "reasoning"}, sorted(parameters)
 
     flags = {
@@ -165,11 +163,9 @@ def test_no_seat_facing_text_names_a_verb_that_no_longer_exists() -> None:
                 )
 
 
-#: What each brief has to teach, in that brief's own spelling: the MCP driver
-#: reads tool names, the `claude --print` seat reads CLI subcommands.
+#: What the brief has to teach.
 TAUGHT: dict[str, tuple[str, ...]] = {
-    "src/mtg_agent/driver/prompt.py": ("`pass`", "pass_until", "stop_on_stack"),
-    "docs/ai_seat_brief.md": ("`pass`", "pass-until", "no-stop-on-stack"),
+    "docs/seat_session_brief.md": ("`pass`", "pass_until", "stop_on_stack"),
 }
 
 
@@ -195,7 +191,7 @@ def test_repeated_single_passes_are_taught_as_the_wrong_default() -> None:
     passes has to read as the wrong move, everywhere a seat is taught the two
     verbs."""
     texts = agent_facing_texts()
-    for source in ("src/mtg_agent/driver/prompt.py", "docs/ai_seat_brief.md"):
+    for source in TAUGHT:
         flat = " ".join(texts[source].split())
         assert "one priority at a time" in flat, (
             f"{source} never warns against passing one priority at a time"

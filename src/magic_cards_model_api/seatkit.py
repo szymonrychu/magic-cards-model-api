@@ -133,8 +133,6 @@ from typing import Any
 
 import httpx
 
-from .baton import BatonStore
-
 logger = logging.getLogger("mcm.seatkit")
 
 DEFAULT_API = "http://127.0.0.1:8000"
@@ -1813,12 +1811,6 @@ class Seat:
         #: last saw in a transcript, not what it last read). The seat has the
         #: fact already and hands it over without being asked.
         self.last_seq: int | None = None
-        #: Called with the outcome of every pass this seat makes that the
-        #: server accepted (`call_json`): the one place every pass - `pass`,
-        #: `pass_until`, an action's auto-pass or `then_pass`, a script's
-        #: moves, a background run - goes through. `mcp._guarded` hangs the
-        #: baton's end-of-window tracking here.
-        self.on_pass: Callable[[Any], None] | None = None
         #: Armed by `send_expected_seq_once`, consumed by the very next
         #: mutating `call_json`. One-shot rather than sticky, because the
         #: action itself moves the ledger: `run_action`'s auto-pass, sent
@@ -1978,16 +1970,7 @@ class Seat:
         if advised is not None:
             return advised[1]
         body = self._with_expected_seq(method, body)
-        answer = self._request_json(method, path, body)[1]
-        if (
-            self.on_pass is not None
-            and method.upper() == "POST"
-            and path.endswith("/actions/pass-priority")
-            and not _refused(answer)
-            and not _unknown_outcome(answer)
-        ):
-            self.on_pass(answer)
-        return answer
+        return self._request_json(method, path, body)[1]
 
     def _request_json(
         self, method: str, path: str, body: dict[str, Any] | None
@@ -2557,11 +2540,6 @@ class Seats:
         #: `background_autopass.BackgroundRuns`, set by `mcp.build_server` -
         #: the background `pass_until` runs of this process, by seat uid.
         self.background: Any = None
-        #: uid -> the seat's current baton (`baton.BatonStore`), set up here
-        #: and replaced by `mcp.main` for `--require-baton`. Held on `Seats`
-        #: so stdio (one process per seat) and http (one process, many seats
-        #: keyed by uid) both work.
-        self.baton = BatonStore()
         #: When each seat uid's previous tool call returned (`mcp._log_timing`).
         self.call_returned: dict[str, float] = {}
         #: 2b T11: the http transport is one long-running process that may

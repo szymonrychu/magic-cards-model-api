@@ -326,45 +326,14 @@ def test_max_seconds_lives_only_on_the_two_tools_that_can_genuinely_wait(client,
             )
 
 
-def test_both_briefs_tell_the_seat_to_use_max_seconds_not_bash_sleep():
-    """The owner's report: an agent seat busy-polling with `Bash sleep 2`
-    (then 3, 5, 15, 20, 25, 30 - an escalating hand-rolled backoff) instead
-    of using the bounded wait the tools now support. That pattern was the
-    brief's own instruction, not the agent improvising - `prompt.py` and
-    `ai_seat_brief.md` both used to say, in so many words, "sleep, then
-    check again". They now have to say the opposite: pass `max_seconds` (the
-    seat_cli spelling is `--max-seconds`) to `wait_for_priority`/`pass_until`
-    and let the tool call wait it out on the server, rather than spending a
-    separate `Bash: sleep` and a whole extra turn on the same thing. This
-    replaces `test_both_briefs_tell_the_seat_to_pace_its_own_polling`, which
-    pinned the now-retired instruction - not deleting the coverage, since
-    both files still have to teach a seat how to wait; just teaching the
-    right tool for it."""
+def test_the_brief_tells_the_seat_to_use_max_seconds() -> None:
+    """A seat once busy-polled with `Bash sleep` instead of the bounded wait, because its
+    brief told it to."""
     from pathlib import Path
 
-    from magic_cards_model_api import ai_seat
-    from mtg_agent.driver import prompt as prompt_module
+    from magic_cards_model_api import seat_brief
 
-    brief = ai_seat.load_brief()
-    driver_prompt = Path(prompt_module.__file__).read_text()
-
-    for text, name in ((brief, "ai_seat_brief.md"), (driver_prompt, "prompt.py")):
-        flat = " ".join(text.split())
-        assert "max_seconds" in flat or "max-seconds" in flat, (
-            f"{name} never tells the seat about the bounded wait"
-        )
-        assert "nothing new yet" in flat, f"{name} never says which answer means 'check again'"
-        assert "resume" in flat, (
-            f"{name} never tells the seat to hand back the resume token an "
-            "unfinished pass_until run carries"
-        )
-        # The retired instruction itself - a bare "sleep, then check again"
-        # as an isolated next step, with the wait tool nowhere in it - must
-        # be gone. `sleep` can still appear describing the old pattern as
-        # the thing NOT to do any more.
-        assert "Bash: sleep 2\n\n" not in text, (
-            f"{name} still hands the seat a bare sleep-then-call-again instruction"
-        )
-        assert "sleep 2 && " not in text, (
-            f"{name} still hands the seat a bare sleep-then-call-again instruction"
-        )
+    brief = Path(seat_brief.__file__).parent / "docs" / "seat_session_brief.md"
+    flat = " ".join(brief.read_text().split())
+    assert "max_seconds" in flat and "nothing new yet" in flat
+    assert "sleep" not in flat

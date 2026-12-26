@@ -667,11 +667,7 @@ class PlaysOutcomeIn(RequestModel):
     that did not succeed, a re-push that did not satisfy). `repushed` says
     the one re-push turn ran; `followup` that this row comes from the
     follow-up DSL-development Job rather than the handover itself.
-
-    An `unfinished` row that is not a follow-up's own schedules F1's one
-    follow-up Job for this (game, uid) in kubernetes mode
-    (`lobby.schedule_followup`); `deck` and `opponent` are what that Job's
-    assignment is built from, so they ride in the row."""
+    """
 
     uid: Stated
     """The filing credential - never recorded in the row."""
@@ -697,14 +693,6 @@ class PlaysOutcomeResponse(BaseModel):
     log_seq: int
     """The `records` row this outcome became."""
     player: str
-    followup: (
-        Literal["scheduled", "exists", "deduped", "unavailable", "skipped", "failed"] | None
-    ) = None
-    """What an `unfinished` row did about F1's follow-up Job: `scheduled`
-    (or `exists`, the cluster already held it), `deduped` (the ledger
-    already names one for this uid), `unavailable` (not kubernetes mode),
-    `skipped` (the post-game backstop already released this game) or
-    `failed` (the cluster refused). Absent for any other row."""
 
 
 class AdviceIn(RequestModel):

@@ -1,13 +1,10 @@
 # Bring the whole thing up from the magic-cards-model-api directory:
 #
-#     cp .env.example .env   # then put ONE of these in it:
-#                            #   CLAUDE_CODE_OAUTH_TOKEN  (from `claude setup-token`)
-#                            #   ANTHROPIC_API_KEY        (a real sk-ant-... key)
+#     cp .env.example .env
 #     docker compose up --build
 #
-# Then play at http://127.0.0.1:8000/ and pick a deck. The AI seat is
-# the continuous agent: it keeps its context across games and writes what it
-# learned into ./memory.
+# Then play at http://127.0.0.1:8000/ and pick a deck. AI seats are off here:
+# they run as agent sessions in the cluster.
 #
 # Every build context is `..` because the engine is a path dependency at
 # ../magic-cards-model.
@@ -92,11 +89,6 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - AI_SEAT_MODE=wrapper
-      - DRIVER_URL=http://driver:8090
-      # Owner decision (T6): the buddy stays on Opus while the seat plays Sonnet
-      # (AgentSettings.advisor_default / .default).
-      - ADVISOR_MODEL=${ADVISOR_MODEL:-claude-opus-5}
       # The browser re-reads the game, long-polls its log, and re-reads the AI
       # seat's status every ~1.2s. Successful reads of those routes, and of
       # the healthcheck, are kept out of uvicorn's access log; POSTs and any
@@ -112,177 +104,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # A15: one-shot clone of the deck-guides corpus (github.com/szymonrychu/
-  # mtg-decks) into the named `agent-guides` volume, writable - the same
-  # script and image the k8s `guides` initContainer uses (deploy/seat-
-  # job.yaml, deploy/guides-clone.sh), so compose populates `/guides` the
-  # same way kubernetes does rather than bind-mounting the owner's own
-  # $MTG_DECKS checkout into agent/driver. Always clones `main`: the agent
-  # commits and pushes guide changes onto it, the same as a seat Job.
-  guides-init:
-    platform: ${DOCKER_PLATFORM:-linux/amd64}
-    build:
-      context: ..
-      dockerfile: magic-cards-model-api/Dockerfile.agent
-      platforms:
-        - ${DOCKER_PLATFORM:-linux/amd64}
-      args:
-        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
-        AGENT_UID: ${AGENT_UID:-1000}
-        AGENT_GID: ${AGENT_GID:-1000}
-    command: ["/bin/sh", "/usr/local/bin/guides-clone.sh"]
-    environment:
-      - GH_PAT_FILE=/var/run/mtg-decks-git/GH_PAT
-      - GUIDES_REF=main
-      - GIT_TERMINAL_PROMPT=0
-      - HOME=/agent-home
-    secrets:
-      - source: mtg_decks_gh_pat
-        target: /var/run/mtg-decks-git/GH_PAT
-    volumes:
-      - agent-guides:/guides
-
-  agent:
-    platform: ${DOCKER_PLATFORM:-linux/amd64}
-    build:
-      context: ..
-      dockerfile: magic-cards-model-api/Dockerfile.agent
-      platforms:
-        - ${DOCKER_PLATFORM:-linux/amd64}
-      args:
-        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
-        AGENT_UID: ${AGENT_UID:-1000}
-        AGENT_GID: ${AGENT_GID:-1000}
-    depends_on:
-      game:
-        condition: service_healthy
-      guides-init:
-        condition: service_completed_successfully
-    ports:
-      - "8080:8080"
-    environment:
-      # Either credential. `claude setup-token` produces an OAuth token, which
-      # is NOT an API key: the CLI reads them from different variables, and a
-      # setup-token placed in ANTHROPIC_API_KEY is sent as an API key and gets
-      # a 401. Neither is required here so that setting only one works; the
-      # wrapper prefers the token and clears the other so they cannot shadow
-      # each other.
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
-      - MODEL=${CLAUDE_MODEL:-claude-sonnet-5}
-      - EFFORT=${CLAUDE_EFFORT:-high}
-      - MAX_THINKING_TOKENS=${CLAUDE_MAX_THINKING_TOKENS:-}
-      - HTTP_ADDR=:8080
-      - INTERNAL_ADDR=127.0.0.1:8090
-      - WORKSPACE=/workspace
-      - HOME_DIR=/agent-home
-      - HOOK_COMMAND=/app/.venv/bin/cc-stop-hook
-      - CCW_INTERNAL_URL=http://127.0.0.1:8090/internal/turn-complete
-      - CCW_RESULT_JSON=/workspace/result.json
-      - BASE_MCP_PATH=/app/deploy/mcp.base.json
-      - TURN_TIMEOUT_SECONDS=1800
-      - BOOT_TIMEOUT_SECONDS=120
-      - LOG_LEVEL=info
-      # What the agent itself prints while it plays, tailed off the live
-      # transcript: off | turns | messages | tools (default). See
-      # `wrapper/activity.py`.
-      - AGENT_LOG_LEVEL=${AGENT_LOG_LEVEL:-tools}
-      - ACCESS_LOG_QUIET=${ACCESS_LOG_QUIET:-1}
-      # Speed pass 2026-09-28 (deploy/seat-job.yaml's agent container carries
-      # the same pair, same reasoning): Claude Code truncates every MCP tool
-      # description/server instructions to 2048 chars by default, and the
-      # seat's served descriptions can run up to 4096 - raised to fit them.
-      # MAX_MCP_OUTPUT_TOKENS keeps a large wait_for_priority/pass_until
-      # result from being truncated.
-      - CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH=4096
-      - MAX_MCP_OUTPUT_TOKENS=60000
-      # Who this agent is, for the branches and commits it makes in the
-      # writable guides checkout (`playscripts/gitwork.py:identity`) -
-      # consistent with the k8s seat Job's `__MTG_ROLE__`/`__MTG_GAME_ID__`
-      # (deploy/seat-job.yaml). Compose runs one continuous agent recycled
-      # across matches rather than one Job per game, so MTG_GAME_ID cannot be
-      # stamped once and stay right for every match the way a seat Job's can;
-      # it is `seat` (the only role compose ever plays; the buddy/advisor
-      # role is kubernetes-only today) and an optional override for whoever
-      # drives a script command by hand - see the README and .env.example.
-      - MTG_ROLE=seat
-      - MTG_GAME_ID=${MTG_GAME_ID:-}
-      # Seat pair (same three on agent and driver) and the strict baton for
-      # this seat agent, handed to the stdio mtg server by deploy/mcp.base.json.
-      # With SEAT_AGENT_CHANNEL=off set MTG_REQUIRE_BATON=0.
-      - SEAT_AGENT_CHANNEL=${SEAT_AGENT_CHANNEL:-teams}
-      - SEAT_SUBAGENT_MODEL=${SEAT_SUBAGENT_MODEL:-claude-opus-5}
-      - SEAT_SUBAGENT_EFFORT=${SEAT_SUBAGENT_EFFORT:-}
-      - MTG_REQUIRE_BATON=${MTG_REQUIRE_BATON:-1}
-    secrets:
-      - source: mtg_decks_gh_pat
-        target: /var/run/mtg-decks-git/GH_PAT
-    volumes:
-      - agent-guides:/guides
-      - ./memory:/workspace/memory
-    restart: unless-stopped
-    # Mirrors k8s `terminationGracePeriodSeconds: 7410` (deploy/seat-job.yaml, review fix round 1):
-    # room for the agent's own handover wait (game end or `/release`) before
-    # compose sends SIGKILL. A plain `docker compose stop` still runs no
-    # handover of its own - see the README.
-    stop_grace_period: 7410s
-
-  driver:
-    platform: ${DOCKER_PLATFORM:-linux/amd64}
-    build:
-      context: ..
-      dockerfile: magic-cards-model-api/Dockerfile
-      platforms:
-        - ${DOCKER_PLATFORM:-linux/amd64}
-    command: ["python", "-m", "mtg_agent.driver"]
-    depends_on:
-      - agent
-    ports:
-      - "8090:8090"
-    environment:
-      - GAME_API=http://game:8000
-      - WRAPPER_API=http://agent:8080
-      - DRIVER_SELF_URL=http://driver:8090
-      - SEAT_AGENT_CHANNEL=${SEAT_AGENT_CHANNEL:-teams}
-      - SEAT_SUBAGENT_MODEL=${SEAT_SUBAGENT_MODEL:-claude-opus-5}
-      - SEAT_SUBAGENT_EFFORT=${SEAT_SUBAGENT_EFFORT:-}
-      # Also where the driver reads the guides corpus revision from: the
-      # `.guides-revision` stamp `deploy/guides-clone.sh` writes, the same
-      # for `guides-init` below as for the kubernetes `guides` initContainer
-      # (`deploy/seat-job.yaml`), with the checkout's own `.git` as the
-      # fallback. See `mtg_agent/driver/revision.py`.
-      - GUIDES_ROOT=/guides
-      - MEMORY_ROOT=/workspace/memory
-      - DRIVER_WORKSPACE=/driver-workspace
-      - HTTP_ADDR=:8090
-      # The game server polls `GET /status` for as long as a seat is
-      # dispatched. Same filter, same escape hatch.
-      - ACCESS_LOG_QUIET=${ACCESS_LOG_QUIET:-1}
-    volumes:
-      - agent-guides:/guides:ro
-      - ./memory:/workspace/memory
-    # Mirrors k8s `terminationGracePeriodSeconds: 7410` (deploy/seat-job.yaml, review fix round 1):
-    # room for the driver's own handover wait (game end or `/release`) before
-    # compose sends SIGKILL. A plain `docker compose stop` still runs no
-    # handover of its own - see the README.
-    stop_grace_period: 7410s
-
-secrets:
-  # Sourced from the MTG_DECKS_GH_PAT environment variable (loaded from .env
-  # by mise/compose), never from a file - so the real token never has to be
-  # a file on disk beyond the gitignored .env itself. Mounted only into
-  # guides-init (the clone) and agent (the wrapper's git credential helper,
-  # `bootstrap.write_gitconfig`, reads the same path,
-  # /var/run/mtg-decks-git/GH_PAT) - never into driver or game.
-  mtg_decks_gh_pat:
-    environment: MTG_DECKS_GH_PAT
-
 volumes:
   scryfall-cache:
   postgres-data:
-  # Writable deck-guides checkout, populated once per stack lifetime by
-  # guides-init and then written to by the agent. Unlike $MTG_DECKS (a bind
-  # mount of the owner's own local clone), this volume is compose's own copy
-  # - a fresh `docker compose down -v` drops it, and guides-init reclones on
-  # the next `up`.
-  agent-guides:

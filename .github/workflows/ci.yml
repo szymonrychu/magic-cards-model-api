@@ -129,10 +129,6 @@ jobs:
         run: >
           docker build -f magic-cards-model-api/Dockerfile
           -t magic-cards-model-api:ci .
-      - name: Build agent image
-        run: >
-          docker build -f magic-cards-model-api/Dockerfile.agent
-          -t magic-cards-model-agent:ci .
       - name: Package chart
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}
@@ -155,11 +151,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           regctl registry set "$HARBOR_URL" --blob-chunk 52428800 --blob-max 52428800
-          for name in magic-cards-model-api magic-cards-model-agent; do
-            docker save "$name:ci" -o image.tar
-            regctl image import "$REGISTRY/$name:$VERSION" image.tar
-            rm image.tar
-          done
+          docker save magic-cards-model-api:ci -o image.tar
+          regctl image import "$REGISTRY/magic-cards-model-api:$VERSION" image.tar
       # Harbor keeps chart tags immutable, so a re-run after a failed tag push
       # finds the chart already there.
       - name: Push chart

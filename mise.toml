@@ -190,12 +190,8 @@ uv run alembic upgrade head
 uv run python scripts/eval_gauntlet.py "$@"
 """
 
-[tasks."probe:seat-pair"]
-description = "Spike probe (real API spend): build the agent image (claude 2.1.282), start game+agent under a private compose project, run one probe turn through the wrapper and check a Sonnet lead can drive two Opus helpers over --channel teams|subagents. Report JSON to scratch; transcripts to tests/wrapper/fixtures/seat_pair/<channel>/."
-run = 'uv run python scripts/probe_seat_pair.py "$@"'
-
 [tasks.compose]
-description = "Bring up postgres + game + continuous agent + driver"
+description = "Bring up postgres + game"
 run = """
 set -eu
 # See test:pg's own comment on the matching line: isolates this stack's
@@ -219,61 +215,6 @@ export MTG_DECKS="${MTG_DECKS:-/tmp}"
 docker compose down "$@"
 """
 
-[tasks."compose:aivai"]
-description = "Bring up the Opus-vs-Opus stack (DR7): postgres + game + two agent/driver pairs, one per seat, routed by DRIVER_URLS."
-run = """
-set -eu
-eval "$(uv run python scripts/compose_env.py)"
-export COMPOSE_PROJECT_NAME POSTGRES_HOST_PORT
-POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
-export POSTGRES_PASSWORD
-docker compose -f docker-compose.aivai.yml up --build
-"""
-
-[tasks."compose:aivai:down"]
-description = "Stop the Opus-vs-Opus stack. Pass -v to drop the postgres, cache and guides volumes."
-run = """
-set -eu
-eval "$(uv run python scripts/compose_env.py)"
-export COMPOSE_PROJECT_NAME POSTGRES_HOST_PORT
-POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
-export POSTGRES_PASSWORD
-export MTG_DECKS="${MTG_DECKS:-/tmp}"
-docker compose -f docker-compose.aivai.yml down "$@"
-"""
-
-[tasks."aivai:down"]
-description = "Tear down the Opus-vs-Opus stack fast (60s grace) and drop its volumes, including leftover live games."
-run = """
-set -eu
-eval "$(uv run python scripts/compose_env.py)"
-export COMPOSE_PROJECT_NAME POSTGRES_HOST_PORT
-POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
-export POSTGRES_PASSWORD
-export MTG_DECKS="${MTG_DECKS:-/tmp}"
-docker compose -f docker-compose.aivai.yml down -v -t 60
-"""
-
-[tasks."aivai:budget"]
-description = "Where an AIvAI match's time went: per-seat waits, model steps by role, promotions, baton refusals, match seconds vs 900. Pass --json for JSON."
-run = """
-set -eu
-eval "$(uv run python scripts/compose_env.py)"
-export COMPOSE_PROJECT_NAME POSTGRES_HOST_PORT
-POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
-export POSTGRES_PASSWORD
-export MTG_DECKS="${MTG_DECKS:-/tmp}"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-docker compose -f docker-compose.aivai.yml logs --no-color --no-log-prefix game > "$tmp/game.log"
-docker compose -f docker-compose.aivai.yml logs --no-color --no-log-prefix agent-p1 > "$tmp/p1.log"
-docker compose -f docker-compose.aivai.yml logs --no-color --no-log-prefix agent-p2 > "$tmp/p2.log"
-uv run python scripts/match_time_budget.py \
-  --seat p1=http://127.0.0.1:8080/metrics --seat p2=http://127.0.0.1:8081/metrics \
-  --agent-log "p1=$tmp/p1.log" --agent-log "p2=$tmp/p2.log" \
-  --game-log "$tmp/game.log" "$@"
-"""
-
 [tasks.image-tag]
 description = "Print the tag the image tasks would use: <api sha>-<engine sha>"
 # BOTH shas, because BOTH repos are baked into the image. With the api sha
@@ -285,7 +226,7 @@ description = "Print the tag the image tasks would use: <api sha>-<engine sha>"
 run = "echo \"$(git rev-parse --short HEAD)-$(git -C ../magic-cards-model rev-parse --short HEAD)\""
 
 [tasks."docker:build:api"]
-description = "Build the api image (game + driver) locally, tagged with the sha"
+description = "Build the api image locally, tagged with the sha"
 # Context is `..` because the engine at ../magic-cards-model is a path
 # dependency. `--file` is resolved relative to the CWD, not to the context, so
 # it stays a bare `Dockerfile` even though the context is the parent. The tag
@@ -300,22 +241,6 @@ docker buildx build \
   --file Dockerfile \
   --label "pl.szymonrichert.engine-revision=${ENGINE_TAG}" \
   --tag "${HARBOR}/magic-cards-model-api:${TAG}" \
-  --load ..
-"""
-
-[tasks."docker:build:agent"]
-description = "Build the agent image locally, tagged with the sha"
-run = """
-set -eu
-TAG="$(git rev-parse --short HEAD)-$(git -C ../magic-cards-model rev-parse --short HEAD)"
-ENGINE_TAG="$(git -C ../magic-cards-model rev-parse --short HEAD)"
-docker buildx build \
-  --file Dockerfile.agent \
-  --build-arg "CLAUDE_CODE_VERSION=${CLAUDE_CODE_VERSION:-2.1.282}" \
-  --build-arg "AGENT_UID=${AGENT_UID:-1000}" \
-  --build-arg "AGENT_GID=${AGENT_GID:-1000}" \
-  --label "pl.szymonrichert.engine-revision=${ENGINE_TAG}" \
-  --tag "${HARBOR}/magic-cards-model-agent:${TAG}" \
   --load ..
 """
 
@@ -336,42 +261,22 @@ docker buildx build --platform "${DOCKER_PLATFORM:-linux/amd64}" \
 echo "${HARBOR}/magic-cards-model-api:${TAG}"
 """
 
-[tasks."docker:push:agent"]
-description = "Build the agent image for the cluster platform and push to harbor"
-run = """
-set -eu
-TAG="$(git rev-parse --short HEAD)-$(git -C ../magic-cards-model rev-parse --short HEAD)"
-ENGINE_TAG="$(git -C ../magic-cards-model rev-parse --short HEAD)"
-docker buildx build --platform "${DOCKER_PLATFORM:-linux/amd64}" \
-  --file Dockerfile.agent \
-  --build-arg "CLAUDE_CODE_VERSION=${CLAUDE_CODE_VERSION:-2.1.282}" \
-  --build-arg "AGENT_UID=${AGENT_UID:-1000}" \
-  --build-arg "AGENT_GID=${AGENT_GID:-1000}" \
-  --label "pl.szymonrichert.engine-revision=${ENGINE_TAG}" \
-  --tag "${HARBOR}/magic-cards-model-agent:${TAG}" \
-  --push ..
-echo "${HARBOR}/magic-cards-model-agent:${TAG}"
-"""
-
 [tasks."docker:push"]
-description = "Push both images to harbor"
-depends = ["docker:push:api", "docker:push:agent"]
+description = "Push the api image to harbor"
+depends = ["docker:push:api"]
 
 [tasks."k8s:render"]
 usage = 'arg "[version]" env="MTG_VERSION"'
-description = "Render the play-magic chart and one seat and buddy Job, to stdout - for looking only, any-helmfile deploys"
+description = "Render the play-magic chart to stdout - for looking only, any-helmfile deploys"
 run = """
 set -eu
 VERSION="${usage_version:-0.0.0}"
 helm template play-magic charts/play-magic -n mtg-engine --set image.tag="$VERSION"
-# The per-game seat Job and buddy Job are built at runtime from deploy/seat-job.yaml;
-# render one of each so the seat-vs-buddy differences (model, role, baton) are visible.
-uv run python scripts/render_seat_jobs.py
 """
 
 [tasks."k8s:smoke"]
 usage = 'arg "<version>" env="MTG_VERSION"'
-description = "Post-deploy smoke check, run BY HAND after an any-helmfile deploy: the rolled-out image is X.Y.Z, the sim MCP tool list, the lobby default and the seat Job env are as released (never prints secret values)"
+description = "Post-deploy smoke check, run BY HAND after an any-helmfile deploy: the rolled-out image is X.Y.Z, the sim MCP tool list and the lobby default are as released (never prints secret values)"
 # A separate, repeatable check an owner runs when the rollout is done. Needs, in namespace mtg-engine: get deployments,
 # get secrets, create pods/exec. It reads Secret key NAMES only (go-template over
 # .data keys), never a value, and scripts/smoke_deploy.py never prints the bearer
@@ -407,18 +312,7 @@ else
   fail "deploy/mtg-stack rollout did not complete within 300s"
 fi
 
-# --- 2. Secret mtg-agent: key NAMES only, never values -----------------------
-if KEYS="$(kubectl -n "$NS" get secret mtg-agent -o go-template='{% raw %}{{range $k, $v := .data}}{{$k}}{{"\\n"}}{{end}}{% endraw %}')"; then
-  if printf '%s\\n' "$KEYS" | grep -qx 'CLAUDE_CODE_EFFORT_LEVEL'; then
-    fail "secret mtg-agent carries the key CLAUDE_CODE_EFFORT_LEVEL (it would override each seat's --effort)"
-  else
-    pass "secret mtg-agent has no CLAUDE_CODE_EFFORT_LEVEL key"
-  fi
-else
-  fail "could not read the key names of secret mtg-agent"
-fi
-
-# --- 3. in-pod checks: health, MCP tool list, lobby default, seat Job env ----
+# --- 2. in-pod checks: health, MCP tool list, lobby default --------------------
 if kubectl -n "$NS" exec -i deploy/mtg-stack -c game -- python - < scripts/smoke_deploy.py; then
   pass "in-pod checks (scripts/smoke_deploy.py)"
 else

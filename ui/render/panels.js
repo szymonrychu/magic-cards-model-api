@@ -99,26 +99,6 @@ function showAiError(root, status) {
   });
 }
 
-function showFallbackBox(root, promptText) {
-  showModal(root, (inner, close) => {
-    inner.appendChild(h("h3", {}, "Run the AI seat yourself"));
-    inner.appendChild(
-      h(
-        "p",
-        { class: "hint" },
-        "The claude CLI could not be spawned from this server. Run this in another " +
-          "terminal, from the API repo. Note it disables that subprocess's permission prompts."
-      )
-    );
-    inner.appendChild(
-      h("textarea", { rows: 3, readonly: true }, 'claude --print --dangerously-skip-permissions --allowedTools Bash -- "<the prompt below>"')
-    );
-    inner.appendChild(h("p", { class: "hint" }, "Full prompt (includes the opponent's uid and this game id):"));
-    inner.appendChild(h("textarea", { rows: 12, readonly: true }, promptText || ""));
-    inner.appendChild(h("button", { onClick: close }, "Close"));
-  });
-}
-
 // `<label> for <N>s`, or `<label> since HH:MM:SS` once the wait has run an
 // hour or more - the elapsed half of the AI pill, off the activity's own
 // `seconds` (the agent container's clock - see `CurrentActivity` in
@@ -157,14 +137,7 @@ function renderAiPanel(root, app) {
   clear(panel);
   const status = app.aiStatus;
   if (!status || status.state === "not_started") {
-    panel.appendChild(h("span", { class: "pill" }, "AI seat: not started"));
-    return;
-  }
-  if (status.mechanism === "fallback") {
-    panel.appendChild(h("span", { class: "pill bad" }, "AI seat: no agent running"));
-    panel.appendChild(
-      h("button", { class: "ghost", onClick: () => showFallbackBox(root, status.prompt || "") }, "Run it by hand")
-    );
+    panel.appendChild(h("span", { class: "pill", title: (status && status.reason) || "" }, "AI seat: not started"));
     return;
   }
   // `stalled`: the game is running and nothing is playing the seat - never

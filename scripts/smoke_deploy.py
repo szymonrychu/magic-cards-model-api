@@ -10,8 +10,7 @@ Checks, one `PASS`/`FAIL` line each, exit status 1 if any failed:
 - `GET /api/health` is 200 with `status: ok`;
 - the sim MCP server (`/sim/mcp`, bearer `MTG_SIM_TOKEN` from the environment)
   lists the chat-sandbox tools this release ships and none of the retired ones;
-- `AgentSettings.default(os.environ)` is the lobby default (claude-opus-5-5, low);
-- a seat Job rendered by `k8s_seats.build_job` does not set `CLAUDE_CODE_EFFORT_LEVEL`.
+- `AgentSettings.default(os.environ)` is the lobby default (claude-opus-5-5, low).
 
 The bearer token is only ever sent in the Authorization header. It is never
 printed, and any error text is scrubbed of it before it is.
@@ -38,7 +37,6 @@ PRESENT_TOOLS = ("sim_review_mtgo_log", "sim_card_lookup", "sim_snapshot", "sim_
 
 EXPECTED_MODEL = "claude-opus-5-5"
 EXPECTED_EFFORT = "low"
-FORBIDDEN_SEAT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
 class Result(NamedTuple):
@@ -71,22 +69,6 @@ def check_lobby_default(model: str, effort: str) -> Result:
     )
 
 
-def check_seat_job_env(job: Mapping[str, Any]) -> Result:
-    """No container (init or main) of the rendered seat Job may set the effort-level
-    env var: it would override the per-seat `--effort` the wrapper passes."""
-    spec = job["spec"]["template"]["spec"]
-    offenders = [
-        container["name"]
-        for container in [*spec.get("initContainers", []), *spec.get("containers", [])]
-        if any(var.get("name") == FORBIDDEN_SEAT_ENV for var in container.get("env", []))
-    ]
-    return Result(
-        f"seat Job has no {FORBIDDEN_SEAT_ENV}",
-        not offenders,
-        f"set in container(s): {', '.join(offenders)}",
-    )
-
-
 def redact(text: str, secret: str) -> str:
     return text.replace(secret, "[redacted]") if secret else text
 
@@ -102,7 +84,6 @@ def run_checks(
     get_health: Callable[[], tuple[int, Mapping[str, Any]]],
     list_tools: Callable[[], list[str]],
     default_settings: Callable[[], tuple[str, str]],
-    seat_job: Callable[[], Mapping[str, Any]],
     secret: str = "",
     out: Callable[[str], None] = print,
 ) -> int:
@@ -128,7 +109,6 @@ def run_checks(
     probe("health", lambda: [check_health(*get_health())])
     probe("sim tool list", lambda: check_tools(list_tools()))
     probe("lobby default", lambda: [check_lobby_default(*default_settings())])
-    probe("seat Job env", lambda: [check_seat_job_env(seat_job())])
     out("smoke: FAILED" if failed else "smoke: all checks passed")
     return 1 if failed else 0
 
@@ -192,19 +172,6 @@ def _default_settings() -> tuple[str, str]:
     return settings.model, settings.effort
 
 
-def _seat_job() -> Mapping[str, Any]:
-    from magic_cards_model_api import k8s_seats
-    from magic_cards_model_api.agent_settings import AgentSettings
-
-    return k8s_seats.build_job(
-        k8s_seats.K8sSettings.from_env(os.environ),
-        game_id="smoke0000game",
-        uid="smoke0000uid",
-        player="a",
-        agent=AgentSettings.default(os.environ),
-    )
-
-
 def main() -> int:
     token = os.environ.get("MTG_SIM_TOKEN", "")
 
@@ -217,7 +184,6 @@ def main() -> int:
         get_health=_http_get_health,
         list_tools=list_tools,
         default_settings=_default_settings,
-        seat_job=_seat_job,
         secret=token,
     )
 

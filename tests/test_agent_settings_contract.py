@@ -20,10 +20,8 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from pydantic import ValidationError
 
 from magic_cards_model_api.agent_settings import AgentSettings
-from mtg_agent.wrapper.api import SessionIn
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "contract" / "agent-settings.schema.json"
 
@@ -80,44 +78,4 @@ def test_a_stray_snake_case_payload_is_rejected_by_the_schema(schema):
 # ---- the read end: what the wrapper accepts on POST /v1/session -----------
 
 
-def test_the_wrapper_session_model_accepts_the_schema_shaped_payload(schema):
-    payload = AgentSettings(model="opus", effort="max", max_thinking_tokens=4096).to_wire()
-    jsonschema.validate(payload, schema)
-    parsed = SessionIn.model_validate(payload)
-    assert parsed.model == "opus"
-    assert parsed.effort == "max"
-    assert parsed.max_thinking_tokens == 4096
-
-
-def test_the_wrapper_session_model_accepts_a_null_thinking_budget(schema):
-    payload = AgentSettings(model="sonnet").to_wire()
-    jsonschema.validate(payload, schema)
-    parsed = SessionIn.model_validate(payload)
-    assert parsed.max_thinking_tokens is None
-
-
-def test_the_wrapper_session_model_refuses_the_old_snake_case_key():
-    """The wrapper reads one spelling. A `max_thinking_tokens` key (the shape
-    before this fix) must not silently validate - it would leave a live seat
-    on whatever thinking budget the wrapper already booted with."""
-    with pytest.raises(ValidationError):
-        SessionIn.model_validate({"model": "opus", "effort": "max", "max_thinking_tokens": 4096})
-
-
 # ---- the read end: what the driver reads out of DispatchIn.agent ----------
-
-
-def test_driver_reads_the_seat_assignment_agent_camel_case(schema):
-    """`sync_agent_settings` (`mtg_agent/driver/app.py`) is the driver's own
-    read of the seat-assignment `agent` dict. Exercised directly here against
-    a schema-valid payload, and against the wrapper it pushes to, via
-    `tests/driver/test_app.py`'s fuller dispatch-level tests."""
-    from mtg_agent.driver.app import _wanted_agent_settings
-
-    payload = AgentSettings(model="opus", effort="max", max_thinking_tokens=4096).to_wire()
-    jsonschema.validate(payload, schema)
-    assert _wanted_agent_settings(payload) == {
-        "model": "opus",
-        "effort": "max",
-        "maxThinkingTokens": 4096,
-    }

@@ -1,12 +1,12 @@
-"""Async Claude-seat sim matches: two kubernetes AI seat Jobs play one game, known by id.
+"""Async Claude-seat sim matches: two AI seat sessions play one game, known by id.
 
 The game is booted in this process (`decks_api.boot_decklist_game`), both seats AI, owner
 `SIM_OWNER`, outside the lobby (no slot, not listed, not reachable to an OIDC user). `start`
-answers at once: the boot (card resolution may be cold) and the two seat Job creates run in a
+answers at once: the boot (card resolution may be cold) and the two seat starts run in a
 background thread, so the tool call stays under the call cap; `status` says `starting` until
 then and `failed` if they fail. The lobby's pregame backstop (`ai_pregame`) watches the game, and
 a match whose seats are both gone or in error fails on the next reaper pass instead of holding
-the slot. A match is bounded by `claude_deadline_s` (the seat Job deadline), not by the
+the slot. A match is bounded by `claude_deadline_s` (the seat deadline), not by the
 engine-only batch cap. On game over, at the deadline or on failure the seats are stopped and the
 game is deleted; the result is kept `result_ttl_s` in memory and `log_retention_s` as a row. A
 start that has not finished `START_DEADLINE_S` after the call fails and frees the slot; a start
@@ -27,7 +27,7 @@ Match rows are written by one background writer thread that coalesces the newest
 match and retries a failed write on its next pass; no tool call or reaper pass waits on the
 database to write (reads stay direct).
 
-Seat uids are credentials: no answer carries one (or the Job names that embed their prefix) and
+Seat uids are credentials: no answer carries one (or the names that embed their prefix) and
 nothing here logs one.
 """
 
@@ -68,11 +68,9 @@ NEXT_HINT = (
 )
 _LAST_LOG = 10
 _SEATS = ("a", "b")
-_PREFIX_LEN = 8  # k8s Job names carry `uid[:8]` (`k8s_seats.job_name`)
-#: `K8sSeats.status` states in which nothing plays the seat any more.
-_DEAD_STATES = frozenset({"gone", "error"})
-#: `AI_SEAT_MODE` values under which each seat of a match runs on its own.
-_SEAT_MODES = ("kubernetes", session_seats.MECHANISM)
+_PREFIX_LEN = 8  # names and logs carry `uid[:8]`
+#: Seat status states in which nothing plays the seat any more.
+_DEAD_STATES = frozenset({"gone", "error", "stalled"})
 #: Statuses that hold the match slot; every other status is in `TERMINAL`.
 _LIVE = ("starting", "running", "stalled")
 TERMINAL = frozenset({"done", "deadline", "failed", "cancelled"})
@@ -84,7 +82,7 @@ _LIST_MAX = 50
 LOG_LIMIT_MAX = 500
 EXPORT_FORMATS = {"md": "text/markdown; charset=utf-8", "jsonl": "application/x-ndjson"}
 _EFFORTS = get_args(Effort)
-#: A start (boot with cold card resolution, two seat Job creates) that has not finished after
+#: A start (boot with cold card resolution, two seat starts) that has not finished after
 #: this long is failed by the reaper and its slot freed; a healthy start takes seconds.
 START_DEADLINE_S = 300.0
 
@@ -195,10 +193,10 @@ class ClaudeMatchManager:
         seat_b: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         mode = ai_seat.ai_seat_mode()
-        if mode not in _SEAT_MODES:
+        if mode != session_seats.MECHANISM:
             raise SimRefused(
-                "Claude-seat matches need AI_SEAT_MODE=session or kubernetes (each seat runs on"
-                f" its own); this deployment runs AI seats in {mode!r} mode."
+                "Claude-seat matches need AI_SEAT_MODE=session (each seat runs as its own agent"
+                f" session); this deployment runs AI seats in {mode!r} mode."
             )
         try:
             label_a, text_a = resolve_deck(deck_a)
@@ -277,10 +275,9 @@ class ClaudeMatchManager:
                     f"{where}: effort {seat_effort!r} is not allowed; use one of"
                     f" {', '.join(_EFFORTS)}."
                 )
-            if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
-                pools = session_seats.pools_from_env(os.environ)
-                if refused := session_seats.refusal_for(pools, seat_model, seat_effort):
-                    raise SimRefused(f"{where}: {refused}.")
+            pools = session_seats.pools_from_env(os.environ)
+            if refused := session_seats.refusal_for(pools, seat_model, seat_effort):
+                raise SimRefused(f"{where}: {refused}.")
             out[seat] = (seat_model, seat_effort)
         return out
 
@@ -290,7 +287,7 @@ class ClaudeMatchManager:
         The match holds its slot while this runs (status `starting`). A failure frees it:
         whatever was created (the game, a seat already started, the backstop) is cleaned up
         and the reason is a fixed text or an exception type, never a message that may name a
-        Job or echo a cluster error.
+        operator or echo its error.
         """
         try:
             error = self._boot(match, (text_a, text_b))
@@ -348,7 +345,6 @@ class ClaudeMatchManager:
         # The bot seats' pregame backstop, as the lobby route starts it: a seat that exits
         # after its keep would otherwise leave the game in PREGAME_ACTIONS until the deadline.
         ai_pregame.start(game_id, list(_SEATS))
-        api_base = ai_seat.api_service_url()
         for seat in _SEATS:
             if match.status != "starting":
                 return "abandoned"
@@ -357,14 +353,13 @@ class ClaudeMatchManager:
                     uid=by_name[seat],
                     game_id=game_id,
                     player=seat,
-                    api_base=api_base,
                     agent=agents[seat],
                 )
             except Exception as exc:  # noqa: BLE001 - registry.start should never raise
                 logger.warning("claude sim seat start raised (%s)", type(exc).__name__)
                 started = {}
-            if started.get("mechanism") not in _SEAT_MODES:
-                # The fallback's reason may name the Job or echo a cluster error: not answered.
+            if started.get("mechanism") != session_seats.MECHANISM:
+                # The fallback reason may echo an operator error: not answered.
                 return f"Seat {seat} could not be started, so nothing is running. Retry later."
         return None
 
@@ -955,7 +950,7 @@ class ClaudeMatchManager:
                 match,
                 "failed",
                 f"The match did not finish starting within {self._start_deadline_s():g} s"
-                " (card resolution or the seat Jobs hung), so it stopped. Try again.",
+                " (card resolution or the seat starts hung), so it stopped. Try again.",
                 expect=("starting",),
             )
             return
@@ -1178,7 +1173,7 @@ class ClaudeMatchManager:
         After a restart the in-memory registry and match table are gone, so nothing would
         ever stop those seats or delete the game. The registry forgot the seats too, so
         stopping is best effort; deleting the game takes it out of the live set, and
-        `K8sSeats.reconcile` then deletes its seat Jobs.
+        the seat monitor then stops its sessions.
         """
         from magic_cards_model_api.store import store
 
@@ -1233,7 +1228,7 @@ def _seat_state(uid: str) -> str:
 
 
 def _stop_and_delete(game_id: str, uids: list[str]) -> None:
-    """Stop the pregame backstop and each seat (its Job and any F1 follow-up Job), then delete
+    """Stop the pregame backstop and each seat (its session), then delete
     the game. Never raises."""
     from magic_cards_model_api import ai_pregame
     from magic_cards_model_api.store import store

@@ -27,6 +27,9 @@ Two calls, and nothing in between:
 2. Exactly one committing call read off that answer: `cast`, `decide`, `activate`,
    `play_land`, `declare_attackers`, `declare_blockers` or `pass`.
 
+Cross the windows you cannot act in with one `pass_until` to a destination (it can
+`stop_on_stack`). Calling `pass` one priority at a time is the wrong move.
+
 Every answer already carries the board (`battlefield_digest`), your legal actions with costs
 and target candidates, and `recent_log`. Do not call `battlefield_state` or `game_log` for
 what you were just handed; use them only for graveyards, exile, a card's text, or a list

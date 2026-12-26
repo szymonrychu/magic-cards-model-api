@@ -39,11 +39,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project.scripts]
-cc-stop-hook = "mtg_agent.wrapper.stop_hook:main"
 mcp-seat = "magic_cards_model_api.seat_cli:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/magic_cards_model_api", "src/mtg_agent"]
+packages = ["src/magic_cards_model_api"]
 
 [tool.ruff]
 line-length = 100
@@ -62,8 +61,5 @@ markers = [
     # this - see `tests/test_mutation_needs_a_credential.py`.
     "no_harness_credential: send mutating game requests exactly as written, with no credential added",
 ]
-# Repo root on sys.path so tests/wrapper/* can import shared helpers as
-# `tests.wrapper.test_session`. A second conftest.py under tests/wrapper/
-# cannot do this job: it collides with the top-level `conftest` module that
-# ~40 existing tests import by bare name.
+# Repo root on sys.path so the tests can import `scripts`.
 pythonpath = ["."]

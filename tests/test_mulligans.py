@@ -39,8 +39,9 @@ from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
+from session_seats_testkit import FakeOperator, fake_seats
 
-from magic_cards_model_api import ai_pregame, ai_seat, engine_api
+from magic_cards_model_api import ai_pregame, ai_seat, engine_api, session_seats
 from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.main import app
 from magic_cards_model_api.mcp import build_server
@@ -917,7 +918,7 @@ def test_a_human_is_never_stranded_silently_by_an_ai_seat_that_never_moves(
         )
         (stall,) = stalls(client, info)
         assert stall["player"] == "bob" and stall["kind"] == "mulligan"
-        assert "no process or agent was ever started" in stall["reason"]
+        assert "no agent was ever started" in stall["reason"]
         assert "admin key" in stall["text"]
 
         assert declare(client, info, "alice", take=False).status_code == 200
@@ -1206,40 +1207,39 @@ def test_a_game_with_no_ai_seat_gets_no_backstop(client: TestClient, monkeypatch
 # choices are no longer made at all - so the race tests below run over
 # CR 103.6's pass rather than CR 103.5's declaration.
 #
-# Every seat here is held by a REAL OS subprocess, exactly as `test_ai_seat.py`
-# does it: `command_for` is pointed at a cheap deterministic command instead of
-# the real `claude` CLI, so process liveness - the thing under test - is read
-# off a process that is genuinely alive or genuinely dead.
+# Every seat here is a session seat over a fake operator: one whose session has
+# called a tool (thinking), or one the monitor gave up on (stalled).
 
 #: `bob` holds exactly one Leyline of the Void in his dealt opening hand with
 #: this seed, so CR 103.6's window really has something in it to lose. Seeded
 #: staging of a real shuffle (CR 103.3), not a hand-built hand.
 SEED_WITH_A_LEYLINE_IN_BOBS_HAND = 1
 
-#: A process that stays up for the whole test without doing anything - a seat
-#: that is thinking, from the only angle the server can observe one.
-STILL_THINKING = ["python3", "-c", "import time; time.sleep(120)"]
-
-#: A process that is over before it is looked at - the reported hang: the
-#: subprocess declared nothing, exited 0, and left the seat unplayed.
-ALREADY_EXITED = ["python3", "-c", "print('DONE')"]
+STILL_THINKING = True
+GONE_QUIET = False
 
 
-def hold_seat(monkeypatch, info: dict[str, Any], player: str, command: list[str]) -> Any:
-    """Give `player`'s seat a real subprocess, and hand back the registry it
-    was started in. `ai_pregame` reads `ai_seat.registry` at call time, so
-    swapping the module's registry is enough to isolate one test's seats."""
+def hold_seat(monkeypatch, info: dict[str, Any], player: str, alive: bool) -> Any:
+    """Give `player`'s seat a session, and hand back the registry it was started in.
+    `ai_pregame` reads `ai_seat.registry` at call time, so swapping the module's
+    registry is enough to isolate one test's seats."""
+    manager = fake_seats(FakeOperator())
+    session_seats.configure(manager)
+    monkeypatch.setenv("AI_SEAT_MODE", "session")
     registry = ai_seat.AiSeatRegistry()
     monkeypatch.setattr(ai_seat, "registry", registry)
-    monkeypatch.setattr(ai_seat, "claude_available", lambda: True)
-    monkeypatch.setattr(ai_seat, "command_for", lambda prompt, agent: command)
+    uid = info["seat_uids"][player]
     registry.start(
-        uid=info["seat_uids"][player],
+        uid=uid,
         game_id=info["game_id"],
         player=player,
-        api_base="http://testserver",
-        agent=AgentSettings(model="sonnet"),
+        agent=AgentSettings(model="claude-opus-5-5", effort="low"),
     )
+    if alive:
+        manager.call_started(uid)
+        manager.call_ended(uid)
+    else:
+        manager._seats[uid].stalled = "its session gave up"
     return registry
 
 
@@ -1329,10 +1329,10 @@ def test_a_seat_whose_process_has_exited_is_still_moved_through_its_forced_moves
     nothing taken from him by the server making it - and the human reaches
     CR 103.8's first turn."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     uid = info["seat_uids"]["bob"]
     try:
-        assert wait_until(lambda: registry.status(uid)["state"] == "stopped")
+        assert wait_until(lambda: registry.status(uid)["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         monkeypatch.setenv("AI_PREGAME_MAX_WAIT_SECONDS", "60")
         watching(info)
@@ -1360,9 +1360,9 @@ def test_the_transcript_says_what_made_settling_for_a_seat_legitimate(
     seat along without it has to be justified in the record, even when the
     move it made was forced."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         watching(info)
         assert declare(client, info, "alice", take=False).status_code == 200
@@ -1374,7 +1374,7 @@ def test_the_transcript_says_what_made_settling_for_a_seat_legitimate(
             for entry in entries(client, info, "opening_hand_done")
             if entry["player"] == "bob"
         ]
-        assert "exited 0" in (bobs.get("reason") or "")
+        assert "its session gave up" in (bobs.get("reason") or "")
     finally:
         delete(client, info)
 
@@ -1643,9 +1643,9 @@ def test_the_backstop_does_not_keep_a_hand_for_a_seat_nothing_is_playing(
     and nothing later in the game can give a kept hand back.
     """
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         monkeypatch.setenv("AI_PREGAME_MAX_WAIT_SECONDS", "0.1")
         watching(info)
@@ -1673,9 +1673,9 @@ def test_the_stall_says_who_what_why_and_what_to_do_about_it(
     is playing it, and the ways out - otherwise this is the original reported
     freeze with better intentions."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         watching(info)
         assert wait_until(lambda: bool(stalls(client, info)))
@@ -1683,7 +1683,7 @@ def test_the_stall_says_who_what_why_and_what_to_do_about_it(
         (stall,) = stalls(client, info)
         assert stall["player"] == "bob"
         assert stall["kind"] == "mulligan"
-        assert "exited 0" in stall["reason"], "the evidence for 'nothing is playing it' is missing"
+        assert "its session gave up" in stall["reason"], "the evidence is missing"
         assert "CR 103.5" in stall["text"]
         assert "admin key" in stall["text"], "the human is not told how to get their game moving"
 
@@ -1691,7 +1691,7 @@ def test_the_stall_says_who_what_why_and_what_to_do_about_it(
         assert stalled["player"] == "bob"
         assert stalled["kind"] == "mulligan"
         assert stalled["allowed"] is False
-        assert "exited 0" in stalled["reason"]
+        assert "its session gave up" in stalled["reason"]
     finally:
         delete(client, info)
 
@@ -1702,9 +1702,9 @@ def test_the_stall_is_recorded_once_however_long_it_lasts(client: TestClient, mo
     poll - a log that scrolls a banner past a reader hides it as effectively
     as not writing it."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.02")
         watching(info)
         assert wait_until(lambda: bool(stalls(client, info)))
@@ -1725,9 +1725,9 @@ def test_the_human_can_take_a_stuck_seats_declaration_and_start_the_game(
     the transcript records their declaration as a real one (`live: true`)
     rather than as a default nobody chose."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         watching(info)
         assert wait_until(lambda: bool(stalls(client, info)))
@@ -1786,9 +1786,9 @@ def test_a_seat_that_arrives_after_the_stall_still_declares_for_itself(
     backstop had already spent its mulligan. Held open, the seat's own
     declaration is still the one the game plays, and the notice clears."""
     info = boot(client, alice_deck=PLAIN_DECK, bob_deck=PLAIN_DECK, seed=1, ai_players=("bob",))
-    registry = hold_seat(monkeypatch, info, "bob", ALREADY_EXITED)
+    registry = hold_seat(monkeypatch, info, "bob", GONE_QUIET)
     try:
-        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stopped")
+        assert wait_until(lambda: registry.status(info["seat_uids"]["bob"])["state"] == "stalled")
         monkeypatch.setenv("AI_PREGAME_GRACE_SECONDS", "0.05")
         monkeypatch.setenv("AI_PREGAME_MAX_WAIT_SECONDS", "0.1")
         watching(info)
