@@ -16248,6 +16248,22 @@
               "title": "Size",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "face",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Face"
+            }
           }
         ],
         "responses": {

@@ -16,6 +16,8 @@ from typing import Any
 from magic_cards_model_api.api_client import HttpSeatApiClient
 from magic_cards_model_api.baseline_seat import BaselineSeat, Move
 
+from .server import RUN
+
 PLAN = {
     "my_role": "scripted practice opponent",
     "plan": "land drop, the most expensive spell I can pay for, attack when safe",
@@ -42,6 +44,13 @@ class PracticeSeat(BaselineSeat):
 
 
 def main(argv: list[str]) -> None:
+    try:
+        _play(argv)
+    finally:
+        (RUN / "opponent.pid").unlink(missing_ok=True)
+
+
+def _play(argv: list[str]) -> None:
     base, game_id, player, uid = argv
     seat = PracticeSeat(client=HttpSeatApiClient(base), game_id=game_id, player=player, uid=uid)
     while True:
