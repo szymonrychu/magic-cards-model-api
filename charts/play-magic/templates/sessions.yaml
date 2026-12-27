@@ -7,11 +7,11 @@
       "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h") }}
 {{- end }}
 {{- $pools = concat $pools (list
-      (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats" "mcpOnly" true
+      (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats"
             "server" (dict "name" "mtg-seat") "idle" "15m" "turn" "4h")
-      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews" "mcpOnly" true
+      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews"
             "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")
-      (dict "name" "play-magic-scripts" "seat" .scripts "what" "Play script writers" "mcpOnly" true
+      (dict "name" "play-magic-scripts" "seat" .scripts "what" "Play script writers"
             "server" (dict "name" "mtg-scripts") "idle" "5m" "turn" "30m")) }}
 {{- $tokens := list }}
 {{- range $pool := $pools }}
@@ -37,7 +37,6 @@ spec:
   claudeSettings:
     model: {{ $pool.seat.model }}
     effortLevel: {{ $pool.seat.effort }}
-    {{- if $pool.mcpOnly }}
     # The operator refuses a deny rule for Bash, Read or Edit, so a hook refuses every tool
     # that is not of an MCP server.
     hooks:
@@ -49,7 +48,6 @@ spec:
               command: >-
                 test "$(jq -r '.tool_name | strings | test("^(mcp__|ToolSearch$)")')" = true ||
                 { echo 'Only the MCP tools are allowed here.' >&2; exit 2; }
-    {{- end }}
   envs:
     - {name: MAX_MCP_OUTPUT_TOKENS, value: "60000"}
     - {name: CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH, value: "4096"}
