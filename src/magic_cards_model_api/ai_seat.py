@@ -653,7 +653,7 @@ class AiSeatRegistry:
         """
         mode = ai_seat_mode()
         if mode == session_seats.MECHANISM:
-            return self._start_session(
+            return self.start_session(
                 uid=uid, game_id=game_id, player=player, agent=agent, role=role
             )
         if mode in ("wrapper", "kubernetes"):
@@ -761,9 +761,17 @@ class AiSeatRegistry:
             status["prompt"] = prompt
         return status
 
-    def _start_session(
-        self, *, uid: str, game_id: str, player: str, agent: AgentSettings, role: str
+    def start_session(
+        self,
+        *,
+        uid: str,
+        game_id: str,
+        player: str,
+        agent: AgentSettings,
+        role: str = ROLE_SEAT,
     ) -> dict[str, Any]:
+        """A seat as a Session of the agent operator, whatever `AI_SEAT_MODE` is: the lobby's
+        in session mode, a simulator match's opponent always."""
         try:
             if role != ROLE_SEAT:
                 raise ValueError("there is no buddy for session seats yet")
@@ -796,9 +804,7 @@ class AiSeatRegistry:
         return status
 
     def _session(self, uid: str) -> session_seats.SessionSeats | None:
-        """The session-seat manager when it holds `uid`."""
-        if ai_seat_mode() != session_seats.MECHANISM:
-            return None
+        """The session-seat manager when it holds `uid`, in any mode."""
         try:
             manager = session_seats.manager()
         except ValueError:

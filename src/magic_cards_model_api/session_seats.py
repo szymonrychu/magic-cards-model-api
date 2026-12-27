@@ -63,6 +63,11 @@ def pools_from_env(env: Mapping[str, str]) -> dict[tuple[str, str], str]:
     return pools
 
 
+def missing_settings(env: Mapping[str, str]) -> list[str]:
+    """What a seat as a Session needs and this process was not given."""
+    return [name for name in ("SESSION_OPERATOR_URL", "SEAT_MCP_TOKEN") if not env.get(name)]
+
+
 def refusal_for(pools: Mapping[tuple[str, str], str], model: str, effort: str) -> str | None:
     if (model, effort) in pools:
         return None

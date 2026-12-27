@@ -433,7 +433,7 @@ def test_wait_streams_heartbeats_and_returns_over_http(monkeypatch, fake_registr
     game_id = _game_id(claude_manager, match_id)
 
     def concede() -> None:
-        _end_game(game_id, "b")
+        _end_game(game_id, "opponent")
         claude_manager.reap()
 
     seen: list[tuple[float, str | None]] = []
@@ -501,7 +501,7 @@ def _export_fixture(monkeypatch):
     claude_manager = ClaudeMatchManager(limits)
     server = build_sim_server(manager, limits, claude=claude_manager)
     match_id = _start(claude_manager, RED, GREEN, seed=1)["match_id"]
-    audit.record(_game_id(claude_manager, match_id), "play_land", player="a", card="Forest")
+    audit.record(_game_id(claude_manager, match_id), "play_land", player="me", card="Forest")
     _finish(claude_manager, match_id)
     return server, manager, claude_manager, match_id
 

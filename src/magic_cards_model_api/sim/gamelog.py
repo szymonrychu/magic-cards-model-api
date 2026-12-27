@@ -58,7 +58,7 @@ VERBS = {
 
 Names = Callable[[str], str | None]
 
-_SEATS = ("a", "b")
+_SEATS = ("me", "opponent")
 _KINDS = ("plays", "all")
 _BOARDS = ("none", "changes", "full")
 
@@ -113,7 +113,7 @@ def parse_filter(
                 raise bad
             turn_range = (lo, hi)
     if seat is not None and seat not in _SEATS:
-        raise ValueError('seat must be "a" or "b"')
+        raise ValueError('seat must be "me" or "opponent"')
     if kinds not in _KINDS:
         raise ValueError('kinds must be "plays" or "all"')
     if board not in _BOARDS:
@@ -470,19 +470,15 @@ def _cell(value: Any) -> str:
 
 def _header_rows(header: dict[str, Any]) -> list[tuple[str, str]]:
     decks = header.get("decks") or {}
-    seats = header.get("seats") or {}
+    opponent = header.get("opponent") or {}
     result = header.get("result") or {}
     out: list[tuple[str, str]] = [
         ("Status", str(header.get("status"))),
         ("Decks", ", ".join(f"{seat}: {deck}" for seat, deck in decks.items())),
-        (
-            "Seats",
-            ", ".join(
-                f"{seat}: {s.get('model')} at {s.get('effort')}" for seat, s in seats.items()
-            ),
-        ),
-        ("Seed", str(header.get("seed"))),
+        ("Opponent", f"{opponent.get('model')} at {opponent.get('effort')}"),
     ]
+    if header.get("seed") is not None:
+        out.append(("Seed", str(header["seed"])))
     if result:
         winner = result.get("winner")
         outcome = "draw" if result.get("drawn") else f"winner {winner}"

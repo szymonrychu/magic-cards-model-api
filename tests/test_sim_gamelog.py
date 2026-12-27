@@ -22,9 +22,9 @@ def _lines(rows, names=NO_NAMES, flt=DEFAULT, **kw):
 def test_cast_line_has_seq_turn_step_seat_card_and_targets():
     cid = str(uuid4())
     names = lambda i: "Emrakul, the Promised End" if i == cid else None  # noqa: E731
-    rows = [kit.row(412, "cast", turn=7, card=cid, targets=["b"])]
+    rows = [kit.row(412, "cast", turn=7, card=cid, targets=["opponent"])]
     text = _lines(rows, names)[-1].text
-    assert text.startswith('#412 T7 main1 a cast "Emrakul, the Promised End" -> b')
+    assert text.startswith('#412 T7 main1 me cast "Emrakul, the Promised End" -> opponent')
 
 
 def test_unresolved_uuid_prints_card_and_plain_name_is_kept():
@@ -38,9 +38,11 @@ def test_target_dicts_and_ids_resolve():
     cid = str(uuid4())
     names = lambda i: "Bear" if i == cid else None  # noqa: E731
     rows = [
-        kit.row(1, "cast", card="Shock", targets=[{"player": "b"}, {"card_id": cid}, {"id": "x"}])
+        kit.row(
+            1, "cast", card="Shock", targets=[{"player": "opponent"}, {"card_id": cid}, {"id": "x"}]
+        )
     ]
-    assert "-> b, Bear, x" in _lines(rows, names)[-1].text
+    assert "-> opponent, Bear, x" in _lines(rows, names)[-1].text
 
 
 def test_why_line_collapses_newlines_and_trims_to_300():
@@ -66,7 +68,7 @@ def test_life_and_hand_deltas_only_when_changed():
         kit.row(2, "cast", card="Shock", snapshot=kit.snap(life=(20, 14))),
     ]
     text = _lines(rows)[-1].text
-    assert "| life a20 b14" in text and "| hand" not in text and "| board" not in text
+    assert "| life me20 opponent14" in text and "| hand" not in text and "| board" not in text
     none = parse_filter(None, None, "plays", True, "none", 200)
     text = _lines(rows, flt=none)[-1].text
     assert "| life" not in text and "| hand" not in text
@@ -79,7 +81,7 @@ def test_baseline_gives_the_first_row_a_delta_and_none_snapshot_is_skipped():
     ]
     rows[1]["payload"]["snapshot"] = None
     lines = [x for x in _lines(rows, baseline=kit.snap()) if not x.header]
-    assert "| hand a4 b5" in lines[0].text
+    assert "| hand me4 opponent5" in lines[0].text
     assert "|" not in lines[1].text
 
 
@@ -89,28 +91,34 @@ def test_attack_and_block_pairs():
             1,
             "attack",
             attackers=[
-                {"card": "Thragtusk", "defender": "b"},
-                {"card": "Grizzly Bears", "defender": "b"},
+                {"card": "Thragtusk", "defender": "opponent"},
+                {"card": "Grizzly Bears", "defender": "opponent"},
             ],
         ),
         kit.row(2, "declare_blockers", blocks=[{"blocker": "Wall", "blocked": "Grizzly Bears"}]),
         kit.row(3, "block", blocks=[{"blocker": "Wall", "blocked": "Grizzly Bears"}]),
     ]
     texts = [x.text for x in _lines(rows) if not x.header]
-    assert "attack Thragtusk->b, Grizzly Bears->b" in texts[0]
+    assert "attack Thragtusk->opponent, Grizzly Bears->opponent" in texts[0]
     assert " block Wall->Grizzly Bears" in texts[1]
     assert " block Wall->Grizzly Bears" in texts[2]
 
 
 def test_pass_runs_collapse_in_plays_and_stay_in_all():
-    rows = [kit.row(i, "pass_priority", player="ab"[(i + 1) % 2]) for i in range(1, 5)]
+    rows = [
+        kit.row(i, "pass_priority", player=("me", "opponent")[(i + 1) % 2]) for i in range(1, 5)
+    ]
     plays = [x for x in _lines(rows) if not x.header]
     assert len(plays) == 1
-    assert plays[0].text.endswith("pass x4 (a,b)") and plays[0].seq == 1 and plays[0].end_seq == 4
+    assert (
+        plays[0].text.endswith("pass x4 (me,opponent)")
+        and plays[0].seq == 1
+        and plays[0].end_seq == 4
+    )
     all_flt = parse_filter(None, None, "all", True, "changes", 200)
     assert len([x for x in _lines(rows, flt=all_flt) if not x.header]) == 4
     single = [x for x in _lines(rows[:1]) if not x.header]
-    assert single[0].text.endswith("a pass")
+    assert single[0].text.endswith("me pass")
 
 
 def test_refused_rows_dropped_in_plays_marked_in_all():
@@ -134,18 +142,18 @@ def test_missing_reasoning_and_pregame_rows():
     rows = [kit.row(1, "mulligan", turn=None, step="mulligan", phase=None, active_player=None)]
     lines = _lines(rows)
     text = [x for x in lines if not x.header][0].text
-    assert text.startswith("#1 T? mull a mulligan") and "why" not in text
+    assert text.startswith("#1 T? mull me mulligan") and "why" not in text
 
 
 def test_turn_headers_open_each_turn():
     rows = [
         kit.row(1, "cast", turn=7, card="A", snapshot=kit.snap(board=(6, 4))),
         kit.row(2, "cast", turn=7, card="B"),
-        kit.row(3, "cast", turn=8, card="C", active_player="b"),
+        kit.row(3, "cast", turn=8, card="C", active_player="opponent"),
     ]
     lines = _lines(rows)
     headers = [x for x in lines if x.header]
-    assert [h.text for h in headers][0] == "== T7 a (life a20 b20, board a6 b4) =="
+    assert [h.text for h in headers][0] == "== T7 me (life me20 opponent20, board me6 opponent4) =="
     assert len(headers) == 2 and headers[1].turn == 8
     assert lines[0].header and lines[0].seq == 1
 
@@ -153,9 +161,11 @@ def test_turn_headers_open_each_turn():
 def test_filters_turn_range_and_seat():
     rows = [
         kit.row(i, "cast", turn=t, player=p, card="X")
-        for i, (t, p) in enumerate([(4, "b"), (5, "a"), (5, "b"), (8, "b"), (9, "b")], start=1)
+        for i, (t, p) in enumerate(
+            [(4, "opponent"), (5, "me"), (5, "opponent"), (8, "opponent"), (9, "opponent")], start=1
+        )
     ]
-    flt = parse_filter("5-8", "b", "plays", True, "changes", 200)
+    flt = parse_filter("5-8", "opponent", "plays", True, "changes", 200)
     assert [x.seq for x in _lines(rows, flt=flt) if not x.header] == [3, 4]
     assert any(x.header for x in _lines(rows, flt=flt))
     assert parse_filter(6, None, "plays", True, "changes", 200).turn == (6, 6)
@@ -193,9 +203,9 @@ def test_page_respects_limit_and_char_cap():
     assert more is False
     huge = [kit.row(1, "cast", card="A", reasoning="y " * 50)]
     one = project(huge, NO_NAMES, DEFAULT, reason_max=None)
-    kept, more = page(one, 10, 50)
+    kept, more = page(one, 10, 80)
     assert len([x for x in kept if not x.header]) == 1
-    assert kept[-1].text.endswith(" [cut]") and len(render(kept)) <= 50
+    assert kept[-1].text.endswith(" [cut]") and len(render(kept)) <= 80
 
 
 def test_head_tail_keeps_first_two_turns_and_newest_lines():
@@ -217,7 +227,9 @@ def test_head_tail_keeps_first_two_turns_and_newest_lines():
 
 def test_output_is_ascii_only():
     name = "Lim-D" + chr(0xFB) + "l"
-    rows = [kit.row(1, "cast", card=name, reasoning="a " + chr(0x2014) + " " + chr(0x201C) + "b")]
+    rows = [
+        kit.row(1, "cast", card=name, reasoning="a " + chr(0x2014) + " " + chr(0x201C) + "opponent")
+    ]
     out = render(_lines(rows))
     out.encode("ascii")
     assert "Lim-Dul" in out and "?" in out
@@ -229,7 +241,7 @@ def test_scrub_replaces_only_the_substring():
     lines = _lines(rows, scrub=lambda s: s.replace("deadbeef", "<redacted>"))
     action = [x for x in lines if not x.header][0].text
     assert action.split("\n")[1] == "   why: uid <redacted> here"
-    assert action.startswith("#1 T3 main1 a cast")
+    assert action.startswith("#1 T3 main1 me cast")
 
 
 def test_scrub_runs_before_the_300_char_trim():
@@ -249,11 +261,11 @@ def test_projects_a_real_record_ledger():
     from magic_cards_model_api.store import store
 
     game_id, _, _ = boot_decklist_game(
-        [("a", RED, True), ("b", GREEN, True)], seed=1, owner_user_id=None
+        [("me", RED, True), ("opponent", GREEN, True)], seed=1, owner_user_id=None
     )
     try:
-        audit.record(game_id, "note", player="b", reasoning="nothing to do")
-        audit.record(game_id, "pass_priority", player="a", reasoning="still nothing")
+        audit.record(game_id, "note", player="opponent", reasoning="nothing to do")
+        audit.record(game_id, "pass_priority", player="me", reasoning="still nothing")
         game = store.get(game_id)
         from uuid import UUID
 
@@ -264,7 +276,7 @@ def test_projects_a_real_record_ledger():
         lines = project(store.records(game_id), names, DEFAULT)
         text = render(lines)
         text.encode("ascii")
-        assert lines[-1].text.split("\n")[0].count(" a pass") == 1
+        assert lines[-1].text.split("\n")[0].count(" me pass") == 1
     finally:
         store.delete(game_id)
 
@@ -288,14 +300,11 @@ def _header() -> dict:
     return {
         "match_id": "claude-x",
         "status": "done",
-        "decks": {"a": "Red", "b": "Green"},
+        "decks": {"me": "Red", "opponent": "Green"},
         "seed": 7,
-        "seats": {
-            "a": {"model": "claude-opus-5-5", "effort": "low", "state": "stopped"},
-            "b": {"model": "claude-opus-5-5", "effort": "low", "state": "stopped"},
-        },
+        "opponent": {"model": "claude-opus-5-5", "effort": "low", "state": "stopped"},
         "elapsed_s": 12.5,
-        "result": {"winner": "a", "drawn": False, "turns": 2},
+        "result": {"winner": "me", "drawn": False, "turns": 2},
         "error": None,
     }
 
@@ -304,7 +313,9 @@ def _export_rows(reason: str = "r") -> list:
     return [
         kit.row(1, "play_land", turn=1, card="Forest", reasoning=reason),
         kit.row(2, "cast", turn=1, card="Bolt", reasoning="x"),
-        kit.row(3, "play_land", turn=2, player="b", active_player="b", card="Mountain"),
+        kit.row(
+            3, "play_land", turn=2, player="opponent", active_player="opponent", card="Mountain"
+        ),
     ]
 
 
@@ -312,8 +323,8 @@ def test_markdown_export_has_header_turn_sections_and_final_board():
     reason = "w" * 400
     text = gamelog.render_markdown(_header(), _export_rows(reason), lambda v: None, lambda s: s)
     assert text.startswith("# Claude match claude-x")
-    assert "## Turn 1 (active a)" in text
-    assert "## Turn 2 (active b)" in text
+    assert "## Turn 1 (active me)" in text
+    assert "## Turn 2 (active opponent)" in text
     assert "## Final board" in text
     assert reason in text
     assert "== T1" not in text
@@ -347,8 +358,8 @@ def test_jsonl_export_one_object_per_record():
     for line in lines:
         obj = json.loads(line)
         assert set(obj) == keys
-        assert obj["life"] == {"a": 20, "b": 14}
-    assert json.loads(lines[2])["actor"] == "b"
+        assert obj["life"] == {"me": 20, "opponent": 14}
+    assert json.loads(lines[2])["actor"] == "opponent"
     assert gamelog.render_jsonl([], lambda s: s) == ""
 
 

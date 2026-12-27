@@ -96,9 +96,8 @@ def test_baseline_is_off_by_default_and_a_flag_turns_it_on():
         SimLimits.from_env({"MTG_SIM_BASELINE_ENABLED": "maybe"})
 
 
-def test_claude_seat_defaults_and_overrides():
+def test_claude_model_allow_list_defaults_and_overrides():
     lim = SimLimits.from_env({})
-    assert (lim.claude_model, lim.claude_effort) == ("claude-opus-5-5", "low")
     assert lim.claude_models == (
         "claude-opus-5-5",
         "claude-opus-5",
@@ -106,14 +105,7 @@ def test_claude_seat_defaults_and_overrides():
         "claude-sonnet-5",
         "claude-haiku-4-5",
     )
-    lim = SimLimits.from_env(
-        {
-            "MTG_SIM_CLAUDE_MODEL": "claude-sonnet-5",
-            "MTG_SIM_CLAUDE_EFFORT": "high",
-            "MTG_SIM_CLAUDE_MODELS": "claude-sonnet-5, claude-opus-5",
-        }
-    )
-    assert (lim.claude_model, lim.claude_effort) == ("claude-sonnet-5", "high")
+    lim = SimLimits.from_env({"MTG_SIM_CLAUDE_MODELS": "claude-sonnet-5, claude-opus-5"})
     assert lim.claude_models == ("claude-sonnet-5", "claude-opus-5")
 
 

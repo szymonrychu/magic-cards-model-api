@@ -23,10 +23,13 @@ def snap(
 ) -> dict[str, Any]:
     """A snapshot in the shape `audit.record` stores."""
     return {
-        "life": {"a": life[0], "b": life[1]},
-        "hands": {"a": [f"h{i}" for i in range(hand[0])], "b": [f"h{i}" for i in range(hand[1])]},
-        "battlefield": [f"a: Land {i}" for i in range(board[0])]
-        + [f"b: Land {i}" for i in range(board[1])],
+        "life": {"me": life[0], "opponent": life[1]},
+        "hands": {
+            "me": [f"h{i}" for i in range(hand[0])],
+            "opponent": [f"h{i}" for i in range(hand[1])],
+        },
+        "battlefield": [f"me: Land {i}" for i in range(board[0])]
+        + [f"opponent: Land {i}" for i in range(board[1])],
         "stack": list(stack),
     }
 
@@ -37,11 +40,11 @@ def row(
     *,
     turn: int | None = 3,
     step: str | None = "precombat_main",
-    player: str | None = "a",
+    player: str | None = "me",
     reasoning: str | None = None,
     allowed: bool = True,
     snapshot: dict[str, Any] | None = None,
-    active_player: str | None = "a",
+    active_player: str | None = "me",
     phase: str | None = "main",
     **detail: Any,
 ) -> dict[str, Any]:
@@ -75,7 +78,7 @@ def ledger(turns: int, per_turn: int, *, start_seq: int = 1) -> list[dict[str, A
     seq = start_seq
     for turn in range(1, turns + 1):
         for i in range(per_turn):
-            seat = "a" if i % 2 == 0 else "b"
+            seat = "me" if i % 2 == 0 else "opponent"
             rows.append(
                 row(
                     seq,
@@ -91,6 +94,9 @@ def ledger(turns: int, per_turn: int, *, start_seq: int = 1) -> list[dict[str, A
 
 
 class FakeRegistry:
+    def start_session(self, **kw: Any) -> dict[str, Any]:
+        return self.start(**kw)
+
     """Stands in for `ai_seat.registry`: records start/stop, answers a seat state."""
 
     def __init__(self) -> None:
@@ -109,14 +115,14 @@ class FakeRegistry:
             return {"uid": kw["uid"], "mechanism": "fallback", "reason": f"job {kw['uid']} refused"}
         return {
             "uid": kw["uid"],
-            "mechanism": "kubernetes",
+            "mechanism": "session",
             "state": "pending",
             "job": f"mtg-seat-{kw['game_id'][:8]}-{kw['uid'][:8]}",
         }
 
     def status(self, uid: str) -> dict[str, Any]:
         state = self.states.get(self.players.get(uid, ""), self.state)
-        return {"uid": uid, "mechanism": "kubernetes", "state": state, "job": uid}
+        return {"uid": uid, "mechanism": "session", "state": state, "job": uid}
 
     def stop(self, uid: str) -> bool:
         self.stopped.append(uid)
@@ -134,16 +140,22 @@ class Clock:
 @pytest.fixture
 def fake_registry(monkeypatch):
     from magic_cards_model_api import ai_pregame, ai_seat
+    from magic_cards_model_api.sim import claude
 
     fake = FakeRegistry()
+    monkeypatch.setenv("SESSION_OPERATOR_URL", "http://operator.invalid")
+    monkeypatch.setenv("SEAT_MCP_TOKEN", "seat-test-token")
     monkeypatch.setattr(ai_seat, "registry", fake)
-    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "kubernetes")
+    monkeypatch.setattr(ai_seat, "ai_seat_mode", lambda: "session")
     monkeypatch.setattr(
         ai_pregame,
         "start",
         lambda game_id, players: fake.pregame.append(("start", game_id, tuple(players))),
     )
     monkeypatch.setattr(ai_pregame, "stop", lambda game_id: fake.pregame.append(("stop", game_id)))
+    # The game rests on the opponent, so the stall watchdog applies (the caller's own stall:
+    # test_sim_match_caller.py).
+    monkeypatch.setattr(claude, "_to_move", lambda game_id: "rival")
     return fake
 
 
@@ -174,17 +186,20 @@ def _game_id(manager, match_id: str) -> str:
     return manager._matches[match_id].game_id
 
 
+_PLAYERS = {"me": "caller", "opponent": "rival"}
+
+
 def _end_game(game_id: str, loser: str) -> None:
     from magic_cards_model_api.store import store
 
     game = store.get(game_id)
-    game.concede(loser, by=loser)
+    game.concede(_PLAYERS.get(loser, loser), by=_PLAYERS.get(loser, loser))
     store.replace(game_id, game)
 
 
 def _finish(manager, match_id: str) -> None:
     """End a test match through the engine and let the reaper clean it up."""
-    _end_game(_game_id(manager, match_id), "b")
+    _end_game(_game_id(manager, match_id), "opponent")
     manager.reap()
     assert manager.status(match_id)["status"] == "done"
 
@@ -195,9 +210,9 @@ def _put_row(match_id: str, status: str, started, finished=None, **kw):
     row = {
         "match_id": match_id,
         "game_id": None,
-        "decks": {"a": "Red", "b": "Green"},
+        "decks": {"me": "Red", "opponent": "Green"},
         "seed": 7,
-        "seats": {"a": dict(OPUS_LOW), "b": dict(OPUS_LOW)},
+        "seats": {"opponent": dict(OPUS_LOW)},
         "status": status,
         "error": None,
         "result": None,

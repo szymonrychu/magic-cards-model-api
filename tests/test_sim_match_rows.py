@@ -71,11 +71,11 @@ def _row(
     row: dict[str, Any] = {
         "match_id": match_id,
         "game_id": None,
-        "decks": {"a": ["Island"], "b": ["Mountain"]},
+        "decks": {"me": ["Island"], "opponent": ["Mountain"]},
         "seed": 7,
         "seats": {
-            "a": {"model": "sonnet", "effort": "low"},
-            "b": {"model": "opus", "effort": "high"},
+            "me": {"model": "sonnet", "effort": "low"},
+            "opponent": {"model": "opus", "effort": "high"},
         },
         "status": status,
         "error": None,
@@ -107,7 +107,7 @@ def test_put_then_get_round_trips_every_column(repo: GameRepository) -> None:
         game_id="g-1",
         seed=2**40,
         error="boom",
-        result={"winner": "a", "turns": 9},
+        result={"winner": "me", "turns": 9},
         last_seq=42,
         last_progress_at=_NOW + timedelta(minutes=4),
         stalled_reason="no record for 900 s",
@@ -138,11 +138,11 @@ def test_returned_rows_are_copies(repo: GameRepository) -> None:
     first = repo.get_sim_claude_match("m1")
     assert first is not None
     first["status"] = "failed"
-    first["decks"]["a"].append("Swamp")
+    first["decks"]["me"].append("Swamp")
     again = repo.get_sim_claude_match("m1")
     assert again is not None
     assert again["status"] == "running"
-    assert again["decks"]["a"] == ["Island"]
+    assert again["decks"]["me"] == ["Island"]
 
 
 def test_fail_live_marks_starting_running_and_stalled_failed(repo: GameRepository) -> None:
