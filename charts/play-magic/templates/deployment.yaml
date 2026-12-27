@@ -54,16 +54,28 @@ spec:
             {{- with .Values.sessionSeats }}
             {{- if .enabled }}
             {{- if .lobby }}
+            {{- $default := first .seats }}
             {{- $env = list }}
             {{- range $.Values.env }}
-            {{- if ne .name "AI_SEAT_MODE" }}{{ $env = append $env . }}{{ end }}
+            {{- if not (has .name (list "AI_SEAT_MODE" "AGENT_DEFAULT_MODEL" "AGENT_DEFAULT_EFFORT")) }}{{ $env = append $env . }}{{ end }}
             {{- end }}
-            {{- $env = append $env (dict "name" "AI_SEAT_MODE" "value" "session") }}
+            {{- $env = concat $env (list
+                  (dict "name" "AI_SEAT_MODE" "value" "session")
+                  (dict "name" "AGENT_DEFAULT_MODEL" "value" $default.model)
+                  (dict "name" "AGENT_DEFAULT_EFFORT" "value" $default.effort)) }}
+            {{- end }}
+            {{- $pools := list }}
+            {{- range .seats }}
+            {{- $pools = append $pools (printf "%s/%s=play-magic-%s-%s" .model .effort .model .effort) }}
             {{- end }}
             {{- $env = concat $env (list
                   (dict "name" "SESSION_OPERATOR_URL" "value" .operatorUrl)
+                  (dict "name" "SESSION_NAMESPACE" "value" .poolNamespace)
+                  (dict "name" "SEAT_POOLS" "value" (join "," $pools))
                   (dict "name" "SEAT_MCP_TOKEN" "valueFrom" (dict "secretKeyRef" .mcpTokenSecret))
-                  (dict "name" "GH_PAT" "valueFrom" (dict "secretKeyRef" .guidesTokenSecret))) }}
+                  (dict "name" "GUIDES_REPO" "value" (printf "https://github.com/%s.git" .guides.repo))
+                  (dict "name" "GUIDES_PATH" "value" .guides.path)
+                  (dict "name" "GH_PAT" "valueFrom" (dict "secretKeyRef" .guides.tokenSecret))) }}
             {{- end }}
             {{- end }}
             {{- tpl (toYaml $env) . | nindent 12 }}
