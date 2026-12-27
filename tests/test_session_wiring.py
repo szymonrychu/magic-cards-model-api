@@ -3,11 +3,13 @@ game, the guides clone, and what a simulator caller never sees."""
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -213,7 +215,17 @@ def test_a_failed_guides_update_keeps_the_old_copy_and_logs_no_token(
             )
 
     subprocess.run(["git", "init", "-q", str(source)], check=True)
-    monkeypatch.setenv("GH_PAT", "guides-secret-token")
+    # The Secret holds it with a trailing newline, which must not reach the header.
+    monkeypatch.setenv("GH_PAT", "guides-secret-token\n")
+    sent: list[str] = []
+    run = subprocess.run
+
+    def spy(command: list[str], **kwargs: Any) -> Any:
+        if header := kwargs.get("env", {}).get("GIT_CONFIG_VALUE_0"):
+            sent.append(base64.b64decode(header.split()[-1]).decode())
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy)
     monkeypatch.setenv("GUIDES_REPO", f"file://{source}")
     monkeypatch.setenv("GUIDES_PATH", "mtg-decks")
     monkeypatch.setenv("GUIDES_ROOT", str(clone))
@@ -229,6 +241,7 @@ def test_a_failed_guides_update_keeps_the_old_copy_and_logs_no_token(
         seat_brief.clone_guides()
     assert copy.read_text() == "two"
     assert "update failed" in caplog.text and "guides-secret-token" not in caplog.text
+    assert set(sent) == {"x-access-token:guides-secret-token"}
 
 
 def test_a_sim_caller_sees_the_opponents_script_rows_only_after_the_match(

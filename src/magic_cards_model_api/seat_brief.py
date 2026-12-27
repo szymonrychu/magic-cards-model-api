@@ -45,7 +45,7 @@ def clone_guides() -> None:
     call; a failed update keeps the old copy. Never raises: a seat without one plays from its
     decklist. The token goes to git through the environment only, and nothing git says is
     logged."""
-    token, root = os.environ.get("GH_PAT"), guides_root()
+    token, root = (os.environ.get("GH_PAT") or "").strip(), guides_root()
     cloned = (root / ".git").is_dir()
     if not token or (not cloned and (decks_root() / "decks").is_dir()):
         return
