@@ -45,7 +45,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -69,7 +69,7 @@ ME, OPPONENT = "me", "opponent"  # what the simulator's answers call the two sea
 #: Their player names inside the game: neither is a word a seat means "myself" or "the other" by.
 CALLER, RIVAL = "caller", "rival"
 _WORDS = {CALLER: ME, RIVAL: OPPONENT}
-EXPECTED_MINUTES = "33-55 per game"
+EXPECTED_MINUTES = "10-20 per game"
 NEXT_HINT = (
     "brief one subagent with match_id, player_uid and your analysis and let it play that seat"
     " over mtg-sim-play; do not play it yourself. When it is done, call"
@@ -887,6 +887,8 @@ class ClaudeMatchManager:
         if ledger is None:
             return []
         rows, baseline, names = ledger
+        if not blind:
+            flt = replace(flt, refused=True)
         return gamelog.project(
             rows, names, flt, baseline=baseline, scrub=ClaudeMatchManager._scrubber(secrets)
         )
@@ -941,7 +943,17 @@ class ClaudeMatchManager:
             return getattr(found, "name", None)
 
         if not blind:
-            return _labelled(rows), _relabel(baseline), names
+            recorded: dict[str, str] | None = None
+
+            def final_names(value: str) -> str | None:
+                nonlocal recorded
+                if name := names(value):
+                    return name
+                if recorded is None:
+                    recorded = _recorded_names(game_id)
+                return recorded.get(value)
+
+            return _labelled(rows), _relabel(baseline), final_names
         rows = [
             {**row, "payload": payload}
             for row in rows
@@ -1293,6 +1305,19 @@ def _relabel(value: Any) -> Any:
 
 
 _SEAT_MENTION = re.compile(rf"(^|-> )({CALLER}|{RIVAL})(?=:| \(|$)")
+
+
+def _recorded_names(game_id: str) -> dict[str, str]:
+    """The card names `audit.record` kept beside a simulator game's rows: the final game no
+    longer holds the loser's cards from the table, the stack and exile (CR 800.4a)."""
+    from magic_cards_model_api.store import store
+
+    try:
+        rows = store.records(game_id)
+    except Exception as exc:  # noqa: BLE001 - the log stands, those cards read "card"
+        logger.warning("claude sim recorded names read failed (%s)", type(exc).__name__)
+        return {}
+    return {k: v for row in rows for k, v in (row["payload"].get("card_names") or {}).items()}
 
 
 def _labelled(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
