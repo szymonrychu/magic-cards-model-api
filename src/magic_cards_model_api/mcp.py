@@ -1383,6 +1383,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         result["auto_answered"] = entries
         if not seatkit.answered_cleanly(entries):
             return result
+        result.pop("in_flight_action", None)  # the decision it stood on is answered
         result["state"] = fresh
         result["held_priority"] = seatkit.holds_priority(fresh, seat.player)
         result["wake_reason"] = (

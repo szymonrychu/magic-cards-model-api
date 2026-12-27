@@ -238,5 +238,6 @@ def test_declaring_no_blocker_waits_for_the_next_decision(client, game, monkeypa
     answer = json.loads(text)
     forced = [entry["kind"] for entry in answer.get("auto_answered") or []]
     assert forced == (["declare_blockers"] if tool == "pass" else [])
+    assert "in_flight_action" not in answer
     assert answer["wake_reason"].startswith("you have priority")
     assert looks == [NOTHING_NEW_YET, answer["wake_reason"]]

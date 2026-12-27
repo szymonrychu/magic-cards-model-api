@@ -319,7 +319,7 @@ def test_pair_handover_stops_both_player_agents_before_the_work_starts(channel):
 def test_pair_turn_zero_references_the_seat_player_loop_rather_than_duplicating_it(channel):
     text = turn_zero(_assignment(), GAME_PATH, BRIEFING, channel=channel)
     assert "## The loop" not in text
-    assert "Your steady state is two tool calls" not in text
+    assert "Your steady state is one committing call" not in text
     assert "carries the decision loop" in _flat(text)
     assert "plays a whole priority window" in _flat(text)
 
