@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -87,3 +88,42 @@ def test_a_public_copy_says_nothing_about_a_second_one_foretold() -> None:
     for redact in (visibility.redact_log_entry, visibility.redact_blind_log_entry):
         assert redact(entry, "caller")["detail"]["card"] == "<hidden>"
         assert redact(entry, "rival")["detail"]["card"] == name
+
+
+def test_a_morph_under_its_cast_trigger_is_masked_despite_a_public_copy() -> None:
+    name = "Brine Elemental"
+    entry: dict[str, Any] = row(
+        1,
+        "cast",
+        player="rival",
+        card=name,
+        snapshot={
+            "graveyards": {"rival": [name]},
+            "stack": [
+                {"name": "", "kind": "spell"},
+                {"name": "Beast Whisperer", "kind": "ability"},
+            ],
+            "face_down": [{"zone": "stack", "index": 0, "lookers": ["rival"], "name": name}],
+        },
+    )["payload"]
+
+    for redact in (visibility.redact_log_entry, visibility.redact_blind_log_entry):
+        assert redact(entry, "caller")["detail"]["card"] == "<hidden>"
+        assert redact(entry, "rival")["detail"]["card"] == name
+
+
+def test_the_id_check_stands_while_the_other_seat_is_deciding(
+    client: TestClient, game_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    card_id, _ = _exile_face_down(game_id, "rival")
+    pending = SimpleNamespace(decision=SimpleNamespace(player="rival", cards=()))
+    monkeypatch.setattr(store, "paused_command", lambda _game: (None, (), pending))
+    uid = next(u for u, p in store.seat_uids(game_id).items() if p == "caller")
+
+    answer = client.post(
+        f"/api/games/{game_id}/advice",
+        params={"uid": uid},
+        json={"player": "caller", "body": {"card_id": card_id}},
+    )
+
+    assert UNSEEN in answer.text

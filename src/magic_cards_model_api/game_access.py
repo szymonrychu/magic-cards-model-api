@@ -504,6 +504,7 @@ OWN_PLAYER_ROUTES = frozenset({_MINT_ROUTE, _PLAYS_OUTCOME_ROUTE})
 #: Body and path fields naming the card a request acts with, rather than one it points at.
 _SUBJECT_FIELDS = frozenset({"card", "card_id"})
 UNSEEN_CARD = "no card you can see has that id"
+_DECIDE_ROUTE = "/api/games/{game_id}/decide"
 #: Routes that refuse another player's name themselves, before they look at any card.
 _OWN_IDENTITY_ROUTES = frozenset(
     f"/api/games/{{game_id}}/{rest}"
@@ -528,6 +529,7 @@ def _refs(value: Any, subject: bool = False) -> Iterator[tuple[str, bool]]:
             yield from _refs(item, subject)
     elif isinstance(value, dict):
         for key, item in value.items():
+            yield key, False
             yield from _refs(item, key in _SUBJECT_FIELDS)
 
 
@@ -605,12 +607,13 @@ async def _unseen_card(request: Request, game_id: str) -> str | None:
         return None
     control = player_control.controllers(game)
     seats = {seat} | {player for player, who in control.items() if who == seat}
+    template = _route_template(request)
     player = body.get("player")
+    if isinstance(player, str) and player not in seats and template in _OWN_IDENTITY_ROUTES:
+        return None
+    # Answering another seat's question is refused before any card is looked at.
     paused = store.paused_command(game_id)
-    someone_else = (isinstance(player, str) and player not in seats) or (
-        paused is not None and paused[2].decision.player not in seats
-    )
-    if someone_else and _route_template(request) in _OWN_IDENTITY_ROUTES:
+    if template == _DECIDE_ROUTE and paused and paused[2].decision.player not in seats:
         return None
     for card, subject in doubtful:
         if card is None or not _may_name(game, game_id, card, seats, subject):
