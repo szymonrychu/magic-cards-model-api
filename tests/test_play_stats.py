@@ -511,6 +511,18 @@ def test_manual_calls_ignores_other_seats_and_non_action_rows():
     assert result["script_actions"] == 0
 
 
+def test_script_coverage_counts_one_seats_manual_and_script_moves():
+    records = [
+        move(1, "cast"),
+        script_driven_move(2),
+        move(3, "activate", allowed=False),
+        move(4, "cast", seat="bob"),
+        move(5, "decide", allowed=None),
+    ]
+
+    assert stats.script_coverage(records, SEAT) == (2, 1)
+
+
 def test_script_driven_public_helper_reads_the_run_window_too():
     records = [
         started(1, "fetch-shock", "run-a"),

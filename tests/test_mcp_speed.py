@@ -187,6 +187,23 @@ def test_every_call_logs_its_server_time_and_the_gap_before_it(client, game, mon
     assert len(timed) == 2, lines
     assert "name=battlefield_state" in timed[0] and "server_ms=" in timed[0]
     assert "gap_ms=" in timed[1] and "gap_ms=-" not in timed[1], timed[1]
+    assert timed[0].endswith("woke=- waited_ms=0"), timed[0]
+
+
+def test_a_decision_wake_logs_its_code_and_no_card_name(client, game, monkeypatch, caplog):
+    seats, uids = wired(client, monkeypatch, game)
+    server = mcp.build_server(seats)
+    real = mcp.seatkit.wait_and_arm
+
+    def woken_by_a_decision(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        reason = "a decision is waiting for you: choose a target for Lightning Bolt"
+        return {**real(*args, **kwargs), "wake_reason": reason}
+
+    monkeypatch.setattr(mcp.seatkit, "wait_and_arm", woken_by_a_decision)
+    with caplog.at_level(logging.INFO, logger="mcm.mcp"):
+        call_tool(server, "wait_for_priority", {"player_uid": uids["alice"]})
+    (line,) = [r.getMessage() for r in caplog.records if r.getMessage().startswith("tool ")]
+    assert "woke=decision waited_ms=0" in line and "Lightning" not in line, line
 
 
 class _PostCountingClient(TestClient):

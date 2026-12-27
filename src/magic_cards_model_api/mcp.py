@@ -267,6 +267,9 @@ def _guarded(seats: Seats):
             baton = str(kwargs.get("baton") or "")
             _CALL.background = None
             _CALL.auto_answered = 0
+            _CALL.started = started
+            _CALL.woke = "-"
+            _CALL.waited_ms = 0
             _CALL.flight = None
             _CALL.seat = None
             _CALL.closes_pregame = False
@@ -499,14 +502,43 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
     gap = "-" if previous is None else str(round((started - previous) * 1000))
     returned[uid] = now
     logger.info(
-        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s",
+        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s"
+        " woke=%s waited_ms=%d",
         name,
         uid[:8],
         round((now - started) * 1000),
         gap,
         getattr(_CALL, "auto_answered", 0),
         getattr(_CALL, "holder", "-"),
+        getattr(_CALL, "woke", "-"),
+        getattr(_CALL, "waited_ms", 0),
     )
+
+
+def _wake_code(reason: str) -> str:
+    """A wake or stop reason as one fixed word for the timing line - never the
+    text itself, which can name cards (hidden information). First match wins."""
+    idle_notes = ("this call is not waiting for it", "this call waited about")
+    if any(note in reason for note in (*idle_notes, "waiting for your priority at")):
+        return "idle"
+    for code, prefixes in (
+        ("idle", (seatkit.NOTHING_NEW_YET,)),
+        ("game_gone", (seatkit.GAME_GONE,)),
+        ("interrupted", (seatkit.WAIT_INTERRUPTED,)),
+        ("unknown_outcome", (seatkit.UNKNOWN_OUTCOME,)),
+        ("refused", ("refused", "a pass was refused", "declaring nobody was refused")),
+        ("game_over", ("game over",)),
+        ("pregame", ("the game is waiting on your", "it is your turn to take", "the game has not")),
+        ("decision", ("a decision is", "it is your declare-attackers", "you are being attacked")),
+        ("priority", ("you have priority", "the stack is", "reached ", "something new went")),
+        ("priority", ("nobody gets priority",)),
+    ):
+        if reason.startswith(prefixes):
+            return code
+    # Reasons that lead with what the action did and end with what to do next.
+    if "answer it with decide()" in reason:
+        return "decision"
+    return "game_over" if "the game is over" in reason else "other"
 
 
 def _resume_input_required(seats: Seats, player_uid: str, echoed: str) -> str | InputRequiredResult:
@@ -704,6 +736,15 @@ _READ_THE_BOARD_WITH = (
 
 
 logger = logging.getLogger("mcm.mcp")
+# The API process sets no handler, so INFO would never reach the pod log. Only
+# the timing line is let through: the other INFO lines here carry seat uids.
+if not logger.handlers:
+    _handler = logging.StreamHandler(sys.stderr)
+    _handler.addFilter(
+        lambda r: r.levelno >= logging.WARNING or str(r.msg).startswith("tool name=")
+    )
+    logger.addHandler(_handler)
+logger.setLevel(logging.INFO)
 
 #: How many bytes the battlefield digest may take before the WHOLE thing is
 #: replaced by a pointer at `battlefield_state`. At the measured ~62 bytes a
@@ -1270,6 +1311,9 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             pending = payload.get("pending_decision")
             sort_keys = True
         _CALL.auto_answered = _count_auto_answered(answer)
+        reason = answer.get("wake_reason") or answer.get("stopped_because")
+        if reason:
+            _CALL.woke = _wake_code(str(reason))
         modern = protocol_version is None or protocol_version in MODERN_PROTOCOL_VERSIONS
         if decision_is_mine(pending, state_view, seat.player) and modern:
             # Round 1 of `INPUT_REQUIRED_MAX_ROUNDS`; `_resume_input_required`

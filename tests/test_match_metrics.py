@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 import pytest
+from test_container_logging import capturing
 
 from magic_cards_model_api import ai_seat, match_metrics
 from magic_cards_model_api.agent_settings import AgentSettings
@@ -227,6 +228,16 @@ def test_game_end_through_the_app_observes_once(client, game, clock: Clock) -> N
     # a refused call on the finished game must not observe again
     client.post(f"/api/games/{game}/actions/concede", json={"player": "bob"})
     assert count("pvai", "wrapper") == before + 1
+
+
+def test_game_end_logs_script_coverage_once_per_player(client, game) -> None:
+    with capturing("mcm.audit") as printed:
+        for _ in range(2):  # the second concede is refused and must log nothing
+            client.post(f"/api/games/{game}/actions/concede", json={"player": "bob"})
+    lines = [r.getMessage() for r in printed.records]
+    coverage = [line for line in lines if line.startswith("script coverage ")]
+    assert [line.split()[3] for line in coverage] == ["seat=alice", "seat=bob"], coverage
+    assert all("script_moves=0 manual_moves=" in line for line in coverage), coverage
 
 
 def test_metrics_route_exposes_the_series(client) -> None:

@@ -78,6 +78,7 @@ from .playscripts.report import (
     offer_table,
     script_run_table,
 )
+from .playscripts.stats import script_coverage
 from .repository import RECENT_RECORDS_WINDOW, ArchivedGame, GameUnloadable
 from .repository_postgres import VersionConflict
 from .schemas import (
@@ -1139,6 +1140,20 @@ def _record_game_over(game_id: str, game: Game) -> None:
         drawn=game.drawn,
         note=(f"{game.winner} wins" if game.winner else "the game is a draw"),
     )
+    try:
+        entries = audit.entries(game_id)
+        for player in game.players:
+            manual, script = script_coverage(entries, player.username)
+            # On `mcm.audit`'s logger, the one this process gives a handler.
+            audit.logger.info(
+                "script coverage game=%s seat=%s script_moves=%d manual_moves=%d",
+                game_id,
+                player.username,
+                script,
+                manual,
+            )
+    except Exception:  # a log line must never fail the final move
+        logger.warning("script coverage for game %s failed", game_id, exc_info=True)
     lobby.retire_game(game_id)
 
 
