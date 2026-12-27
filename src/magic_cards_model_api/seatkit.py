@@ -2548,6 +2548,10 @@ class Seats:
         self.advice_drafts: dict[str, Any] = {}
         #: uid -> the board its buddy was last sent (`advisor_view`).
         self.advisor_views: dict[str, Any] = {}
+        #: uid -> how often its buddy's wait was superseded (`begin_wait`, `forget_board`):
+        #: a wait holding an older number has no reader left.
+        self._wait_generations: dict[str, int] = {}
+        self._wait_lock = threading.Lock()
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
         #: fix 5) - shared by reference the same way `advice_drafts` is, for
         #: the same reason: two sync MCP tool calls for the same advisor each
@@ -2662,8 +2666,34 @@ class Seats:
 
     def forget_board(self, uid: str) -> None:
         """A buddy that lost its board: its next wait wakes and sends the whole one."""
-        self.advisor_views.pop(uid, None)
-        self._wake_signatures.pop(uid, None)
+        with self._wait_lock:
+            self._wait_generations[uid] = self._wait_generations.get(uid, 0) + 1
+            self.advisor_views.pop(uid, None)
+            self._wake_signatures.pop(uid, None)
+
+    def begin_wait(self, seat: Seat) -> int:
+        """A buddy's new wait, superseding any older one. `seat` gets a private
+        watermark, which only `end_wait` keeps."""
+        with self._wait_lock:
+            generation = self._wait_generations.get(seat.uid, 0) + 1
+            self._wait_generations[seat.uid] = generation
+            seat._wake_signatures = dict(self._wake_signatures)
+        return generation
+
+    def wait_is_stale(self, uid: str, generation: int) -> bool:
+        return self._wait_generations.get(uid) != generation
+
+    def end_wait(self, seat: Seat, generation: int, views: dict[str, Any]) -> bool:
+        """Keep what a buddy's wait saw and sent, unless it was superseded."""
+        uid = seat.uid
+        with self._wait_lock:
+            if self.wait_is_stale(uid, generation):
+                return False
+            if uid in seat._wake_signatures:
+                self._wake_signatures[uid] = seat._wake_signatures[uid]
+            if uid in views:
+                self.advisor_views[uid] = views[uid]
+        return True
 
     def _lookup(self, uid: str) -> tuple[str, str, str] | None:
         """`(player, role, game_id)` for `uid` from `GET /api/seats/{uid}`,
@@ -3294,6 +3324,12 @@ def block_until_wake(
         state = seat.fetch_state()
         if game_gone(seat):
             return {"state": state, "wake_reason": GAME_GONE, "recent_log": seat.recent_log()}
+        if should_stop is not None and should_stop():
+            return {
+                "state": state,
+                "wake_reason": WAIT_INTERRUPTED,
+                "recent_log": seat.recent_log(),
+            }
         if answered is not None:
             # A decision with one legal answer is answered here and never
             # wakes the seat (`auto_answer_forced`); `answered` collects them.
@@ -3336,12 +3372,6 @@ def block_until_wake(
             return {
                 "state": state,
                 "wake_reason": reason or NOTHING_NEW_YET,
-                "recent_log": seat.recent_log(),
-            }
-        if should_stop is not None and should_stop():
-            return {
-                "state": state,
-                "wake_reason": WAIT_INTERRUPTED,
                 "recent_log": seat.recent_log(),
             }
         time.sleep(min(WAIT_POLL_SECONDS, remaining))
@@ -3545,9 +3575,14 @@ def wait_and_arm(
             woken["armed_refusal"] = problem
             return woken
 
+    judged_board: dict[str, Any] | None = None
+
     def armed_applies(state: dict[str, Any]) -> bool:
-        if not _arming_moment(state, seat.player):
+        nonlocal judged_board
+        # A step-only change wakes nobody, so the same board comes back every poll.
+        if not _arming_moment(state, seat.player) or board_signature(state) == judged_board:
             return False
+        judged_board = board_signature(state)
         try:
             judged = _judge_armed_scripts(
                 seat,

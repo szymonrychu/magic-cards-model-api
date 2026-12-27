@@ -4,6 +4,8 @@ step or priority change wakes nobody, and a turn's later waits carry only change
 from __future__ import annotations
 
 import json
+import threading
+import time
 from contextvars import copy_context
 
 import httpx
@@ -220,3 +222,91 @@ def test_an_interrupted_wait_does_not_move_what_the_buddy_was_sent(
     later = wait(server, uid)
 
     assert [card["name"] for card in later["battlefield_changed"]] == ["Forest"]
+
+
+def start_wait(server, uid: str, seats) -> tuple[threading.Thread, list]:
+    """A wait left in flight, returned once it holds the uid's lock."""
+    answers: list = []
+    arguments = {"player_uid": uid, "max_seconds": 20}
+    thread = threading.Thread(
+        target=lambda: answers.append(
+            json.loads(tool_text(server, "wait_for_priority", arguments))
+        ),
+        daemon=True,
+    )
+    thread.start()
+    deadline = time.monotonic() + 10
+    while seats.baton.in_flight(uid) is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return thread, answers
+
+
+@pytest.mark.parametrize("loses_board", ["new_wait", "new_session"])
+def test_a_wait_nobody_reads_ends_and_takes_nothing_with_it(
+    client: TestClient, game: str, wired: None, loses_board: str
+) -> None:
+    uid = advisor_uid(game)
+    seats = seats_for(game)
+    server = build_server(seats)
+    wait(server, uid)
+    thread, answers = start_wait(server, uid, seats)
+
+    if loses_board == "new_wait":
+        assert wait(server, uid)["wake_reason"] == seatkit.NOTHING_NEW_YET
+    else:
+        seats.forget_board(uid)
+    thread.join(10)
+
+    assert answers == [{"wake_reason": seatkit.WAIT_INTERRUPTED}]
+
+
+def test_a_wait_superseded_after_it_woke_keeps_the_change_for_the_next(
+    client: TestClient, game: str, wired: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = advisor_uid(game)
+    seats = seats_for(game)
+    server = build_server(seats)
+    wait(server, uid)
+    add_card(client, game, "Forest", "alice", "battlefield")
+    with monkeypatch.context() as late:
+        read = seatkit.available_actions
+
+        def superseded(seat, state):
+            seats.begin_wait(seats.seat_for(uid))
+            return read(seat, state)
+
+        late.setattr(seatkit, "available_actions", superseded)
+        assert wait(server, uid) == {"wake_reason": seatkit.WAIT_INTERRUPTED}
+
+    later = wait(server, uid)
+
+    assert [card["name"] for card in later["battlefield_changed"]] == ["Forest"]
+
+
+def test_a_stopped_wait_does_not_wake(client: TestClient, game: str, wired: None) -> None:
+    uid = advisor_uid(game)
+    seat = seats_for(game).seat_for(uid)
+
+    woken = seatkit.block_until_wake(seat, None, should_stop=lambda: True)
+
+    assert woken["wake_reason"] == seatkit.WAIT_INTERRUPTED
+
+
+def test_an_armed_script_is_judged_once_for_a_board(
+    client: TestClient, game: str, wired: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = advisor_uid(game)
+    server = mcp_server(game)
+    force_turn_position(game, Step.UPKEEP, "alice")
+    wait(server, uid)
+    force_turn_position(game, Step.DRAW, "alice")
+    judged: list = []
+    monkeypatch.setattr(seatkit, "_judge_armed_scripts", lambda *a, **k: judged.append(1))
+
+    tool_text(
+        server,
+        "wait_for_priority",
+        {"player_uid": uid, "max_seconds": 2.5, "arm": ["drop"], "arm_reasoning": "late"},
+    )
+
+    assert len(judged) == 1

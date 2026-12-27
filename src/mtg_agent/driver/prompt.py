@@ -2073,7 +2073,8 @@ game for them, so propose honestly.
    matchup. You are expected to arrive at your first piece of advice already
    knowing what {assignment.player}'s deck is trying to do.
 3. Call `battlefield_state` with your uid alone, now and again whenever your
-   context was compacted: later answers carry only changes to that board.
+   context was compacted: the next wait then sends the whole board again
+   (`board_form: full`), and only the later waits of that turn carry changes.
 4. Only then call `wait_for_priority`.
 
 ## The tools you read the game with
