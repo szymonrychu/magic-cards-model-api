@@ -774,16 +774,26 @@ def redact_snapshot(snapshot: dict[str, Any], viewer: str) -> dict[str, Any]:
     return snapshot
 
 
-def _went_face_down(entry: dict[str, Any]) -> bool:
-    """Whether the card this row names is the object it put face down: a foretell, or a cast
-    whose spell, the top of the stack, is face down. Another copy shown elsewhere says nothing
-    about this one."""
+def _went_face_down(entry: dict[str, Any], viewer: Viewer) -> bool:
+    """Whether the card this row names is the object it put face down, out of `viewer`'s sight:
+    a foretell, or a cast whose spell (the topmost one, under any cast trigger) is face down.
+    Another copy shown elsewhere says nothing about this one."""
     if entry.get("action") == "foretell":
         return True
+    if entry.get("action") != "cast":
+        return False
     snapshot = entry.get("snapshot") or {}
-    top = len(snapshot.get("stack") or []) - 1
-    return entry.get("action") == "cast" and any(
-        face["zone"] == "stack" and face["index"] == top for face in snapshot.get("face_down", [])
+    spell = next(
+        (
+            index
+            for index, item in reversed(list(enumerate(snapshot.get("stack") or [])))
+            if item.get("kind") == "spell"
+        ),
+        None,
+    )
+    return any(
+        face["zone"] == "stack" and face["index"] == spell and viewer not in face["lookers"]
+        for face in snapshot.get("face_down", [])
     )
 
 
@@ -948,7 +958,7 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
         entry["reasoning"] = None
         if entry.get("action") in (PLAN_ACTION, ADVICE_ACTION):
             entry["detail"] = {"player": detail_player} if detail_player else {}
-    if not own and _went_face_down(entry) and "card" in (entry.get("detail") or {}):
+    if not own and _went_face_down(entry, viewer) and "card" in (entry.get("detail") or {}):
         entry["detail"] = {**entry["detail"], "card": _HIDDEN}
     detail_notices = (entry.get("detail") or {}).get("notices")
     if detail_notices:
