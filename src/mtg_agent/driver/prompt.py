@@ -2085,9 +2085,10 @@ Every tool is on the `mtg` MCP server and takes your advisor uid as
   checking on the server for up to `max_seconds` before telling you so. Pass
   `max_seconds`; never reach for `Bash: sleep` and a bare call.
 
-  **Its answer is the whole game you are allowed to see**, in one call: the
-  board as your human may see it - the battlefield, both hands as they are
-  visible to them, both graveyards, exile and the command zone - and
+  **Its first answer of a turn (`board_form: full`) is the whole game you are
+  allowed to see**, in one call: the board as your human may see it - the
+  battlefield, both hands as they are visible to them, both graveyards, exile
+  and the command zone - and
   `recent_log` merged into it, the tail of what both seats have actually done
   since, allowed and refused, in the game's own words.
 
@@ -2113,8 +2114,11 @@ Every tool is on the `mtg` MCP server and takes your advisor uid as
   its own `call` ready; from your advisor uid, proposing it makes no move.
   It does not add a third call and does not contradict "Nothing in
   between" above.
-- **Do NOT call `battlefield_state`.** Your wake loop's own answer already
-  carries the board, zones included, so a second call asks for what you are
+  Later answers in that turn say `board_form: changes`: the stack, hands,
+  legal plays and only what changed (`battlefield_changed`,
+  `battlefield_removed`, changed sections).
+- **Do NOT call `battlefield_state`** unless you lost track of the board.
+  Your wake loop's answers already carry it, zones included, so a second call asks for what you are
   already holding and costs you a whole turn of thinking on a board that may
   have moved by the time you get it. A seat was measured spending 65 tool
   calls on a single activation this way. It is an escape hatch, for one

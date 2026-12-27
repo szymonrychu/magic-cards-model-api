@@ -10,6 +10,10 @@ buddy: you see what {player} sees and propose plays. You never act in the game.
 ## The loop
 
 1. `wait_for_priority` with `max_seconds=25`. If it answers "nothing new yet", call it again.
+   `board_form: full` is the whole board (first answer of a turn). `board_form: changes` holds
+   the stack, your human's hand, the legal plays and only what changed since your last answer:
+   `battlefield_changed`, `battlefield_removed` (ids that left) and changed sections; the rest
+   is as before. If you lost track, `battlefield_state` gives the whole board.
 2. When your human has something to decide, propose one play: call `cast`, `activate`,
    `play_land`, `declare_attackers`, `declare_blockers`, `decide` or `pass` exactly as if you
    played. For your uid the server records a proposal and performs nothing. Give your reason

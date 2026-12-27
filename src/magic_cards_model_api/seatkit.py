@@ -2546,6 +2546,8 @@ class Seats:
         #: on every call, so this is the only thing that survives between a
         #: `stage_advice` call and the committing call it arms.
         self.advice_drafts: dict[str, Any] = {}
+        #: uid -> the board its buddy was last sent (`advisor_view`).
+        self.advisor_views: dict[str, Any] = {}
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
         #: fix 5) - shared by reference the same way `advice_drafts` is, for
         #: the same reason: two sync MCP tool calls for the same advisor each
@@ -2878,6 +2880,86 @@ def board_signature(state: dict[str, Any]) -> Any:
 #: changing - the log strictly grows - so counting either as board state
 #: would wake a seat for its own history.
 _NOT_THE_BOARD = frozenset({"wake_reason", "recent_log"})
+
+
+#: What moves with the turn structure alone. A buddy is not woken for these.
+_POSITION_ONLY = frozenset({"step", "phase", "priority_holder", "first_strike_damage_step"})
+
+
+def advisor_wakes(state: dict[str, Any], before: dict[str, Any], player: str) -> bool:
+    """Whether `state` is worth a buddy's answer after `before`, the board it was last
+    woken on: the game ended, something besides the step or priority holder changed
+    (a pending decision, combat, the stack among them), or its human reached one of
+    their own main phases and holds priority."""
+    if state.get("winner") or state.get("drawn"):
+        return True
+    board = board_signature(state)
+    if any(board[key] != before.get(key) for key in board.keys() - _POSITION_ONLY):
+        return True
+    step = state.get("step")
+    return (
+        step in ("precombat_main", "postcombat_main")
+        and step != before.get("step")
+        and state.get("active_player") == player
+        and holds_priority(state, player)
+    )
+
+
+#: The board's standing sections: a buddy's later answers in a turn leave out the unchanged ones.
+_ADVISOR_DELTA_SECTIONS = (
+    "players",
+    "player_control",
+    "graveyards",
+    "exile",
+    "exile_pile",
+    "command",
+    "combat",
+    "play_permissions",
+    "known_cards",
+    "libraries",
+    "sideboards",
+    "pregame",
+)
+
+
+def advisor_view(answer: dict[str, Any], sent: dict[str, Any], uid: str) -> dict[str, Any]:
+    """`answer`, a buddy's wait answer over its own filtered view, cut to what is new:
+    the whole board on the first one of a turn, after that only changed sections and
+    permanents. It only ever leaves things out. `sent` holds the last board per uid."""
+    previous = sent.get(uid)
+    log = answer.get("recent_log") or {}
+    sent[uid] = {
+        "turn": answer.get("turn"),
+        "board": {key: answer.get(key) for key in (*_ADVISOR_DELTA_SECTIONS, "battlefield")},
+        "last_seq": log.get("last_seq"),
+    }
+    if previous is None or previous["turn"] != answer.get("turn"):
+        return {**answer, "board_form": "full"}
+    board = previous["board"]
+    view = {
+        key: value
+        for key, value in answer.items()
+        if key != "battlefield" and (key not in _ADVISOR_DELTA_SECTIONS or value != board.get(key))
+    }
+    old = {card["id"]: card for card in board.get("battlefield") or []}
+    cards = answer.get("battlefield") or []
+    changed = [card for card in cards if old.get(card["id"]) != card]
+    removed = sorted(old.keys() - {card["id"] for card in cards})
+    if changed:
+        view["battlefield_changed"] = changed
+    if removed:
+        view["battlefield_removed"] = removed
+    seen = previous["last_seq"]
+    if isinstance(seen, int) and "entries" in log:
+        new = [entry for entry in log["entries"] if entry["seq"] > seen]
+        omitted = log.get("omitted", 0) if len(new) == len(log["entries"]) else 0
+        view["recent_log"] = {**log, "entries": new, "omitted": omitted}
+    view["board_form"] = "changes"
+    view["board_note"] = (
+        "only what changed since your last answer: anything not here is unchanged. "
+        "battlefield_state gives the whole board."
+    )
+    return view
 
 
 def decides_for(state: dict[str, Any], me: str) -> frozenset[str]:
@@ -3217,13 +3299,12 @@ def block_until_wake(
             state, before, seat.player, wake_to_draft=wake_to_draft, draft_staged=draft_staged
         )
         # A buddy cannot answer what it is woken for, so a pending decision or mulligan its
-        # human sits on would wake it on every call: its bare wait is woken once per board.
+        # human sits on would wake it on every call, and so would each step: see `advisor_wakes`.
         if (
             seat.advise
             and bare
             and before is not None
-            and reason != "game over"
-            and board_signature(state) == board_signature(before)
+            and not advisor_wakes(state, before, seat.player)
         ):
             reason = None
         if sit_out_pauses and paused_on_another(state, seat.player):

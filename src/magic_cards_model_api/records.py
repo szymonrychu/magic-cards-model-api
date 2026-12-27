@@ -778,7 +778,14 @@ def require_current_board(
     from . import audit
 
     current = audit.last_seq(game_id)
-    if current == expected_seq:
+    # A buddy's advice is a row that moved nothing: a seat that has not read it is still current.
+    if current == expected_seq or (
+        expected_seq < current
+        and all(
+            entry["action"] == audit.ADVICE_ACTION
+            for entry in audit.entries_since(game_id, expected_seq)
+        )
+    ):
         # The seat named a board position and it is the one the game is
         # actually on. Anything this request goes on to refuse is therefore a
         # refusal against a *current* board, and `audit.record` stamps it
