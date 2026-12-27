@@ -47,7 +47,7 @@ spec:
             - type: command
               timeout: 10
               command: >-
-                grep -qE '"tool_name": ?"(mcp__|ToolSearch")' ||
+                test "$(jq -r '.tool_name | strings | test("^(mcp__|ToolSearch$)")')" = true ||
                 { echo 'Only the MCP tools are allowed here.' >&2; exit 2; }
     {{- end }}
   envs:
