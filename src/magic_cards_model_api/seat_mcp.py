@@ -348,13 +348,16 @@ class SeatMount(ToolMount):
 
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:
+        from . import lobby
+
         monitor = None
         closing = threading.Event()
-        lobby = _lobby_sessions()
-        if lobby or os.environ.get("SESSION_OPERATOR_URL"):
-            threading.Thread(target=_keep_guides, args=(closing, lobby), daemon=True).start()
+        session_mode = _lobby_sessions()
+        if session_mode or os.environ.get("SESSION_OPERATOR_URL"):
+            threading.Thread(target=_keep_guides, args=(closing, session_mode), daemon=True).start()
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))
+            lobby.resume_after_game()
         try:
             async with super()._serving():
                 yield

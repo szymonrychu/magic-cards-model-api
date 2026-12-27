@@ -488,6 +488,8 @@ class SessionSeats:
         """Every `AfterGame` Session of a finished game. Pending at once; sent off this
         thread, because a game ends inside a request."""
         for after in self._after:
+            if after.done(game_id):
+                continue
             with self._lock:
                 if (after.kind, game_id) in self._jobs:
                     continue

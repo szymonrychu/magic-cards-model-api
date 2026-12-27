@@ -908,6 +908,7 @@ def may_look(game: Game, state: CardState) -> set[str]:
     return lookers
 
 
+@on_one_board
 def snapshot(game: Game) -> dict[str, Any]:
     """A compact, full-information snapshot for the audit log.
 

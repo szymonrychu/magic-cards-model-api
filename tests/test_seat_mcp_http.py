@@ -153,7 +153,8 @@ def test_a_buddy_reads_only_its_players_side_and_cannot_act(server: str) -> None
     for theirs in created["seat_uids"].values():
         assert _call(server, "s-buddy", "battlefield_state", {"player_uid": theirs}).is_error
 
-    keep = _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "keep": True})
+    keep = _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
+    assert not keep.is_error, keep.content[0].text
     after = httpx.get(f"{server}/api/games/{game_id}/log", params={"key": created["admin_key"]})
     assert "mulligan_declared" not in after.text, keep.content[0].text
     store.delete(game_id)
@@ -198,3 +199,31 @@ def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
     assert "Bob conceded a winnable game." in log.text
     for created in games:
         store.delete(created["game_id"])
+
+
+def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
+    created = httpx.post(
+        f"{server}/api/lobby/games",
+        json={
+            "players": [
+                {"username": "alice", "decklist_text": DECK, "buddy": True},
+                {"username": "bob", "decklist_text": DECK},
+            ]
+        },
+    ).json()
+    buddy, uids = created["advisor_uids"]["alice"], created["seat_uids"]
+
+    def wait() -> str:
+        arguments = {"player_uid": buddy, "max_seconds": 1}
+        answer = _call(server, "s-buddy", "wait_for_priority", arguments)
+        return json.loads(answer.content[0].text)["wake_reason"]
+
+    assert "mulligan" in wait()
+    _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
+    assert wait().startswith("nothing new yet")
+
+    for name, take in (("alice", True), ("bob", False)):
+        arguments = {"player_uid": uids[name], "take": take}
+        assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
+    assert "mulligan" in wait()
+    store.delete(created["game_id"])
