@@ -15,6 +15,7 @@ from test_advise_mode import (
     advisor_uid,
     mcp_server,
     seats_for,
+    stock_a_bolt,
     tool_text,
 )
 from test_buddy_drafts import capture_a_pass_draft
@@ -154,3 +155,42 @@ def test_an_armed_script_is_judged_once_for_a_board(
     )
 
     assert len(judged) == 1
+
+
+def draft_wait(server, uid: str) -> str:
+    answer = tool_text(server, "wait_for_priority", {"player_uid": uid, "wake_to_draft": True})
+    return json.loads(answer)["wake_reason"]
+
+
+def test_a_drafting_advisor_is_woken_when_a_spell_is_passed_to_its_human(
+    client: TestClient, game: str, wired: None
+) -> None:
+    uid = advisor_uid(game, player="bob")
+    server = mcp_server(game)
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    bolt, mountain = stock_a_bolt(client, game)
+    draft_wait(server, uid)
+    cast = {"player": "alice", "card_id": bolt, "targets": ["bob"], "mana_sources": [mountain]}
+    assert client.post(f"/api/games/{game}/actions/cast", json=cast).status_code == 200
+    assert draft_wait(server, uid) == seatkit.DRAFT_TIME_WAKE_REASON
+
+    passed = client.post(f"/api/games/{game}/actions/pass-priority", json={"player": "alice"})
+    assert passed.status_code == 200, passed.text
+
+    assert draft_wait(server, uid) != seatkit.NOTHING_NEW_YET
+
+
+def test_a_drafting_advisor_is_woken_for_priority_in_the_opponents_end_step(
+    client: TestClient, game: str, wired: None
+) -> None:
+    uid = advisor_uid(game, player="bob")
+    server = mcp_server(game)
+    force_turn_position(game, Step.END_STEP, "alice")
+    draft_wait(server, uid)
+    add_card(client, game, "Island", "alice", "battlefield")
+    assert draft_wait(server, uid) == seatkit.DRAFT_TIME_WAKE_REASON
+
+    hand_priority_to(game, "bob")
+
+    assert draft_wait(server, uid) != seatkit.NOTHING_NEW_YET
+    assert draft_wait(server, uid) == seatkit.NOTHING_NEW_YET

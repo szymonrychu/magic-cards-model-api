@@ -2887,17 +2887,22 @@ _POSITION_ONLY = frozenset({"step", "phase", "priority_holder", "first_strike_da
 def advisor_wakes(state: dict[str, Any], before: dict[str, Any], player: str) -> bool:
     """Whether `state` is worth a buddy's answer after `before`, the board it was last
     woken on: the game ended, something besides the step or priority holder changed
-    (a pending decision, combat, the stack among them), or its human holds priority
-    and just reached their own main phase or the opponent's end step."""
+    (a pending decision, combat, the stack among them), its human just gained priority
+    with a spell or an attack to answer, or holds it having just reached (or gained it
+    in) their own main phase or the opponent's end step."""
     if state.get("winner") or state.get("drawn"):
         return True
     board = board_signature(state)
     if any(board[key] != before.get(key) for key in board.keys() - _POSITION_ONLY):
         return True
     step = state.get("step")
-    mine = state.get("active_player") == player
+    gained = holds_priority(state, player) and not holds_priority(before, player)
+    # The board may have been stored on a draft wake, before priority got here.
+    if gained and (state.get("stack") or (state.get("combat") or {}).get("attacks")):
+        return True
+    mine = state.get("active_player") in decides_for(state, player)
     window = step in ("precombat_main", "postcombat_main") if mine else step == "end_step"
-    return window and step != before.get("step") and holds_priority(state, player)
+    return window and (gained or step != before.get("step")) and holds_priority(state, player)
 
 
 def decides_for(state: dict[str, Any], me: str) -> frozenset[str]:
