@@ -2306,8 +2306,8 @@ class Seat:
                 # re-inserted so that the first key is the longest unwritten one
                 self._state_cache.pop(key, None)
                 self._state_cache[key] = (etag, response.content)
-                if len(self._state_cache) > STATE_CACHE_MAX:
-                    self._state_cache.pop(next(iter(self._state_cache)), None)
+                for oldest in list(self._state_cache)[:-STATE_CACHE_MAX]:
+                    self._state_cache.pop(oldest, None)
             elif response.status_code in GAME_GONE_STATUSES:
                 for stale in [k for k in list(self._state_cache) if k[0] == game_id]:
                     self._state_cache.pop(stale, None)
