@@ -1487,7 +1487,7 @@ h3 { font-size: 14px; }
    `.advice-stale` wraps all three once the board has moved: dimmed, because
    the reasoning is still worth reading while deciding whether it still
    applies, but no longer something to act on. The status line
-   (`.advice-status`, "Buddy is thinking" and friends) sits outside that
+   (`.advice-status`, "Buddy has no advice right now" and friends) sits outside that
    wrapper, at full contrast, and so does Approve. */
 .advice-head {
   font-size: 11px;

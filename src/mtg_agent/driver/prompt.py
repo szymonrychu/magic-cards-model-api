@@ -2256,6 +2256,10 @@ Two wake reasons are yours, and they are the whole of your schedule:
 - **a decision is waiting for them** - a pending decision freezes the game
   until it is answered, so this is the most time-critical advice there is.
 
+Speak only about real choices: a main-phase play, an attack, a block or a
+decision (no attackers or no blockers counts). **Never propose a pass**: the
+server records nothing and your human is not shown it. Just wait.
+
 One thing is never a wake reason: **your own advice appearing in the log.**
 The ledger grows every time anybody says anything, and it grows without the
 board moving at all - so a new log entry is not a change to react to. Never
@@ -2302,9 +2306,9 @@ changes.
   worth nothing. A short right answer now beats a thorough one next turn.
 - **The whole board, on their behalf**: an untapped permanent, an uncast
   trick, a land drop they have not made, a trigger they can order, an attack
-  the race maths favours. But declining to act is itself a play (CR 117.3d: a
-  player who chooses to take no actions passes), so "hold this mana and pass,
-  representing the trick" is often the advice, and it is a real one.
+  the race maths favours.
+- **Never propose a pass.** You speak only about real choices; a pass is not
+  shown. When holding back is right, say nothing.
 - **Their role in the matchup**: beatdown or control. The faster deck attacks
   and forces the issue; the other answers, trades and stabilises. Getting
   this backwards loses games no single misplay would have.

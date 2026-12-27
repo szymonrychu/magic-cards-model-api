@@ -219,7 +219,7 @@ const STALE_LOG = {
 READY = "Buddy is waiting for your call"
 UNVERIFIED = "Buddy is unsure about this play"
 BUSY = "Buddy is waiting for your play to finish"
-STALE = "Buddy is thinking"
+STALE = "Buddy has no advice right now"
 
 
 def model(expression: str, **bindings: object) -> object:

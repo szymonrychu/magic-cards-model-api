@@ -14,6 +14,13 @@ def _api_env() -> dict[str, dict]:
     return {e["name"]: e for e in values["env"]}
 
 
+def test_the_default_opponent_is_sonnet_high_and_the_buddy_runs_opus_low() -> None:
+    seats = yaml.safe_load((CHART / "values.yaml").read_text())["sessionSeats"]
+    first, buddy = seats["seats"][0], seats["buddy"]
+    assert (first["model"], first["effort"]) == ("sonnet", "high")
+    assert (buddy["model"], buddy["effort"]) == ("opus", "low")
+
+
 def test_seat_job_carries_no_dead_git_committer_vars() -> None:
     """FD6 (5), fb3-parity.md item 10: `gitwork.identity` overrides the
     COMMITTER from `MTG_ROLE`, so `GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL`
@@ -94,5 +101,5 @@ def test_prod_seat_and_buddy_jobs_render_the_owner_speed_settings() -> None:
     assert not seat.get("MAX_THINKING_TOKENS")
     assert seat["SEAT_AGENT_CHANNEL"] == "off"
     buddy = agent_env(AgentSettings.advisor_default(env), ROLE_ADVISOR)
-    assert buddy["EFFORT"] == "medium"
+    assert buddy["EFFORT"] == "low"
     assert not buddy.get("MAX_THINKING_TOKENS")

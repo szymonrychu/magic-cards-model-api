@@ -158,7 +158,7 @@ export function isFresh(advice, log) {
 // this shape", "the board moved - see entry #N") is for agents and logs,
 // and `validated`/`based_on_seq` stay on the row for them.
 export const ADVICE_STATUS = {
-  stale: "Buddy is thinking",
+  stale: "Buddy has no advice right now",
   busy: "Buddy is waiting for your play to finish",
   unverified: "Buddy is unsure about this play",
   ready: "Buddy is waiting for your call",

@@ -522,7 +522,7 @@ turn is under way is refused (409, `own_turn_in_progress`). `plan` and `expectin
 required unless reused.""",
     "stage_advice": """\
 Advisor only (refused for a seat): capture your next committing call (`cast`, `activate`, \
-`pass`, ...) as a draft for the window (`step`, `whose_turn`) instead of posting it now, so it \
+...) as a draft for the window (`step`, `whose_turn`) instead of posting it now, so it \
 is ready the instant your human gets priority there. `step`/`whose_turn` as for pass_until (the \
 step your human is in means its NEXT occurrence). It is probed like a proposal and held; answers \
 carry `draft` (see wait_for_priority) until it posts itself or goes stale. Staging again \

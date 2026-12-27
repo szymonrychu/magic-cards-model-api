@@ -1542,7 +1542,7 @@ ADVISE_PASSTHROUGH_SUFFIXES = ("/advice", "/report", "/plan", "/reflection", "/s
 #: advising, it is playing: the seat it advises would arrive at its own next
 #: window to find the turn already spent.
 ADVISE_NO_PASS_UNTIL = (
-    "advisors propose one action at a time; use pass - a run that keeps "
+    "advisors propose one action at a time and never a pass - a run that keeps "
     "passing priority until a named step is driving the game, not advising "
     "it, and the seat you advise is the one who gets to decide whether its "
     "turn is over"
@@ -1557,6 +1557,12 @@ ADVISE_WAKE_REASON = (
     "move, and you still hold no priority of your own"
 )
 
+#: The same, for a call that recorded no proposal (a pass, a refusal, a draft).
+ADVISE_NOTHING_PROPOSED = (
+    "nothing was proposed or performed: see outcome. Nothing has moved - it is "
+    "still their move, and you still hold no priority of your own"
+)
+
 #: The most characters an advisor's `reasoning` may run to - the rationale a
 #: human reads in the buddy panel. Kept equal by hand to the api's
 #: `schemas.ADVICE_REASONING_MAX_CHARS` (this module cannot import the api's
@@ -1564,6 +1570,9 @@ ADVISE_WAKE_REASON = (
 ADVICE_REASONING_MAX_CHARS = 240
 #: The `type` of the refusal an overlong rationale gets, on both sides.
 REASONING_TOO_LONG = "reasoning_too_long"
+
+#: What an advise seat's pass answers: nothing is recorded or staged.
+ADVISE_PASS_NOT_SHOWN = "a pass is not shown; wait for the next choice"
 
 #: Why `Seat.stage_advice` refuses a non-advise seat (S2 A6). A seat already
 #: wakes for its own real moments (`compute_wake_reason`) and drives the game
@@ -2053,16 +2062,19 @@ class Seat:
         3. **A body that already says `dry_run: true`.** Sent. That is
            already a question rather than a move - an advisor probing the
            engine on purpose gets exactly what a seat would.
-        4. **A shape that supports `dry_run`** (`DRY_RUN_SHAPES`). Probed with
+        4. **A pass.** Nothing is sent, recorded or staged
+           (`ADVISE_PASS_NOT_SHOWN`), and an armed, still unfilled draft slot
+           is dropped (not for `capture_draft=False`).
+        5. **A shape that supports `dry_run`** (`DRY_RUN_SHAPES`). Probed with
            `dry_run: true`; an outcome the engine refuses is handed straight
            back, verbatim and unrecorded, so the advisor tries something else
            rather than proposing something illegal.
-        5. **Anything else.** *Nothing is sent.* The proposal is built from
+        6. **Anything else.** *Nothing is sent.* The proposal is built from
            `available_actions` and marked `validated: false` - see
            `DRY_RUN_SHAPES` for why leaning on the gate's own `dry_run`
            carve-out here would be a way to commit a real action by accident.
 
-        Before guard 4, a `reasoning` over `ADVICE_REASONING_MAX_CHARS` is
+        Before guard 5, a `reasoning` over `ADVICE_REASONING_MAX_CHARS` is
         refused outright (`type: reasoning_too_long`) and nothing is sent.
 
         **S2 A6: a call that reaches this far is captured as a draft instead
@@ -2095,13 +2107,24 @@ class Seat:
         sending = dict(body or {})
         if sending.get("dry_run") is True:
             return None
+        action_key = _action_key(path) or ""
+        # Owner: the buddy speaks only about real choices. Declaring no attackers
+        # or blockers is one; a bare pass is not. No error, so it is not retried.
+        if action_key == "actions/pass-priority":
+            # The pass is this window's committing call: left armed, the next
+            # real proposal would be drafted for a window already gone.
+            if capture_draft:
+                with self._advice_draft_locks.setdefault(self.uid, threading.Lock()):
+                    armed = self._advice_drafts.get(self.uid)
+                    if armed is not None and armed.get("action") is None:
+                        del self._advice_drafts[self.uid]
+            return 200, {"proposed": False, "reason": ADVISE_PASS_NOT_SHOWN}
         # A rationale the route would refuse is refused here, before the
         # probe: a proposal that cannot be recorded is not worth asking the
         # engine about, and the buddy gets a typed answer it can retry on.
         overlong = _overlong_rationale(sending.get("reasoning"))
         if overlong is not None:
             return 422, overlong
-        action_key = _action_key(path) or ""
         shape = ACTION_REQUEST_SHAPES.get(action_key)
         validated = shape in DRY_RUN_SHAPES
         outcome: Any
@@ -4169,7 +4192,11 @@ def run_action(
             state if isinstance(state, dict) else seat.fetch_state(),
             outcome=outcome,
             held_priority=None,
-            wake_reason=ADVISE_WAKE_REASON,
+            wake_reason=(
+                ADVISE_WAKE_REASON
+                if isinstance(outcome, dict) and outcome.get("proposed") is True
+                else ADVISE_NOTHING_PROPOSED
+            ),
         )
 
     # P4: name the board this action was decided against - the newest ledger
@@ -4875,8 +4902,6 @@ def _unvalidated_action_still_legal(
             and decision_is_mine(pending, state, player)
             and pending.get("kind") == "declare_blockers"
         )
-    if action_key == "actions/pass-priority":
-        return holds_priority(state, player)
     if action_key == "advance":
         return (
             not state.get("stack")
