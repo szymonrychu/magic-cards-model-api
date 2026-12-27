@@ -19,6 +19,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from magic_cards_model_api import seat_mcp, session_review, session_seats
 from magic_cards_model_api.main import app
+from magic_cards_model_api.repository import Advisor
 from magic_cards_model_api.store import store
 
 TOKEN = "seat-test-token"
@@ -227,3 +228,19 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
         assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
     assert "mulligan" in wait()
     store.delete(created["game_id"])
+
+
+def test_a_buddys_new_session_is_sent_the_whole_board(server: str) -> None:
+    created = httpx.post(
+        f"{server}/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
+    ).json()
+    uid = "advisor-of-alice"
+    store.register_advisors(created["game_id"], {uid: Advisor(player="alice")})
+    wait = {"player_uid": uid}
+    _call(server, "session-1", "wait_for_priority", wait)
+    session_seats.manager().stop(uid)  # a restarted buddy: the uid is free for a new Session
+
+    answer = _call(server, "session-2", "wait_for_priority", wait)
+
+    store.delete(created["game_id"])
+    assert json.loads(answer.content[0].text)["board_form"] == "full"

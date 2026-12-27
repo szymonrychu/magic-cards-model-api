@@ -2660,6 +2660,11 @@ class Seats:
             advice_draft_locks=self.advice_draft_locks,
         )
 
+    def forget_board(self, uid: str) -> None:
+        """A buddy that lost its board: its next wait wakes and sends the whole one."""
+        self.advisor_views.pop(uid, None)
+        self._wake_signatures.pop(uid, None)
+
     def _lookup(self, uid: str) -> tuple[str, str, str] | None:
         """`(player, role, game_id)` for `uid` from `GET /api/seats/{uid}`,
         cached in `_by_uid` - `None` for a uid no live game recognises.
@@ -2889,20 +2894,17 @@ _POSITION_ONLY = frozenset({"step", "phase", "priority_holder", "first_strike_da
 def advisor_wakes(state: dict[str, Any], before: dict[str, Any], player: str) -> bool:
     """Whether `state` is worth a buddy's answer after `before`, the board it was last
     woken on: the game ended, something besides the step or priority holder changed
-    (a pending decision, combat, the stack among them), or its human reached one of
-    their own main phases and holds priority."""
+    (a pending decision, combat, the stack among them), or its human holds priority
+    and just reached their own main phase or the opponent's end step."""
     if state.get("winner") or state.get("drawn"):
         return True
     board = board_signature(state)
     if any(board[key] != before.get(key) for key in board.keys() - _POSITION_ONLY):
         return True
     step = state.get("step")
-    return (
-        step in ("precombat_main", "postcombat_main")
-        and step != before.get("step")
-        and state.get("active_player") == player
-        and holds_priority(state, player)
-    )
+    mine = state.get("active_player") == player
+    window = step in ("precombat_main", "postcombat_main") if mine else step == "end_step"
+    return window and step != before.get("step") and holds_priority(state, player)
 
 
 #: The board's standing sections: a buddy's later answers in a turn leave out the unchanged ones.
@@ -2929,11 +2931,12 @@ def advisor_view(answer: dict[str, Any], sent: dict[str, Any], uid: str) -> dict
     previous = sent.get(uid)
     log = answer.get("recent_log") or {}
     sent[uid] = {
-        "turn": answer.get("turn"),
+        "turn": answer.get("turns_taken"),
         "board": {key: answer.get(key) for key in (*_ADVISOR_DELTA_SECTIONS, "battlefield")},
-        "last_seq": log.get("last_seq"),
+        # Seqs, not a high-water mark: a row can be filled after a later one.
+        "seqs": {entry["seq"] for entry in log.get("entries") or []},
     }
-    if previous is None or previous["turn"] != answer.get("turn"):
+    if previous is None or previous["turn"] != answer.get("turns_taken"):
         return {**answer, "board_form": "full"}
     board = previous["board"]
     view = {
@@ -2949,9 +2952,8 @@ def advisor_view(answer: dict[str, Any], sent: dict[str, Any], uid: str) -> dict
         view["battlefield_changed"] = changed
     if removed:
         view["battlefield_removed"] = removed
-    seen = previous["last_seq"]
-    if isinstance(seen, int) and "entries" in log:
-        new = [entry for entry in log["entries"] if entry["seq"] > seen]
+    if "entries" in log:
+        new = [entry for entry in log["entries"] if entry["seq"] not in previous["seqs"]]
         omitted = log.get("omitted", 0) if len(new) == len(log["entries"]) else 0
         view["recent_log"] = {**log, "entries": new, "omitted": omitted}
     view["board_form"] = "changes"
@@ -3215,6 +3217,7 @@ def block_until_wake(
     draft_staged: bool = False,
     answered: list[Any] | None = None,
     sit_out_pauses: bool = False,
+    wake_if: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """Check this seat's own state, right now - and, if nothing has changed
     yet, keep checking for up to `max_seconds` (capped at `MAX_WAIT_SECONDS`)
@@ -3274,6 +3277,9 @@ def block_until_wake(
     reason` - see its own docstring. Both default false, which is every
     caller before this feature existed.
 
+    `wake_if` (`wait_and_arm`, a buddy's armed scripts): one more reason to
+    wake, asked of a board that changed but woke nobody.
+
     `sit_out_pauses` (`wait_after_action`): a game paused on somebody else's
     decision (`paused_on_another`) never wakes the seat.
     """
@@ -3307,6 +3313,15 @@ def block_until_wake(
             and not advisor_wakes(state, before, seat.player)
         ):
             reason = None
+        if seat.advise and reason is None:
+            if _draft_window_reached(seat, state):
+                reason = "the window of your staged draft is here"
+            elif (
+                wake_if is not None
+                and (before is None or board_signature(state) != board_signature(before))
+                and wake_if(state)
+            ):
+                reason = "an armed script applies"
         if sit_out_pauses and paused_on_another(state, seat.player):
             reason = None
         remaining = deadline - time.monotonic()
@@ -3330,6 +3345,18 @@ def block_until_wake(
                 "recent_log": seat.recent_log(),
             }
         time.sleep(min(WAIT_POLL_SECONDS, remaining))
+
+
+def _draft_window_reached(seat: Seat, state: dict[str, Any]) -> bool:
+    """Whether `seat` holds a staged draft that this answer would post or drop
+    (`resolve_advice_draft`): its window is here and its human holds priority."""
+    entry = seat._advice_drafts.get(seat.uid)
+    return (
+        entry is not None
+        and entry.get("action") is not None
+        and holds_priority(state, seat.player)
+        and draft_window_status(entry["window"], state, seat.player) == "reached"
+    )
 
 
 def _judge_armed_scripts(
@@ -3517,6 +3544,25 @@ def wait_and_arm(
                 woken["auto_answered"] = answered
             woken["armed_refusal"] = problem
             return woken
+
+    def armed_applies(state: dict[str, Any]) -> bool:
+        if not _arming_moment(state, seat.player):
+            return False
+        try:
+            judged = _judge_armed_scripts(
+                seat,
+                corpora,
+                arm=arm,
+                arm_reasoning=arm_reasoning,
+                opposing_archetype=opposing_archetype,
+                inputs=inputs,
+            )
+        except Exception:  # noqa: BLE001 - wake: the judge below reports it
+            return True
+        return isinstance(judged, dict) and bool(
+            judged.get("applying") or judged.get("armed_conflict")
+        )
+
     woken = _reissue_while_idle(
         lambda seconds, previous: block_until_wake(
             seat,
@@ -3526,6 +3572,7 @@ def wait_and_arm(
             wake_to_draft=wake_to_draft,
             draft_staged=draft_staged,
             answered=answered,
+            wake_if=armed_applies if arm else None,
         ),
         lambda answer: answer["wake_reason"] == NOTHING_NEW_YET,
         max_seconds,

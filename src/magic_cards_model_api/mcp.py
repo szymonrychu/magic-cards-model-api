@@ -1324,7 +1324,10 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         if reason:
             _CALL.woke = _wake_code(str(reason))
         if shrink:
-            answer = seatkit.advisor_view(answer, seats.advisor_views, seat.uid)
+            views = seats.advisor_views
+            if answer.get("wake_reason") == seatkit.WAIT_INTERRUPTED:
+                views = dict(views)  # nobody reads this answer: the baseline stays
+            answer = seatkit.advisor_view(answer, views, seat.uid)
         modern = protocol_version is None or protocol_version in MODERN_PROTOCOL_VERSIONS
         if decision_is_mine(pending, state_view, seat.player) and modern:
             # Round 1 of `INPUT_REQUIRED_MAX_ROUNDS`; `_resume_input_required`
@@ -1531,7 +1534,9 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
                 changed (`battlefield_changed`, `battlefield_removed`, changed
                 sections). `battlefield_state` gives the whole board. An
                 advisor is also not woken when only the step or priority holder
-                changed, except for its human's main phases.
+                changed, except for its human's main phases and the opponent's end
+                step, when the human holds priority, a staged draft's window, or
+                an armed script that now applies.
 
         **An advisor uid also gets `available_actions` on a real wake** - the
                 same compacted list, target `candidates` and `pays_with`
@@ -1749,6 +1754,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             "mine": {seat.player},
             "opponent": set(opponents),
         }[side]
+        if seat.advise and not asked and allowed is None:
+            seats.forget_board(seat.uid)
         view = _select_sections(_narrow_to_side(state, allowed), wanted)
         view["focus"] = {
             "sections": wanted,

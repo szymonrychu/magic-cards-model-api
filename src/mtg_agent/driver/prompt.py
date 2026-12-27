@@ -2024,9 +2024,9 @@ def advisor_turn_zero(assignment: Assignment, current_game_path: Path, briefing:
     trying to play.
 
     What it does share is the **wake loop**, and that is the point of the
-    design: the owner's choice was that a buddy thinks at every decision
-    point the human holds, instant-speed windows on the opponent's turn
-    included. `seatkit.compute_wake_reason` resolves an advisor uid to its
+    design: the owner's choice was that a buddy thinks in the human's
+    instant-speed windows too, the opponent's turn included (which of them
+    wake it: `seatkit.advisor_wakes`). `seatkit.compute_wake_reason` resolves an advisor uid to its
     human (`visibility.resolve_viewer`), so `wait_for_priority` already wakes
     on "your human has priority and the board has changed" and "a decision is
     waiting for them" with no advisor-specific code at all - and, because
@@ -2072,7 +2072,9 @@ game for them, so propose honestly.
    they are facing, one small read of {matchups} (3-9 KB) gets you that whole
    matchup. You are expected to arrive at your first piece of advice already
    knowing what {assignment.player}'s deck is trying to do.
-3. Only then call `wait_for_priority`.
+3. Call `battlefield_state` with your uid alone, now and again whenever your
+   context was compacted: later answers carry only changes to that board.
+4. Only then call `wait_for_priority`.
 
 ## The tools you read the game with
 
@@ -2102,6 +2104,12 @@ Every tool is on the `mtg` MCP server and takes your advisor uid as
   list, because there is nothing to choose between. So your steady state is
   that one call, then either a dry run or a proposal. Nothing in between.
 
+  **What wakes you:** the game ending; a change to the board beyond the step
+  and priority holder (a new turn, the stack, combat, a pending decision, a
+  card, life) while your human can act; your human holding priority as their
+  own main phase or the opponent's end step begins; your staged draft's or an
+  armed script's window. Any other step passing wakes nobody.
+
   **Arm it (S2).** `wait_for_priority(..., arm=[...])` judges whatever
   registered scripts you name against the board the moment this wait wakes
   for a real reason - copy the hint's own `armable`/`arm_call` exactly,
@@ -2117,7 +2125,7 @@ Every tool is on the `mtg` MCP server and takes your advisor uid as
   Later answers in that turn say `board_form: changes`: the stack, hands,
   legal plays and only what changed (`battlefield_changed`,
   `battlefield_removed`, changed sections).
-- **Do NOT call `battlefield_state`** unless you lost track of the board.
+- **Do NOT call `battlefield_state`** after that, unless you lost track of the board.
   Your wake loop's answers already carry it, zones included, so a second call asks for what you are
   already holding and costs you a whole turn of thinking on a board that may
   have moved by the time you get it. A seat was measured spending 65 tool
