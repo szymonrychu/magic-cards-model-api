@@ -508,6 +508,7 @@ UNSEEN_CARD = "no card you can see has that id"
 _OWN_IDENTITY_ROUTES = frozenset(
     f"/api/games/{{game_id}}/{rest}"
     for rest in (
+        "advice",
         "decide",
         "actions/attack",
         "actions/declare-blockers",
@@ -535,20 +536,30 @@ def _may_name(game: Any, game_id: str, card: Any, seats: set[str], subject: bool
     face-down permanent or spell, which can be pointed at."""
     from magic_cards_model.models import Zone
 
-    private = card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD)
-    if card.owner in seats or (not private and card.controller in seats):
-        return True
-    if not private and card.face_up:
-        return True
-    if any(p.card_id == card.id and p.player in seats for p in game.play_permissions):
-        return True
-    if any(e.card_id == card.id for seat in seats for e in game.known_to(seat)):
+    from .serialize import may_look
+
+    if card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD):
+        if card.owner in seats or any(
+            p.card_id == card.id and p.player in seats for p in game.play_permissions
+        ):
+            return True
+        if any(e.card_id == card.id for seat in seats for e in game.known_to(seat)):
+            return True
+    elif card.face_up or not seats.isdisjoint(may_look(game, card)):
         return True
     paused = store.paused_command(game_id)
     decision = paused[2].decision if paused is not None else None
     if decision is not None and decision.player in seats and card.id in decision.cards:
         return True
     return not subject and card.zone in (Zone.BATTLEFIELD, Zone.STACK)
+
+
+def _plainly_seen(card: Any, seat: str) -> bool:
+    """A face-up card in a public zone, or one in the seat's own hand, library or sideboard."""
+    from magic_cards_model.models import Zone
+
+    private = card.zone in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD)
+    return card.owner == seat if private else card.face_up
 
 
 async def _unseen_card(request: Request, game_id: str) -> str | None:
@@ -580,6 +591,18 @@ async def _unseen_card(request: Request, game_id: str) -> str | None:
         return None  # no board to read a card from; the route says why
     if game is None:
         return None
+    # The plain cases first, read off the card itself: who controls whom, and who may look,
+    # take a computed board, which an ordinary action must not pay for again.
+    doubtful = []
+    for card_id, subject in ids:
+        card = game.find_by_id(card_id)
+        if card is None:
+            if subject:  # no different from one that is hidden
+                doubtful.append((card, subject))
+        elif isinstance(card, CardState) and not _plainly_seen(card, seat):
+            doubtful.append((card, subject))
+    if not doubtful:
+        return None
     control = player_control.controllers(game)
     seats = {seat} | {player for player, who in control.items() if who == seat}
     player = body.get("player")
@@ -589,9 +612,8 @@ async def _unseen_card(request: Request, game_id: str) -> str | None:
     )
     if someone_else and _route_template(request) in _OWN_IDENTITY_ROUTES:
         return None
-    for card_id, subject in ids:
-        card = game.find_by_id(card_id)
-        if isinstance(card, CardState) and not _may_name(game, game_id, card, seats, subject):
+    for card, subject in doubtful:
+        if card is None or not _may_name(game, game_id, card, seats, subject):
             return UNSEEN_CARD
     return None
 

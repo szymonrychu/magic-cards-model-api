@@ -68,7 +68,7 @@ async def _beat(context: Any, every: float) -> None:
 
 
 #: The tool arguments that may name a player as a target or a defender.
-_PLAYER_ARGUMENTS = ("targets", "target", "attackers")
+_PLAYER_ARGUMENTS = ("targets", "target", "attackers", "usernames")
 _PLAYER_WORD = re.compile(r"(?<![\w-])(me|opponent)(?![\w-])")
 
 
