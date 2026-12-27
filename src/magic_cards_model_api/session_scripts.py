@@ -145,7 +145,11 @@ def record_text(game_id: str, part: int = 1) -> str:
     flt = gamelog.LogFilter(kinds="all", board="changes")
     body = "\n".join(line.text for line in gamelog.project(rows, names, flt))
     ending = next(
-        (r["payload"] for r in reversed(rows) if r["payload"]["action"] == audit.GAME_OVER_ACTION),
+        (
+            r["payload"]
+            for r in reversed(rows)
+            if r["payload"].get("action") == audit.GAME_OVER_ACTION
+        ),
         None,
     )
     head = [
@@ -295,7 +299,7 @@ def submit(
 
 def _writer_detail(row: dict[str, Any]) -> dict[str, Any] | None:
     payload = row["payload"]
-    if payload["action"] != audit.PLAYS_OUTCOME_ACTION or payload["detail"].get("role") != ROLE:
+    if payload.get("action") != audit.PLAYS_OUTCOME_ACTION or payload["detail"].get("role") != ROLE:
         return None
     return payload["detail"]
 
