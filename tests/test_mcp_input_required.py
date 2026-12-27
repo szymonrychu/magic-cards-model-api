@@ -300,8 +300,8 @@ def test_max_seconds_lives_only_on_the_two_tools_that_can_genuinely_wait(client,
     (`seatkit.MAX_WAIT_SECONDS`), deliberately, on exactly the two tools that
     can genuinely have nothing to do but wait for the opponent -
     `wait_for_priority` and `pass_until` - documented in their own
-    docstrings this time. Every other action tool stays poll-and-return with
-    no wait of its own: one check, one answer, always, the moment it acts.
+    docstrings this time. An action tool waits for the seat's next decision
+    too (`mcp._wait_on`), but within the server's bound, never a caller's.
 
     `run_script` is the third, and for the same reason: a script waits for
     its own `when` by passing priority (`playscripts.runtime`, through

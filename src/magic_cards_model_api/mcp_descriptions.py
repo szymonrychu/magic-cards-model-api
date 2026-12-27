@@ -31,17 +31,17 @@ plus your own hidden cards; the opponent's hand and every library stay hidden.
 `reasoning`: why you are doing this, in your own words. Required on every action tool for an \
 agent seat (a missing one is refused with a 422 naming the field).
 
-One call, one action: every action tool performs the action, checks once for your next moment to \
-act, and returns in one answer: the outcome, `state` (the board it left behind), \
+One call, one action: every action tool performs the action, waits for your next decision if it \
+gave up priority, and returns in one answer: the outcome, `state` (the board it left behind), \
 `available_actions` (the engine's own legal list; its `not_now` lists casts blocked only by \
 timing or a prohibition, `castable_now: "no"` with the reason - never legal now), `recent_log` \
 (tail of what happened, both seats, allowed and refused; `omitted` counts what it dropped, \
 `game_log` has the rest) and `wake_reason`. Answers are compact JSON. You do not need \
 battlefield_state or game_log after an action.
 
-Nothing blocks (poll-and-return). If `wake_reason` says "nothing new yet", call again. Only \
-wait_for_priority, pass_until and run_script wait, bounded by `max_seconds` (capped at 25; quiet \
-waits are re-issued by the server for about two minutes). Use that, never Bash sleep between calls.
+So act on the answer you hold. Call wait_for_priority or pass_until only when `wake_reason` says \
+"nothing new yet", or to skip ahead; they and run_script wait up to `max_seconds` (max 25, \
+re-issued by the server while quiet). Never Bash sleep between calls.
 
 Decisions: a decision pending for you arrives shaped `input_required` (result_type \
 "input_required"). Answer it with `decide`, pasting `pending_decision.answer_with`. A client \
@@ -113,7 +113,7 @@ the game is over; a step nobody gets priority in (untap, cleanup) while you are 
 103.6 opening-hand actions). Waiting on another seat's pregame declaration is not a wake. Under \
 CR 723 control it wakes you for the controlled player too.
 
-Action tools already check this; use this when you have done nothing yet, or to wait.
+Action tools already wait; use this when you have done nothing yet, or after `nothing new yet`.
 
 `max_seconds`: use this instead of Bash sleep. 0.0 (default) checks once. Positive (max 25): \
 keeps checking that long, re-issued by the server while nothing is new for about two minutes; \
@@ -202,7 +202,7 @@ Empty = none.
 - `convoke`: untapped creatures; a bare id pays generic, `<id>:W` pays a coloured symbol.
 - `improvise`: untapped artifacts, one generic each (the cast row lists them).
 
-Then it releases priority and checks once, unless `hold_priority=true` (cast again, or respond \
+Then it releases priority and waits, unless `hold_priority=true` (cast again, or respond \
 to your own spell, first). """
     + _THEN_PASS,
     "suspend": """\
@@ -268,25 +268,25 @@ cost (CR 107.3a, Fiend Artisan); omitted when needed is refused, never taken as 
 A MANA ability ALWAYS HOLDS PRIORITY, even with `hold_priority=false`: it does not use the stack \
 (CR 605.3b), and a pass could end the step (CR 500.2) and empty the mana it made (CR 500.5). \
 Spend it, or `pass` deliberately to discard it. Any other ability goes on the stack: it releases \
-priority and checks once, unless `hold_priority=true`. """
+priority and waits, unless `hold_priority=true`. """
     + _THEN_PASS,
     "equip": """\
 Attach an Equipment you control to a creature you control, paying its equip cost (CR 702.6a; \
 sorcery timing, CR 307.5). `card_id`: the Equipment; `target`: the creature's id. Legal equips \
 are `available_actions` rows of kind `equip` (cost, candidates); equip has no `abilities` index \
-for `activate`. It uses the stack: releases priority and checks once unless \
+for `activate`. It uses the stack: releases priority and waits unless \
 `hold_priority=true`; the Equipment attaches when it resolves.""",
     "level_up": """\
 Put a level counter on a leveler you control, paying its level up cost (CR 702.87a; sorcery \
 timing, CR 307.5). `card_id`: the leveler. Legal level ups are `available_actions` rows of kind \
 `level_up` (cost); level up has no `abilities` index for `activate`. It uses the stack: releases \
-priority and checks once unless `hold_priority=true`; the counter goes on when it resolves.""",
+priority and waits unless `hold_priority=true`; the counter goes on when it resolves.""",
     "reconfigure": """\
 An Equipment's reconfigure (CR 702.151a; sorcery timing, CR 307.5). `card_id`: the Equipment. \
 With `target` (another creature you control), attach it; with `target` empty, unattach it (only \
 while attached). Legal ones are `available_actions` rows of kind `reconfigure`: the attach row \
 has target candidates, the unattach row `unattach: true`; no `abilities` index for `activate`. \
-It uses the stack: releases priority and checks once unless `hold_priority=true`.""",
+It uses the stack: releases priority and waits unless `hold_priority=true`.""",
     "turn_face_up": """\
 Turn a face-down permanent you control (morph, megamorph, disguise or manifested) face up, \
 paying the cost that reveals (CR 702.37e, CR 701.40b-d). `card_id`: the permanent's own id (from \
@@ -311,11 +311,11 @@ own main phase with an empty stack.
     + _SPECIAL_HOLD,
     "declare_attackers": """\
 Declare all attackers at once, in your declare attackers step. `attackers`: JSON list `[{"card": \
-"<attacker id>", "defender": "<player name or planeswalker id>"}]`. Releases priority and checks \
-once, unless `hold_priority=true`.""",
+"<attacker id>", "defender": "<player name or planeswalker id>"}]`. Releases priority and waits, \
+unless `hold_priority=true`.""",
     "declare_blockers": """\
 Declare all your blocks at once, in the declare blockers step. `blocks`: JSON list `[{"blocker": \
-"<your creature id>", "blocked": "<attacker id>"}]`. Releases priority and checks once, unless \
+"<your creature id>", "blocked": "<attacker id>"}]`. Releases priority and waits, unless \
 `hold_priority=true`.""",
     "decide": """\
 Answer your pending decision (CR 608.2d). Read `pending_decision.answer_with` and paste it: the \
@@ -367,8 +367,8 @@ twin `choose_cards`.
 `generation` guards against a replaced question (a fetch, then the shockland's pay 2 life); on a \
 mismatch, re-read.
 
-DECIDE NEVER PASSES PRIORITY unless `then_pass=true`. It checks once after; `held_priority` true \
-= your move (respond, or pass yourself), false = someone else has priority.""",
+DECIDE NEVER PASSES PRIORITY unless `then_pass=true`. `held_priority` true = your move \
+(respond, or pass yourself); while someone else has priority it waits for your next decision.""",
     "pass": """\
 Pass priority once: "I am done for now" (CR 117.3d). Use it only when you hold priority once \
 with your next action already decided - e.g. in response to something. For any stretch of \

@@ -29,8 +29,9 @@ conditions that decide when it hands the board back.
 Every action tool below - `cast`, `play_land`, `suspend`, `plot`, `foretell`,
 `cycle`, `activate`, `declare_attackers`, `declare_blockers`, `decide`,
 `pass`, `pass_until` - is "one call, one meaningful action":
-it performs the action, checks once for this seat's next moment to act, and
-returns the outcome plus whatever state that check saw, all in one answer.
+it performs the action, waits for this seat's next moment to act if it gave
+priority up (`_wait_on`), and returns the outcome plus the state it then saw,
+all in one answer.
 
 That answer carries three things and not one, because a seat needs all three
 after every move and used to spend a round trip - and so a whole inference
@@ -48,11 +49,14 @@ which a live seat pod was observed doing mid-game: two calls for one question.
 `game_log` remains for the whole history and for the full board snapshot each
 entry carries; `seatkit.RECENT_LOG_ENTRIES` bounds the tail, and its `omitted`
 count is what tells a seat the tail dropped something.
-This never blocks - MCP protocol revision 2026-07-28 removed resumability
+The check itself never blocks - MCP protocol revision 2026-07-28 removed resumability
 (SEP-2577), so a tool call that holds the request open waiting for something
 to happen loses it outright if the underlying stream breaks mid-wait -
 poll-and-return instead (`seatkit.block_until_wake`'s own docstring): call
-again to keep checking. A decision pending for the caller - whether this
+again to keep checking. On top of it, a server built with
+`idle_reissue_seconds` holds the answer of an action that gave priority away
+until the seat's next decision, within that bound (`_wait_on`). A decision
+pending for the caller - whether this
 very call raised it or something else did - arrives shaped `input_required`
 (`InputRequiredResult`, `result_type: "input_required"` on the wire) rather
 than as plain text a caller could skim past. The whole flow (wake
@@ -220,8 +224,8 @@ BACKGROUND_SAFE_TOOLS = frozenset({"declare_plan"}) | BATON_EXEMPT_TOOLS
 
 #: Per-call scratch shared by `_guarded` and `_tool_result` on the worker
 #: thread a sync tool runs on: the background run the call stopped (to be
-#: reported in its answer) and how many decisions the answer auto-answered
-#: (for the timing log line).
+#: reported in its answer), when the call started and what stops its wait
+#: (`_wait_on`), and what the timing log line reports.
 _CALL = threading.local()
 
 
@@ -268,6 +272,8 @@ def _guarded(seats: Seats):
             _CALL.background = None
             _CALL.auto_answered = 0
             _CALL.woke = "-"
+            _CALL.started = started
+            _CALL.waited = 0.0
             _CALL.flight = None
             _CALL.seat = None
             _CALL.closes_pregame = False
@@ -306,6 +312,7 @@ def _run_guarded(
 ) -> Any:
     ctx = kwargs.get("ctx")
     echoed = ctx.request_state if isinstance(ctx, Context) else None
+    _CALL.stop = _stop_probe(ctx)
     try:
         if echoed is not None:
             return _resume_input_required(seats, uid, echoed)
@@ -500,7 +507,8 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
     gap = "-" if previous is None else str(round((started - previous) * 1000))
     returned[uid] = now
     logger.info(
-        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s woke=%s",
+        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s woke=%s"
+        " waited_ms=%d",
         name,
         uid[:8],
         round((now - started) * 1000),
@@ -508,6 +516,7 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
         getattr(_CALL, "auto_answered", 0),
         getattr(_CALL, "holder", "-"),
         getattr(_CALL, "woke", "-"),
+        round(getattr(_CALL, "waited", 0.0) * 1000),
     )
 
 
@@ -1128,9 +1137,10 @@ def _action_answer(payload: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-#: L2: how long one `wait_for_priority`/`pass_until` call keeps re-issuing
-#: its own capped wait while nothing is new (`seatkit._reissue_while_idle`),
-#: per transport, so the model spends no inference on an idle answer.
+#: L2: how long one `wait_for_priority`/`pass_until` call, or an action that
+#: gave priority up (`_wait_on`, its own time included), keeps re-issuing its
+#: capped wait while nothing is new (`seatkit._reissue_while_idle`), per
+#: transport, so the model spends no inference on an idle answer.
 #: Claude Code (code.claude.com/docs/en/mcp): a stdio server has no
 #: per-request timer, only a 30-minute idle window and a ~28h wall clock; an
 #: HTTP server has a per-request timer of at least 60s through to the first
@@ -1339,7 +1349,26 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         )
         if then_pass:
             result = _then_pass(seat, result, reasoning)
+        if not hold_priority or "first" in result:
+            result = _wait_on(seat, result)
         return _tool_result(seat, result, protocol_version)
+
+    def _wait_on(seat: Seat, result: dict[str, Any]) -> dict[str, Any]:
+        """Act and wait in one call (`seatkit.wait_after_action`), within what
+        this call has left of `idle_reissue_seconds`: the client's limit covers
+        the action and the wait together. Never under a baton, which rotates
+        only when the call returns."""
+        if seats.baton.enforced(seat.uid):
+            return result
+        began = time.monotonic()
+        result = seatkit.wait_after_action(
+            seat,
+            result,
+            reissue_seconds=idle_reissue_seconds - (began - _CALL.started),
+            should_stop=_CALL.stop,
+        )
+        _CALL.waited = time.monotonic() - began
+        return result
 
     def _settle_forced(seat: Seat, result: dict[str, Any]) -> dict[str, Any]:
         """An action that left a decision with exactly one legal answer
@@ -1354,6 +1383,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         result["auto_answered"] = entries
         if not seatkit.answered_cleanly(entries):
             return result
+        result.pop("in_flight_action", None)  # the decision it stood on is answered
         result["state"] = fresh
         result["held_priority"] = seatkit.holds_priority(fresh, seat.player)
         result["wake_reason"] = (
@@ -1925,11 +1955,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
 
         Otherwise this does the whole turn of events in one call: cast, then
                 - unless `hold_priority` is true - release priority and check once
-                for your next moment to act. **No tool in this server ever blocks or
-                waits**, this one included (poll-and-return - MCP 2026-07-28 removed
-                resumability, `seatkit.block_until_wake`'s own docstring); there is no
-                `max_seconds` on any of them, because there is nothing left for one to
-                bound. If `wake_reason` says "nothing new yet",
+                for your next moment to act, waiting for it within the server's own
+                bound (`_wait_on`). If `wake_reason` says "nothing new yet",
                 call this (or `wait_for_priority`) again to keep checking. The
                 answer carries the cast's own outcome, the state that check saw, and
                 that `wake_reason` - except when the check finds a decision pending
@@ -2375,7 +2402,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         - any other ability releases priority and then checks once for your
           next moment to act, unless `hold_priority` is true.
 
-        Never blocks or waits, whichever branch it takes - see `cast`'s
+        Waits as any action does, whichever branch it takes - see `cast`'s
         docstring for the full shape of the answer."""
         seat = resolve(player_uid)
         if seat is None:
@@ -2449,7 +2476,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
 
         The ability uses the stack, so this releases priority and then checks
         once for your next moment to act, unless `hold_priority` is true - the
-        Equipment attaches when the ability resolves. Never blocks or waits;
+        Equipment attaches when the ability resolves. Waits as any action does;
         see `cast`'s docstring for the shape of the answer."""
         seat = resolve(player_uid)
         if seat is None:
@@ -2545,7 +2572,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
 
         The ability uses the stack, so this releases priority and then checks
         once for your next moment to act, unless `hold_priority` is true - the
-        counter goes on when the ability resolves. Never blocks or waits;
+        counter goes on when the ability resolves. Waits as any action does;
         see `cast`'s docstring for the shape of the answer."""
         return _keyword_activation(
             player_uid,
@@ -2590,8 +2617,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
 
         The ability uses the stack, so this releases priority and then checks
         once for your next moment to act, unless `hold_priority` is true - it
-        attaches or unattaches when the ability resolves. Never blocks or
-        waits; see `cast`'s docstring for the shape of the answer."""
+        attaches or unattaches when the ability resolves. Waits as
+        any action does; see `cast`'s docstring for the shape of the answer."""
         fields: dict[str, Any] = {"card_id": card_id}
         if target:
             fields["target"] = target
@@ -2773,7 +2800,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         is a JSON list: [{"card": "<attacker id>", "defender": "<player
         name or planeswalker id>"}]. Declare all attackers at once. Releases
         priority and then checks once for your next moment to act, unless
-        `hold_priority` is true - it never blocks or waits; see `cast`'s
+        `hold_priority` is true - it waits as any action does; see `cast`'s
         docstring for the shape."""
         seat = resolve(player_uid)
         if seat is None:
@@ -2817,7 +2844,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         JSON list: [{"blocker": "<your creature id>", "blocked": "<attacker
         id>"}]. Declare all blocks at once. Releases priority and then checks
         once for your next moment to act, unless `hold_priority` is true - it
-        never blocks or waits; see `cast`'s docstring for the shape."""
+        waits as any action does; see `cast`'s docstring for the shape."""
         seat = resolve(player_uid)
         if seat is None:
             return NO_SUCH_SEAT
@@ -3205,7 +3232,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         **DECIDE NEVER PASSES PRIORITY FOR YOU.** Answering a decision is not
         a priority action (CR 608.2d is the resolving effect asking a
         question), so this answers it and then checks once for your next
-        moment to act - it never blocks or waits, and it never posts a pass.
+        moment to act (`_wait_on`), and it never posts a pass.
         Whoever the engine gives priority to afterwards has it: after a
         decision inside your own cast or activation you keep priority
         (CR 117.3c), and after a spell or ability finishes resolving the
@@ -3268,6 +3295,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         result = _settle_forced(seat, run_decision(seat, perform, reasoning=reasoning or None))
         if then_pass:
             result = _then_pass(seat, result, reasoning)
+        result = _wait_on(seat, result)
         return _tool_result(seat, result, ctx.protocol_version if ctx is not None else None)
 
     @server.tool(name="pass")
@@ -3313,10 +3341,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
           `settled_through` lists the steps it crossed;
         - `outcome: "passed"` - it is simply the other seat's turn to decide.
 
-        Checks once for your next moment to act and returns immediately -
-        never blocks (poll-and-return, `seatkit.block_until_wake`'s own
-        docstring: MCP 2026-07-28 removed resumability). Call again to keep
-        checking, the same as any other action tool. There is no
+        Returns at your next moment to act, or with "nothing new yet" once the
+        server's own bound is up (`_wait_on`). There is no
         `hold_priority` here - passing already is giving priority up - and a
         refusal (it was not your turn to decide) returns immediately either
         way. A decision this very pass raises for you comes back shaped

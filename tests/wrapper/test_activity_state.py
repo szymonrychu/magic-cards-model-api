@@ -72,7 +72,7 @@ def thinking(signature: str = "sig") -> dict:
         ("mcp__mtg__cast", activity.ACTING),
         ("mcp__mtg__play_land", activity.ACTING),
         ("mcp__mtg__activate", activity.ACTING),
-        ("mcp__mtg__pass", activity.ACTING),
+        ("mcp__mtg__pass", activity.WAITING),
         ("mcp__mtg__pass_until", activity.WAITING),
         ("mcp__mtg__declare_attackers", activity.ACTING),
         ("mcp__mtg__declare_blockers", activity.ACTING),
