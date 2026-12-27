@@ -100,7 +100,8 @@ class NewUiPlayer(RequestModel):
         if (self.model or self.effort) and not self.ai:
             raise ValueError(f"{self.username}: model and effort apply to an ai seat only")
         if self.model:
-            allowed = ALLOWED_SEAT_MODELS
+            pooled = [model for model, _ in session_seats.pools_from_env(os.environ)]
+            allowed = tuple(dict.fromkeys([*pooled, *ALLOWED_SEAT_MODELS]))
             if self.model not in allowed:
                 raise ValueError(
                     f"{self.username}: model {self.model!r} is not allowed;"
@@ -257,6 +258,15 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     agents = {player.username: player.agent_settings() for player in req.players if player.ai}
     if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
         pools = session_seats.pools_from_env(os.environ)
+        model, effort = next(iter(pools))
+        for player in req.players:
+            # A seat that named nothing takes the first pool when the default has none.
+            if player.ai and not (player.model or player.effort):
+                agent = agents[player.username]
+                if (agent.model, agent.effort) not in pools:
+                    agents[player.username] = agent.model_copy(
+                        update={"model": model, "effort": effort}
+                    )
         for name, agent in agents.items():
             if refused := session_seats.refusal_for(pools, agent.model, agent.effort):
                 raise ValueError(f"{name}: {refused}")

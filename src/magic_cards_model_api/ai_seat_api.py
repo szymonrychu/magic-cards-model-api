@@ -18,8 +18,9 @@ import os
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
-from . import ai_seat, game_access
+from . import ai_seat, game_access, session_seats
 from .agent_settings import AgentSettings
 from .schemas import RequestModel
 from .store import store
@@ -84,6 +85,27 @@ def _resolve(game_id: str, req: StartAiSeat) -> tuple[str, str, str, AgentSettin
     # and effort); the deployment default for a game that recorded none.
     recorded = store.agent_settings(game_id).get(player)
     return uid, role, player, recorded or AgentSettings.default(os.environ)
+
+
+class SeatPair(BaseModel):
+    model: str
+    effort: str
+
+
+class SeatPairsResponse(BaseModel):
+    pairs: list[SeatPair]
+    sessions: bool
+
+
+@router.get("/seat-pairs", response_model=SeatPairsResponse)
+def seat_pairs() -> dict[str, Any]:
+    """The model and effort pairs an AI seat may be asked to play on (`SEAT_POOLS`),
+    the default first."""
+    pools = session_seats.pools_from_env(os.environ)
+    return {
+        "pairs": [{"model": model, "effort": effort} for model, effort in pools],
+        "sessions": ai_seat.ai_seat_mode() == session_seats.MECHANISM,
+    }
 
 
 @router.post("/games/{game_id}/ai-seat/start")

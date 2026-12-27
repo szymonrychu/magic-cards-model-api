@@ -92,7 +92,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from . import ai_pregame, ai_seat, audit, k8s_seats
+from . import ai_pregame, ai_seat, audit, k8s_seats, session_seats
 from .repository import RECENT_RECORDS_WINDOW, GameUnloadable
 from .store import known_players, store
 from .visibility import SIM_OWNER
@@ -159,6 +159,9 @@ follow-up Job's own `activeDeadlineSeconds` (3600 s, which already covers
 its pod's boot and its one 45-minute turn) plus two minutes for the pod's
 teardown. Past that the Job has been killed by its own deadline, so the row
 is only waiting on a stuck pod."""
+
+#: How recently a game must have ended for `resume_after_game` to send again.
+_RESEND_SECONDS = 1800.0
 
 #: The wall clock `post_game_work` measures the bound on, against the
 #: `game_over` row's own `ts`. A module attribute so a test can move it.
@@ -274,6 +277,7 @@ def retire_game(game_id: str) -> dict[str, Any]:
     kubernetes mode never got one.
     """
     watcher_stopped = ai_pregame.stop(game_id)
+    _start_after_game(game_id)
     finishing = _finishing(game_id)
     human_reviews = _start_human_seat_reviews(game_id)
     covered: dict[str, Any] = {
@@ -305,6 +309,24 @@ def retire_game(game_id: str) -> dict[str, Any]:
         **covered,
     )
     return covered
+
+
+def _start_after_game(game_id: str) -> None:
+    if (
+        ai_seat.ai_seat_mode() == session_seats.MECHANISM
+        and store.ai_players(game_id)
+        and store.owner_user_id(game_id) != SIM_OWNER
+    ):
+        ai_seat.registry.start_after_game(game_id)
+
+
+def resume_after_game() -> None:
+    """At startup: send again for the games that ended just before it, since a restart between
+    a game's end and the send loses the Session. The operator takes a message id once."""
+    for game_id in store.ui_games():
+        ended_at = _ended_at(game_id)
+        if ended_at is not None and clock() - ended_at < _RESEND_SECONDS:
+            _start_after_game(game_id)
 
 
 def _start_human_seat_reviews(game_id: str) -> list[dict[str, Any]]:
@@ -607,6 +629,8 @@ def post_game_work(game_id: str) -> bool:
         return False
     if game is None or not game.is_over:
         return False
+    if ai_seat.registry.after_game_pending(game_id):
+        return True
     rows = _followup_rows(game_id)
     if not _followup_running(game_id, rows) and not any(
         ai_seat.registry.finishing(uid) for uid, _, _ in _runner_uids(game_id)

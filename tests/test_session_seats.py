@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
+import time
+from collections.abc import Iterator
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api import session_seats
+from magic_cards_model_api import lobby, session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
 from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.seat_brief import build
@@ -200,3 +203,153 @@ def test_a_seat_that_only_makes_refused_calls_is_stalled_after_twenty_minutes(
     seats.client.stop = stop
     seats.tick()
     assert operator.stopped == ["s1"] and operator.posts == []
+
+
+DECK = "52 Mountain\n4 Grizzly Bears\n4 Lightning Bolt"
+
+
+def _lobby_game(client: TestClient, **you) -> dict:
+    return client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "you", "decklist_text": DECK, **you},
+                {"username": "bot", "decklist_text": DECK, "ai": True},
+            ]
+        },
+    ).json()
+
+
+def _concede(client: TestClient, booted: dict) -> None:
+    client.post(
+        f"/api/games/{booted['game_id']}/actions/concede",
+        json={"player": "you"},
+        params={"uid": booted["seat_uids"]["you"]},
+    ).raise_for_status()
+
+
+def _rows(game_id: str, action: str) -> list[dict]:
+    return [
+        row["payload"]["detail"]
+        for row in store.records(game_id)
+        if row["payload"].get("action") == action
+    ]
+
+
+@pytest.fixture()
+def lobby_sessions(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple]:
+    """The lobby in session mode, its manager built as production builds it."""
+    monkeypatch.setenv("AI_SEAT_MODE", "session")
+    monkeypatch.setenv("SEAT_MCP_TOKEN", "t")
+    monkeypatch.setenv("SESSION_OPERATOR_URL", "http://operator")
+    monkeypatch.setenv("SEAT_POOLS", "opus/low=play-magic-opus-low")
+    operator = FakeOperator()
+    now = [time.time()]
+    seats = session_seats.from_env(os.environ)
+    seats.client = OperatorClient(
+        "http://operator", "ai", lambda pool: operator.token, httpx.MockTransport(operator)
+    )
+    seats._wall = seats._clock = lambda: now[0]
+    session_seats.configure(seats)
+    yield operator, seats, now
+    session_seats.configure(None)
+
+
+def _wait_until(predicate) -> None:
+    deadline = time.monotonic() + 5
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert predicate()
+
+
+def test_a_buddy_session_tells_its_human_when_it_waits_and_when_it_runs(
+    client: TestClient, lobby_sessions: tuple
+) -> None:
+    operator, seats, now = lobby_sessions
+    booted = _lobby_game(client, buddy=True)
+    game_id, buddy = booted["game_id"], booted["advisor_uids"]["you"]
+    post = next(p for p in operator.posts if p["key"] == f"buddy/{game_id}/you")
+    assert post["pool"] == "play-magic-buddy"
+    assert buddy in post["text"] and booted["seat_uids"]["you"] not in post["text"]
+
+    queued, operator.sessions = operator.sessions, []
+    seats.client.item_state = lambda *_: "queued"
+    now[0] += 61
+    seats.tick()
+    seats.tick()
+    notes = [d["note"] for d in _rows(game_id, "ai_seat") if d.get("role") == "advisor"]
+    assert notes[-1] == "NOT STARTED - it is waiting for a free buddy slot" and len(notes) == 2
+
+    operator.sessions = queued
+    seats.tick()
+    assert _rows(game_id, "ai_seat")[-1]["note"].startswith("started")
+
+    for _ in range(5):  # its human owes the mulligan and the buddy stays silent
+        now[0] += 181
+        seats.tick()
+    notes = [d["note"] for d in _rows(game_id, "ai_seat") if d.get("role") == "advisor"]
+    assert notes[-1].startswith("NOT STARTED - the buddy did not move the game")
+
+    _concede(client, booted)
+    seats.tick()
+    assert [s["key"] for s in operator.sessions] == [f"review/{game_id}"]
+    store.delete(game_id)
+
+
+def test_a_review_that_dies_gives_each_player_a_failure_row_even_after_a_restart(
+    client: TestClient, lobby_sessions: tuple
+) -> None:
+    operator, seats, now = lobby_sessions
+    booted = _lobby_game(client)
+    game_id = booted["game_id"]
+    _concede(client, booted)
+    _wait_until(lambda: any(p["pool"] == "play-magic-review" for p in operator.posts))
+    assert seats.after_pending(game_id) and lobby.post_game_work(game_id)
+
+    # A restart: the next process learns of the review from the Sessions list.
+    seats._jobs.clear()
+    seats.tick()
+    assert seats.after_pending(game_id)
+    next(s for s in operator.sessions if s["key"].startswith("review/"))["phase"] = "Failed"
+    seats.tick()
+    failures = _rows(game_id, "ai_review_failed")
+    assert sorted(f["player"] for f in failures) == ["bot", "you"]
+    assert not seats.after_pending(game_id) and not lobby.post_game_work(game_id)
+    assert not any(s["key"].startswith("review/") for s in operator.sessions)
+    store.delete(game_id)
+
+
+@pytest.mark.parametrize("refused", [True, False])
+def test_a_review_that_never_starts_gives_a_failure_row(
+    client: TestClient, lobby_sessions: tuple, refused: bool
+) -> None:
+    operator, seats, now = lobby_sessions
+    booted = _lobby_game(client)
+    game_id = booted["game_id"]
+    if refused:
+        seats.client.send = lambda **_: (_ for _ in ()).throw(httpx.ConnectError("down"))
+    _concede(client, booted)
+    if not refused:  # queued for ever: no Session ever lists it
+        _wait_until(lambda: any(p["pool"] == "play-magic-review" for p in operator.posts))
+        operator.sessions = []
+        now[0] += 1800
+        seats.tick()
+    _wait_until(lambda: len(_rows(game_id, "ai_review_failed")) == 2)
+    assert not seats.after_pending(game_id)
+    store.delete(game_id)
+
+
+def test_a_review_lost_before_it_was_sent_is_sent_at_the_next_startup(
+    client: TestClient, lobby_sessions: tuple
+) -> None:
+    operator, seats, _ = lobby_sessions
+    booted = _lobby_game(client)
+    game_id = booted["game_id"]
+    send, seats._send_after = seats._send_after, lambda *_: None
+    _concede(client, booted)
+    seats._send_after = send
+    seats._jobs.clear()  # the restart
+
+    lobby.resume_after_game()
+    _wait_until(lambda: any(p["key"] == f"review/{game_id}" for p in operator.posts))
+    store.delete(game_id)

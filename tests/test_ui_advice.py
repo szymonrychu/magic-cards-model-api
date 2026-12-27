@@ -912,3 +912,33 @@ def test_the_log_poll_still_feeds_the_advisor_panel_with_no_log_panel_on_the_pag
     assert result["hidden"] is False, "the proposal on the log read never reached the panel"
     assert "Cast Lightning Bolt targeting Grizzly Bears" in result["text"]
     assert "Approve" in result["text"]
+
+
+def test_a_buddy_that_could_not_start_is_said_in_one_line() -> None:
+    result = panel(
+        """
+        (() => {
+          const row = (seq, role, player, note) =>
+            ({ seq, action: "ai_seat", detail: { role, player, note } });
+          const STORE = {
+            busy: 0,
+            state: { you: "alice" },
+            log: { entries: [
+              row(1, "advisor", "alice", "NOT STARTED - no free slot"),
+              row(2, "seat", "alice", "NOT STARTED - another seat"),
+              row(3, "advisor", "bob", "NOT STARTED - bob's"),
+            ], lastSeq: 3 },
+          };
+        """
+        + MOUNT
+        + """
+          const failed = box.textContent;
+          store.set({ log: { entries: [
+            ...STORE.log.entries,
+            row(4, "advisor", "alice", "started as an agent session in pool x"),
+          ], lastSeq: 4 } });
+          return { failed, hiddenAfterStart: box.hidden };
+        })()
+        """
+    )
+    assert result == {"failed": "Buddy is not running: no free slot", "hiddenAfterStart": True}
