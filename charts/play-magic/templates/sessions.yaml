@@ -46,7 +46,7 @@ spec:
             - type: command
               timeout: 10
               command: >-
-                test "$(jq -r '.tool_name | strings | test("^(mcp__|ToolSearch$)")')" = true ||
+                test "$(jq -r '.tool_name | strings | test("^(mcp__|(ToolSearch|WaitForMcpServers)$)")')" = true ||
                 { echo 'Only the MCP tools are allowed here.' >&2; exit 2; }
   envs:
     - {name: MAX_MCP_OUTPUT_TOKENS, value: "60000"}

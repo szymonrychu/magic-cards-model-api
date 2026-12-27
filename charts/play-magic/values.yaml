@@ -63,7 +63,7 @@ sessionSeats:
     - {model: sonnet, effort: medium, max: 2}
     - {model: sonnet, effort: low, max: 2}
   # Agent and pool `play-magic-buddy`, `-review` and `-scripts`. Their sessions read text typed
-  # by players: they get no egress rule. Theirs and the seats' get no tool but MCP and ToolSearch.
+  # by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
   buddy: {model: opus, effort: medium, max: 2}
   review: {model: opus, effort: high, max: 2}
   scripts: {model: opus, effort: high, max: 1}

@@ -30,7 +30,8 @@ Two calls, and nothing in between:
 Every answer already carries the board (`battlefield_digest`), your legal actions with costs
 and target candidates, and `recent_log`. Do not call `battlefield_state` or `game_log` for
 what you were just handed; use them only for graveyards, exile, a card's text, or a list
-marked `truncated`.
+marked `truncated`. Give `game_log` a small `limit` (about 5): you cannot read a longer answer
+that was saved to a file.
 
 - A `pending_decision`: send its `answer_with` template as it is, filling the placeholder.
 - Leave `mana_sources` empty: the engine taps only what the cost needs.
