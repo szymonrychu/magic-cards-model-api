@@ -1408,6 +1408,10 @@ POLL_SECONDS = 0.2
 #: network jitter and a slow deployment, the same as any other HTTP client.
 CLIENT_TIMEOUT_SECONDS = 30.0
 
+#: State bodies `Seats.state_cache` keeps: a finished game that is never polled
+#: again must not stay for the life of the process.
+STATE_CACHE_MAX = 32
+
 #: Shown in place of a raised exception whenever a request genuinely times
 #: out waiting for an answer (`httpx.ReadTimeout`/`WriteTimeout`/`PoolTimeout`
 #: - a request that was sent, unlike a bare connection failure). The action
@@ -2299,7 +2303,14 @@ class Seat:
             state = response.json()
             etag = getattr(response, "headers", {}).get("etag")
             if etag and response.status_code == 200:
+                # re-inserted so that the first key is the longest unwritten one
+                self._state_cache.pop(key, None)
                 self._state_cache[key] = (etag, response.content)
+                if len(self._state_cache) > STATE_CACHE_MAX:
+                    self._state_cache.pop(next(iter(self._state_cache)), None)
+            elif response.status_code in GAME_GONE_STATUSES:
+                for stale in [k for k in list(self._state_cache) if k[0] == game_id]:
+                    self._state_cache.pop(stale, None)
         _trim_images(state)
         return state
 

@@ -532,9 +532,10 @@ class GameRepository(Protocol):
         ...
 
     def live_position(self, game_id: str) -> object:
-        """Turn and priority of a `Game` this process holds live, so the state
-        ETag moves even when one is moved in place without a write. `None` for a
-        store whose readers are handed a copy."""
+        """Turn and priority of a `Game` the in-memory store holds live, so the
+        state ETag moves even when one is moved in place without a write (tests
+        do). The postgres store answers `None`: its `get` also hands out a
+        cached live `Game`, but no production code edits one unlocked."""
         ...
 
     def max_record_seq(self, game_id: str) -> int:
