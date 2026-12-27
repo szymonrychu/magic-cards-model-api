@@ -133,6 +133,7 @@ from typing import Any
 
 import httpx
 
+from .audit import UNRECORDED_ACTION
 from .baton import BatonStore
 
 logger = logging.getLogger("mcm.seatkit")
@@ -2367,8 +2368,13 @@ class Seat:
                 since, f"the log call answered HTTP {response.status_code}: {detail}"
             )
         entries = [entry for entry in (payload.get("log") or []) if isinstance(entry, dict)]
-        kept = entries[-limit:] if limit and len(entries) > limit else entries
         last_seq = payload.get("last_seq", since)
+        # A row whose action is still being written has nothing to tell yet. The watermark
+        # stays behind the newest ones, so the next read carries them.
+        while entries and entries[-1].get("action") == UNRECORDED_ACTION:
+            last_seq = entries.pop()["seq"] - 1
+        entries = [entry for entry in entries if entry.get("action") != UNRECORDED_ACTION]
+        kept = entries[-limit:] if limit and len(entries) > limit else entries
         # P4: this is the moment the seat is *handed* a ledger position, so
         # this is where the watermark it will name on its next action is set.
         # Only on a real read - `_log_unavailable`'s early returns above never
@@ -3786,6 +3792,13 @@ def _addressed_to(pending: Any, player: str, state: dict[str, Any]) -> bool:
     return decision_is_mine(pending, state, player)
 
 
+def _open_prompt(state: dict[str, Any], me: str, raised: dict[str, Any]) -> Any:
+    """The question this seat has open now: the one that interrupted a call may be answered
+    or replaced by the time the board is read."""
+    current = state.get("pending_decision")
+    return (current if decision_is_mine(current, state, me) else raised).get("prompt")
+
+
 def _waiting_on_another_seat(pending: Any) -> str:
     """`wake_reason` for a call that paused on a decision some other seat
     owns: whose it is and what it asks, and that this seat does nothing."""
@@ -4126,7 +4139,8 @@ def run_action(
                 held_priority=None,
                 wake_reason=(
                     "a decision is waiting for you, raised by this very call: "
-                    f"{self_decision.get('prompt')} - answer it with decide() now; "
+                    f"{_open_prompt(state, seat.player, self_decision)} - "
+                    "answer it with decide() now; "
                     "that unblocks the action you just took, whose own outcome you "
                     "will only see afterward, from `recent_log` below or from state"
                 ),
@@ -4142,7 +4156,8 @@ def run_action(
             wake_reason=(
                 "the action you just took succeeded, and its own resolution "
                 f"raised a further decision only you can answer: "
-                f"{self_decision.get('prompt')} - answer it with decide() now"
+                f"{_open_prompt(state, seat.player, self_decision)} - "
+                "answer it with decide() now"
             ),
             in_flight_action=True,
         )
@@ -4243,7 +4258,8 @@ def run_action(
                 held_priority=None,
                 wake_reason=(
                     "your action went through, but releasing priority raised a "
-                    f"decision only you can answer: {pass_self_decision.get('prompt')} - "
+                    "decision only you can answer: "
+                    f"{_open_prompt(state, seat.player, pass_self_decision)} - "
                     "answer it with decide() now; check state or `recent_log` "
                     "afterward for what releasing priority itself then did"
                 ),
@@ -6336,6 +6352,16 @@ def _pass_until_once(
                     f"passing crossed {self_decision.get('player')}'s own "
                     f"{self_decision.get('kind')} (CR 508.1, CR 509.1), which only "
                     "they can answer",
+                )
+            if self_decision is not None and not decision_is_mine(
+                self_decision, state, seat.player
+            ):
+                # A retryable hand-back: the run waits for them, as it does on their priority.
+                return handed_back(
+                    seat.fetch_state(),
+                    f"passing raised {self_decision.get('player')}'s own "
+                    f"{self_decision.get('kind')} decision (CR 608.2d), which only they can "
+                    "answer",
                 )
             if self_decision is not None:
                 if answered_forced(seat.fetch_state()):

@@ -57,7 +57,7 @@ def test_start_boots_one_opponent_and_a_caller_seat_outside_the_lobby(fake_regis
     out = _start(manager, RED, GREEN, seed=1)
     assert out["status"] == "starting"
     assert re.fullmatch(r"claude-[0-9a-f]{32}", out["match_id"])
-    assert out["expected_minutes"] == "33-55 per game"
+    assert out["expected_minutes"] == "10-20 per game"
     assert "sim_match_claude_wait" in out["next"] and "player_uid" in out["next"]
     assert out["opponent"] == OPUS_LOW
     game_id = _game_id(manager, out["match_id"])
@@ -1225,6 +1225,21 @@ def test_log_reads_a_running_match(fake_registry):
     assert out["more"] is False
     assert out["total_rows"] >= 3
     assert out["match_id"] == match_id and out["status"] == "running"
+    _finish(manager, match_id)
+
+
+def test_log_reads_the_recorded_names_once(fake_registry, monkeypatch):
+    from magic_cards_model_api.sim import claude
+
+    manager = _manager()
+    match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
+    reads: list[str] = []
+    monkeypatch.setattr(claude, "_recorded_names", lambda game_id: reads.append(game_id) or {})
+    ledger = claude.ClaudeMatchManager._read_ledger(_game_id(manager, match_id))
+    assert ledger is not None
+    names = ledger[2]
+    assert names("not-a-card") is None and names("nor-this") is None
+    assert len(reads) == 1
     _finish(manager, match_id)
 
 
