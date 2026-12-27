@@ -194,31 +194,38 @@ def script_driven(entry: Mapping[str, Any], entries: Iterable[Mapping[str, Any]]
     action row this is `False` for: `game_play_stats`' own `manual_calls`/
     `manual_chains`, and FD4's G17 skip, both read this same test rather than
     each keeping their own copy of "was this row inside a run window"."""
+    if _carries_script_marker(entry):
+        return True
+    player = (_payload(entry).get("detail") or {}).get("player")
+    return isinstance(player, str) and _in_spans(entry, _run_spans(list(entries), player))
+
+
+def _carries_script_marker(entry: Mapping[str, Any]) -> bool:
     payload = _payload(entry)
     detail = payload.get("detail") or {}
     reasoning = payload.get("reasoning")
     if not isinstance(reasoning, str):
         reasoning = detail.get("reasoning")
-    if isinstance(reasoning, str) and _SCRIPT_REASONING_MARKER in reasoning:
-        return True
+    return isinstance(reasoning, str) and _SCRIPT_REASONING_MARKER in reasoning
+
+
+def _in_spans(entry: Mapping[str, Any], spans: list[range]) -> bool:
     seq = entry.get("seq")
-    player = detail.get("player")
-    if not isinstance(seq, int) or not isinstance(player, str):
-        return False
-    return any(seq in span for span in _run_spans(list(entries), player))
+    return isinstance(seq, int) and any(seq in span for span in spans)
 
 
-def _manual_and_script_counts(records: list[Mapping[str, Any]], seat: str) -> tuple[int, int]:
+def script_coverage(entries: list[Mapping[str, Any]], seat: str) -> tuple[int, int]:
     """FD10 (c): `manual_calls`/`script_actions` - `seat`'s own committing or
     refused action rows (`detail.allowed` is `True` or `False`), split by
     `script_driven`."""
+    spans = _run_spans(entries, seat)
     manual = script = 0
-    for record in records:
+    for record in entries:
         payload = _payload(record)
         detail = payload.get("detail") or {}
         if detail.get("player") != seat or detail.get("allowed") not in (True, False):
             continue
-        if script_driven(record, records):
+        if _carries_script_marker(record) or _in_spans(record, spans):
             script += 1
         else:
             manual += 1
@@ -319,7 +326,7 @@ def game_play_stats(
     plays_total, plays_move_bearing, plays_advice = _corpus_counts(corpus)
     offered, used, denied, passed_over = _offer_counts(all_records, game_id, seat)
     added, updated, reprioritized, added_ids, updated_ids = _admitted_counts(admitted)
-    manual_calls, script_actions = _manual_and_script_counts(all_records, seat)
+    manual_calls, script_actions = script_coverage(all_records, seat)
     adhoc_staged, adhoc_runs = _adhoc_counts(all_records, seat)
     manual_chains = _manual_chains(all_records, seat)
     return {

@@ -791,10 +791,10 @@ def test_every_baton_refusal_logs_code_tool_and_uid(client, game, monkeypatch, c
     call(server, "play_land", {**land, "baton": live})
 
     assert _baton_lines(caplog, "baton_refusal") == [
-        f"baton_refusal code=BATON_REQUIRED tool=play_land uid={uid}",
-        f"baton_refusal code=BATON_STALE tool=play_land uid={uid}",
-        f"baton_refusal code=BATON_NOT_YET tool=play_land uid={uid}",
-        f"baton_refusal code=BATON_SPENT tool=play_land uid={uid}",
+        f"baton_refusal code=BATON_REQUIRED tool=play_land uid={uid[:8]}",
+        f"baton_refusal code=BATON_STALE tool=play_land uid={uid[:8]}",
+        f"baton_refusal code=BATON_NOT_YET tool=play_land uid={uid[:8]}",
+        f"baton_refusal code=BATON_SPENT tool=play_land uid={uid[:8]}",
     ]
 
 
@@ -808,7 +808,7 @@ def test_an_advisor_asking_for_a_baton_is_a_logged_refusal(client, game, monkeyp
     store.register_advisors(game, {"buddy-uid": Advisor(player="alice")})
     assert call(server, "pass_baton", {"player_uid": "buddy-uid"}).startswith("BATON_ADVISOR:")
     assert _baton_lines(caplog, "baton_refusal") == [
-        "baton_refusal code=BATON_ADVISOR tool=pass_baton uid=buddy-uid"
+        "baton_refusal code=BATON_ADVISOR tool=pass_baton uid=buddy-ui"
     ]
 
 
@@ -825,7 +825,9 @@ def test_a_rotation_logs_the_uid_and_the_windows_action_count(client, game, monk
     assert _baton_lines(caplog, "baton_rotated") == []
     passed = call(server, "pass", {"player_uid": uid, "reasoning": "done", "baton": live})
     assert rotated(passed), passed
-    assert _baton_lines(caplog, "baton_rotated") == [f"baton_rotated uid={uid} window_actions=2"]
+    assert _baton_lines(caplog, "baton_rotated") == [
+        f"baton_rotated uid={uid[:8]} window_actions=2"
+    ]
 
 
 def test_a_background_rotation_logs_too(client, game, monkeypatch, caplog):
@@ -840,4 +842,4 @@ def test_a_background_rotation_logs_too(client, game, monkeypatch, caplog):
             time.sleep(0.05)
     seats.background.stop(uid)
     lines = _baton_lines(caplog, "baton_rotated")
-    assert len(lines) == 1 and lines[0].startswith(f"baton_rotated uid={uid} window_actions=")
+    assert len(lines) == 1 and lines[0].startswith(f"baton_rotated uid={uid[:8]} window_actions=")
