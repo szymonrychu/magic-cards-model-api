@@ -1565,6 +1565,9 @@ ADVICE_REASONING_MAX_CHARS = 240
 #: The `type` of the refusal an overlong rationale gets, on both sides.
 REASONING_TOO_LONG = "reasoning_too_long"
 
+#: What an advise seat's pass answers: nothing is recorded or staged.
+ADVISE_PASS_NOT_SHOWN = "a pass is not shown; wait for the next choice"
+
 #: Why `Seat.stage_advice` refuses a non-advise seat (S2 A6). A seat already
 #: wakes for its own real moments (`compute_wake_reason`) and drives the game
 #: itself rather than proposing to it, so there is nothing here for it to
@@ -2095,13 +2098,17 @@ class Seat:
         sending = dict(body or {})
         if sending.get("dry_run") is True:
             return None
+        action_key = _action_key(path) or ""
+        # Owner: the buddy speaks only about real choices. Declaring no attackers
+        # or blockers is one; a bare pass is not. No error, so it is not retried.
+        if action_key == "actions/pass-priority":
+            return 200, {"proposed": False, "reason": ADVISE_PASS_NOT_SHOWN}
         # A rationale the route would refuse is refused here, before the
         # probe: a proposal that cannot be recorded is not worth asking the
         # engine about, and the buddy gets a typed answer it can retry on.
         overlong = _overlong_rationale(sending.get("reasoning"))
         if overlong is not None:
             return 422, overlong
-        action_key = _action_key(path) or ""
         shape = ACTION_REQUEST_SHAPES.get(action_key)
         validated = shape in DRY_RUN_SHAPES
         outcome: Any
@@ -4875,8 +4882,6 @@ def _unvalidated_action_still_legal(
             and decision_is_mine(pending, state, player)
             and pending.get("kind") == "declare_blockers"
         )
-    if action_key == "actions/pass-priority":
-        return holds_priority(state, player)
     if action_key == "advance":
         return (
             not state.get("stack")

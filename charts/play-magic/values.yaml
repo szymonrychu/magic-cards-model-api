@@ -56,15 +56,15 @@ sessionSeats:
       limits: {memory: 2Gi}
   # One Agent and pool `play-magic-<model>-<effort>` each. The first is the default.
   seats:
+    - {model: sonnet, effort: high, max: 2}
     - {model: opus, effort: low, max: 4}
     - {model: opus, effort: medium, max: 2}
     - {model: opus, effort: high, max: 2}
-    - {model: sonnet, effort: high, max: 2}
     - {model: sonnet, effort: medium, max: 2}
     - {model: sonnet, effort: low, max: 2}
   # Agent and pool `play-magic-buddy`, `-review` and `-scripts`. Their sessions read text typed
   # by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
-  buddy: {model: opus, effort: medium, max: 2}
+  buddy: {model: opus, effort: low, max: 2}
   review: {model: opus, effort: high, max: 2}
   scripts: {model: opus, effort: high, max: 1}
 
@@ -85,7 +85,7 @@ env:
   - name: AGENT_DEFAULT_EFFORT
     value: low
   - name: ADVISOR_EFFORT
-    value: medium
+    value: low
   - name: AGENT_NAMESPACE
     value: mtg-engine
   - name: MTG_STACK_INSTANCE_ID

@@ -18,7 +18,7 @@ from test_advise_mode import (
     stock_a_bolt,
     tool_text,
 )
-from test_buddy_drafts import capture_a_pass_draft
+from test_buddy_drafts import capture_a_draft
 from test_playscript_runtime import land_script, register
 
 from magic_cards_model_api import audit, records, seatkit
@@ -100,7 +100,7 @@ def test_a_staged_draft_is_posted_when_only_the_step_reaches_its_window(
     wait(server, uid)
     seat = seats.seat_for(uid)
     seat.stage_advice("end_step", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
     wait(server, uid)
 
     force_turn_position(game, Step.END_STEP, "alice")

@@ -2256,6 +2256,10 @@ Two wake reasons are yours, and they are the whole of your schedule:
 - **a decision is waiting for them** - a pending decision freezes the game
   until it is answered, so this is the most time-critical advice there is.
 
+Speak only about real choices: a main-phase play, an attack, a block or a
+decision (no attackers or no blockers counts). **Never propose a pass**: the
+server records nothing and your human is not shown it. Just wait.
+
 One thing is never a wake reason: **your own advice appearing in the log.**
 The ledger grows every time anybody says anything, and it grows without the
 board moving at all - so a new log entry is not a change to react to. Never

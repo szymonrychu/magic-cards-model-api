@@ -365,7 +365,6 @@ def test_an_advise_seats_decide_sends_no_mutating_request_and_is_unvalidated(
     [
         ("decide", {"player": "alice", "accept": True}),
         ("actions/declare-blockers", {"player": "alice", "blocks": []}),
-        ("actions/pass-priority", {"player": "alice"}),
         ("actions/concede", {"player": "alice"}),
         ("advance", {"player": "alice"}),
     ],
@@ -1311,7 +1310,7 @@ def test_the_cast_tool_proposes_for_an_advisor_and_casts_for_a_seat(
     assert len(advice_rows(game)) == 1, "a seat's own cast wrote an advice row"
 
 
-def test_the_pass_tool_only_proposes_for_an_advisor(
+def test_a_pass_from_an_advisor_is_neither_shown_nor_sent(
     client: TestClient, game: str, wired: None, sent: list[tuple[str, str]]
 ) -> None:
     advisor_uid(game)
@@ -1321,8 +1320,26 @@ def test_the_pass_tool_only_proposes_for_an_advisor(
         server, "pass", {"player_uid": ADVISOR_UID, "reasoning": "nothing worth doing here"}
     )
 
+    assert seatkit.ADVISE_PASS_NOT_SHOWN in answer, answer
+    assert '"allowed": false' not in answer.lower(), answer
+    assert not [url for method, url in sent if method == "POST"]
+    assert advice_rows(game) == []
+
+
+def test_declaring_no_attackers_is_still_proposed(
+    client: TestClient, game: str, wired: None
+) -> None:
+    advisor_uid(game)
+    server = mcp_server(game)
+
+    answer = tool_text(
+        server,
+        "declare_attackers",
+        {"player_uid": ADVISOR_UID, "attackers": "", "reasoning": "hold back as blockers"},
+    )
+
     assert '"proposed": true' in answer.lower(), answer
-    assert not [url for method, url in sent if method == "POST" and "pass-priority" in url]
+    assert len(advice_rows(game)) == 1
 
 
 def test_the_decide_tool_only_proposes_for_an_advisor(

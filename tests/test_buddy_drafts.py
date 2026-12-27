@@ -91,14 +91,15 @@ def stock_a_bolt(client: TestClient, game_id: str, *, player: str = "alice") -> 
     return bolt["id"], mountain["id"]
 
 
-def capture_a_pass_draft(seat: Seat, game_id: str, *, reasoning: str = "nothing to do yet") -> Any:
+def capture_a_draft(seat: Seat, game_id: str, *, reasoning: str = "nothing to do yet") -> Any:
     """Arm nothing - just the committing call that fills in whatever window a
-    prior `stage_advice` armed, with the cheapest possible shape (`pass`, one
-    of the 5 unvalidated action shapes, needing no board setup at all)."""
+    prior `stage_advice` armed, with the cheapest possible shape (declaring no
+    attackers: unvalidated, needing no board setup at all). A pass is never
+    drafted."""
     return seat.call_json(
         "POST",
-        f"/api/games/{game_id}/actions/pass-priority",
-        {"player": seat.player, "reasoning": reasoning},
+        f"/api/games/{game_id}/actions/declare-attackers",
+        {"player": seat.player, "attackers": [], "reasoning": reasoning},
     )
 
 
@@ -302,7 +303,7 @@ def test_end_to_end_a_window_staged_at_its_own_target_step_survives_the_rest_of_
     force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
     baseline_turns_taken = seat.fetch_state()["turns_taken"]
     seat.stage_advice("precombat_main", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     force_turn_position(game, Step.END_STEP, "alice")
     held = seatkit.resolve_advice_draft(seat, seat.fetch_state())
@@ -331,13 +332,13 @@ def test_the_next_committing_call_is_captured_not_posted(
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
 
-    answer = capture_a_pass_draft(seat, game)
+    answer = capture_a_draft(seat, game)
 
     assert answer["drafted"] is True
     assert answer["window"] == {"step": "declare_attackers", "whose_turn": "mine"}
     assert advice_rows(game) == [], "a captured draft must not post to /advice yet"
     entry = seat._advice_drafts[ADVISOR_UID]
-    assert entry["action"]["path"].endswith("/actions/pass-priority")
+    assert entry["action"]["path"].endswith("/actions/declare-attackers")
     assert entry["action"]["validated"] is False
     assert isinstance(entry["drafted_at_seq"], int)
     assert entry["opponent_signature"] is not None
@@ -350,7 +351,7 @@ def test_a_call_with_nothing_armed_still_posts_immediately(
     the ordinary immediate-propose behaviour `test_advise_mode.py` pins."""
     seat = buddy(game)
 
-    answer = capture_a_pass_draft(seat, game)
+    answer = capture_a_draft(seat, game)
 
     assert answer["proposed"] is True
     assert len(advice_rows(game)) == 1
@@ -385,7 +386,7 @@ def test_a_refused_probe_leaves_the_arm_untouched(
 def test_held_before_the_window(client: TestClient, game: str, wired: None) -> None:
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     result = seatkit.resolve_advice_draft(seat, seat.fetch_state())
 
@@ -398,7 +399,7 @@ def test_posted_once_the_window_is_reached_and_priority_is_theirs(
 ) -> None:
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
     result = seatkit.resolve_advice_draft(seat, seat.fetch_state())
@@ -430,7 +431,7 @@ def test_condition_a2_the_ledger_drifting_far_past_staging_drops_the_draft(
 
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     for _ in range(seatkit.MAX_DRAFT_WINDOW_SEQ_DRIFT + 1):
         audit.record(game, "test_filler", player="alice")
@@ -448,7 +449,7 @@ def test_condition_a_the_window_passing_drops_the_draft(
 ) -> None:
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     # Jump straight past declare_attackers to postcombat_main, in the same
     # turn, alice still active - the window's one chance at (turn 1, "mine")
@@ -466,7 +467,7 @@ def test_condition_b_an_opponent_board_change_drops_the_draft(
 ) -> None:
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     add_card(client, game, "Mountain", "bob", "battlefield")  # the opponent's board moved
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
@@ -515,11 +516,11 @@ def test_an_unvalidated_draft_still_posts_once_reached(
     client: TestClient, game: str, wired: None
 ) -> None:
     """The 5 shapes with no `dry_run` (`_unvalidated_action_still_legal`) can
-    still be drafted and posted - `pass-priority` is legal exactly when this
+    still be drafted and posted - an attack declaration is legal whenever this
     seat holds priority, which is also the very moment the window requires."""
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
     result = seatkit.resolve_advice_draft(seat, seat.fetch_state())
@@ -540,7 +541,7 @@ def test_drafted_at_seq_is_the_ledger_position_at_staging_time(
     seat.stage_advice("declare_attackers", "mine")
     before_capture = seat.recent_log()["last_seq"]
 
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     assert seat._advice_drafts[ADVISOR_UID]["drafted_at_seq"] == before_capture
 
@@ -556,7 +557,7 @@ def test_an_ordinary_proposal_carries_no_drafted_at_seq(
 ) -> None:
     seat = buddy(game)
 
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
 
     assert advice_rows(game)[0]["detail"].get("drafted_at_seq") is None
 
@@ -585,7 +586,7 @@ def test_a_staged_draft_posts_within_one_poll_of_the_human_holding_priority(
     seat = seats.seat_for(uid)
     assert seat is not None
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game, reasoning="pass until my attack step")
+    capture_a_draft(seat, game, reasoning="pass until my attack step")
 
     handed_at: list[float] = []
 
@@ -650,7 +651,7 @@ def test_wake_to_draft_does_not_wake_while_staged_but_wakes_once_stale(
     seat = seats.seat_for(uid)
     assert seat is not None
     seat.stage_advice("declare_blockers", "opponent")
-    capture_a_pass_draft(seat, game, reasoning="watching for now")
+    capture_a_draft(seat, game, reasoning="watching for now")
 
     # Step C: still well before the window (beginning_of_combat < declare_blockers
     # in turn order), alice still active - the draft is staged, so wake_to_draft
@@ -867,7 +868,7 @@ def test_two_concurrent_resolves_produce_exactly_one_post(
 ) -> None:
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
     state_now = seat.fetch_state()
     monkeypatch.setattr(seatkit.Seat, "_request_json", _slow_advice_post(0.15))
@@ -931,7 +932,7 @@ def test_two_concurrent_captures_of_the_same_window_capture_exactly_once(
     results_lock = threading.Lock()
 
     def capture() -> None:
-        result = capture_a_pass_draft(seat, game)
+        result = capture_a_draft(seat, game)
         with results_lock:
             results.append(result)
 
@@ -959,7 +960,7 @@ def test_a_restage_during_posting_survives(
     `resolve_advice_draft` must only ever drop the entry it itself claimed."""
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game)
+    capture_a_draft(seat, game)
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
     state_now = seat.fetch_state()
     monkeypatch.setattr(seatkit.Seat, "_request_json", _slow_advice_post(0.2))
@@ -973,7 +974,7 @@ def test_a_restage_during_posting_survives(
     thread.start()
     time.sleep(0.05)  # `resolve` is now inside the slow POST, lock held
     seat.stage_advice("end_step", "mine")
-    capture_a_pass_draft(seat, game, reasoning="restaged while the first draft posts")
+    capture_a_draft(seat, game, reasoning="restaged while the first draft posts")
     thread.join(5)
 
     assert outcome["result"]["status"] == "posted"
@@ -1059,6 +1060,7 @@ def test_the_cli_persists_a_captured_draft_across_processes_holds_then_posts_it(
     the_mcp_tool` already does."""
     wire(monkeypatch)
     uid = advisor_uid(game)
+    bolt_id, _ = stock_a_bolt(client, game)
 
     # Process 1: stage the window.
     assert seat_cli.run(["--uid", uid, "--game", game, "stage-advice", "declare_attackers"]) == 0
@@ -1067,7 +1069,23 @@ def test_the_cli_persists_a_captured_draft_across_processes_holds_then_posts_it(
 
     # Process 2 (a fresh Seats()): the next committing call is CAPTURED, not
     # posted - proof the staged window survived the first process exiting.
-    assert seat_cli.run(["--uid", uid, "--game", game, "--reasoning", "nothing yet", "pass"]) == 0
+    assert (
+        seat_cli.run(
+            [
+                "--uid",
+                uid,
+                "--game",
+                game,
+                "--reasoning",
+                "nothing yet",
+                "cast",
+                bolt_id,
+                "--target",
+                "bob",
+            ]
+        )
+        == 0
+    )
     drafted = json.loads(capsys.readouterr().out)
     assert drafted["outcome"].get("drafted") is True
     assert advice_rows(game) == []
@@ -1085,7 +1103,7 @@ def test_the_cli_persists_a_captured_draft_across_processes_holds_then_posts_it(
     assert posted["draft"]["status"] == "posted"
     rows = advice_rows(game)
     assert len(rows) == 1
-    assert rows[0]["detail"]["path"].endswith("/actions/pass-priority")
+    assert rows[0]["detail"]["path"].endswith("/actions/cast")
 
 
 # ---------------------------------------------------------------------------
@@ -1237,9 +1255,26 @@ def test_two_cli_processes_racing_to_resolve_the_same_ready_draft_post_exactly_o
     ledger rows for the one proposal a human approves once."""
     wire(monkeypatch)
     uid = advisor_uid(game)
+    bolt_id, _ = stock_a_bolt(client, game)
 
     assert seat_cli.run(["--uid", uid, "--game", game, "stage-advice", "declare_attackers"]) == 0
-    assert seat_cli.run(["--uid", uid, "--game", game, "--reasoning", "nothing yet", "pass"]) == 0
+    assert (
+        seat_cli.run(
+            [
+                "--uid",
+                uid,
+                "--game",
+                game,
+                "--reasoning",
+                "nothing yet",
+                "cast",
+                bolt_id,
+                "--target",
+                "bob",
+            ]
+        )
+        == 0
+    )
     force_turn_position(game, Step.DECLARE_ATTACKERS, "alice")
 
     results: list[int] = []
@@ -1300,6 +1335,7 @@ def test_an_unwritable_cli_drafts_dir_reports_a_draft_note_in_the_answer(
     the committing call that has to persist the capture."""
     wire(monkeypatch)
     uid = advisor_uid(game)
+    bolt_id, _ = stock_a_bolt(client, game)
     drafts_dir = tmp_path / "drafts"
     monkeypatch.setenv(seat_cli.CLI_DRAFTS_DIR_ENV, str(drafts_dir))
     assert seat_cli.run(["--uid", uid, "--game", game, "stage-advice", "end_step"]) == 0
@@ -1307,7 +1343,20 @@ def test_an_unwritable_cli_drafts_dir_reports_a_draft_note_in_the_answer(
     os.chmod(drafts_dir, 0o500)
     try:
         assert (
-            seat_cli.run(["--uid", uid, "--game", game, "--reasoning", "nothing to do", "pass"])
+            seat_cli.run(
+                [
+                    "--uid",
+                    uid,
+                    "--game",
+                    game,
+                    "--reasoning",
+                    "nothing to do",
+                    "cast",
+                    bolt_id,
+                    "--target",
+                    "bob",
+                ]
+            )
             == 0
         )
     finally:
@@ -1372,7 +1421,7 @@ def test_a_draft_for_another_window_stays_held_when_a_script_advises_elsewhere(
     # Stage a window well after the script's own precombat_main moment.
     force_turn_position(game, Step.UPKEEP, "alice")
     seat.stage_advice("declare_attackers", "mine")
-    capture_a_pass_draft(seat, game, reasoning="nothing to do until attackers")
+    capture_a_draft(seat, game, reasoning="nothing to do until attackers")
 
     force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
     answer = json.loads(
@@ -1411,7 +1460,7 @@ def test_a_manual_run_script_proposal_supersedes_a_reached_staged_draft(
 
     force_turn_position(game, Step.UPKEEP, "alice")
     seat.stage_advice("precombat_main", "mine")
-    capture_a_pass_draft(seat, game, reasoning="nothing to do until my main phase")
+    capture_a_draft(seat, game, reasoning="nothing to do until my main phase")
 
     force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
     answer = json.loads(
@@ -1438,6 +1487,7 @@ def test_the_cli_script_run_supersedes_a_reached_staged_draft(
     answer` exactly as the MCP tool does."""
     wire(monkeypatch)
     uid = advisor_uid(game, player="alice")
+    bolt_id, _ = stock_a_bolt(client, game)
     register(client, game, uid, land_script("drop"))
     add_card(client, game, "Island", "alice", "hand")
 
@@ -1458,7 +1508,23 @@ def test_the_cli_script_run_supersedes_a_reached_staged_draft(
         == 0
     )
     capsys.readouterr()
-    assert seat_cli.run(["--uid", uid, "--game", game, "--reasoning", "nothing yet", "pass"]) == 0
+    assert (
+        seat_cli.run(
+            [
+                "--uid",
+                uid,
+                "--game",
+                game,
+                "--reasoning",
+                "nothing yet",
+                "cast",
+                bolt_id,
+                "--target",
+                "bob",
+            ]
+        )
+        == 0
+    )
     drafted = json.loads(capsys.readouterr().out)
     assert drafted["outcome"].get("drafted") is True
 
@@ -1573,7 +1639,7 @@ def test_a_concurrent_read_during_capture_never_sees_a_draft_without_drafted_at_
     poller = threading.Thread(target=poll)
     poller.start()
 
-    capturer = threading.Thread(target=lambda: capture_a_pass_draft(seat, game))
+    capturer = threading.Thread(target=lambda: capture_a_draft(seat, game))
     capturer.start()
     time.sleep(0.1)  # let the capturer reach the slowed `recent_log` call
     release.set()
