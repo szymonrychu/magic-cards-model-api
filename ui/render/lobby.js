@@ -28,13 +28,6 @@
 // game the same way a fresh Start does (`handlers.startGame`); End calls
 // `DELETE /api/lobby/games/{id}?uid=` and drops the row from storage.
 //
-// 2026-09-19: the AI deck picker's `#ai-model`/`#ai-effort`/`#ai-thinking`
-// and the buddy's `#you-buddy-model`/`#you-buddy-effort`/`#you-buddy-thinking`
-// are gone - model/effort/thinking budget are a server-side deployment
-// choice now (`AgentSettings.default`), not a per-game one, and
-// `decks_api.NewUiPlayer` carries no field a request could use to ask for
-// anything else.
-//
 // Two rows against the same opponent on the same decks used to render
 // identically - opponent, turn, model/effort and nothing else - which is
 // what let a person click the wrong one. Every row now also carries a
@@ -50,6 +43,7 @@ import { api } from "../api.js";
 import {
   seatEntry,
   buddyControlState,
+  orderSeatPairs,
   lobbyViewModel,
   loadSavedGames,
   saveGames,
@@ -110,6 +104,41 @@ async function loadBundledDecks(root) {
 async function loadDeckText(root, textarea, name) {
   const { text } = await api("GET", `${apiBase()}/decks/${encodeURIComponent(name)}`);
   textarea.value = text;
+}
+
+/** Whether AI seats run as Sessions, as `seat-pairs` says: what a finished
+ * game still waits for differs between that and Jobs. */
+let sessionMode = false;
+
+/** Fills `#<seat>-agent` of every AI seat from the server's pairs, its first
+ * one chosen. No pairs, no drop-down: the server's own default plays. */
+async function loadSeatPairs(root) {
+  const selects = Object.keys(SEAT_IS_AI)
+    .filter((seat) => SEAT_IS_AI[seat])
+    .map((seat) => $(root, `#${seat}-agent`))
+    .filter(Boolean);
+  if (!selects.length) return;
+  const { pairs, sessions } = await api("GET", `${lobbyBase()}/seat-pairs`);
+  sessionMode = Boolean(sessions);
+  if (!pairs.length) return;
+  for (const sel of selects) {
+    for (const { model, effort } of orderSeatPairs(pairs)) {
+      const opt = document.createElement("option");
+      opt.value = `${model}/${effort}`;
+      opt.textContent = `${model} ${effort}`;
+      sel.appendChild(opt);
+    }
+    sel.value = `${pairs[0].model}/${pairs[0].effort}`;
+    if (sel.parentNode) sel.parentNode.hidden = false;
+  }
+}
+
+/** The pair picked for `seat`, `{}` when its drop-down has none. */
+function seatAgent(root, seat) {
+  const value = $(root, `#${seat}-agent`)?.value;
+  if (!value) return {};
+  const [model, effort] = value.split("/");
+  return { model, effort };
 }
 
 function wireDeckPicker(root, prefix) {
@@ -247,12 +276,14 @@ async function startGame(root, handlers) {
         decklistText: youText,
         ai: SEAT_IS_AI.you,
         buddy,
+        ...seatAgent(root, "you"),
       }),
       seatEntry({
         username: aiName,
         decklistText: aiText,
         ai: SEAT_IS_AI.ai,
         buddy: seatWantsBuddy(root, "ai"),
+        ...seatAgent(root, "ai"),
       }),
     ],
   };
@@ -312,9 +343,8 @@ function currentStorage() {
 
 /** "pending" (still in CR 103.5/103.6's pregame - `booted_game`'s own boot
  * leaves a game resting at turn 0 until both seats clear it), "playing",
- * "recording" (finished, but the AI seat's pod is still writing its
- * guides/reflection - `decks_api.LobbyGameSummary.post_game_work`, A3 - and
- * has not released itself yet), "over" (finished and released - a winner or
+ * "recording" (finished, but its review is still awaited -
+ * `decks_api.LobbyGameSummary.post_game_work`), "over" (finished - a winner or
  * a draw), "ended" (this browser ended it from the lobby: soft-deleted
  * server-side, unplayable, still reviewable), or "unopenable" (the server
  * has this game but says this build cannot decode its snapshot -
@@ -403,7 +433,8 @@ function renderGamesTable(root, handlers, rows) {
     // "recording" reads as its own sentence, not the bare state word every
     // other row gets - it is the one state that offers nothing to click, so
     // the cell is the only place left to say what is actually happening.
-    stateTd.textContent = state === "recording" ? "recording plays..." : state;
+    stateTd.textContent =
+      state !== "recording" ? state : sessionMode ? "reviewing..." : "recording plays...";
     // A pill, not plain text - so the one row that can actually be acted on
     // right now (`playing`) reads differently at a glance from a finished,
     // ended, or unreadable one, the same idiom `render/panels.js` already
@@ -675,6 +706,10 @@ async function refreshGames(root, handlers) {
  * lobby from a game that may have moved on since the table was last drawn. */
 export function mountLobby(root, store, handlers) {
   loadBundledDecks(root).catch((e) => console.error(e));
+  loadSeatPairs(root)
+    // The table may have been drawn before the mode was known.
+    .then(() => (sessionMode ? refreshGames(root, handlers) : null))
+    .catch((e) => console.error(e));
   wireDeckPicker(root, "you");
   wireDeckPicker(root, "ai");
   for (const seat of Object.keys(SEAT_IS_AI)) {

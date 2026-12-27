@@ -13857,6 +13857,45 @@
         "title": "SeatLookupResponse",
         "type": "object"
       },
+      "SeatPair": {
+        "properties": {
+          "effort": {
+            "title": "Effort",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "effort"
+        ],
+        "title": "SeatPair",
+        "type": "object"
+      },
+      "SeatPairsResponse": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/SeatPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pairs",
+          "sessions"
+        ],
+        "title": "SeatPairsResponse",
+        "type": "object"
+      },
       "SeatResponse": {
         "properties": {
           "player": {
@@ -20725,6 +20764,28 @@
           }
         },
         "summary": "Game Seats",
+        "tags": [
+          "lobby"
+        ]
+      }
+    },
+    "/api/lobby/seat-pairs": {
+      "get": {
+        "description": "The model and effort pairs an AI seat may be asked to play on (`SEAT_POOLS`),\nthe default first.",
+        "operationId": "seat_pairs_api_lobby_seat_pairs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatPairsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Seat Pairs",
         "tags": [
           "lobby"
         ]
