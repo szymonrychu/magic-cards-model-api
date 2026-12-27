@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -38,7 +39,13 @@ logger = logging.getLogger(__name__)
 
 MAX_SCRIPTS = 3
 MAX_REASONS_CHARS = 4000
+#: The longest of the 179 present scripts: name 125, intent 6,234, the whole file 10,283.
+#: `note` is bounded by the schema.
+MAX_PROSE_CHARS = {"name": 200, "intent": 8000}
+MAX_SCRIPT_CHARS = 20_000
 EXPORT_DAYS = 30
+#: Under the importer's limit of 5 MB for one export.
+MAX_EXPORT_BYTES = 4_000_000
 #: The writer's row is among the last of a finished game's ledger.
 _EXPORT_ROWS = 50
 #: What one `game_record` answer holds; a longer game has more parts.
@@ -48,6 +55,9 @@ ROLE = "writer"
 _PREFIX = "scripts"
 _NAME = re.compile(r"(?=.{1,80}$)[a-z0-9]+(-[a-z0-9]+)*")
 _REFUSED = "refused: unknown ticket, or its game cannot be read"
+#: Fields the checker holds to ids and keys that exist, so they cannot carry a player name.
+_CLOSED_FIELDS = ("id", "next", "opposing_archetypes")
+_record_lock = threading.Lock()
 
 
 def interactive(game_id: str) -> bool:
@@ -226,6 +236,45 @@ def _problems(root: Path, deck: str, drafts: dict[str, Any]) -> dict[str, list[s
     return reasons
 
 
+def _names_a_player(root: Path, game_id: str, doc: dict[str, Any]) -> bool:
+    """Whether a text field other than prose holds a player name. A string that is card text
+    (`you may pay 2 life`, for a player called `you`) names nobody."""
+    cards = lint.CardIndex.load(root / "meta" / "card-data.json")
+    return any(
+        field not in _CLOSED_FIELDS
+        and _anonymous(game_id, text) != text
+        and not cards.phrase_matches(text)
+        for _, field, text in lint._machine_strings(doc)
+    )
+
+
+def _draft(root: Path, game_id: str, name: str, content: Any) -> tuple[Any, str | None]:
+    """`(script, None)` as it would be stored, or `(None, why not)`."""
+    try:
+        doc = json.loads(content) if isinstance(content, str) else content
+        if not isinstance(doc, dict):
+            return None, "content is not a JSON object"
+        if len(json.dumps(doc, indent=2, ensure_ascii=False)) > MAX_SCRIPT_CHARS:
+            return None, f"content is over {MAX_SCRIPT_CHARS} characters"
+        for key in lint.PROSE_KEYS:
+            if isinstance(doc.get(key), str):
+                doc[key] = _anonymous(game_id, doc[key])
+                if len(doc[key]) > MAX_PROSE_CHARS.get(key, MAX_SCRIPT_CHARS):
+                    return None, f"{key} is over {MAX_PROSE_CHARS[key]} characters"
+        dumped = json.dumps(doc, ensure_ascii=False)
+        if (
+            _anonymous(game_id, name) != name
+            or _scrub(game_id, dumped) != dumped
+            or _names_a_player(root, game_id, doc)
+        ):
+            return None, "holds a player name, or a credential of the game"
+    except ValueError:
+        return None, "content is not a JSON object"
+    except RecursionError:
+        return None, "content is nested too deeply"
+    return doc, None
+
+
 def _checked(
     root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]]
 ) -> tuple[dict[str, Any], dict[str, list[str]]] | str:
@@ -239,22 +288,12 @@ def _checked(
     drafts: dict[str, Any] = {}
     refused: dict[str, list[str]] = {}
     for script in scripts:
-        name, content = str(script.get("name")), script.get("content")
+        name = str(script.get("name"))
         if not _NAME.fullmatch(name) or name == "inputs" or name in drafts or name in refused:
             return f"refused: {name!r} is not a script name, or is there twice"
-        try:
-            doc = json.loads(content) if isinstance(content, str) else content
-        except ValueError:
-            doc = None
-        if not isinstance(doc, dict):
-            refused[name] = ["content is not a JSON object"]
-            continue
-        for key in lint.PROSE_KEYS:
-            if isinstance(doc.get(key), str):
-                doc[key] = _anonymous(game_id, doc[key])
-        dumped = json.dumps(doc, ensure_ascii=False)
-        if _anonymous(game_id, name) != name or _scrub(game_id, dumped) != dumped:
-            refused[name] = ["holds a player name in its id, or a credential of the game"]
+        doc, why = _draft(root, game_id, name, script.get("content"))
+        if why:
+            refused[name] = [why]
         else:
             drafts[name] = doc
     try:
@@ -316,26 +355,27 @@ def record_outcome(
     reasons: str = "",
 ) -> str:
     """The writer's one `plays_outcome` row: accepted scripts, or why there are none."""
-    if reported(game_id):
-        return "refused: this game's outcome is already recorded"
     if not scripts and not reasons.strip():
         return "refused: no scripts needs a reason"
     if len(reasons) > MAX_REASONS_CHARS:
         return f"refused: reasons are at most {MAX_REASONS_CHARS} characters"
-    audit.record(
-        game_id,
-        audit.PLAYS_OUTCOME_ACTION,
-        role=ROLE,
-        deck=deck,
-        scripts=list(scripts),
-        reasons=_anonymous(game_id, reasons),
-    )
+    with _record_lock:
+        if reported(game_id):
+            return "refused: this game's outcome is already recorded"
+        audit.record(
+            game_id,
+            audit.PLAYS_OUTCOME_ACTION,
+            role=ROLE,
+            deck=deck,
+            scripts=list(scripts),
+            reasons=_anonymous(game_id, reasons),
+        )
     return "recorded"
 
 
 def export_sets() -> list[dict[str, Any]]:
     """The accepted script sets of the last `EXPORT_DAYS` days, oldest first
-    (`GET /seat/scripts/export`)."""
+    (`GET /seat/scripts/export`), cut off before `MAX_EXPORT_BYTES`."""
     cutoff = datetime.now(UTC) - timedelta(days=EXPORT_DAYS)
     found: list[tuple[datetime, dict[str, Any]]] = []
     # A game created a day before the cutoff can still have been submitted after it.
@@ -352,7 +392,14 @@ def export_sets() -> list[dict[str, Any]]:
                     "scripts": detail["scripts"],
                 }
                 found.append((at, entry))
-    return [entry for _, entry in sorted(found, key=lambda item: item[0])]
+    sets: list[dict[str, Any]] = []
+    size = 0
+    for _, entry in sorted(found, key=lambda item: item[0]):
+        size += len(json.dumps(entry)) + 2
+        if size > MAX_EXPORT_BYTES:
+            break
+        sets.append(entry)
+    return sets
 
 
 def build_server(root: Path) -> MCPServer:

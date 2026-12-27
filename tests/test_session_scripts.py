@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -201,3 +203,59 @@ def test_an_empty_submit_is_recorded_after_end_game_and_not_exported(client: Tes
     assert answer == "recorded"
     assert session_scripts.reported(game_id)
     assert session_scripts.export_sets() == []
+
+
+def test_oversized_and_deeply_nested_drafts_are_refused(client: TestClient) -> None:
+    ticket = session_scripts.ticket_for(_game(client)["game_id"])
+    scripts = [
+        *_scripts(**{"wordy": {**FINE, "id": "wordy", "intent": "x" * 9000}}),
+        {"name": "deep", "content": "[" * 100_000},
+    ]
+
+    answer = json.loads(_call("check_scripts", ticket=ticket, deck="dimir-frog", scripts=scripts))
+
+    reasons = {entry["name"]: entry["reasons"] for entry in answer["scripts"]}
+    assert reasons["wordy"] == ["intent is over 8000 characters"]
+    assert reasons["deep"] == ["content is nested too deeply"]
+
+
+def test_the_export_stops_before_its_size_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    games = [_game(client)["game_id"] for _ in range(2)]
+    for game_id in games:
+        session_scripts.record_outcome(
+            game_id, deck="dimir-frog", scripts=[{"name": "a", "content": "x" * 1000}]
+        )
+    monkeypatch.setattr(session_scripts, "MAX_EXPORT_BYTES", 2000)
+
+    assert [s["game"] for s in session_scripts.export_sets()] == games[:1]
+
+
+def test_two_submits_at_once_record_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    game_id = _game(client)["game_id"]
+    records = store.records
+
+    def slow(game: str) -> list[dict[str, Any]]:
+        found = records(game)
+        time.sleep(0.05)
+        return found
+
+    monkeypatch.setattr(store, "records", slow)
+    answers: list[str] = []
+    threads = [
+        threading.Thread(
+            target=lambda: answers.append(
+                session_scripts.record_outcome(game_id, reasons="nothing")
+            )
+        )
+        for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(a.split(":")[0] for a in answers) == ["recorded", "refused"]
