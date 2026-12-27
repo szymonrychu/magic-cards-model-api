@@ -337,3 +337,19 @@ def test_a_review_that_never_starts_gives_a_failure_row(
     _wait_until(lambda: len(_rows(game_id, "ai_review_failed")) == 2)
     assert not seats.after_pending(game_id)
     store.delete(game_id)
+
+
+def test_a_review_lost_before_it_was_sent_is_sent_at_the_next_startup(
+    client: TestClient, lobby_sessions: tuple
+) -> None:
+    operator, seats, _ = lobby_sessions
+    booted = _lobby_game(client)
+    game_id = booted["game_id"]
+    send, seats._send_after = seats._send_after, lambda *_: None
+    _concede(client, booted)
+    seats._send_after = send
+    seats._jobs.clear()  # the restart
+
+    lobby.resume_after_game()
+    _wait_until(lambda: any(p["key"] == f"review/{game_id}" for p in operator.posts))
+    store.delete(game_id)

@@ -3176,6 +3176,7 @@ def block_until_wake(
     reason` - see its own docstring. Both default false, which is every
     caller before this feature existed.
     """
+    bare = before is None
     if before is None:
         cached = seat._wake_signatures.get(seat.uid, _NO_CACHED_WAKE_SIGNATURE)
         if cached is not _NO_CACHED_WAKE_SIGNATURE:
@@ -3196,6 +3197,16 @@ def block_until_wake(
         reason = compute_wake_reason(
             state, before, seat.player, wake_to_draft=wake_to_draft, draft_staged=draft_staged
         )
+        # A buddy cannot answer what it is woken for, so a pending decision or mulligan its
+        # human sits on would wake it on every call: its bare wait is woken once per board.
+        if (
+            seat.advise
+            and bare
+            and before is not None
+            and reason != "game over"
+            and board_signature(state) == board_signature(before)
+        ):
+            reason = None
         remaining = deadline - time.monotonic()
         if reason is not None or remaining <= 0:
             if reason is not None:
