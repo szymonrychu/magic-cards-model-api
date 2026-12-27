@@ -106,6 +106,10 @@ async function loadDeckText(root, textarea, name) {
   textarea.value = text;
 }
 
+/** Whether AI seats run as Sessions, as `seat-pairs` says: what a finished
+ * game still waits for differs between that and Jobs. */
+let sessionMode = false;
+
 /** Fills `#<seat>-agent` of every AI seat from the server's pairs, its first
  * one chosen. No pairs, no drop-down: the server's own default plays. */
 async function loadSeatPairs(root) {
@@ -114,7 +118,8 @@ async function loadSeatPairs(root) {
     .map((seat) => $(root, `#${seat}-agent`))
     .filter(Boolean);
   if (!selects.length) return;
-  const { pairs } = await api("GET", `${lobbyBase()}/seat-pairs`);
+  const { pairs, sessions } = await api("GET", `${lobbyBase()}/seat-pairs`);
+  sessionMode = Boolean(sessions);
   if (!pairs.length) return;
   for (const sel of selects) {
     for (const { model, effort } of orderSeatPairs(pairs)) {
@@ -428,7 +433,8 @@ function renderGamesTable(root, handlers, rows) {
     // "recording" reads as its own sentence, not the bare state word every
     // other row gets - it is the one state that offers nothing to click, so
     // the cell is the only place left to say what is actually happening.
-    stateTd.textContent = state === "recording" ? "reviewing..." : state;
+    stateTd.textContent =
+      state !== "recording" ? state : sessionMode ? "reviewing..." : "recording plays...";
     // A pill, not plain text - so the one row that can actually be acted on
     // right now (`playing`) reads differently at a glance from a finished,
     // ended, or unreadable one, the same idiom `render/panels.js` already
@@ -700,7 +706,10 @@ async function refreshGames(root, handlers) {
  * lobby from a game that may have moved on since the table was last drawn. */
 export function mountLobby(root, store, handlers) {
   loadBundledDecks(root).catch((e) => console.error(e));
-  loadSeatPairs(root).catch((e) => console.error(e));
+  loadSeatPairs(root)
+    // The table may have been drawn before the mode was known.
+    .then(() => (sessionMode ? refreshGames(root, handlers) : null))
+    .catch((e) => console.error(e));
   wireDeckPicker(root, "you");
   wireDeckPicker(root, "ai");
   for (const seat of Object.keys(SEAT_IS_AI)) {

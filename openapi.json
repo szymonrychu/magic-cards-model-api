@@ -13883,10 +13883,15 @@
             },
             "title": "Pairs",
             "type": "array"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "boolean"
           }
         },
         "required": [
-          "pairs"
+          "pairs",
+          "sessions"
         ],
         "title": "SeatPairsResponse",
         "type": "object"

@@ -94,6 +94,7 @@ class SeatPair(BaseModel):
 
 class SeatPairsResponse(BaseModel):
     pairs: list[SeatPair]
+    sessions: bool
 
 
 @router.get("/seat-pairs", response_model=SeatPairsResponse)
@@ -101,7 +102,10 @@ def seat_pairs() -> dict[str, Any]:
     """The model and effort pairs an AI seat may be asked to play on (`SEAT_POOLS`),
     the default first."""
     pools = session_seats.pools_from_env(os.environ)
-    return {"pairs": [{"model": model, "effort": effort} for model, effort in pools]}
+    return {
+        "pairs": [{"model": model, "effort": effort} for model, effort in pools],
+        "sessions": ai_seat.ai_seat_mode() == session_seats.MECHANISM,
+    }
 
 
 @router.post("/games/{game_id}/ai-seat/start")

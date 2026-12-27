@@ -18,8 +18,10 @@ PAIRS = [
 
 def test_the_route_lists_the_seat_pools_pairs_default_first(client, monkeypatch) -> None:
     monkeypatch.setenv("SEAT_POOLS", "opus/low=a,sonnet/high=b")
+    monkeypatch.setenv("AI_SEAT_MODE", "session")
     assert client.get("/api/lobby/seat-pairs").json() == {
-        "pairs": [{"model": "opus", "effort": "low"}, {"model": "sonnet", "effort": "high"}]
+        "pairs": [{"model": "opus", "effort": "low"}, {"model": "sonnet", "effort": "high"}],
+        "sessions": True,
     }
 
 
@@ -84,3 +86,31 @@ def test_the_drop_down_is_in_the_owners_order_with_the_default_chosen_and_sent(
     you, ai = result["players"]
     assert "model" not in you
     assert f"{ai['model']}/{ai['effort']}" == chosen
+
+
+@requires_node
+def test_a_finished_game_reads_reviewing_when_seats_are_sessions() -> None:
+    result = run_module(
+        "render/lobby.js",
+        FAKE_DOM
+        + """
+        (async () => {
+          boxed("ai-agent");
+          const tbody = boxed("games-tbody");
+          const game = { game_id: "g1", players: ["you", "bot"], is_over: true,
+                         post_game_work: true, agents: {}, seats: { you: "u1" } };
+          globalThis.fetch = async (path) => ({
+            ok: true,
+            status: 200,
+            json: async () => path.endsWith("/seat-pairs")
+              ? { pairs: [], sessions: true }
+              : { decks: [], games: [game] },
+          });
+          const store = { get: () => ({}), set: () => {}, subscribe: () => () => {} };
+          m.mountLobby(document, store, { startGame: () => {} });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return tbody.children[0].children[5].textContent;
+        })()
+        """,
+    )
+    assert result == "reviewing..."
