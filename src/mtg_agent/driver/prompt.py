@@ -2024,9 +2024,9 @@ def advisor_turn_zero(assignment: Assignment, current_game_path: Path, briefing:
     trying to play.
 
     What it does share is the **wake loop**, and that is the point of the
-    design: the owner's choice was that a buddy thinks at every decision
-    point the human holds, instant-speed windows on the opponent's turn
-    included. `seatkit.compute_wake_reason` resolves an advisor uid to its
+    design: the owner's choice was that a buddy thinks in the human's
+    instant-speed windows too, the opponent's turn included (which of them
+    wake it: `seatkit.advisor_wakes`). `seatkit.compute_wake_reason` resolves an advisor uid to its
     human (`visibility.resolve_viewer`), so `wait_for_priority` already wakes
     on "your human has priority and the board has changed" and "a decision is
     waiting for them" with no advisor-specific code at all - and, because
@@ -2100,6 +2100,12 @@ Every tool is on the `mtg` MCP server and takes your advisor uid as
   other lookup to make. An answer that says `nothing new yet` carries no
   list, because there is nothing to choose between. So your steady state is
   that one call, then either a dry run or a proposal. Nothing in between.
+
+  **What wakes you:** the game ending; a change to the board beyond the step
+  and priority holder (a new turn, the stack, combat, a pending decision, a
+  card, life) while your human can act; your human holding priority as their
+  own main phase or the opponent's end step begins; your staged draft's or an
+  armed script's window. Any other step passing wakes nobody.
 
   **Arm it (S2).** `wait_for_priority(..., arm=[...])` judges whatever
   registered scripts you name against the board the moment this wait wakes

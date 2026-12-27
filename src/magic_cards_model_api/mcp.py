@@ -1519,6 +1519,11 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
                 ...`): stop calling the game tools for it. A call cancelled
                 while it waits returns at once with `the wait was interrupted`.
 
+        **An advisor is not woken when only the step or priority holder
+                changed**, except for its human's main phases and the opponent's end
+                step, when the human holds priority, a staged draft's window, or
+                an armed script that now applies.
+
         **An advisor uid also gets `available_actions` on a real wake** - the
                 same compacted list, target `candidates` and `pays_with`
                 included, that a seat gets on `pass`/`pass_until`. An advisor is
