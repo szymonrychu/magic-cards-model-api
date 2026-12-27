@@ -1770,6 +1770,7 @@ class Seat:
         wake_signatures: dict[str, Any] | None = None,
         advice_drafts: dict[str, Any] | None = None,
         advice_draft_locks: dict[str, threading.Lock] | None = None,
+        state_cache: dict[tuple[str, str, bool], tuple[str, bytes]] | None = None,
     ) -> None:
         self.player = player
         self.uid = uid
@@ -1863,6 +1864,9 @@ class Seat:
         self._advice_draft_locks: dict[str, threading.Lock] = (
             advice_draft_locks if advice_draft_locks is not None else {}
         )
+        #: `(game_id, uid, include_contents)` -> the last state's `(ETag, body)`,
+        #: shared by reference from `Seats` like `_wake_signatures`.
+        self._state_cache = state_cache if state_cache is not None else {}
         #: The HTTP status of the latest `fetch_state`, read by `game_gone`.
         self.last_state_status: int | None = None
 
@@ -2281,9 +2285,21 @@ class Seat:
         params = {"uid": self.uid}
         if include_contents:
             params["include"] = "contents"
-        response = self.http.get(f"/api/games/{self.game_id()}", params=params)
-        self.last_state_status = response.status_code
-        state = response.json()
+        game_id = self.game_id()
+        key = (game_id, self.uid, include_contents)
+        cached = self._state_cache.get(key)
+        conditional: dict[str, Any] = {"headers": {"If-None-Match": cached[0]}} if cached else {}
+        response = self.http.get(f"/api/games/{game_id}", params=params, **conditional)
+        if cached and response.status_code == 304:
+            # parsed afresh: callers mutate what they are handed
+            self.last_state_status = 200
+            state = json.loads(cached[1])
+        else:
+            self.last_state_status = response.status_code
+            state = response.json()
+            etag = getattr(response, "headers", {}).get("etag")
+            if etag and response.status_code == 200:
+                self._state_cache[key] = (etag, response.content)
         _trim_images(state)
         return state
 
@@ -2352,6 +2368,8 @@ class Seat:
         whole rows, which `game_log` also still serves in full.
         """
         params = {"uid": self.uid, "since": since}
+        if limit > 0:
+            params["limit"] = limit
         try:
             response = self.http.get(f"/api/games/{self.game_id()}/log", params=params)
         except _AMBIGUOUS_TIMEOUTS as exc:
@@ -2385,7 +2403,7 @@ class Seat:
         return {
             "entries": [log_headline(entry) for entry in kept],
             "last_seq": last_seq,
-            "omitted": len(entries) - len(kept),
+            "omitted": payload.get("omitted", 0) + len(entries) - len(kept),
         }
 
     def declare_plan(
@@ -2548,6 +2566,8 @@ class Seats:
         self.advice_drafts: dict[str, Any] = {}
         #: uid -> the board its buddy was last sent (`advisor_view`).
         self.advisor_views: dict[str, Any] = {}
+        #: `Seat._state_cache`, for every `Seat` this mints.
+        self.state_cache: dict[tuple[str, str, bool], tuple[str, bytes]] = {}
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
         #: fix 5) - shared by reference the same way `advice_drafts` is, for
         #: the same reason: two sync MCP tool calls for the same advisor each
@@ -2658,6 +2678,7 @@ class Seats:
             wake_signatures=self._wake_signatures,
             advice_drafts=self.advice_drafts,
             advice_draft_locks=self.advice_draft_locks,
+            state_cache=self.state_cache,
         )
 
     def forget_board(self, uid: str) -> None:

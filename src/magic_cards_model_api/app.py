@@ -20,10 +20,10 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -1765,7 +1765,12 @@ def get_hypothetical_facts(
 @app.get(
     "/api/games/{game_id}/log", response_model=GameLogResponse, response_model_exclude_unset=True
 )
-def game_log(game_id: str, uid: str | None = None, since: int = 0) -> dict[str, Any]:
+def game_log(
+    game_id: str,
+    uid: str | None = None,
+    since: int = 0,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> dict[str, Any]:
     """The action log.
 
     Unlike `/api/games/{game_id}` the *snapshots* default to full: a bare
@@ -1807,6 +1812,10 @@ def game_log(game_id: str, uid: str | None = None, since: int = 0) -> dict[str, 
     and is taken from the rows only when they are newer still - a row
     appended between the two reads is returned *and* counted, so a client
     never resumes from a watermark past an entry it was not given.
+
+    `limit` keeps the newest `limit` written rows this viewer may see (plus any
+    still being written among and after them) and adds `omitted`, the number of
+    such rows after `since` that were left out.
     """
     viewer = (
         visibility.resolve_viewer(game_id, uid)
@@ -1814,9 +1823,7 @@ def game_log(game_id: str, uid: str | None = None, since: int = 0) -> dict[str, 
         else _ended_game_log_viewer(game_id, uid)
     )
     last_seq = audit.last_seq(game_id)
-    log = audit.entries_since(game_id, since) if last_seq > since else []
-    if log:
-        last_seq = log[-1]["seq"]
+    redact = None
     if viewer is not visibility.ADMIN:
         # Every non-admin viewer, a `uid`-less one included - not only a real
         # seat. `redact_log_entry` applies the seat-shaped snapshot filtering
@@ -1833,13 +1840,30 @@ def game_log(game_id: str, uid: str | None = None, since: int = 0) -> dict[str, 
             if store.owner_user_id(game_id) == visibility.SIM_OWNER
             else visibility.redact_log_entry
         )
+    log: list[dict[str, Any]] = []
+    answer: dict[str, Any] = {}
+    if limit is not None:
+        answer["omitted"] = 0
+    if last_seq > since:
+        if limit is None:
+            log = audit.entries_since(game_id, since)
+        else:
+            log, answer["omitted"] = audit.tail_since(
+                game_id,
+                since,
+                limit,
+                lambda entry: redact is not None and redact(entry, viewer) is None,
+            )
+    if log:
+        last_seq = log[-1]["seq"]
+    if redact is not None:
         log = [redacted for entry in log if (redacted := redact(entry, viewer)) is not None]
     # A `report_problem` row shows its own `category` (`engine`/`dsl`/`ux`)
     # here, normalized for a row written before that field existed
     # (`audit.normalize_problem_category`) - never left to whatever the
     # stored payload happens to carry, admin viewer included.
     log = [audit.normalize_problem_category(entry) for entry in log]
-    return {"log": log, "last_seq": last_seq}
+    return {**answer, "log": log, "last_seq": last_seq}
 
 
 def _ended_game_log_viewer(game_id: str, uid: str | None) -> visibility.Viewer:

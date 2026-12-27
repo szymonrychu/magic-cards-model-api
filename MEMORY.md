@@ -7,6 +7,10 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-27 a seat's state read revalidates (ETag, body cached on `Seats`) and
+  its log tail is `/log?limit=`. `live_position` is in the tag because the
+  in-memory store hands out the live `Game`: a turn or priority moved on it
+  without a repository write (tests do) must not be answered 304.
 - 2026-09-20 a pinned mana source is offered, not promised (the owner's "Ugin
   ultimate: the spells should be castable from exile for free, but the engine
   kept tapping and paying some mana for them"). The engine half was priced

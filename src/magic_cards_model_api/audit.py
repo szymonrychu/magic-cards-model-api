@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -613,6 +613,23 @@ def entries_since(game_id: str, since: int) -> list[dict[str, Any]]:
     from .store import store  # lazy: audit imports nothing of the app at load
 
     return [_entry(row) for row in store.records_since(game_id, since)]
+
+
+def tail_since(
+    game_id: str, since: int, limit: int, hidden: Callable[[dict[str, Any]], bool]
+) -> tuple[list[dict[str, Any]], int]:
+    """`entries_since` cut to start at the `limit`-th newest row that is written
+    and not `hidden`, plus how many such rows were cut off. Rows before the cut
+    are judged on `record_heads` alone, so their snapshots are never loaded."""
+    from .store import store  # lazy: audit imports nothing of the app at load
+
+    seqs = [
+        entry["seq"]
+        for entry in map(_entry, store.record_heads(game_id, since))
+        if entry["action"] != UNRECORDED_ACTION and not hidden(entry)
+    ]
+    omitted = max(len(seqs) - limit, 0)
+    return entries_since(game_id, seqs[omitted] - 1 if omitted else since), omitted
 
 
 def last_seq(game_id: str) -> int:

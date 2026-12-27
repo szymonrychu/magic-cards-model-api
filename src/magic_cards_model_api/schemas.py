@@ -3038,6 +3038,7 @@ class GameLogResponse(BaseModel):
 
     log: list[dict[str, Any]]
     last_seq: int
+    omitted: int | None = None
 
 
 class HypotheticalFactsResponse(BaseModel):

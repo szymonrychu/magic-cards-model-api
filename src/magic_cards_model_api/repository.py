@@ -525,6 +525,18 @@ class GameRepository(Protocol):
         """
         ...
 
+    def record_heads(self, game_id: str, since: int) -> list[dict[str, Any]]:
+        """`records_since` as `{"seq", "payload"}` with only the payload's
+        `action` and `detail` (each left out when it has none): what decides
+        whether a viewer may see a row, without its snapshots."""
+        ...
+
+    def live_position(self, game_id: str) -> object:
+        """Turn and priority of a `Game` this process holds live, so the state
+        ETag moves even when one is moved in place without a write. `None` for a
+        store whose readers are handed a copy."""
+        ...
+
     def max_record_seq(self, game_id: str) -> int:
         """The highest `seq` recorded for `game_id`, `0` when it has no rows.
 
@@ -1565,6 +1577,32 @@ class InMemoryRepository:
             # `_append_record_locked` guarantees.
             tail = log[bisect_right(log, since, key=lambda row: row["seq"]) :]
             return [{**entry, "payload": dict(entry["payload"])} for entry in tail]
+
+    def live_position(self, game_id: str) -> object:
+        with self._lock:
+            game = self._games.get(game_id)
+        if game is None:
+            return None
+        turn, priority = game.turn, game.priority
+        return (
+            turn and (turn.turn_number, turn.turns_taken, turn.step.value, turn.active_index),
+            priority and priority.holder_index,
+        )
+
+    def record_heads(self, game_id: str, since: int) -> list[dict[str, Any]]:
+        with self._lock:
+            log = self._records.get(game_id, [])
+            return [
+                {
+                    "seq": row["seq"],
+                    "payload": {
+                        key: value
+                        for key in ("action", "detail")
+                        if (value := row["payload"].get(key)) is not None
+                    },
+                }
+                for row in log[bisect_right(log, since, key=lambda row: row["seq"]) :]
+            ]
 
     def max_record_seq(self, game_id: str) -> int:
         with self._lock:

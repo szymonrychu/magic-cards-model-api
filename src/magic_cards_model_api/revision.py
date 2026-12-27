@@ -69,6 +69,7 @@ def etag(repository: Any, game_id: str, viewer: object, included: set[str]) -> s
         revision,
         repository.max_record_seq(game_id),
         repository.pause_generation(game_id),
+        repository.live_position(game_id),
         viewer,
         sorted(included),
     )
