@@ -8,7 +8,8 @@ game, and capped per game too: at a cap the seat is `stalled` and its Session st
 seat that owes a move while nothing has moved the game for `SEAT_STALL_ABORT_SECONDS`, whatever
 it calls.
 
-A finished game gets one Session per `AfterGame` kind, keyed `<kind>/<game>`.
+A finished game gets one Session per `AfterGame` kind, keyed `<kind>/<game>`. Before that, a
+lobby seat has `NOTE_SECONDS` to file its own note about the game.
 """
 
 from __future__ import annotations
@@ -39,6 +40,9 @@ _PREFIXES = {"seat": "seat/", "advisor": "buddy/"}
 #: How long a buddy waits for a free slot before its human is told.
 _QUEUE_NOTE_SECONDS = 60.0
 _ENDED = ("Finished", "Failed")
+#: How long a finished lobby game's seat has to file its note before it is stopped.
+NOTE_SECONDS = 180.0
+SCRIPTS_POOL = "play-magic-scripts"
 #: Ledger rows a seat writes that do not move the game.
 _NO_PROGRESS = frozenset(
     {
@@ -127,6 +131,8 @@ class AfterGame:
     done: Callable[[str], bool]
     fail: Callable[[str, str, bool], None]
     seconds: float = 1800.0
+    #: Whether the lobby row waits for it.
+    shown: bool = True
 
 
 @dataclass
@@ -158,6 +164,7 @@ class SessionSeats:
         buddy_brief: Callable[[str, str, str], str] | None = None,
         buddy_uid_of: Callable[[str, str], str | None] | None = None,
         after: Sequence[AfterGame] = (),
+        note_pending: Callable[[str, str], bool] | None = None,
     ) -> None:
         self.client = client
         self.pools = dict(pools)
@@ -184,6 +191,9 @@ class SessionSeats:
         self._buddy_uid_of = buddy_uid_of or advisor_uid
         self._after = tuple(after)
         self._jobs: dict[tuple[str, str], _Job] = {}
+        self._note_pending = note_pending
+        #: When a sweep first found a seat's game over with its note still missing.
+        self._over: dict[tuple[str, str], float] = {}
 
     # -- the seat's own tool calls ---------------------------------------------
 
@@ -350,9 +360,13 @@ class SessionSeats:
             if not key.startswith(prefix) or session["uid"] in self._stopped:
                 continue
             game_id, _, player = key.removeprefix(prefix).partition("/")
-            if self._probe(game_id, player) in (OVER, GONE_GAME):
+            state = self._probe(game_id, player)
+            ended = session.get("phase") in _ENDED
+            if state == GONE_GAME or (
+                state == OVER and (ended or not self._lingers(role, game_id, player))
+            ):
                 self._stop_session(pool, session)
-            elif session.get("phase") not in _ENDED:
+            elif not ended:
                 living[key] = session
                 self._adopt(pool, game_id, player, role)
         with self._lock:
@@ -373,7 +387,9 @@ class SessionSeats:
     def _watch(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
         state = self._probe(seat.game_id, seat.player)
         if state in (OVER, GONE_GAME):
-            self.stop(seat.uid)
+            lingers = state == OVER and session is not None
+            if not (lingers and self._lingers(seat.role, seat.game_id, seat.player)):
+                self.stop(seat.uid)
             return
         if session is not None:
             seat.session, seat.phase = session["name"], session.get("phase", "")
@@ -430,6 +446,15 @@ class SessionSeats:
         self._send(seat)
         if not self.has(seat.uid):  # released while the nudge was on its way
             self._halt_session(seat)
+
+    def _lingers(self, role: str, game_id: str, player: str) -> bool:
+        """Whether a finished game's seat is still left alone to file its note."""
+        if self._note_pending is None or role != "seat":
+            return False
+        if not self._note_pending(game_id, player):
+            return False
+        since = self._over.setdefault((game_id, player), self._wall())
+        return self._wall() - since < NOTE_SECONDS
 
     def _give_up(self, seat: _Seat, reason: str) -> None:
         """Mark the seat stalled and stop its Session; a stop that fails is tried again on
@@ -491,7 +516,7 @@ class SessionSeats:
             self._end_job(after, game_id, reason, False)
 
     def after_pending(self, game_id: str) -> bool:
-        for after in self._after:
+        for after in (a for a in self._after if a.shown):
             job = self._jobs.get((after.kind, game_id))
             if job and self._wall() - job.started < after.seconds and not after.done(game_id):
                 return True
@@ -622,6 +647,63 @@ def advisor_uid(game_id: str, player: str) -> str | None:
     return next((uid for uid, advisor in advisors if advisor.player == player), None)
 
 
+def note_pending(game_id: str, player: str) -> bool:
+    """A lobby AI seat that has not filed its note yet; never a simulator match's."""
+    from . import audit
+    from .store import store
+    from .visibility import SIM_OWNER
+
+    if game_id not in store.ui_games() or store.owner_user_id(game_id) == SIM_OWNER:
+        return False
+    return player in store.ai_players(game_id) and not any(
+        row["payload"].get("action") == audit.REFLECTION_ACTION
+        and row["payload"]["detail"].get("player") == player
+        for row in store.records(game_id)
+    )
+
+
+def ran_as_session(game_id: str) -> bool:
+    """An AI seat of the game was started as a Session and played: its pool start is in the
+    ledger, and so is a move of its own."""
+    from .store import store
+
+    ai = store.ai_players(game_id)
+    started, moved = set(), set()
+    for row in store.records(game_id):
+        payload = row["payload"]
+        detail = payload.get("detail") or {}
+        player = detail.get("player")
+        if player not in ai:
+            continue
+        if payload.get("action") == "ai_seat":
+            note = str(detail.get("note"))
+            if detail.get("role") == "seat" and note.startswith("started as an agent session"):
+                started.add(player)
+        elif _moves_the_game(payload):
+            moved.add(player)
+    return bool(started & moved)
+
+
+def _script_writer(pool: str) -> AfterGame:
+    from . import session_scripts
+
+    def brief(game_id: str) -> str | None:
+        return session_scripts.brief(game_id) if ran_as_session(game_id) else None
+
+    def fail(game_id: str, reason: str, _invoked: bool) -> None:
+        session_scripts.record_outcome(game_id, reasons=f"no scripts: {reason}")
+
+    return AfterGame(
+        "scripts",
+        pool,
+        brief=brief,
+        followup="Call submit_scripts once, with a reason if there are no scripts, then stop.",
+        done=session_scripts.reported,
+        fail=fail,
+        shown=False,
+    )
+
+
 # -- the process's one instance -------------------------------------------------------
 
 _manager: SessionSeats | None = None
@@ -635,6 +717,10 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
     if not url:
         raise ValueError("SESSION_OPERATOR_URL is not set")
     namespace = (env.get("SESSION_NAMESPACE") or "ai").strip()
+    lobby = (env.get("AI_SEAT_MODE") or "").strip().lower() == MECHANISM
+    after = [session_review.after_game(env.get("SEAT_REVIEW_POOL") or session_review.POOL)]
+    if lobby:
+        after.append(_script_writer(env.get("SEAT_SCRIPTS_POOL") or SCRIPTS_POOL))
     return SessionSeats(
         OperatorClient(url, namespace, secret_token_reader(namespace)),
         pools_from_env(env),
@@ -647,7 +733,8 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         abort_seconds=float(env.get("SEAT_STALL_ABORT_SECONDS") or 1200),
         buddy_pool=env.get("SEAT_BUDDY_POOL") or BUDDY_POOL,
         buddy_brief=partial(seat_brief.build, role="advisor"),
-        after=[session_review.after_game(env.get("SEAT_REVIEW_POOL") or session_review.POOL)],
+        after=after,
+        note_pending=note_pending if lobby else None,
     )
 
 

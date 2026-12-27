@@ -1,6 +1,11 @@
 """The seat tools over HTTP, mounted at `/seat` (endpoint `/seat/mcp`) for session seats and
 buddies, and the post-game review's own two tools at `/seat/review/mcp` (`session_review`).
 
+While the lobby's seats are Sessions (`AI_SEAT_MODE=session`) the seats also get the play
+script tools and `post_reflection`, the script writer's tools are served at `/seat/scripts/mcp`
+(`session_scripts`), and `GET /seat/scripts/export` answers without a bearer: the public route
+denies `/seat`.
+
 The same tools as `mcp.py`, behind their own bearer token (`SEAT_MCP_TOKEN`). Only the MCP
 gateway of the session operator holds it, and names the calling Session in
 `X-Aaso-Session-Uid`: a seat uid is bound to the first Session that uses it, so a seat that
@@ -22,6 +27,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
+from starlette.responses import JSONResponse
 
 from . import session_review, session_seats
 from .mcp import build_server
@@ -38,9 +44,18 @@ REMOVED_TOOLS = (
     "run_script",
     "list_scripts",
 )
+#: The play script tools a lobby seat Session has on top.
+SCRIPT_TOOLS = ("run_script", "list_scripts")
+GUIDES_REFRESH_SECONDS = 3600.0
 #: How often a long wait tells the client it is alive; the gateway and Claude Code both end a
 #: call that sends nothing for long.
 HEARTBEAT_SECONDS = 15.0
+
+
+def _lobby_sessions() -> bool:
+    from .ai_seat import ai_seat_mode
+
+    return ai_seat_mode() == session_seats.MECHANISM
 
 
 def _token() -> str | None:
@@ -116,18 +131,54 @@ async def _session_guard(
     return lambda: manager.call_ended(uid)
 
 
+def post_reflection_note(uid: str, text: str) -> str:
+    """The lobby seat's one note about its finished game, filed through the reflection route."""
+    from fastapi import HTTPException
+
+    from .app import declare_reflection, find_seat
+    from .schemas import ReflectionIn
+    from .store import store
+
+    seat = find_seat(uid)
+    game_id, player = seat["game_id"], seat["player"]
+    if game_id not in store.ui_games() or store.owner_user_id(game_id) == SIM_OWNER:
+        return "refused: only a lobby game takes a note"
+    if seat["role"] != "seat":
+        return "refused: the note is the seat's own"
+    if not session_seats.note_pending(game_id, player):
+        return "refused: this seat already filed its note"
+    text = text.replace(uid, "<redacted>").strip()
+    if not text:
+        return "refused: the note is empty"
+    try:
+        declare_reflection(game_id, ReflectionIn(player=player, uid=uid, text=text))
+    except HTTPException as exc:
+        return f"refused: {exc.detail}"
+    return "filed"
+
+
+def _add_note_tool(server: MCPServer) -> None:
+    @server.tool()
+    def post_reflection(player_uid: str, text: str) -> str:
+        """Once, after the game is over: your own short account of what decided it."""
+        return post_reflection_note(player_uid, text)
+
+
 def build_seat_server(
     seats: Seats,
     *,
     wait_seconds: float,
     guard: Guard = _session_guard,
     removed: tuple[str, ...] = (*REMOVED_TOOLS, "stage_advice"),
+    extra: Callable[[MCPServer], None] | None = None,
 ) -> MCPServer:
     """The seat tools, every call admitted by `guard` on its `player_uid`; a tool added later
     with no `player_uid` argument is open."""
     server = build_server(seats, idle_reissue_seconds=wait_seconds)
     for name in removed:
         server.remove_tool(name)
+    if extra is not None:
+        extra(server)
     seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
     call = server.call_tool
 
@@ -241,6 +292,14 @@ class ToolMount:
                 self._current = None
 
 
+def _keep_guides(closing: threading.Event, refresh: bool) -> None:
+    from . import seat_brief
+
+    seat_brief.clone_guides()
+    while refresh and not closing.wait(GUIDES_REFRESH_SECONDS):
+        seat_brief.clone_guides()
+
+
 class SeatMount(ToolMount):
     """`/seat`: the session seats' tools, plus the seat monitor wherever Sessions can be seats
     (session mode, or a simulator match in any lobby mode)."""
@@ -250,8 +309,13 @@ class SeatMount(ToolMount):
 
     @staticmethod
     def _server() -> MCPServer:
+        lobby = _lobby_sessions()
+        removed = tuple(t for t in REMOVED_TOOLS if not (lobby and t in SCRIPT_TOOLS))
         server = build_seat_server(
-            seats_client(), wait_seconds=wait_seconds(), removed=REMOVED_TOOLS
+            seats_client(),
+            wait_seconds=wait_seconds(),
+            removed=removed,
+            extra=_add_note_tool if lobby else None,
         )
         for tool in server._tool_manager.list_tools():
             tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}
@@ -261,22 +325,41 @@ class SeatMount(ToolMount):
         review = _ticketed(
             session_review.build_server(), lambda t: session_review.game_of(t) is not None
         )
-        return {**super()._servers(), "/review/mcp": review}
+        servers = {**super()._servers(), "/review/mcp": review}
+        if _lobby_sessions():
+            from . import seat_brief, session_scripts
+
+            servers["/scripts/mcp"] = _ticketed(
+                session_scripts.build_server(seat_brief.decks_root()),
+                lambda t: session_scripts.game_of(t) is not None,
+            )
+        return servers
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
+        export = scope["type"] == "http" and path == "/scripts/export"
+        if export and scope.get("method") == "GET" and _lobby_sessions():
+            from . import session_scripts
+
+            sets = await asyncio.to_thread(session_scripts.export_sets)
+            await JSONResponse(sets)(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
 
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:
-        from . import ai_seat, seat_brief
-
         monitor = None
-        lobby = ai_seat.ai_seat_mode() == session_seats.MECHANISM
+        closing = threading.Event()
+        lobby = _lobby_sessions()
         if lobby or os.environ.get("SESSION_OPERATOR_URL"):
-            threading.Thread(target=seat_brief.clone_guides, daemon=True).start()
+            threading.Thread(target=_keep_guides, args=(closing, lobby), daemon=True).start()
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))
         try:
             async with super()._serving():
                 yield
         finally:
+            closing.set()
             if monitor is not None:
                 monitor.close()
 
