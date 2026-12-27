@@ -48,6 +48,9 @@ def play_guide_text(wait_s: float) -> str:
         " your `reasoning` on every action: the log shows it after the match. A wait returns"
         f" after at most {wait_s:g} s: an answer saying nothing new yet (or that it is not"
         " waiting any longer) means nothing happened, so call the same wait again.\n\n"
+        "One turn number covers both players' turns. To let your own spell resolve without"
+        " passing any further, call `wait_for_priority`, not `pass_until`. Your opponent sees"
+        " none of your reasoning, plans or reports before the match ends.\n\n"
         + rules.strip()
         + "\n"
     )

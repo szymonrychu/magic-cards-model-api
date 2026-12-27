@@ -396,8 +396,8 @@ def declare_mulligan(
         # passed here rather than left for a click (`_pass_forced_human_
         # windows`), settling into CR 103.8's first turn if no seat is left.
         with handoff.in_flight(game_id):
-            return {"declared": take, **_hand_on(game_id, game, step)}
-    return {"declared": take, "step": step.value, "pregame": pregame_view(game, game_id)}
+            return {"declared": True, **_hand_on(game_id, game, step)}
+    return {"declared": True, "step": step.value, "pregame": pregame_view(game, game_id)}
 
 
 def take_opening_hand_action(

@@ -783,7 +783,7 @@ environment, no database and a memory cap.
   `player_uid` and its analysis, the subagent plays over `/sim/play/mcp`, then the caller calls
   `sim_match_claude_wait` once. `sim_match_claude_status(match_id)` answers at once from the last
   background check (every 30 s) and says whose move it is (`to_move`). One match at a time. A game
-  takes about 33-55 min and is bounded by the seat deadline (`MTG_SIM_CLAUDE_DEADLINE_S`). If the
+  takes about 10-20 min and is bounded by the seat deadline (`MTG_SIM_CLAUDE_DEADLINE_S`). If the
   caller's seat owes a move and makes none for `MTG_SIM_CALLER_ABORT_S`, the match fails and
   the opponent is stopped; the opponent waiting for the caller is never nudged or counted stalled.
 - Hidden information: while a match is live, every answer of `/sim/mcp`, `/sim/play/mcp` and the
@@ -931,7 +931,7 @@ is the same file; the value goes to the preset env) is in `charts/play-magic/REA
   so. Say that the baseline plays weakly and that a `capped` batch is partial.
 - "Let me play it" (only when the baseline is enabled): `sim_play_new`, keep with `mulligan` `{"take": false}`, play with `sim_act`
   as `you`, finish with `sim_end`.
-- A real game against a Claude opponent only when the user accepts 33-55 min:
+- A real game against a Claude opponent only when the user accepts 10-20 min:
   `sim_match_claude_start`, brief one subagent with `player_uid` and the analysis to play over
   `mtg-sim-play`, then call `sim_match_claude_wait` once; it returns when the match ends with the
   result and the full log (`sim_match_claude_cancel` stops it).

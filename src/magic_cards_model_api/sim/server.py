@@ -371,7 +371,7 @@ def build_sim_server(
             " and your analysis; it plays that seat over the mtg-sim-play tools (play_guide()"
             " says how). Then call sim_match_claude_wait(match_id) once.\n"
             f"Only {limits.max_claude_matches} match runs at a time; a second start is refused."
-            " A game takes about 33-55 min. If your seat owes a move and makes none for"
+            " A game takes about 10-20 min. If your seat owes a move and makes none for"
             f" {limits.caller_abort_s:g} s, the match fails. A match is bounded by the seat"
             f" deadline ({limits.claude_deadline_s:g} s, env MTG_SIM_CLAUDE_DEADLINE_S)."
         )
@@ -475,12 +475,14 @@ def build_sim_server(
     @server.tool(
         description=(
             "The actions of a Claude-seat match. While it is live: only what your seat can see"
-            " (your own reasoning, not the opponent's). After it ended: everything, both seats'"
-            " reasoning (compact-v1 text in lines, one action line plus one why line each,"
+            " (your own reasoning, not the opponent's). After it ended: everything, refused moves,"
+            " plans, reports and both seats' reasoning (compact-v1 text in lines, one action"
+            " line plus one why line each,"
             " turn headers, passes collapsed). Page with since_seq=next_seq while more is true."
             " limit 1-500 action lines (default 200), under 40000 characters per answer."
             " Filters: turn (5 or a range '5-8'), seat 'me' or 'opponent', kinds"
-            " 'plays' (default; no refused attempts) or 'all', reasoning true/false, board"
+            " 'plays' (default; no refused attempts while the match runs) or 'all',"
+            " reasoning true/false, board"
             " 'none', 'changes' (default) or 'full' (limit <= 10). A stalled match ends with a"
             " '-- stalled:'"
             " line; a match that failed before the game booted answers an empty log and a note."

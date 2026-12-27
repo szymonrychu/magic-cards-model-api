@@ -70,6 +70,7 @@ class LogFilter:
     kinds: str = "plays"
     reasoning: bool = True
     board: str = "changes"
+    refused: bool = False  # refused moves too under "plays": the match has ended
 
 
 @dataclass(frozen=True)
@@ -220,7 +221,24 @@ def _delta(prev: dict[str, Any] | None, snap: dict[str, Any] | None, board: str)
     )
 
 
-def _why(reasoning: Any, reason_max: int | None, scrub: Callable[[str], str]) -> str:
+def _said(detail: dict[str, Any], reason_max: int | None, scrub: Callable[[str], str]) -> str:
+    """What a plan or a problem report says, one line per field. The other seat's row has lost
+    these fields while the match is live (`visibility.redact_blind_log_entry`)."""
+    prediction = detail.get("prediction") or {}
+    fields = (
+        ("role", detail.get("my_role")),
+        ("board", detail.get("board_read")),
+        ("plan", detail.get("plan")),
+        ("expects", prediction.get("expecting")),
+        ("because", prediction.get("because")),
+        ("report", detail.get("text")),
+    )
+    return "".join(_why(value, reason_max, scrub, label) for label, value in fields)
+
+
+def _why(
+    reasoning: Any, reason_max: int | None, scrub: Callable[[str], str], label: str = "why"
+) -> str:
     """The why line; `scrub` runs before the trim so a cut never leaves part of a secret."""
     if not isinstance(reasoning, str):
         return ""
@@ -229,7 +247,7 @@ def _why(reasoning: Any, reason_max: int | None, scrub: Callable[[str], str]) ->
         return ""
     if reason_max is not None and len(text) > reason_max:
         text = text[:reason_max] + "..."
-    return "\n   why: " + text
+    return f"\n   {label}: " + text
 
 
 def _header_text(turn: int, payload: dict[str, Any]) -> str:
@@ -271,8 +289,11 @@ def _kept(row: dict[str, Any], flt: LogFilter) -> bool:
         return False
     if flt.seat is not None and detail.get("player") != flt.seat:
         return False
-    refused = detail.get("allowed") is False or payload.get("action") == "(unrecorded)"
-    return not (flt.kinds == "plays" and refused)
+    if flt.kinds != "plays":
+        return True
+    if payload.get("action") in (None, "(unrecorded)"):
+        return False
+    return flt.refused or detail.get("allowed") is not False
 
 
 def project(
@@ -318,11 +339,13 @@ def project(
             index += 1
             continue
         action = payload.get("action")
-        if flt.kinds == "plays" and action in PASS_ACTIONS:
+        refused = (payload.get("detail") or {}).get("allowed") is False
+        if flt.kinds == "plays" and action in PASS_ACTIONS and not refused:
             end = index
             while (
                 end + 1 < len(rows)
                 and rows[end + 1]["payload"].get("action") in PASS_ACTIONS
+                and (rows[end + 1]["payload"].get("detail") or {}).get("allowed") is not False
                 and _kept(rows[end + 1], flt)
                 and rows[end + 1]["payload"].get("turn") == payload.get("turn")
                 and rows[end + 1]["payload"].get("step") == payload.get("step")
@@ -353,7 +376,7 @@ def project(
                 continue
         text = _head(row, names) + _delta(prev, snap, flt.board)
         detail = payload.get("detail") or {}
-        if flt.kinds == "all" and detail.get("allowed") is False:
+        if detail.get("allowed") is False:
             reason = " ".join(str(detail.get("reason") or "").split())[:REFUSED_REASON_MAX]
             text += f" REFUSED: {reason}"
         if flt.board == "full" and snap is not None:
@@ -361,6 +384,7 @@ def project(
                 snap, separators=(",", ":"), ensure_ascii=True, sort_keys=True
             )
         if flt.reasoning:
+            text += _said(detail, reason_max, scrub)
             text += _why(payload.get("reasoning"), reason_max, scrub)
         emit(row, text)
         if snap is not None:
@@ -513,7 +537,7 @@ def render_markdown(
     out.append("")
     if not rows:
         out.append("No actions were recorded for this match (no game log exists).")
-    flt = LogFilter(kinds="plays", board="changes")
+    flt = LogFilter(refused=header.get("status") in ("done", "deadline", "failed", "cancelled"))
     lines = project(rows, names, flt, reason_max=None, scrub=scrub)
     active: dict[int, str] = {}
     for row in rows:

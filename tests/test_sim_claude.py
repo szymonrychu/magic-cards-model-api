@@ -57,7 +57,7 @@ def test_start_boots_one_opponent_and_a_caller_seat_outside_the_lobby(fake_regis
     out = _start(manager, RED, GREEN, seed=1)
     assert out["status"] == "starting"
     assert re.fullmatch(r"claude-[0-9a-f]{32}", out["match_id"])
-    assert out["expected_minutes"] == "33-55 per game"
+    assert out["expected_minutes"] == "10-20 per game"
     assert "sim_match_claude_wait" in out["next"] and "player_uid" in out["next"]
     assert out["opponent"] == OPUS_LOW
     game_id = _game_id(manager, out["match_id"])
