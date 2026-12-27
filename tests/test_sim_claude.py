@@ -1228,6 +1228,21 @@ def test_log_reads_a_running_match(fake_registry):
     _finish(manager, match_id)
 
 
+def test_log_reads_the_recorded_names_once(fake_registry, monkeypatch):
+    from magic_cards_model_api.sim import claude
+
+    manager = _manager()
+    match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
+    reads: list[str] = []
+    monkeypatch.setattr(claude, "_recorded_names", lambda game_id: reads.append(game_id) or {})
+    ledger = claude.ClaudeMatchManager._read_ledger(_game_id(manager, match_id))
+    assert ledger is not None
+    names = ledger[2]
+    assert names("not-a-card") is None and names("nor-this") is None
+    assert len(reads) == 1
+    _finish(manager, match_id)
+
+
 def test_log_pages_with_next_seq(fake_registry):
     from magic_cards_model_api import audit
 

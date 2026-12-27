@@ -943,13 +943,14 @@ class ClaudeMatchManager:
             return getattr(found, "name", None)
 
         if not blind:
-            recorded: dict[str, str] = {}
+            recorded: dict[str, str] | None = None
 
             def final_names(value: str) -> str | None:
+                nonlocal recorded
                 if name := names(value):
                     return name
-                if not recorded:
-                    recorded.update(_recorded_names(game_id))
+                if recorded is None:
+                    recorded = _recorded_names(game_id)
                 return recorded.get(value)
 
             return _labelled(rows), _relabel(baseline), final_names
