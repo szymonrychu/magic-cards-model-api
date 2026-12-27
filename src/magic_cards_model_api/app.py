@@ -1140,11 +1140,12 @@ def _record_game_over(game_id: str, game: Game) -> None:
         drawn=game.drawn,
         note=(f"{game.winner} wins" if game.winner else "the game is a draw"),
     )
+    # The counts leave out the final move: its ledger row is still a placeholder
+    # here, filled in by the caller after this returns.
     try:
         entries = audit.entries(game_id)
         for player in game.players:
             manual, script = script_coverage(entries, player.username)
-            # On `mcm.audit`'s logger, the one this process gives a handler.
             audit.logger.info(
                 "script coverage game=%s seat=%s script_moves=%d manual_moves=%d",
                 game_id,

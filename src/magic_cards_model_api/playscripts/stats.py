@@ -194,20 +194,22 @@ def script_driven(entry: Mapping[str, Any], entries: Iterable[Mapping[str, Any]]
     action row this is `False` for: `game_play_stats`' own `manual_calls`/
     `manual_chains`, and FD4's G17 skip, both read this same test rather than
     each keeping their own copy of "was this row inside a run window"."""
+    if _carries_script_marker(entry):
+        return True
     player = (_payload(entry).get("detail") or {}).get("player")
-    spans = _run_spans(list(entries), player) if isinstance(player, str) else []
-    return _in_script_run(entry, spans)
+    return isinstance(player, str) and _in_spans(entry, _run_spans(list(entries), player))
 
 
-def _in_script_run(entry: Mapping[str, Any], spans: list[range]) -> bool:
-    """`script_driven` against the acting seat's already-computed run spans."""
+def _carries_script_marker(entry: Mapping[str, Any]) -> bool:
     payload = _payload(entry)
     detail = payload.get("detail") or {}
     reasoning = payload.get("reasoning")
     if not isinstance(reasoning, str):
         reasoning = detail.get("reasoning")
-    if isinstance(reasoning, str) and _SCRIPT_REASONING_MARKER in reasoning:
-        return True
+    return isinstance(reasoning, str) and _SCRIPT_REASONING_MARKER in reasoning
+
+
+def _in_spans(entry: Mapping[str, Any], spans: list[range]) -> bool:
     seq = entry.get("seq")
     return isinstance(seq, int) and any(seq in span for span in spans)
 
@@ -223,7 +225,7 @@ def script_coverage(entries: list[Mapping[str, Any]], seat: str) -> tuple[int, i
         detail = payload.get("detail") or {}
         if detail.get("player") != seat or detail.get("allowed") not in (True, False):
             continue
-        if _in_script_run(record, spans):
+        if _carries_script_marker(record) or _in_spans(record, spans):
             script += 1
         else:
             manual += 1

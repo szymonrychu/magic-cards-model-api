@@ -267,9 +267,7 @@ def _guarded(seats: Seats):
             baton = str(kwargs.get("baton") or "")
             _CALL.background = None
             _CALL.auto_answered = 0
-            _CALL.started = started
             _CALL.woke = "-"
-            _CALL.waited_ms = 0
             _CALL.flight = None
             _CALL.seat = None
             _CALL.closes_pregame = False
@@ -420,7 +418,7 @@ def _background_passed(seats: Seats, uid: str, outcome: Any) -> bool:
 def _log_baton_refusal(code: str, tool: str, uid: str) -> None:
     """One structured line per refused acting call, for
     `scripts/match_time_budget.py`."""
-    logger.info("baton_refusal code=%s tool=%s uid=%s", code, tool, uid)
+    logger.info("baton_refusal code=%s tool=%s uid=%s", code, tool, uid[:8])
 
 
 def _log_baton_rotated(seats: Seats, uid: str) -> None:
@@ -428,7 +426,7 @@ def _log_baton_rotated(seats: Seats, uid: str) -> None:
     many actions it committed."""
     last = seats.baton.last_commit(uid) or {}
     logger.info(
-        "baton_rotated uid=%s window_actions=%d", uid, len(last.get("window_actions") or [])
+        "baton_rotated uid=%s window_actions=%d", uid[:8], len(last.get("window_actions") or [])
     )
 
 
@@ -502,8 +500,7 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
     gap = "-" if previous is None else str(round((started - previous) * 1000))
     returned[uid] = now
     logger.info(
-        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s"
-        " woke=%s waited_ms=%d",
+        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s woke=%s",
         name,
         uid[:8],
         round((now - started) * 1000),
@@ -511,7 +508,6 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
         getattr(_CALL, "auto_answered", 0),
         getattr(_CALL, "holder", "-"),
         getattr(_CALL, "woke", "-"),
-        getattr(_CALL, "waited_ms", 0),
     )
 
 
@@ -530,8 +526,16 @@ def _wake_code(reason: str) -> str:
         ("game_over", ("game over",)),
         ("pregame", ("the game is waiting on your", "it is your turn to take", "the game has not")),
         ("decision", ("a decision is", "it is your declare-attackers", "you are being attacked")),
-        ("priority", ("you have priority", "the stack is", "reached ", "something new went")),
-        ("priority", ("nobody gets priority",)),
+        (
+            "priority",
+            (
+                "you have priority",
+                "the stack is",
+                "reached ",
+                "something new went",
+                "nobody gets priority",
+            ),
+        ),
     ):
         if reason.startswith(prefixes):
             return code
@@ -736,15 +740,6 @@ _READ_THE_BOARD_WITH = (
 
 
 logger = logging.getLogger("mcm.mcp")
-# The API process sets no handler, so INFO would never reach the pod log. Only
-# the timing line is let through: the other INFO lines here carry seat uids.
-if not logger.handlers:
-    _handler = logging.StreamHandler(sys.stderr)
-    _handler.addFilter(
-        lambda r: r.levelno >= logging.WARNING or str(r.msg).startswith("tool name=")
-    )
-    logger.addHandler(_handler)
-logger.setLevel(logging.INFO)
 
 #: How many bytes the battlefield digest may take before the WHOLE thing is
 #: replaced by a pointer at `battlefield_state`. At the measured ~62 bytes a
