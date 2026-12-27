@@ -4,6 +4,7 @@ to the first agent Session that uses it."""
 from __future__ import annotations
 
 import asyncio
+import json
 import socket
 import threading
 import time
@@ -16,7 +17,7 @@ import uvicorn
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from magic_cards_model_api import seat_mcp, session_seats
+from magic_cards_model_api import seat_mcp, session_review, session_seats
 from magic_cards_model_api.main import app
 from magic_cards_model_api.store import store
 
@@ -57,7 +58,14 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         session_seats.configure(None)
 
 
-def _call(url: str, session: str, name: str, arguments: dict, progress: list | None = None):
+def _call(
+    url: str,
+    session: str,
+    name: str,
+    arguments: dict,
+    progress: list | None = None,
+    path: str = "/seat/mcp",
+):
     async def drive():
         headers = {"Authorization": f"Bearer {TOKEN}", "X-Aaso-Session-Uid": session}
 
@@ -66,7 +74,7 @@ def _call(url: str, session: str, name: str, arguments: dict, progress: list | N
 
         async with (
             httpx2.AsyncClient(headers=headers, timeout=30) as http,
-            Client(streamable_http_client(f"{url}/seat/mcp", http_client=http)) as mcp_client,
+            Client(streamable_http_client(f"{url}{path}", http_client=http)) as mcp_client,
         ):
             if name == "tools/list":
                 return (await mcp_client.list_tools()).tools
@@ -119,4 +127,103 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: s
         progress=beats,
     )
     assert beats
+    store.delete(created["game_id"])
+
+
+DECK = "52 Mountain\n4 Grizzly Bears\n4 Lightning Bolt"
+
+
+def test_a_buddy_reads_only_its_players_side_and_cannot_act(server: str) -> None:
+    created = httpx.post(
+        f"{server}/api/lobby/games",
+        json={
+            "players": [
+                {"username": "alice", "decklist_text": DECK, "buddy": True},
+                {"username": "bob", "decklist_text": DECK},
+            ]
+        },
+    ).json()
+    game_id, buddy = created["game_id"], created["advisor_uids"]["alice"]
+    assert "stage_advice" in {t.name for t in _call(server, "s-buddy", "tools/list", {})}
+
+    seen = _call(server, "s-buddy", "battlefield_state", {"player_uid": buddy})
+    board = json.loads(seen.content[0].text)
+    hands = board["hands"]
+    assert hands["alice"] and not hands.get("bob")
+    for theirs in created["seat_uids"].values():
+        assert _call(server, "s-buddy", "battlefield_state", {"player_uid": theirs}).is_error
+
+    keep = _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
+    assert not keep.is_error, keep.content[0].text
+    after = httpx.get(f"{server}/api/games/{game_id}/log", params={"key": created["admin_key"]})
+    assert "mulligan_declared" not in after.text, keep.content[0].text
+    store.delete(game_id)
+
+
+def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
+    games = [
+        httpx.post(
+            f"{server}/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
+        ).json()
+        for _ in range(2)
+    ]
+    game_id, running = games[0]["game_id"], games[1]["game_id"]
+    httpx.post(
+        f"{server}/api/games/{game_id}/actions/concede",
+        json={"player": "bob"},
+        params={"key": games[0]["admin_key"]},
+    ).raise_for_status()
+    ticket = session_review.ticket(game_id)
+    review = {"path": "/seat/review/mcp"}
+
+    tools = {t.name for t in _call(server, "s-review", "tools/list", {}, **review)}
+    assert tools == {"game_record", "post_review"}
+    record = _call(server, "s-review", "game_record", {"ticket": ticket}, **review)
+    text = record.content[0].text
+    assert text.startswith("part 1 of 1") and "alice wins" in text and "concede" in text
+    assert not any(uid in text for uid in store.seat_uids(game_id))
+
+    forged = ticket.replace(game_id, running)
+    assert _call(server, "s-x", "game_record", {"ticket": forged}, **review).is_error
+    other = _call(server, "s-other", "game_record", {"ticket": ticket}, **review)
+    assert other.is_error and "does not belong" in other.content[0].text
+    early = _call(
+        server, "s-y", "game_record", {"ticket": session_review.ticket(running)}, **review
+    )
+    assert early.content[0].text.startswith("refused")
+
+    arguments = {"ticket": ticket, "player": "bob", "text": "Bob conceded a winnable game."}
+    filed = _call(server, "s-review", "post_review", arguments, **review)
+    assert filed.content[0].text == "filed" and not session_review.done(game_id)
+    log = httpx.get(f"{server}/api/games/{game_id}/review", params={"key": games[0]["admin_key"]})
+    assert "Bob conceded a winnable game." in log.text
+    for created in games:
+        store.delete(created["game_id"])
+
+
+def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
+    created = httpx.post(
+        f"{server}/api/lobby/games",
+        json={
+            "players": [
+                {"username": "alice", "decklist_text": DECK, "buddy": True},
+                {"username": "bob", "decklist_text": DECK},
+            ]
+        },
+    ).json()
+    buddy, uids = created["advisor_uids"]["alice"], created["seat_uids"]
+
+    def wait() -> str:
+        arguments = {"player_uid": buddy, "max_seconds": 1}
+        answer = _call(server, "s-buddy", "wait_for_priority", arguments)
+        return json.loads(answer.content[0].text)["wake_reason"]
+
+    assert "mulligan" in wait()
+    _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
+    assert wait().startswith("nothing new yet")
+
+    for name, take in (("alice", True), ("bob", False)):
+        arguments = {"player_uid": uids[name], "take": take}
+        assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
+    assert "mulligan" in wait()
     store.delete(created["game_id"])
