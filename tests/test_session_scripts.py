@@ -259,3 +259,16 @@ def test_two_submits_at_once_record_once(
         thread.join()
 
     assert sorted(a.split(":")[0] for a in answers) == ["recorded", "refused"]
+
+
+def test_a_submit_with_a_nul_character_is_refused(client: TestClient) -> None:
+    game_id = _game(client)["game_id"]
+    ticket = session_scripts.ticket_for(game_id)
+    escaped = [{"name": "a", "content": '{"note": "a\\u0000b"}'}]
+
+    for scripts, reasons in ((escaped, "why"), ([], "why\x00")):
+        answer = _call(
+            "submit_scripts", ticket=ticket, deck="dimir-frog", scripts=scripts, reasons=reasons
+        )
+        assert answer.startswith("refused") and "NUL" in answer
+    assert not session_scripts.reported(game_id)

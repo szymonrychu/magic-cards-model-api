@@ -72,6 +72,12 @@ def _is_seat_uid(uid: str) -> bool:
     return True
 
 
+def _is_advisor(uid: str) -> bool:
+    from .app import find_seat
+
+    return find_seat(uid)["role"] == "advisor"
+
+
 def _refused(reason: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=reason)], is_error=True)
 
@@ -191,6 +197,9 @@ def build_seat_server(
             return _refused(admitted)
         beat = asyncio.create_task(_beat(context, HEARTBEAT_SECONDS))
         try:
+            # A buddy shares the seats' server, and an inline script would file a proposal.
+            if name in SCRIPT_TOOLS and await asyncio.to_thread(_is_advisor, uid):
+                return _refused("refused: play scripts are for seats, not buddies")
             arguments = await asyncio.to_thread(_spell_players, uid, arguments)
             return await call(name, {**arguments, "player_uid": uid}, context)
         finally:

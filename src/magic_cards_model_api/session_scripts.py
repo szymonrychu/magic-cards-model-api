@@ -319,6 +319,9 @@ def submit(
     root: Path, game_id: str, deck: str, scripts: Sequence[dict[str, Any]], reasons: str
 ) -> str:
     """Check the scripts again and store them all, or nothing."""
+    # JSONB cannot store a NUL; dumping shows a raw one and an escaped one alike.
+    if "\\u0000" in json.dumps([deck, list(scripts), reasons]):
+        return "refused: nothing stored. The text holds a NUL character (\\u0000): remove it"
     if not scripts:
         return record_outcome(game_id, reasons=reasons)
     if not interactive(game_id):

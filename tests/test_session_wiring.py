@@ -260,3 +260,23 @@ def test_a_sim_caller_sees_the_opponents_script_rows_only_after_the_match(
     done = _mcp(url, "/sim/mcp", "sim_match_log", {"match_id": match_id, "kinds": "all"})
     assert "script_run" in done
     store.delete(match.game_id)
+
+
+def test_a_buddy_runs_no_play_script(
+    session_mode: None,
+    server: str,  # noqa: F811
+) -> None:
+    created = httpx.post(
+        f"{server}/api/lobby/games",
+        json={
+            "players": [
+                {"username": "you", "decklist_text": "60 Mountain", "buddy": True},
+                {"username": "bot", "decklist_text": "60 Mountain"},
+            ]
+        },
+    ).json()
+    buddy = created["advisor_uids"]["you"]
+    for tool, extra in (("list_scripts", {}), ("run_script", {"body": {"id": "x"}})):
+        answer = _call(server, "s-buddy", tool, {"player_uid": buddy, "reasoning": "r", **extra})
+        assert answer.is_error and "not buddies" in answer.content[0].text
+    store.delete(created["game_id"])
