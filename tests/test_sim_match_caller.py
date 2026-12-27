@@ -9,6 +9,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -107,6 +108,8 @@ def url(monkeypatch, operator) -> Iterator[str]:
     base = f"http://127.0.0.1:{port}"
     monkeypatch.setenv("MTG_SIM_TOKEN", TOKEN)
     monkeypatch.setenv("SEAT_MCP_API_URL", base)
+    # These tests play both seats in turn: a `pass` must not wait for the other one.
+    monkeypatch.setattr(sim_server, "limits", replace(sim_server.limits, play_wait_s=0.0))
     uv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=uv.run, daemon=True)
     thread.start()

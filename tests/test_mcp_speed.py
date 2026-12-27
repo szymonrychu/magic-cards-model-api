@@ -187,7 +187,7 @@ def test_every_call_logs_its_server_time_and_the_gap_before_it(client, game, mon
     assert len(timed) == 2, lines
     assert "name=battlefield_state" in timed[0] and "server_ms=" in timed[0]
     assert "gap_ms=" in timed[1] and "gap_ms=-" not in timed[1], timed[1]
-    assert timed[0].endswith("woke=-"), timed[0]
+    assert timed[0].endswith("woke=- waited_ms=0"), timed[0]
 
 
 def test_a_decision_wake_logs_its_code_and_no_card_name(client, game, monkeypatch, caplog):
@@ -203,7 +203,7 @@ def test_a_decision_wake_logs_its_code_and_no_card_name(client, game, monkeypatc
     with caplog.at_level(logging.INFO, logger="mcm.mcp"):
         call_tool(server, "wait_for_priority", {"player_uid": uids["alice"]})
     (line,) = [r.getMessage() for r in caplog.records if r.getMessage().startswith("tool ")]
-    assert line.endswith("woke=decision") and "Lightning" not in line, line
+    assert line.endswith("woke=decision waited_ms=0") and "Lightning" not in line, line
 
 
 class _PostCountingClient(TestClient):

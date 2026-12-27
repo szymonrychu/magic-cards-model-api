@@ -3466,6 +3466,59 @@ def wait_and_arm(
     return woken
 
 
+def wait_after_action(
+    seat: Seat,
+    result: dict[str, Any],
+    *,
+    reissue_seconds: float,
+    should_stop: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """`run_action`'s answer, held back until this seat's next real decision.
+
+    An action that gave priority away used to answer "nothing new yet", and
+    the model spent a whole reply only to call a wait. This waits right here,
+    for at most `reissue_seconds`, and puts the board that woke the seat into
+    `result`; the action's own `outcome`/`pass_outcome`/`first` stay.
+
+    `result` comes back unchanged when there is nothing to wait for: the seat
+    already has a move, the action or its pass was refused or has an unknown
+    outcome (both `allowed: False`), or the seat is an advisor's. `before` is
+    `{}` because the seat holds no priority when the wait starts, so holding
+    it at all is news. Passes nothing, ever."""
+    state = result.get("state")
+    if (
+        reissue_seconds <= 0
+        or seat.advise
+        or not isinstance(state, dict)
+        or result.get("in_flight_action")
+        or _refused(result.get("outcome"))
+        or _refused(result.get("pass_outcome"))
+        or compute_wake_reason(state, {}, seat.player) is not None
+    ):
+        return result
+    answered: list[Any] = []
+    try:
+        woken = _reissue_while_idle(
+            lambda seconds, _previous: block_until_wake(
+                seat, before={}, max_seconds=seconds, should_stop=should_stop, answered=answered
+            ),
+            lambda answer: answer["wake_reason"] == NOTHING_NEW_YET,
+            min(MAX_WAIT_SECONDS, reissue_seconds),
+            reissue_seconds,
+            should_stop,
+        )
+    except httpx.HTTPError:
+        # The action landed: losing the API mid-wait must not lose its outcome.
+        return result
+    result.update(woken)
+    result["held_priority"] = holds_priority(woken["state"], seat.player)
+    if answered:
+        result["auto_answered"] = [*result.get("auto_answered", []), *answered]
+    if "available_actions" in result and woken["wake_reason"] != GAME_GONE:
+        result["available_actions"] = available_actions(seat, woken["state"])
+    return result
+
+
 def available_actions(seat: Seat, state: dict[str, Any]) -> dict[str, Any]:
     """What this seat can actually do right now - `GET .../legal-actions`
     (`app.py`), the api's own door onto Phase 1's enumeration surface,

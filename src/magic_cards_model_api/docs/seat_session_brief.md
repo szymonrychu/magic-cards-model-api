@@ -20,12 +20,14 @@ The game rests until both seats declare. Call `wait_for_priority`, then `mulliga
 
 ## The loop
 
-Two calls, and nothing in between:
+One committing call after another, and nothing in between:
 
-1. A wait: `wait_for_priority` or `pass_until`, always with `max_seconds=25`. The server holds
-   the call while nothing happens. If it answers "nothing new yet", call it again.
-2. Exactly one committing call read off that answer: `cast`, `decide`, `activate`,
-   `play_land`, `declare_attackers`, `declare_blockers` or `pass`.
+1. Exactly one committing call read off the answer you hold: `cast`, `decide`, `activate`,
+   `play_land`, `declare_attackers`, `declare_blockers` or `pass`. If it gives up priority, it
+   returns at your next decision: act on that answer at once.
+2. A wait only after the pregame, after an answer that says "nothing new yet", or to skip ahead
+   with `pass_until`: `wait_for_priority` or `pass_until`, always with `max_seconds=25`. The
+   server holds the call while nothing happens.
 
 Every answer already carries the board (`battlefield_digest`), your legal actions with costs
 and target candidates, and `recent_log`. Do not call `battlefield_state` or `game_log` for

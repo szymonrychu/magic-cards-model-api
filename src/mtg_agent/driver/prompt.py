@@ -937,10 +937,13 @@ Your steady state is two tool calls, and **nothing in between**:
    handed you: `cast`, `decide`, `activate`, `play_land`,
    `declare_attackers`, `declare_blockers` or `run_script`.
 
-Then wait again. That is the default, not an optimisation for when you are in
-a hurry: every answer you are handed already carries what you need to *issue*
-your next action, not merely to choose one, so a third call in the middle
-buys you nothing and costs you a whole turn of thinking. A seat was measured
+A committing call that gives up priority is also your next wait: it returns
+at your next real decision, so act on that answer directly. Call a wait only
+when an answer says "nothing new yet", or to skip ahead with `pass_until`.
+That is the default, not an optimisation for when you are in a hurry: every
+answer you are handed already carries what you need to *issue* your next
+action, not merely to choose one, so a third call in the middle buys you
+nothing and costs you a whole turn of thinking. A seat was measured
 spending 65 tool calls on a single activation this way.
 
 A play script is the one call that is both halves at once: `run_script`
@@ -1269,8 +1272,8 @@ Every tool is on the `mtg` MCP server and takes your uid as `player_uid`:
   `since` (a `seq` you already hold, so you get only what is new) as well as
   `limit`. `report_problem` files an engine bug.
 
-Each action tool performs the action, then checks once for your next moment
-to act (never blocks) - one call, one meaningful action.
+Each action tool performs the action, then, if that gave up priority, waits
+for your next moment to act - one call, one meaningful action.
 
 **Holding priority is how you take two actions in one phase.** For a `cast`,
 releasing is the default, because releasing is how the spell you just cast
@@ -1299,7 +1302,7 @@ So a land drop, or tapping for mana, never costs you the rest of your main
 phase - but a `cast` still does unless you hold it.
 
 **`decide` never passes priority for you.** Answering a decision is not a
-priority action (CR 608.2d), so `decide` answers, checks once, and posts no
+priority action (CR 608.2d), so `decide` answers and posts no
 pass - it has no `hold_priority` parameter at all, and sending one changes
 nothing. Whoever the engine gives priority to afterwards has it: after a
 decision inside your own cast or activation you keep it (CR 117.3c), and once
