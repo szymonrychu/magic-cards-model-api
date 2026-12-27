@@ -2564,8 +2564,6 @@ class Seats:
         #: on every call, so this is the only thing that survives between a
         #: `stage_advice` call and the committing call it arms.
         self.advice_drafts: dict[str, Any] = {}
-        #: uid -> the board its buddy was last sent (`advisor_view`).
-        self.advisor_views: dict[str, Any] = {}
         #: `Seat._state_cache`, for every `Seat` this mints.
         self.state_cache: dict[tuple[str, str, bool], tuple[str, bytes]] = {}
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
@@ -2680,11 +2678,6 @@ class Seats:
             advice_draft_locks=self.advice_draft_locks,
             state_cache=self.state_cache,
         )
-
-    def forget_board(self, uid: str) -> None:
-        """A buddy that lost its board: its next wait wakes and sends the whole one."""
-        self.advisor_views.pop(uid, None)
-        self._wake_signatures.pop(uid, None)
 
     def _lookup(self, uid: str) -> tuple[str, str, str] | None:
         """`(player, role, game_id)` for `uid` from `GET /api/seats/{uid}`,
@@ -2926,63 +2919,6 @@ def advisor_wakes(state: dict[str, Any], before: dict[str, Any], player: str) ->
     mine = state.get("active_player") == player
     window = step in ("precombat_main", "postcombat_main") if mine else step == "end_step"
     return window and step != before.get("step") and holds_priority(state, player)
-
-
-#: The board's standing sections: a buddy's later answers in a turn leave out the unchanged ones.
-_ADVISOR_DELTA_SECTIONS = (
-    "players",
-    "player_control",
-    "graveyards",
-    "exile",
-    "exile_pile",
-    "command",
-    "combat",
-    "play_permissions",
-    "known_cards",
-    "libraries",
-    "sideboards",
-    "pregame",
-)
-
-
-def advisor_view(answer: dict[str, Any], sent: dict[str, Any], uid: str) -> dict[str, Any]:
-    """`answer`, a buddy's wait answer over its own filtered view, cut to what is new:
-    the whole board on the first one of a turn, after that only changed sections and
-    permanents. It only ever leaves things out. `sent` holds the last board per uid."""
-    previous = sent.get(uid)
-    log = answer.get("recent_log") or {}
-    sent[uid] = {
-        "turn": answer.get("turns_taken"),
-        "board": {key: answer.get(key) for key in (*_ADVISOR_DELTA_SECTIONS, "battlefield")},
-        # Seqs, not a high-water mark: a row can be filled after a later one.
-        "seqs": {entry["seq"] for entry in log.get("entries") or []},
-    }
-    if previous is None or previous["turn"] != answer.get("turns_taken"):
-        return {**answer, "board_form": "full"}
-    board = previous["board"]
-    view = {
-        key: value
-        for key, value in answer.items()
-        if key != "battlefield" and (key not in _ADVISOR_DELTA_SECTIONS or value != board.get(key))
-    }
-    old = {card["id"]: card for card in board.get("battlefield") or []}
-    cards = answer.get("battlefield") or []
-    changed = [card for card in cards if old.get(card["id"]) != card]
-    removed = sorted(old.keys() - {card["id"] for card in cards})
-    if changed:
-        view["battlefield_changed"] = changed
-    if removed:
-        view["battlefield_removed"] = removed
-    if "entries" in log:
-        new = [entry for entry in log["entries"] if entry["seq"] not in previous["seqs"]]
-        omitted = log.get("omitted", 0) if len(new) == len(log["entries"]) else 0
-        view["recent_log"] = {**log, "entries": new, "omitted": omitted}
-    view["board_form"] = "changes"
-    view["board_note"] = (
-        "only what changed since your last answer: anything not here is unchanged. "
-        "battlefield_state gives the whole board."
-    )
-    return view
 
 
 def decides_for(state: dict[str, Any], me: str) -> frozenset[str]:
@@ -3315,6 +3251,12 @@ def block_until_wake(
         state = seat.fetch_state()
         if game_gone(seat):
             return {"state": state, "wake_reason": GAME_GONE, "recent_log": seat.recent_log()}
+        if should_stop is not None and should_stop():
+            return {
+                "state": state,
+                "wake_reason": WAIT_INTERRUPTED,
+                "recent_log": seat.recent_log(),
+            }
         if answered is not None:
             # A decision with one legal answer is answered here and never
             # wakes the seat (`auto_answer_forced`); `answered` collects them.
@@ -3357,12 +3299,6 @@ def block_until_wake(
             return {
                 "state": state,
                 "wake_reason": reason or NOTHING_NEW_YET,
-                "recent_log": seat.recent_log(),
-            }
-        if should_stop is not None and should_stop():
-            return {
-                "state": state,
-                "wake_reason": WAIT_INTERRUPTED,
                 "recent_log": seat.recent_log(),
             }
         time.sleep(min(WAIT_POLL_SECONDS, remaining))
@@ -3566,9 +3502,14 @@ def wait_and_arm(
             woken["armed_refusal"] = problem
             return woken
 
+    judged_board: dict[str, Any] | None = None
+
     def armed_applies(state: dict[str, Any]) -> bool:
-        if not _arming_moment(state, seat.player):
+        nonlocal judged_board
+        # A step-only change wakes nobody, so the same board comes back every poll.
+        if not _arming_moment(state, seat.player) or board_signature(state) == judged_board:
             return False
+        judged_board = board_signature(state)
         try:
             judged = _judge_armed_scripts(
                 seat,

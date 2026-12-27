@@ -1241,11 +1241,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             answer["draft"] = result
 
     def _tool_result(
-        seat: Seat,
-        payload: dict[str, Any],
-        protocol_version: str | None,
-        *,
-        shrink: bool = False,
+        seat: Seat, payload: dict[str, Any], protocol_version: str | None
     ) -> str | InputRequiredResult:
         """Shape one tool's JSON answer, surfacing a decision pending for
         this very seat as an MCP 2026-07-28 `input_required` result
@@ -1323,11 +1319,6 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         reason = answer.get("wake_reason") or answer.get("stopped_because")
         if reason:
             _CALL.woke = _wake_code(str(reason))
-        if shrink:
-            views = seats.advisor_views
-            if answer.get("wake_reason") == seatkit.WAIT_INTERRUPTED:
-                views = dict(views)  # nobody reads this answer: the baseline stays
-            answer = seatkit.advisor_view(answer, views, seat.uid)
         modern = protocol_version is None or protocol_version in MODERN_PROTOCOL_VERSIONS
         if decision_is_mine(pending, state_view, seat.player) and modern:
             # Round 1 of `INPUT_REQUIRED_MAX_ROUNDS`; `_resume_input_required`
@@ -1528,13 +1519,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
                 ...`): stop calling the game tools for it. A call cancelled
                 while it waits returns at once with `the wait was interrupted`.
 
-        **An advisor's answer says which form it is (`board_form`).** `full`,
-                the whole board, on the first wait of a turn; `changes` after
-                that: the stack, your hand, the legal actions and only what
-                changed (`battlefield_changed`, `battlefield_removed`, changed
-                sections). `battlefield_state` gives the whole board. An
-                advisor is also not woken when only the step or priority holder
-                changed, except for its human's main phases and the opponent's end
+        **An advisor is not woken when only the step or priority holder
+                changed**, except for its human's main phases and the opponent's end
                 step, when the human holds priority, a staged draft's window, or
                 an armed script that now applies.
 
@@ -1622,12 +1608,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             woken["state"]["available_actions"] = _compact_actions(
                 seatkit.available_actions(seat, woken["state"])
             )
-        return _tool_result(
-            seat,
-            woken["state"],
-            ctx.protocol_version if ctx is not None else None,
-            shrink=seat.advise,
-        )
+        return _tool_result(seat, woken["state"], ctx.protocol_version if ctx is not None else None)
 
     @server.tool()
     @_guarded(seats)
@@ -1754,8 +1735,6 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             "mine": {seat.player},
             "opponent": set(opponents),
         }[side]
-        if seat.advise and not asked and allowed is None:
-            seats.forget_board(seat.uid)
         view = _select_sections(_narrow_to_side(state, allowed), wanted)
         view["focus"] = {
             "sections": wanted,

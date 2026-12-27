@@ -187,7 +187,6 @@ def build_seat_server(
         extra(server)
     seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
     call = server.call_tool
-    sessions: dict[str, str] = {}
 
     async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         if name not in seat_tools:
@@ -196,10 +195,6 @@ def build_seat_server(
         admitted = await guard(uid, context)
         if isinstance(admitted, str):
             return _refused(admitted)
-        session = (getattr(context, "headers", None) or {}).get(SESSION_UID_HEADER)
-        if session and sessions.get(uid) != session:
-            sessions[uid] = session
-            seats.forget_board(uid)  # a new Session never saw the board
         beat = asyncio.create_task(_beat(context, HEARTBEAT_SECONDS))
         try:
             # A buddy shares the seats' server, and an inline script would file a proposal.
