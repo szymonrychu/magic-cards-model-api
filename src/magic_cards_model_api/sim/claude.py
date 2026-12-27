@@ -943,10 +943,14 @@ class ClaudeMatchManager:
             return getattr(found, "name", None)
 
         if not blind:
-            recorded = _recorded_names(game_id, rows, names)
+            recorded: dict[str, str] = {}
 
             def final_names(value: str) -> str | None:
-                return names(value) or recorded.get(value)
+                if name := names(value):
+                    return name
+                if not recorded:
+                    recorded.update(_recorded_names(game_id))
+                return recorded.get(value)
 
             return _labelled(rows), _relabel(baseline), final_names
         rows = [
@@ -1299,39 +1303,20 @@ def _relabel(value: Any) -> Any:
     return _SEAT_MENTION.sub(lambda m: m[1] + _WORDS[m[2]], value)
 
 
-_UUID_TEXT = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _SEAT_MENTION = re.compile(rf"(^|-> )({CALLER}|{RIVAL})(?=:| \(|$)")
 
 
-def _recorded_names(
-    game_id: str, rows: list[dict[str, Any]], names: gamelog.Names
-) -> dict[str, str]:
-    """Names of the ids `rows` mention that the game no longer holds (CR 800.4a: the loser's
-    cards on the table, the stack and in exile leave with them), read from the states recorded
-    beside the rows: the first one has both decks, a token is in the state of its own row."""
+def _recorded_names(game_id: str) -> dict[str, str]:
+    """The card names `audit.record` kept beside a simulator game's rows: the final game no
+    longer holds the loser's cards from the table, the stack and exile (CR 800.4a)."""
     from magic_cards_model_api.store import store
 
-    mentions: dict[str, list[int]] = {}
-    for row in rows:
-        for value in _UUID_TEXT.findall(str(row["payload"].get("detail"))):
-            mentions.setdefault(value, []).append(row["seq"])
-    missing = {value for value in mentions if names(value) is None}
-    found: dict[str, str] = {}
-    if not missing:
-        return found
     try:
-        seqs = store.record_state_seqs(game_id)[:1]
-        seqs += [seq for value in missing for seq in mentions[value]]
-        for _seq, game in store.record_states_for_seqs(game_id, seqs):
-            for value in list(missing):
-                if (card := game.find_by_id(UUID(value))) is not None:
-                    found[value] = card.name
-                    missing.discard(value)
-            if not missing:
-                break
+        rows = store.records(game_id)
     except Exception as exc:  # noqa: BLE001 - the log stands, those cards read "card"
         logger.warning("claude sim recorded names read failed (%s)", type(exc).__name__)
-    return found
+        return {}
+    return {k: v for row in rows for k, v in (row["payload"].get("card_names") or {}).items()}
 
 
 def _labelled(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

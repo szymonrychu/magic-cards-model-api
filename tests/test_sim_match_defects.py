@@ -8,7 +8,7 @@ from typing import Any
 from magic_cards_model.models import Zone
 from sim_claude_kit import GREEN, RED, _end_game, _game_id, _manager, _start, fake_registry
 
-from magic_cards_model_api import audit, opening, seatkit
+from magic_cards_model_api import audit, opening, seatkit, visibility
 from magic_cards_model_api.store import store
 
 __all__ = ["fake_registry"]
@@ -59,6 +59,8 @@ def test_a_card_that_left_the_game_keeps_its_name_in_the_final_log(fake_registry
     game.shared_zones.setdefault(Zone.EXILE, []).append(card)
     store.replace(game_id, game)
     audit.record(game_id, "play_land", player="rival", card=str(card.id), allowed=True)
+    row = store.records(game_id)[-1]["payload"]
+    assert "card_names" not in visibility.redact_blind_log_entry(row, "caller")
 
     _end_game(game_id, "opponent")  # CR 800.4a: the loser's cards leave the game
     manager.reap()

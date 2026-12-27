@@ -23,10 +23,12 @@ directly), so the session store is imported lazily inside `record`/`entries`.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from magic_cards_model.machines import PHASE_OF
 
@@ -318,6 +320,9 @@ def _with_offered(detail: dict[str, Any], offered: bool | None) -> dict[str, Any
     return {**detail, "offered": offered}
 
 
+_CARD_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
 def record(
     game_id: str,
     action: str,
@@ -374,6 +379,7 @@ def record(
     from .repository import GameUnloadable  # lazy, with `store` below
     from .serialize import snapshot, step_position_of  # lazy: keep module import light
     from .store import store  # lazy: audit imports nothing of the app at load
+    from .visibility import SIM_OWNER  # lazy: visibility imports this module
 
     detail = _with_offered(_with_stale(detail, named_a_current_board()), offered_action())
     # A game whose snapshot this build cannot decode still gets its entry -
@@ -509,6 +515,14 @@ def record(
             legal_actions_before.player if legal_actions_before is not None else None
         ),
     }
+    if game is not None and store.owner_user_id(game_id) == SIM_OWNER:
+        # A simulator match's log is read after the game, when the loser's cards have left
+        # it (CR 800.4a). `visibility.redact_log_entry` keeps this from every seat.
+        payload["card_names"] = {
+            value: card.name
+            for value in _CARD_ID.findall(str(detail))
+            if (card := game.find_by_id(UUID(value))) is not None
+        }
     if _fill_seq is not None:
         store.fill_record(game_id, _fill_seq, payload)
         seq = _fill_seq
