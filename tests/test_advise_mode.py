@@ -455,7 +455,7 @@ def test_pass_until_is_refused_in_advise_mode(
     assert result["finished"] is True
     assert result["passes"] == 0
     assert result["stopped_because"] == seatkit.ADVISE_NO_PASS_UNTIL
-    assert "advisors propose one action at a time; use pass" in result["stopped_because"]
+    assert "advisors propose one action at a time and never a pass" in result["stopped_because"]
     assert mutating_posts(sent, game) == []
 
 
@@ -1321,6 +1321,7 @@ def test_a_pass_from_an_advisor_is_neither_shown_nor_sent(
     )
 
     assert seatkit.ADVISE_PASS_NOT_SHOWN in answer, answer
+    assert seatkit.ADVISE_NOTHING_PROPOSED in answer, answer
     assert '"allowed": false' not in answer.lower(), answer
     assert not [url for method, url in sent if method == "POST"]
     assert advice_rows(game) == []
@@ -1369,7 +1370,7 @@ def test_the_pass_until_tool_is_refused_for_an_advisor(
         server, "pass_until", {"player_uid": ADVISOR_UID, "step": "end_step", "reasoning": "wait"}
     )
 
-    assert "advisors propose one action at a time; use pass" in answer
+    assert "advisors propose one action at a time and never a pass" in answer
 
 
 def test_the_reading_tools_answer_an_advisor_exactly_as_they_answer_its_seat(

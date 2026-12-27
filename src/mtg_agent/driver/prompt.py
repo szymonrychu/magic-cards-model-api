@@ -2306,9 +2306,9 @@ changes.
   worth nothing. A short right answer now beats a thorough one next turn.
 - **The whole board, on their behalf**: an untapped permanent, an uncast
   trick, a land drop they have not made, a trigger they can order, an attack
-  the race maths favours. But declining to act is itself a play (CR 117.3d: a
-  player who chooses to take no actions passes), so "hold this mana and pass,
-  representing the trick" is often the advice, and it is a real one.
+  the race maths favours.
+- **Never propose a pass.** You speak only about real choices; a pass is not
+  shown. When holding back is right, say nothing.
 - **Their role in the matchup**: beatdown or control. The faster deck attacks
   and forces the issue; the other answers, trades and stabilises. Getting
   this backwards loses games no single misplay would have.

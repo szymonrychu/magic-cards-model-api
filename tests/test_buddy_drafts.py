@@ -512,12 +512,24 @@ def test_condition_c_a_probe_that_now_fails_drops_the_draft(
     assert advice_rows(game) == []
 
 
+def test_a_pass_disarms_the_window_so_the_next_proposal_is_posted(
+    client: TestClient, game: str, wired: None
+) -> None:
+    seat = buddy(game)
+    seat.stage_advice("declare_attackers", "mine")
+    seat.call_json("POST", f"/api/games/{game}/actions/pass-priority", {"player": seat.player})
+
+    assert capture_a_draft(seat, game)["proposed"] is True
+    assert len(advice_rows(game)) == 1
+
+
 def test_an_unvalidated_draft_still_posts_once_reached(
     client: TestClient, game: str, wired: None
 ) -> None:
     """The 5 shapes with no `dry_run` (`_unvalidated_action_still_legal`) can
-    still be drafted and posted - an attack declaration is legal whenever this
-    seat holds priority, which is also the very moment the window requires."""
+    still be drafted and posted. `_unvalidated_action_still_legal` checks
+    nothing for declare-attackers, so it goes up once the window is reached,
+    whether or not the engine would accept it."""
     seat = buddy(game)
     seat.stage_advice("declare_attackers", "mine")
     capture_a_draft(seat, game)

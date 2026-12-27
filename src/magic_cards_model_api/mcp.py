@@ -3991,7 +3991,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         steps - see `pass_until`'s own docstring for why combat has two at
         all whenever a first or double striker is in it.
 
-        The very next committing call you make (`cast`, `activate`, `pass`,
+        The very next committing call you make (`cast`, `activate`,
         ...) after this is what gets captured - probed exactly as an ordinary
         proposal is, just held back rather than posted. Every one of your
         calls after that (this one included, and `wait_for_priority`'s own

@@ -10,7 +10,7 @@ Checks, one `PASS`/`FAIL` line each, exit status 1 if any failed:
 - `GET /api/health` is 200 with `status: ok`;
 - the sim MCP server (`/sim/mcp`, bearer `MTG_SIM_TOKEN` from the environment)
   lists the chat-sandbox tools this release ships and none of the retired ones;
-- `AgentSettings.default(os.environ)` is the lobby default (claude-opus-5-5, low);
+- `AgentSettings.default(os.environ)` is the lobby default (sonnet, high);
 - a seat Job rendered by `k8s_seats.build_job` does not set `CLAUDE_CODE_EFFORT_LEVEL`.
 
 The bearer token is only ever sent in the Authorization header. It is never
@@ -36,8 +36,8 @@ ABSENT_TOOLS = ("sim_match", "sim_match_status", "sim_play_new")
 #: Tools this release adds; a rollout that is still on the old image lacks them.
 PRESENT_TOOLS = ("sim_review_mtgo_log", "sim_card_lookup", "sim_snapshot", "sim_restore")
 
-EXPECTED_MODEL = "claude-opus-5-5"
-EXPECTED_EFFORT = "low"
+EXPECTED_MODEL = "sonnet"
+EXPECTED_EFFORT = "high"
 FORBIDDEN_SEAT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
