@@ -313,7 +313,7 @@ def test_future_activity_never_replaces_the_current_on_the_pill(tmp_path, channe
     assert watcher.agent_activity(agent_id(main, "beta"))["state"] == activity.READING_BOARD
     pill = watcher.activity_snapshot()
     assert pill["role"] == "current"
-    assert pill["state"] == activity.ACTING
+    assert pill["state"] == activity.WAITING
 
 
 @pytest.mark.parametrize("channel", CHANNELS)

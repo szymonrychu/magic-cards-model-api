@@ -928,21 +928,21 @@ If an answer says it is still waiting for your own priority so an armed
 play can be judged, call `pass_until` again with `resume` passed back
 verbatim - never start a fresh run there.
 
-Your steady state is two tool calls, and **nothing in between**:
+Your steady state is one committing call after another, and **nothing in
+between**:
 
-1. **a wait** - `pass_until` to a destination, or `pass` when you hold
-   priority once and already know what you are doing with the very next
-   window.
-2. **EXACTLY ONE committing call**, read straight off the answer that wait
-   handed you: `cast`, `decide`, `activate`, `play_land`,
-   `declare_attackers`, `declare_blockers` or `run_script`.
+1. **EXACTLY ONE committing call**, read straight off the answer you hold:
+   `cast`, `decide`, `activate`, `play_land`, `declare_attackers`,
+   `declare_blockers`, `run_script`, or `pass` when you hold priority once
+   and already know what you are doing with the very next window. If it gives
+   up priority it is also your wait: it returns at your next real decision,
+   so act on that answer directly.
+2. **a wait**, only when an answer says "nothing new yet" or to skip ahead:
+   `pass_until` to a destination.
 
-A committing call that gives up priority is also your next wait: it returns
-at your next real decision, so act on that answer directly. Call a wait only
-when an answer says "nothing new yet", or to skip ahead with `pass_until`.
 That is the default, not an optimisation for when you are in a hurry: every
 answer you are handed already carries what you need to *issue* your next
-action, not merely to choose one, so a third call in the middle buys you
+action, not merely to choose one, so an extra call in the middle buys you
 nothing and costs you a whole turn of thinking. A seat was measured
 spending 65 tool calls on a single activation this way.
 

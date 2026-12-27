@@ -29,8 +29,9 @@ conditions that decide when it hands the board back.
 Every action tool below - `cast`, `play_land`, `suspend`, `plot`, `foretell`,
 `cycle`, `activate`, `declare_attackers`, `declare_blockers`, `decide`,
 `pass`, `pass_until` - is "one call, one meaningful action":
-it performs the action, checks once for this seat's next moment to act, and
-returns the outcome plus whatever state that check saw, all in one answer.
+it performs the action, waits for this seat's next moment to act if it gave
+priority up (`_wait_on`), and returns the outcome plus the state it then saw,
+all in one answer.
 
 That answer carries three things and not one, because a seat needs all three
 after every move and used to spend a round trip - and so a whole inference
@@ -1136,9 +1137,10 @@ def _action_answer(payload: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-#: L2: how long one `wait_for_priority`/`pass_until` call keeps re-issuing
-#: its own capped wait while nothing is new (`seatkit._reissue_while_idle`),
-#: per transport, so the model spends no inference on an idle answer.
+#: L2: how long one `wait_for_priority`/`pass_until` call, or an action that
+#: gave priority up (`_wait_on`, its own time included), keeps re-issuing its
+#: capped wait while nothing is new (`seatkit._reissue_while_idle`), per
+#: transport, so the model spends no inference on an idle answer.
 #: Claude Code (code.claude.com/docs/en/mcp): a stdio server has no
 #: per-request timer, only a 30-minute idle window and a ~28h wall clock; an
 #: HTTP server has a per-request timer of at least 60s through to the first

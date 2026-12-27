@@ -2933,6 +2933,15 @@ def decision_is_mine(pending: Any, state: dict[str, Any], me: str) -> bool:
     return isinstance(pending, dict) and pending.get("player") in decides_for(state, me)
 
 
+def paused_on_another(state: dict[str, Any], me: str) -> bool:
+    """Whether the game stands still on a decision that is not `me`'s. Whoever
+    `priority_holder` names then has no move: a pass would pause too, and be
+    stored over the question the other seat is answering (`_pass_until_once`)."""
+    pending = state.get("pending_decision")
+    over = state.get("winner") or state.get("drawn")
+    return pending is not None and not over and not decision_is_mine(pending, state, me)
+
+
 def compute_wake_reason(
     state: dict[str, Any],
     before: dict[str, Any] | None,
@@ -3117,6 +3126,7 @@ def block_until_wake(
     wake_to_draft: bool = False,
     draft_staged: bool = False,
     answered: list[Any] | None = None,
+    sit_out_pauses: bool = False,
 ) -> dict[str, Any]:
     """Check this seat's own state, right now - and, if nothing has changed
     yet, keep checking for up to `max_seconds` (capped at `MAX_WAIT_SECONDS`)
@@ -3175,6 +3185,9 @@ def block_until_wake(
     `wake_to_draft`/`draft_staged` (S2 A6) thread straight into `compute_wake_
     reason` - see its own docstring. Both default false, which is every
     caller before this feature existed.
+
+    `sit_out_pauses` (`wait_after_action`): a game paused on somebody else's
+    decision (`paused_on_another`) never wakes the seat.
     """
     bare = before is None
     if before is None:
@@ -3206,6 +3219,8 @@ def block_until_wake(
             and reason != "game over"
             and board_signature(state) == board_signature(before)
         ):
+            reason = None
+        if sit_out_pauses and paused_on_another(state, seat.player):
             reason = None
         remaining = deadline - time.monotonic()
         if reason is not None or remaining <= 0:
@@ -3482,25 +3497,33 @@ def wait_after_action(
 
     `result` comes back unchanged when there is nothing to wait for: the seat
     already has a move, the action or its pass was refused or has an unknown
-    outcome (both `allowed: False`), or the seat is an advisor's. `before` is
-    `{}` because the seat holds no priority when the wait starts, so holding
-    it at all is news. Passes nothing, ever."""
+    outcome (both `allowed: False`), or the seat is an advisor's. A game
+    paused on another player's decision is no move, whoever `priority_holder`
+    names. `before` is `{}` because the seat has no move when the wait starts,
+    so holding priority at all is news. Passes nothing, ever."""
     state = result.get("state")
     if (
         reissue_seconds <= 0
         or seat.advise
         or not isinstance(state, dict)
-        or result.get("in_flight_action")
         or _refused(result.get("outcome"))
         or _refused(result.get("pass_outcome"))
-        or compute_wake_reason(state, {}, seat.player) is not None
+        or (
+            compute_wake_reason(state, {}, seat.player) is not None
+            and not paused_on_another(state, seat.player)
+        )
     ):
         return result
     answered: list[Any] = []
     try:
         woken = _reissue_while_idle(
             lambda seconds, _previous: block_until_wake(
-                seat, before={}, max_seconds=seconds, should_stop=should_stop, answered=answered
+                seat,
+                before={},
+                max_seconds=seconds,
+                should_stop=should_stop,
+                answered=answered,
+                sit_out_pauses=True,
             ),
             lambda answer: answer["wake_reason"] == NOTHING_NEW_YET,
             min(MAX_WAIT_SECONDS, reissue_seconds),
@@ -3511,7 +3534,9 @@ def wait_after_action(
         # The action landed: losing the API mid-wait must not lose its outcome.
         return result
     result.update(woken)
-    result["held_priority"] = holds_priority(woken["state"], seat.player)
+    result["held_priority"] = holds_priority(woken["state"], seat.player) and not paused_on_another(
+        woken["state"], seat.player
+    )
     if answered:
         result["auto_answered"] = [*result.get("auto_answered", []), *answered]
     if "available_actions" in result and woken["wake_reason"] != GAME_GONE:

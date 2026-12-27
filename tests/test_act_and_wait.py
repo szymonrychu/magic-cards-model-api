@@ -15,6 +15,7 @@ import httpx
 import pytest
 from conftest import _ADMIN_KEYS, add_card, find, state
 from fastapi.testclient import TestClient
+from test_autopass import stage_an_attack_on_bob
 from test_idle_wait_reissue import IdleOpponentSeat, fake_clock
 from test_mcp_input_required import call_tool, wired
 
@@ -72,7 +73,14 @@ def test_the_wait_ends_at_a_wake_its_bound_or_a_stop(
         ({}, 100.0, True),
         ({"outcome": REFUSED}, 100.0, False),
         ({"pass_outcome": {**REFUSED, "unknown_outcome": True}}, 100.0, False),
-        ({"in_flight_action": True}, 100.0, False),
+        (
+            {
+                "in_flight_action": True,
+                "state": {"priority_holder": "bob", "pending_decision": {"player": "alice"}},
+            },
+            100.0,
+            False,
+        ),
         ({"state": {"priority_holder": "alice"}}, 100.0, False),
     ],
 )
@@ -82,6 +90,26 @@ def test_nothing_to_wait_for_leaves_the_answer_alone(monkeypatch, fields, bound,
     answer = seatkit.wait_after_action(seat, acted(**fields), reissue_seconds=bound)
     assert answer == acted(**fields)
     assert seat.fetches == 0
+
+
+def test_a_game_paused_on_the_opponents_decision_is_no_move(monkeypatch):
+    """The board may name alice as holder meanwhile; a pass by her would be
+    stored over the question bob is answering."""
+    clock = fake_clock(monkeypatch)
+    paused = {"priority_holder": "alice", "pending_decision": {"player": "bob"}}
+
+    class PausedSeat(IdleOpponentSeat):
+        def fetch_state(self) -> dict[str, Any]:
+            return paused if clock.now < self.acts_at else super().fetch_state()
+
+    monkeypatch.setattr(seatkit, "available_actions", lambda _seat, _board: {})
+    for bound, reason, held in ((50.0, NOTHING_NEW_YET, False), (100.0, "you have", True)):
+        answer = seatkit.wait_after_action(
+            PausedSeat(clock), acted(state=paused), reissue_seconds=bound
+        )
+        assert answer["wake_reason"].startswith(reason)
+        assert answer["held_priority"] is held
+    assert 90.0 <= clock.now <= 92.0
 
 
 def test_losing_the_api_mid_wait_keeps_the_actions_outcome(monkeypatch):
@@ -94,9 +122,9 @@ def test_losing_the_api_mid_wait_keeps_the_actions_outcome(monkeypatch):
     assert seatkit.wait_after_action(seat, acted(), reissue_seconds=100.0) == acted()
 
 
-def bob_moves(client: TestClient, game: str, move: str) -> None:
+def other_moves(client: TestClient, game: str, move: str, player: str = "bob") -> None:
     def post(action: str, **body: Any) -> None:
-        answer = client.post(f"/api/games/{game}/actions/{action}", json={"player": "bob", **body})
+        answer = client.post(f"/api/games/{game}/actions/{action}", json={"player": player, **body})
         assert answer.status_code == 200, answer.text
 
     if move == "delete":
@@ -112,15 +140,11 @@ def bob_moves(client: TestClient, game: str, move: str) -> None:
 
 
 def act(client, game, monkeypatch, *, move="", tool="cast", player="alice", baton=False, **extra):
-    """One MCP action by `player`, bob making `move` once the wait's first
-    look came back idle: the answer's text, and how many looks it took."""
+    """One MCP action by `player`, the other seat making `move` once the
+    wait's first look came back idle: the answer's text, and those looks."""
     monkeypatch.setattr(seatkit, "MAX_WAIT_SECONDS", 0.2)
     monkeypatch.setattr(seatkit, "WAIT_POLL_SECONDS", 0.05)
     seats, uids = wired(client, monkeypatch, game)
-    for who in ("alice", "bob"):
-        add_card(client, game, "Mountain", who, "battlefield")
-        add_card(client, game, "Lightning Bolt", who, "hand")
-    add_card(client, game, "Grizzly Bears", "bob", "hand")
     looks: list[str] = []
     real = seatkit.block_until_wake
 
@@ -129,12 +153,16 @@ def act(client, game, monkeypatch, *, move="", tool="cast", player="alice", bato
         if "max_seconds" in kwargs:  # the added wait, not `run_action`'s own check
             looks.append(woken["wake_reason"])
             if len(looks) == 1:
-                bob_moves(client, game, move)
+                other_moves(client, game, move, "bob" if player == "alice" else "alice")
         return woken
 
     monkeypatch.setattr(seatkit, "block_until_wake", look)
     arguments = {"player_uid": uids[player], "reasoning": "r", **extra}
     if tool == "cast":
+        for who in ("alice", "bob"):
+            add_card(client, game, "Mountain", who, "battlefield")
+            add_card(client, game, "Lightning Bolt", who, "hand")
+        add_card(client, game, "Grizzly Bears", "bob", "hand")
         arguments |= {"card": "Lightning Bolt", "targets": "bob"}
     if baton:
         arguments["baton"] = seats.baton.issue(uids[player])
@@ -176,10 +204,39 @@ def test_a_cancelled_call_stops_waiting(client, game, monkeypatch):
 
 @pytest.mark.parametrize(
     "case",
-    [{"hold_priority": True}, {"baton": True}, {"tool": "pass", "player": "bob"}],
-    ids=["hold_priority", "baton", "refused"],
+    [{"hold_priority": True}, {"baton": True}],
+    ids=["hold_priority", "baton"],
 )
 def test_the_tool_does_not_wait(client, game, monkeypatch, case):
     text, looks = act(client, game, monkeypatch, **case)
-    assert json.loads(text)["outcome"]["allowed"] is ("tool" not in case)
+    assert json.loads(text)["outcome"]["allowed"] is True
     assert looks == []
+
+
+def test_hold_priority_with_then_pass_waits_after_the_pass(client, game, monkeypatch):
+    text, looks = act(
+        client, game, monkeypatch, move="pass-priority", hold_priority=True, then_pass=True
+    )
+    answer = json.loads(text)
+    assert answer["first"]["outcome"]["allowed"] is True
+    assert answer["wake_reason"].startswith("you have priority")
+    assert len(looks) == 2
+
+
+@pytest.mark.parametrize("tool", ["pass", "decide"])
+def test_declaring_no_blocker_waits_for_the_next_decision(client, game, monkeypatch, tool):
+    """bob passes into his declare-blockers step. With no creature the server
+    answers it for him inside `pass`; with one, `decide` blocks nothing.
+    Alice then has priority, and bob's call lasts until she passes."""
+    stage_an_attack_on_bob(client, game)
+    other_moves(client, game, "pass-priority", "alice")
+    if tool == "decide":
+        add_card(client, game, "Grizzly Bears", "bob", "battlefield")
+        other_moves(client, game, "pass-priority", "bob")
+        assert state(client, game)["pending_decision"]["kind"] == "declare_blockers"
+    text, looks = act(client, game, monkeypatch, tool=tool, player="bob", move="pass-priority")
+    answer = json.loads(text)
+    forced = [entry["kind"] for entry in answer.get("auto_answered") or []]
+    assert forced == (["declare_blockers"] if tool == "pass" else [])
+    assert answer["wake_reason"].startswith("you have priority")
+    assert looks == [NOTHING_NEW_YET, answer["wake_reason"]]
