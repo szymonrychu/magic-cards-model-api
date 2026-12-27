@@ -123,9 +123,6 @@ was interrupted`: the call was cancelled.
 
 Only an advisor gets `available_actions` here; a seat's list rides its actions.
 
-Advisor `board_form`: `full` (turn's first) or `changes` (diff, stack, hand; all: \
-battlefield_state).
-
 `arm`, `arm_reasoning`, `opposing_archetype`, `inputs`: as for pass_until's `arm`, judged on a \
 real wake; arming never runs anything - send the returned `call` yourself.
 

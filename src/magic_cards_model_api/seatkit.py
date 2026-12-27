@@ -2546,12 +2546,6 @@ class Seats:
         #: on every call, so this is the only thing that survives between a
         #: `stage_advice` call and the committing call it arms.
         self.advice_drafts: dict[str, Any] = {}
-        #: uid -> the board its buddy was last sent (`advisor_view`).
-        self.advisor_views: dict[str, Any] = {}
-        #: uid -> how often its buddy's wait was superseded (`begin_wait`, `forget_board`):
-        #: a wait holding an older number has no reader left.
-        self._wait_generations: dict[str, int] = {}
-        self._wait_lock = threading.Lock()
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
         #: fix 5) - shared by reference the same way `advice_drafts` is, for
         #: the same reason: two sync MCP tool calls for the same advisor each
@@ -2663,37 +2657,6 @@ class Seats:
             advice_drafts=self.advice_drafts,
             advice_draft_locks=self.advice_draft_locks,
         )
-
-    def forget_board(self, uid: str) -> None:
-        """A buddy that lost its board: its next wait wakes and sends the whole one."""
-        with self._wait_lock:
-            self._wait_generations[uid] = self._wait_generations.get(uid, 0) + 1
-            self.advisor_views.pop(uid, None)
-            self._wake_signatures.pop(uid, None)
-
-    def begin_wait(self, seat: Seat) -> int:
-        """A buddy's new wait, superseding any older one. `seat` gets a private
-        watermark, which only `end_wait` keeps."""
-        with self._wait_lock:
-            generation = self._wait_generations.get(seat.uid, 0) + 1
-            self._wait_generations[seat.uid] = generation
-            seat._wake_signatures = dict(self._wake_signatures)
-        return generation
-
-    def wait_is_stale(self, uid: str, generation: int) -> bool:
-        return self._wait_generations.get(uid) != generation
-
-    def end_wait(self, seat: Seat, generation: int, views: dict[str, Any]) -> bool:
-        """Keep what a buddy's wait saw and sent, unless it was superseded."""
-        uid = seat.uid
-        with self._wait_lock:
-            if self.wait_is_stale(uid, generation):
-                return False
-            if uid in seat._wake_signatures:
-                self._wake_signatures[uid] = seat._wake_signatures[uid]
-            if uid in views:
-                self.advisor_views[uid] = views[uid]
-        return True
 
     def _lookup(self, uid: str) -> tuple[str, str, str] | None:
         """`(player, role, game_id)` for `uid` from `GET /api/seats/{uid}`,
@@ -2935,63 +2898,6 @@ def advisor_wakes(state: dict[str, Any], before: dict[str, Any], player: str) ->
     mine = state.get("active_player") == player
     window = step in ("precombat_main", "postcombat_main") if mine else step == "end_step"
     return window and step != before.get("step") and holds_priority(state, player)
-
-
-#: The board's standing sections: a buddy's later answers in a turn leave out the unchanged ones.
-_ADVISOR_DELTA_SECTIONS = (
-    "players",
-    "player_control",
-    "graveyards",
-    "exile",
-    "exile_pile",
-    "command",
-    "combat",
-    "play_permissions",
-    "known_cards",
-    "libraries",
-    "sideboards",
-    "pregame",
-)
-
-
-def advisor_view(answer: dict[str, Any], sent: dict[str, Any], uid: str) -> dict[str, Any]:
-    """`answer`, a buddy's wait answer over its own filtered view, cut to what is new:
-    the whole board on the first one of a turn, after that only changed sections and
-    permanents. It only ever leaves things out. `sent` holds the last board per uid."""
-    previous = sent.get(uid)
-    log = answer.get("recent_log") or {}
-    sent[uid] = {
-        "turn": answer.get("turns_taken"),
-        "board": {key: answer.get(key) for key in (*_ADVISOR_DELTA_SECTIONS, "battlefield")},
-        # Seqs, not a high-water mark: a row can be filled after a later one.
-        "seqs": {entry["seq"] for entry in log.get("entries") or []},
-    }
-    if previous is None or previous["turn"] != answer.get("turns_taken"):
-        return {**answer, "board_form": "full"}
-    board = previous["board"]
-    view = {
-        key: value
-        for key, value in answer.items()
-        if key != "battlefield" and (key not in _ADVISOR_DELTA_SECTIONS or value != board.get(key))
-    }
-    old = {card["id"]: card for card in board.get("battlefield") or []}
-    cards = answer.get("battlefield") or []
-    changed = [card for card in cards if old.get(card["id"]) != card]
-    removed = sorted(old.keys() - {card["id"] for card in cards})
-    if changed:
-        view["battlefield_changed"] = changed
-    if removed:
-        view["battlefield_removed"] = removed
-    if "entries" in log:
-        new = [entry for entry in log["entries"] if entry["seq"] not in previous["seqs"]]
-        omitted = log.get("omitted", 0) if len(new) == len(log["entries"]) else 0
-        view["recent_log"] = {**log, "entries": new, "omitted": omitted}
-    view["board_form"] = "changes"
-    view["board_note"] = (
-        "only what changed since your last answer: anything not here is unchanged. "
-        "battlefield_state gives the whole board."
-    )
-    return view
 
 
 def decides_for(state: dict[str, Any], me: str) -> frozenset[str]:

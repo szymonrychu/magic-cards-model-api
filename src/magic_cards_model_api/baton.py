@@ -298,22 +298,19 @@ class BatonStore:
 
     # ---- one acting call ----
 
-    def begin(
-        self, uid: str, tool: str, token: str, *, supersede: bool = False
-    ) -> tuple[str, Flight | None]:
+    def begin(self, uid: str, tool: str, token: str) -> tuple[str, Flight | None]:
         """Check `token` and take `uid`'s acting lock, atomically. Returns
         `(BATON_OK, flight)`, or `(code, None)` when refused - `(BATON_BUSY,
         <the call in flight>)` when another acting call holds the lock -
         having touched nothing. A uid with no baton is locked too, without
-        starting enforcement for it. `supersede` takes the lock over from the
-        call in flight, whose `finish` then releases nothing."""
+        starting enforcement for it."""
         with self._lock:
             seat = self._seats.get(uid)
             verdict = self._verdict(seat, token)
             if verdict != BATON_OK:
                 return verdict, None
             busy = (seat.flight if seat is not None else None) or self._unenforced.get(uid)
-            if busy is not None and not supersede:
+            if busy is not None:
                 return BATON_BUSY, busy
             flight = Flight(uid=uid, tool=tool, token=token, wait=tool in WAIT_TOOLS)
             if seat is not None:

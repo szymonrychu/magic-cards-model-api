@@ -288,14 +288,6 @@ def _guarded(seats: Seats):
                     # Before anything that acts - above all before stopping
                     # the seat's background run: a refused call touches nothing.
                     verdict, flight = seats.baton.begin(uid, name, baton)
-                    if (
-                        verdict == BATON_BUSY
-                        and flight is not None
-                        and name == flight.tool == "wait_for_priority"
-                        and getattr(seats.seat_for(uid), "advise", False)
-                    ):
-                        # A buddy's older wait has no reader: `Seats.begin_wait` ends it.
-                        verdict, flight = seats.baton.begin(uid, name, baton, supersede=True)
                     if verdict != BATON_OK:
                         _log_baton_refusal(verdict, name, uid)
                         return refusal(verdict, _refusal_detail(seats, verdict, uid, baton, flight))
@@ -1249,11 +1241,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             answer["draft"] = result
 
     def _tool_result(
-        seat: Seat,
-        payload: dict[str, Any],
-        protocol_version: str | None,
-        *,
-        views: dict[str, Any] | None = None,
+        seat: Seat, payload: dict[str, Any], protocol_version: str | None
     ) -> str | InputRequiredResult:
         """Shape one tool's JSON answer, surfacing a decision pending for
         this very seat as an MCP 2026-07-28 `input_required` result
@@ -1331,8 +1319,6 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         reason = answer.get("wake_reason") or answer.get("stopped_because")
         if reason:
             _CALL.woke = _wake_code(str(reason))
-        if views is not None:
-            answer = seatkit.advisor_view(answer, views, seat.uid)
         modern = protocol_version is None or protocol_version in MODERN_PROTOCOL_VERSIONS
         if decision_is_mine(pending, state_view, seat.player) and modern:
             # Round 1 of `INPUT_REQUIRED_MAX_ROUNDS`; `_resume_input_required`
@@ -1533,13 +1519,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
                 ...`): stop calling the game tools for it. A call cancelled
                 while it waits returns at once with `the wait was interrupted`.
 
-        **An advisor's answer says which form it is (`board_form`).** `full`,
-                the whole board, on the first wait of a turn; `changes` after
-                that: the stack, your hand, the legal actions and only what
-                changed (`battlefield_changed`, `battlefield_removed`, changed
-                sections). `battlefield_state` gives the whole board. An
-                advisor is also not woken when only the step or priority holder
-                changed, except for its human's main phases and the opponent's end
+        **An advisor is not woken when only the step or priority holder
+                changed**, except for its human's main phases and the opponent's end
                 step, when the human holds priority, a staged draft's window, or
                 an armed script that now applies.
 
@@ -1595,20 +1576,11 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             return seatkit.WAKE_TO_DRAFT_ADVISOR_ONLY
         staged = seats.advice_drafts.get(seat.uid)
         draft_staged = staged is not None and staged.get("action") is not None
-        should_stop = _stop_probe(ctx)
-        generation = None
-        if seat.advise:
-            generation = seats.begin_wait(seat)
-            cancelled = should_stop
-
-            def should_stop() -> bool:
-                return cancelled() or seats.wait_is_stale(seat.uid, generation)
-
         woken = seatkit.wait_and_arm(
             seat,
             before=None,
             max_seconds=max_seconds,
-            should_stop=should_stop,
+            should_stop=_stop_probe(ctx),
             corpora=seats.script_corpora,
             arm=_parse_ids(arm),
             arm_reasoning=arm_reasoning,
@@ -1619,10 +1591,6 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             reissue_seconds=idle_reissue_seconds,
             answer_forced=True,
         )
-        # Nobody reads a stopped buddy wait: it posts no draft and keeps nothing.
-        unread = _dump({"wake_reason": seatkit.WAIT_INTERRUPTED})
-        if seat.advise and (woken["wake_reason"] == seatkit.WAIT_INTERRUPTED or should_stop()):
-            return unread
         woken["state"]["wake_reason"] = woken["wake_reason"]
         if woken.get("auto_answered"):
             woken["state"]["auto_answered"] = woken["auto_answered"]
@@ -1640,12 +1608,7 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             woken["state"]["available_actions"] = _compact_actions(
                 seatkit.available_actions(seat, woken["state"])
             )
-        protocol_version = ctx.protocol_version if ctx is not None else None
-        if generation is None:
-            return _tool_result(seat, woken["state"], protocol_version)
-        views = {k: v for k, v in seats.advisor_views.items() if k == seat.uid}
-        answer = _tool_result(seat, woken["state"], protocol_version, views=views)
-        return answer if seats.end_wait(seat, generation, views) else unread
+        return _tool_result(seat, woken["state"], ctx.protocol_version if ctx is not None else None)
 
     @server.tool()
     @_guarded(seats)
@@ -1772,8 +1735,6 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             "mine": {seat.player},
             "opponent": set(opponents),
         }[side]
-        if seat.advise and not asked and allowed is None:
-            seats.forget_board(seat.uid)
         view = _select_sections(_narrow_to_side(state, allowed), wanted)
         view["focus"] = {
             "sections": wanted,
