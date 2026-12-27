@@ -7,6 +7,7 @@ import sys
 
 from conftest import add_card
 
+from magic_cards_model_api import seatkit
 from magic_cards_model_api.store import store
 
 
@@ -44,3 +45,19 @@ def test_one_viewers_tag_never_answers_another_viewer(client, game):
         assert answer.status_code == 200
         assert [c["name"] for c in answer.json()["hands"]["bob"]] == own
         assert answer.json()["hands"]["alice"] == []
+
+
+def test_the_seat_state_cache_is_bounded_and_forgets_a_gone_game(client, game, monkeypatch):
+    monkeypatch.setattr(seatkit, "STATE_CACHE_MAX", 1)
+    cache: dict = {}
+    seats = []
+    for uid, name in store.seat_uids(game).items():
+        seat = seatkit.Seat(name, uid, "http://testserver", game, state_cache=cache)
+        seat.http = client
+        seat.fetch_state()
+        seats.append(seat)
+    assert list(cache) == [(game, seats[-1].uid, False)]
+
+    store.delete(game)
+    seats[-1].fetch_state()
+    assert cache == {}

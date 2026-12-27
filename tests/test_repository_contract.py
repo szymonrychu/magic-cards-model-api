@@ -1429,6 +1429,18 @@ def test_records_since_is_empty_for_a_game_with_none(repo: GameRepository) -> No
     assert repo.records_since("no-such-game", 0) == []
 
 
+def test_record_heads_carry_only_action_and_detail(repo: GameRepository) -> None:
+    game_id = repo.create(_real_game())
+    repo.append_record(game_id, {"action": "a", "detail": {"player": "p"}, "snapshot": {"x": 1}})
+    repo.append_record(game_id, {})
+
+    assert repo.record_heads(game_id, 0) == [
+        {"seq": 1, "payload": {"action": "a", "detail": {"player": "p"}}},
+        {"seq": 2, "payload": {}},
+    ]
+    assert repo.record_heads(game_id, 1) == [{"seq": 2, "payload": {}}]
+
+
 def test_max_record_seq_is_the_highest_seq_recorded(repo: GameRepository) -> None:
     game_id = repo.create(_real_game())
 

@@ -1408,6 +1408,10 @@ POLL_SECONDS = 0.2
 #: network jitter and a slow deployment, the same as any other HTTP client.
 CLIENT_TIMEOUT_SECONDS = 30.0
 
+#: State bodies `Seats.state_cache` keeps: a finished game that is never polled
+#: again must not stay for the life of the process.
+STATE_CACHE_MAX = 32
+
 #: Shown in place of a raised exception whenever a request genuinely times
 #: out waiting for an answer (`httpx.ReadTimeout`/`WriteTimeout`/`PoolTimeout`
 #: - a request that was sent, unlike a bare connection failure). The action
@@ -1770,6 +1774,7 @@ class Seat:
         wake_signatures: dict[str, Any] | None = None,
         advice_drafts: dict[str, Any] | None = None,
         advice_draft_locks: dict[str, threading.Lock] | None = None,
+        state_cache: dict[tuple[str, str, bool], tuple[str, bytes]] | None = None,
     ) -> None:
         self.player = player
         self.uid = uid
@@ -1863,6 +1868,9 @@ class Seat:
         self._advice_draft_locks: dict[str, threading.Lock] = (
             advice_draft_locks if advice_draft_locks is not None else {}
         )
+        #: `(game_id, uid, include_contents)` -> the last state's `(ETag, body)`,
+        #: shared by reference from `Seats` like `_wake_signatures`.
+        self._state_cache = state_cache if state_cache is not None else {}
         #: The HTTP status of the latest `fetch_state`, read by `game_gone`.
         self.last_state_status: int | None = None
 
@@ -2281,9 +2289,28 @@ class Seat:
         params = {"uid": self.uid}
         if include_contents:
             params["include"] = "contents"
-        response = self.http.get(f"/api/games/{self.game_id()}", params=params)
-        self.last_state_status = response.status_code
-        state = response.json()
+        game_id = self.game_id()
+        key = (game_id, self.uid, include_contents)
+        cached = self._state_cache.get(key)
+        conditional: dict[str, Any] = {"headers": {"If-None-Match": cached[0]}} if cached else {}
+        response = self.http.get(f"/api/games/{game_id}", params=params, **conditional)
+        if cached and response.status_code == 304:
+            # parsed afresh: callers mutate what they are handed
+            self.last_state_status = 200
+            state = json.loads(cached[1])
+        else:
+            self.last_state_status = response.status_code
+            state = response.json()
+            etag = getattr(response, "headers", {}).get("etag")
+            if etag and response.status_code == 200:
+                # re-inserted so that the first key is the longest unwritten one
+                self._state_cache.pop(key, None)
+                self._state_cache[key] = (etag, response.content)
+                for oldest in list(self._state_cache)[:-STATE_CACHE_MAX]:
+                    self._state_cache.pop(oldest, None)
+            elif response.status_code in GAME_GONE_STATUSES:
+                for stale in [k for k in list(self._state_cache) if k[0] == game_id]:
+                    self._state_cache.pop(stale, None)
         _trim_images(state)
         return state
 
@@ -2352,6 +2379,8 @@ class Seat:
         whole rows, which `game_log` also still serves in full.
         """
         params = {"uid": self.uid, "since": since}
+        if limit > 0:
+            params["limit"] = limit
         try:
             response = self.http.get(f"/api/games/{self.game_id()}/log", params=params)
         except _AMBIGUOUS_TIMEOUTS as exc:
@@ -2385,7 +2414,7 @@ class Seat:
         return {
             "entries": [log_headline(entry) for entry in kept],
             "last_seq": last_seq,
-            "omitted": len(entries) - len(kept),
+            "omitted": payload.get("omitted", 0) + len(entries) - len(kept),
         }
 
     def declare_plan(
@@ -2546,6 +2575,8 @@ class Seats:
         #: on every call, so this is the only thing that survives between a
         #: `stage_advice` call and the committing call it arms.
         self.advice_drafts: dict[str, Any] = {}
+        #: `Seat._state_cache`, for every `Seat` this mints.
+        self.state_cache: dict[tuple[str, str, bool], tuple[str, bytes]] = {}
         #: uid -> the lock `resolve_advice_draft` claims for that uid (review
         #: fix 5) - shared by reference the same way `advice_drafts` is, for
         #: the same reason: two sync MCP tool calls for the same advisor each
@@ -2656,6 +2687,7 @@ class Seats:
             wake_signatures=self._wake_signatures,
             advice_drafts=self.advice_drafts,
             advice_draft_locks=self.advice_draft_locks,
+            state_cache=self.state_cache,
         )
 
     def _lookup(self, uid: str) -> tuple[str, str, str] | None:

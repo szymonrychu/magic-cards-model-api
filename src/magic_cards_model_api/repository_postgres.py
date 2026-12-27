@@ -802,6 +802,25 @@ class PostgresRepository:
             ).all()
         return [_record_row(row) for row in rows]
 
+    def live_position(self, game_id: str) -> object:
+        return None
+
+    def record_heads(self, game_id: str, since: int) -> list[dict[str, Any]]:
+        keys = ("action", "detail")
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(records.c.seq, *(records.c.payload[key].label(key) for key in keys))
+                .where(records.c.game_id == game_id, records.c.seq > since)
+                .order_by(records.c.seq.asc())
+            ).all()
+        return [
+            {
+                "seq": row.seq,
+                "payload": {key: value for key in keys if (value := getattr(row, key)) is not None},
+            }
+            for row in rows
+        ]
+
     def max_record_seq(self, game_id: str) -> int:
         """`max(seq)`, 0 for a game with no rows - the same index-served
         lookup `_next_seq` makes, without the advisory lock, since nothing
