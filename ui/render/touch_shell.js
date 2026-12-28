@@ -1,9 +1,14 @@
 // The parts of the page only a touch screen has, mounted once by `main()`:
-// the More button, whose list holds what the top line has no room for, and the
-// low bar at the bottom for a cast and the small questions.
+// the More button, whose list holds what the top line has no room for, the
+// low bar at the bottom for a cast and the small questions, and the line that
+// says what to tap next while blocking. It also keeps the screen on and makes
+// the page installable (`ui/pwa.js`).
 
 import { touchUi } from "../touch.js";
 import { promptKey } from "../drawer.js";
+import { combatConfirmKind } from "./ribbon.js";
+import { mountWakeLock } from "../wake_lock.js";
+import { mountPwa } from "../pwa.js";
 
 /** `#more-list`, created on first use: `mountFullscreen()` runs before
  * `mountTouchShell()` and puts its button in first. */
@@ -82,8 +87,26 @@ function mountQuestionBar(doc, store) {
   });
 }
 
+function mountCombatLine(doc, store) {
+  const line = doc.createElement("div");
+  line.id = "combat-line";
+  line.hidden = true;
+  doc.querySelector("#game").appendChild(line);
+  store.subscribe((app) => {
+    line.hidden = !app.state || Boolean(app.replay) || combatConfirmKind(app) !== "declare_blockers";
+    if (line.hidden) return;
+    const blocker = (app.state.battlefield || []).find((c) => c.id === app.pendingBlocker);
+    if (blocker) line.textContent = `Now tap the attacker that ${blocker.name} blocks.`;
+    else if (Object.keys(app.combatDraft || {}).length) line.textContent = "Tap another of your creatures, or Block.";
+    else line.textContent = "Tap your creature, then the attacker it blocks.";
+  });
+}
+
 export function mountTouchShell(doc, { store, onClose } = {}) {
   if (!touchUi()) return;
   mountMoreMenu(doc, onClose);
   mountQuestionBar(doc, store);
+  mountCombatLine(doc, store);
+  mountWakeLock(doc, store);
+  mountPwa(doc);
 }

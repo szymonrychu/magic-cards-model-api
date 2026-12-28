@@ -57,6 +57,23 @@
 }
 .player-badge.opp.active::after { border-color: var(--opp); }
 
+/* The number an attacker and its blockers share. */
+.block-number {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  min-width: 20px;
+  line-height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* How many equal lands or tokens a pile stands for. */
 .pile-count {
   position: absolute;
@@ -74,9 +91,9 @@
   pointer-events: none;
 }
 
-/* A phone held sideways: the height goes to the cards that are read and
-   tapped. */
-@media (max-height: 560px) and (orientation: landscape) {
+/* A phone held sideways, and any touch screen upright: the height goes to the
+   cards that are read and tapped. */
+@media (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
   /* The opponent's hand is a strip of cropped backs, unless a card in it is
      known or theirs to play for this seat. */
   #mtg-board > #opp-hand { flex: 1 1 0; }
@@ -151,5 +168,61 @@
     align-self: start;
     line-height: 12px;
     padding-block: 0;
+  }
+}
+
+/* Upright: each player box is a line above its lands, a full row of cards may
+   break in two, and Pass, Pass until and Panel are a bar along the bottom. */
+@media (orientation: portrait) {
+  #rotate-overlay { display: none; }
+  #game { padding: calc(var(--strip-h) + 4px) 2px 56px; }
+  #mtg-board { padding: 2px; --row-pad: 2px; }
+
+  #opp-battlefield, #my-battlefield, #my-hand { flex: 2 1 0; }
+  #mtg-board .fit-row, #mtg-board .fit-cards { gap: 3px; }
+  #mtg-board .fit-row.two-lines, #mtg-board .fit-cards.two-lines,
+  #mtg-board > #permitted-row.two-lines { flex-wrap: wrap; align-content: flex-start; }
+
+  /* a land row is its box and then an equal share for the lands */
+  #mtg-board > .fit-row.badge-row { flex-direction: column; }
+  #mtg-board > #opp-lands, #mtg-board > #my-lands {
+    flex: 1 1 46px;
+    min-height: calc(var(--card-floor) * 88 / 63 + 2 * var(--row-pad) + 49px);
+  }
+  .player-badge { flex: 0 0 46px; }
+
+  #mtg-board > #stack-row { top: 42%; left: 20%; width: 60%; }
+
+  /* These rules place the three from the safe insets, so `style.css` must not
+     also translate them by those. */
+  #rail-pass, #drawer-toggle, #drawer { translate: none; }
+  /* left of the Panel button, which is 88px wide */
+  #rail-pass {
+    left: calc(4px + var(--safe-left));
+    right: calc(108px + var(--safe-right));
+    bottom: calc(4px + var(--safe-bottom));
+    flex-direction: row;
+    width: auto;
+  }
+  #rail-pass button { flex: 1; min-height: 48px; }
+  #drawer-toggle {
+    right: calc(4px + var(--safe-right));
+    bottom: calc(4px + var(--safe-bottom));
+    width: 88px;
+    height: 48px;
+    writing-mode: horizontal-tb;
+  }
+  #drawer {
+    left: var(--safe-left);
+    right: var(--safe-right);
+    bottom: calc(56px + var(--safe-bottom));
+    width: auto;
+    padding-bottom: 8px;
+  }
+  /* the low bar of a cast or a small question stands on this one */
+  #game #question-bar:not(.folded) {
+    left: calc(4px + var(--safe-left));
+    right: calc(4px + var(--safe-right));
+    bottom: calc(56px + var(--safe-bottom));
   }
 }

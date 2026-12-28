@@ -21,7 +21,9 @@ _LIST_OPEN = "!document.querySelector('#more-list').hidden"
 def _open(page: TouchPage, width: int = 844, height: int = 390) -> None:
     page.screen(width, height)
     page.open(f"{GAME_PATH}?touch-ui=1")
-    page.wait("getComputedStyle(document.querySelector('#drawer-toggle')).height === '56px'")
+    # upright the Panel button is part of the bar along the bottom
+    button = "48px" if height > width else "56px"
+    page.wait(f"getComputedStyle(document.querySelector('#drawer-toggle')).height === '{button}'")
     page.wait(f"!!document.querySelector({json.dumps(_PASS_UNTIL)})")
 
 
@@ -56,7 +58,13 @@ def test_the_controls_are_finger_sized_and_apart(
     assert all(box["width"] >= 44 and box["height"] >= 44 for box in rail), rail
     _assert_apart_and_on_screen([*rail, *_boxes(touch_page, ["#phase-track"])], width, height)
     _, pass_box, until_box, _ = rail
-    assert until_box["top"] - pass_box["bottom"] == pytest.approx(16, abs=0.5)
+    # a column beside the board sideways, a bar along the bottom upright
+    gap = (
+        until_box["left"] - pass_box["right"]
+        if height > width
+        else until_box["top"] - pass_box["bottom"]
+    )
+    assert gap == pytest.approx(16, abs=0.5)
     background = "getComputedStyle(document.querySelector({})).backgroundColor"
     assert touch_page.js(background.format(json.dumps(_PASS_UNTIL))) == "rgba(0, 0, 0, 0)"
     assert touch_page.js(background.format(json.dumps(_PASS))) != "rgba(0, 0, 0, 0)"

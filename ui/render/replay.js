@@ -34,6 +34,7 @@
 import { api } from "../api.js";
 import { apiBase } from "../config.js";
 import { h, clear } from "../dom.js";
+import { touchUi } from "../touch.js";
 import { loadCatalogue } from "../catalogue.js";
 import { cardNamesIn } from "../review_model.js";
 import {
@@ -307,18 +308,10 @@ export function mountReplay(root, store, handlers) {
     if (!session) return;
     const { index, playing, count } = session.transport;
     const step = session.steps[index];
-    bar.appendChild(h("button", { class: "ghost replay-back", type: "button", onClick: () => close() }, "Back to lobby"));
-    bar.appendChild(
-      h(
-        "button",
-        { class: "replay-step-back", type: "button", disabled: index <= 0, onClick: () => stepBack() },
-        "◀"
-      )
-    );
-    bar.appendChild(
-      h("button", { class: "replay-play-pause", type: "button", onClick: () => togglePlay() }, playing ? "Pause" : "Play")
-    );
-    bar.appendChild(
+    const buttons = [
+      h("button", { class: "ghost replay-back", type: "button", onClick: () => close() }, "Back to lobby"),
+      h("button", { class: "replay-step-back", type: "button", disabled: index <= 0, onClick: () => stepBack() }, "◀"),
+      h("button", { class: "replay-play-pause", type: "button", onClick: () => togglePlay() }, playing ? "Pause" : "Play"),
       h(
         "button",
         {
@@ -328,10 +321,10 @@ export function mountReplay(root, store, handlers) {
           onClick: () => stepForward(),
         },
         "▶"
-      )
-    );
-    bar.appendChild(h("span", { class: "replay-position" }, `${count ? index + 1 : 0} / ${count}`));
-    bar.appendChild(
+      ),
+    ];
+    const line = [
+      h("span", { class: "replay-position" }, `${count ? index + 1 : 0} / ${count}`),
       h("input", {
         type: "range",
         class: "replay-scrubber",
@@ -339,9 +332,14 @@ export function mountReplay(root, store, handlers) {
         max: String(Math.max(0, count - 1)),
         value: String(index),
         onChange: (e) => seekTo(Number(e.target.value)),
-      })
-    );
-    bar.appendChild(h("span", { class: "replay-label" }, step ? step.label : ""));
+      }),
+      h("span", { class: "replay-label" }, step ? step.label : ""),
+    ];
+    // A touch screen places the buttons and the slider apart (`touch/replay.css`).
+    const parts = touchUi()
+      ? [h("div", { class: "replay-buttons" }, ...buttons), h("div", { class: "replay-line" }, ...line)]
+      : [...buttons, ...line];
+    for (const part of parts) bar.appendChild(part);
   }
 
   function stepForward() {
