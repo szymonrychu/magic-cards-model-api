@@ -7,35 +7,54 @@ reach it instead of drafting another block.
 
 from __future__ import annotations
 
-from conftest import add_card, find, state
+from conftest import add_card, state
 from test_legal_actions_endpoint import legal_actions
 from test_sneak_cast import seats_for
 from test_ui_app import run_app
 from ui_node import requires_node
 
 
-def block_with_ballista(client, game) -> tuple[dict, str]:
-    add_card(client, game, "Grizzly Bears", "alice", "battlefield")
+def post(client, game, path: str, seat: str, body: dict) -> dict:
+    uid = seats_for(game)[seat]
+    response = client.post(f"/api/games/{game}/{path}", params={"uid": uid}, json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def attack_with(client, game, attacker: str) -> tuple[str, str]:
+    """`attacker` (alice's) attacks bob, who also has a Walking Ballista."""
+    add_card(client, game, attacker, "alice", "battlefield")
     add_card(client, game, "Walking Ballista", "bob", "battlefield")
     board = state(client, game)["battlefield"]
-    bears, ballista = find(board, "Grizzly Bears")["id"], find(board, "Walking Ballista")["id"]
-    client.patch(f"/api/games/{game}/cards/{ballista}", json={"counters": {"+1/+1": 2}})
-    client.patch(f"/api/games/{game}/cards/{bears}", json={"summoning_sick": False})
-    uids = seats_for(game)
-
-    def post(path: str, seat: str, body: dict) -> dict:
-        response = client.post(f"/api/games/{game}/{path}", params={"uid": uids[seat]}, json=body)
-        assert response.status_code == 200, response.text
-        return response.json()
-
+    mine, theirs = (card["id"] for card in board)
+    for card_id in (mine, theirs):
+        client.patch(
+            f"/api/games/{game}/cards/{card_id}",
+            json={"counters": {"+1/+1": 2}, "summoning_sick": False},
+        )
     client.put(f"/api/games/{game}/step", json={"step": "beginning_of_combat"})
-    post("advance", "alice", {"player": "alice"})
-    post("actions/attack", "alice", {"attackers": [{"card_id": bears, "defender": "bob"}]})
-    post("advance", "alice", {"player": "alice"})
+    post(client, game, "advance", "alice", {"player": "alice"})
+    attackers = [{"card_id": mine, "defender": "bob"}]
+    post(client, game, "actions/attack", "alice", {"attackers": attackers})
+    return mine, theirs
+
+
+def block_with_ballista(client, game) -> tuple[dict, str]:
+    bears, ballista = attack_with(client, game, "Grizzly Bears")
+    post(client, game, "advance", "alice", {"player": "alice"})
     blocks = {"player": "bob", "blocks": [{"blocker": ballista, "blocked": bears}]}
-    post("actions/declare-blockers", "bob", blocks)
-    post("actions/pass-priority", "alice", {"player": "alice"})
+    post(client, game, "actions/declare-blockers", "bob", blocks)
+    post(client, game, "actions/pass-priority", "alice", {"player": "alice"})
     return state(client, game), ballista
+
+
+def click_plan(board: dict, card_id: str, seat: str) -> dict:
+    return run_app(
+        "m.planPermanentClick(card, app, state)",
+        card=next(c for c in board["battlefield"] if c["id"] == card_id),
+        app={"action": None, "combatDraft": {}},
+        state={**board, "you": seat},
+    )
 
 
 def test_the_blocker_may_ping_after_blocks_are_declared(client, game):
@@ -43,35 +62,29 @@ def test_the_blocker_may_ping_after_blocks_are_declared(client, game):
 
     assert (board["step"], board["priority_holder"]) == ("declare_blockers", "bob")
     rows = legal_actions(client, game, "bob")
-    assert any(r["kind"] == "activate" and r.get("card_id") == ballista for r in rows), rows
-    assert board["combat"]["blockers_declared"] is True
+    own = [r for r in rows if r["kind"] == "activate" and r["card_id"] == ballista]
+    (ping,) = [r for r in own if r["affordable"] != "no"]
+    body = {"player": "bob", "card_id": ballista, "targets": ["alice"]}
+    body["ability_index"] = ping["ability_index"]
+    outcome = post(client, game, "actions/activate", "bob", body)
+    assert outcome["allowed"] is True, outcome
 
 
 @requires_node
 def test_clicking_the_blocker_after_blocks_offers_its_abilities(client, game):
     board, ballista = block_with_ballista(client, game)
-    card = next(c for c in board["battlefield"] if c["id"] == ballista)
 
-    plan = run_app(
-        "m.planPermanentClick(card, app, state)",
-        card=card,
-        app={"action": None, "combatDraft": {}},
-        state={**board, "you": "bob"},
-    )
+    plan = click_plan(board, ballista, "bob")
 
     assert plan["kind"] == "menu", plan
 
 
 @requires_node
-def test_clicking_an_attacker_after_attacks_offers_its_abilities(client, game):
-    board, ballista = block_with_ballista(client, game)
-    card = next(c for c in board["battlefield"] if c["id"] == ballista)
+def test_clicking_the_attacker_after_attacks_offers_its_abilities(client, game):
+    ballista, _ = attack_with(client, game, "Walking Ballista")
+    board = state(client, game)
 
-    plan = run_app(
-        "m.planPermanentClick(card, app, state)",
-        card={**card, "controller": "alice"},
-        app={"action": None, "combatDraft": {}},
-        state={**board, "you": "alice", "priority_holder": "alice", "step": "declare_attackers"},
-    )
+    assert (board["step"], board["priority_holder"]) == ("declare_attackers", "alice")
+    plan = click_plan(board, ballista, "alice")
 
     assert plan["kind"] == "menu", plan

@@ -1663,7 +1663,10 @@ def test_a_creature_in_your_declare_attackers_step_toggles_into_the_red_zone() -
         "m.planPermanentClick(creature, app, state)",
         creature=ATTACKING_CREATURE,
         app=base_app(),
-        state=base_state(step="declare_attackers"),
+        state=base_state(
+            step="declare_attackers",
+            pending_decision={"player": "alice", "kind": "declare_attackers"},
+        ),
     )
     assert plan == {"kind": "attack"}
 
@@ -1673,7 +1676,11 @@ def test_the_defending_players_creature_is_a_block_click() -> None:
         "m.planPermanentClick(creature, app, state)",
         creature=ATTACKING_CREATURE,
         app=base_app(),
-        state=base_state(step="declare_blockers", active_player="bob"),
+        state=base_state(
+            step="declare_blockers",
+            active_player="bob",
+            pending_decision={"player": "alice", "kind": "declare_blockers"},
+        ),
     )
     assert plan == {"kind": "block"}
 
@@ -4508,7 +4515,11 @@ def test_toggling_an_attacker_into_the_red_zone_opens_no_confirm() -> None:
             calls: globalThis.__calls,
           };
         """,
-        state=_click_state(step="declare_attackers", battlefield=[ATTACKING_CREATURE]),
+        state=_click_state(
+            step="declare_attackers",
+            battlefield=[ATTACKING_CREATURE],
+            pending_decision={"player": "alice", "kind": "declare_attackers"},
+        ),
         bear=ATTACKING_CREATURE,
     )
     assert result["hidden"] is True
@@ -4538,6 +4549,7 @@ def test_toggling_a_blocker_into_the_draft_opens_no_confirm() -> None:
             step="declare_blockers",
             active_player="bob",
             battlefield=[ATTACKING_CREATURE, OPPONENT_BEAR],
+            pending_decision={"player": "alice", "kind": "declare_blockers"},
         ),
         mine=ATTACKING_CREATURE,
         theirs=OPPONENT_BEAR,

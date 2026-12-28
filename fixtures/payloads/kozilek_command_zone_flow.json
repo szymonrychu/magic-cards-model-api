@@ -150,8 +150,7 @@
     }
   ],
   "combat": {
-    "attacks": [],
-    "blockers_declared": false
+    "attacks": []
   },
   "command": [],
   "conceded": [],

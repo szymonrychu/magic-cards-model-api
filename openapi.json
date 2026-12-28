@@ -4610,15 +4610,10 @@
             },
             "title": "Attacks",
             "type": "array"
-          },
-          "blockers_declared": {
-            "title": "Blockers Declared",
-            "type": "boolean"
           }
         },
         "required": [
-          "attacks",
-          "blockers_declared"
+          "attacks"
         ],
         "title": "CombatView",
         "type": "object"
