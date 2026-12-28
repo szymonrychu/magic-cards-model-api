@@ -6,7 +6,11 @@
 {{- $pools = append $pools (dict "name" (printf "play-magic-%s-%s" .model .effort) "seat" . "what" "AI seats"
       "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h") }}
 {{- end }}
+{{- /* test matches on the first seat's model, apart from the players' places */}}
+{{- $sim := merge (dict "max" .simMax) (first .seats) }}
 {{- $pools = concat $pools (list
+      (dict "name" "play-magic-sim" "seat" $sim "what" "AI seats of test matches"
+            "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h")
       (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats"
             "server" (dict "name" "mtg-seat") "idle" "15m" "turn" "4h")
       (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews"

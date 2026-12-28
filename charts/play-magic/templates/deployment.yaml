@@ -72,6 +72,7 @@ spec:
                   (dict "name" "SESSION_OPERATOR_URL" "value" .operatorUrl)
                   (dict "name" "SESSION_NAMESPACE" "value" .poolNamespace)
                   (dict "name" "SEAT_POOLS" "value" (join "," $pools))
+                  (dict "name" "SEAT_SIM_POOL" "value" "play-magic-sim")
                   (dict "name" "SEAT_MCP_TOKEN" "valueFrom" (dict "secretKeyRef" .mcpTokenSecret))
                   (dict "name" "GUIDES_REPO" "value" (printf "https://github.com/%s.git" .guides.repo))
                   (dict "name" "GUIDES_PATH" "value" .guides.path)

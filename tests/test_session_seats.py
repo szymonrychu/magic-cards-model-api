@@ -14,8 +14,10 @@ from fastapi.testclient import TestClient
 from magic_cards_model_api import lobby, session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
 from magic_cards_model_api.agent_settings import AgentSettings
+from magic_cards_model_api.decks_api import boot_decklist_game
 from magic_cards_model_api.seat_brief import build
 from magic_cards_model_api.store import store
+from magic_cards_model_api.visibility import SIM_OWNER
 
 POOL = "play-magic-seat"
 AGENT = AgentSettings(model="claude-opus-5-5", effort="low")
@@ -38,12 +40,13 @@ class FakeOperator:
             if any(s["key"] == body["key"] for s in self.sessions):
                 return httpx.Response(202, json={"session": "s", "state": "pending"})
             name = f"session-{len(self.posts)}"
-            self.sessions.append(
-                {"name": name, "uid": f"u-{name}", "key": body["key"], "phase": "Running"}
-            )
+            session = {"name": name, "uid": f"u-{name}", "key": body["key"], "phase": "Running"}
+            self.sessions.append({**session, "pool": body["pool"]})
             return httpx.Response(202, json={"session": "", "item": "i", "state": "queued"})
         if path == "/v1/sessions":
-            return httpx.Response(200, json={"sessions": self.sessions})
+            pool = request.url.params["pool"]
+            listed = [s for s in self.sessions if s.get("pool", pool) == pool]
+            return httpx.Response(200, json={"sessions": listed})
         if path.endswith("/stop"):
             name = path.split("/")[-2]
             self.stopped.append(name)
@@ -243,6 +246,7 @@ def lobby_sessions(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple]:
     monkeypatch.setenv("SEAT_MCP_TOKEN", "t")
     monkeypatch.setenv("SESSION_OPERATOR_URL", "http://operator")
     monkeypatch.setenv("SEAT_POOLS", "opus/low=play-magic-opus-low")
+    monkeypatch.setenv("SEAT_SIM_POOL", "play-magic-sim")
     operator = FakeOperator()
     now = [time.time()]
     seats = session_seats.from_env(os.environ)
@@ -260,6 +264,32 @@ def _wait_until(predicate) -> None:
     while not predicate() and time.monotonic() < deadline:
         time.sleep(0.02)
     assert predicate()
+
+
+def test_a_test_match_takes_its_seat_from_its_own_pool(
+    client: TestClient, lobby_sessions: tuple
+) -> None:
+    operator, seats, _ = lobby_sessions
+    lobby_game = _lobby_game(client)["game_id"]
+    game_id, uids, _ = boot_decklist_game(
+        [("caller", DECK, False), ("rival", DECK, True)], seed=1, owner_user_id=SIM_OWNER
+    )
+    seats.start(
+        uid=uids["rival"],
+        game_id=game_id,
+        player="rival",
+        agent=AgentSettings(model="opus", effort="low"),
+    )
+    assert [p["pool"] for p in operator.posts] == ["play-magic-opus-low", "play-magic-sim"]
+    assert seats.games_in("play-magic-opus-low") == [lobby_game]  # no player's place is taken
+
+    client.post(
+        f"/api/games/{game_id}/actions/concede",
+        json={"player": "caller"},
+        params={"uid": uids["caller"]},
+    ).raise_for_status()
+    seats.tick()
+    assert operator.stopped == ["session-2"] and not seats.has(uids["rival"])
 
 
 def test_a_buddy_session_tells_its_human_when_it_waits_and_when_it_runs(
