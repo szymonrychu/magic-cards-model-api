@@ -120,14 +120,16 @@ def test_a_spent_limit_refuses_and_an_unreadable_pool_does_not(client: TestClien
 
 
 @pytest.mark.parametrize(
-    ("turn", "age", "quiet", "over", "expected"),
+    ("turn", "age", "quiet", "over", "past", "expected"),
     [
-        (5, 30, False, False, (5, 20)),  # 3 turns at the own pace of 6 minutes, 18 rounded up
-        (5, 100, False, False, (5, 60)),  # 3 turns at the own pace of 20 minutes
-        (2, 100, False, False, (2, 40)),  # before turn 3: 6 turns at 6 minutes
-        (11, 33, False, False, (11, 10)),  # past the typical length: 2 more turns
-        (5, 100, True, False, (None, None)),  # no move for 10 minutes
-        (5, 100, True, True, (5, 5)),  # over, its note is being written
+        (5, 30, False, False, [], (5, 20)),  # 3 turns at the own pace of 6 minutes, 18 rounded up
+        (5, 100, False, False, [], (5, 60)),  # 3 turns at the own pace of 20 minutes
+        (2, 100, False, False, [], (2, 40)),  # before turn 3: 6 turns at 6 minutes
+        (11, 33, False, False, [], (11, 10)),  # past the typical length: 2 more turns
+        (5, 100, True, False, [], (None, None)),  # no move for 10 minutes
+        (5, 100, True, True, [], (5, 5)),  # over, its note is being written
+        # median 14 of the finished games: 9 turns at 6 minutes, 54 rounded up
+        (5, 30, False, False, [10, 12, 14, 16, 40], (5, 55)),
     ],
 )
 def test_the_estimate(
@@ -138,6 +140,7 @@ def test_the_estimate(
     age: int,
     quiet: bool,
     over: bool,
+    past: list[int],
     expected: tuple[int | None, int | None],
 ) -> None:
     game_id = _start(client).json()["game_id"]
@@ -150,5 +153,6 @@ def test_the_estimate(
     monkeypatch.setattr(time, "time", lambda: now)
     monkeypatch.setattr(store, "created_at", lambda _: created)
     monkeypatch.setattr(session_seats, "moved_at_of", lambda _: now - (601 if quiet else 1))
+    monkeypatch.setattr(store, "finished_ai_turns", lambda _: past)
     answer = client.get("/api/lobby/places").json()
     assert (answer["turn"], answer["minutes"]) == expected
