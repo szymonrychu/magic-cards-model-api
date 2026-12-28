@@ -110,7 +110,7 @@ async function loadDeckText(root, textarea, name) {
 let sessionMode = false;
 
 /** Shows the server's first pair, the one it plays by default, in
- * `#<seat>-agent` of every AI seat. No pairs, no drop-down. */
+ * `#<seat>-agent` of every AI seat. No pairs or no session mode, no drop-down. */
 async function loadSeatPairs(root) {
   const selects = Object.keys(SEAT_IS_AI)
     .filter((seat) => SEAT_IS_AI[seat])
@@ -119,7 +119,7 @@ async function loadSeatPairs(root) {
   if (!selects.length) return;
   const { pairs, sessions } = await api("GET", `${lobbyBase()}/seat-pairs`);
   sessionMode = Boolean(sessions);
-  if (!pairs.length) return;
+  if (!sessions || !pairs.length) return;
   for (const sel of selects) {
     const { model, effort } = pairs[0];
     const opt = document.createElement("option");

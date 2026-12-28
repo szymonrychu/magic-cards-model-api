@@ -40,7 +40,7 @@ def test_the_drop_down_has_only_the_default_pair_and_the_browser_names_none() ->
           globalThis.fetch = async (path, opts) => {
             const post = opts && opts.method === "POST";
             if (post && path.endsWith("/games")) created = JSON.parse(opts.body);
-            const body = path.endsWith("/seat-pairs") ? { pairs }
+            const body = path.endsWith("/seat-pairs") ? { pairs, sessions: true }
               : path.endsWith("/validate") ? { valid: true, errors: [] }
               : post ? { game_id: "g", seat_uids: {} }
               : { decks: [], games: [] };

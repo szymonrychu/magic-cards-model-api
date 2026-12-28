@@ -113,9 +113,8 @@ DEFAULT_EFFORT: Effort = "high"
 #: inherited by the buddy (`advisor_default`).
 DEFAULT_MAX_THINKING_TOKENS_ENV = "AGENT_DEFAULT_MAX_THINKING_TOKENS"
 
-#: The buddy/advisor's model (owner decision, T6): pinned to Opus while
-#: `AGENT_DEFAULT_MODEL` moves the seat orchestrator to Sonnet. Effort still
-#: follows `AGENT_DEFAULT_EFFORT`.
+#: The buddy/advisor's model, apart from the seat's `AGENT_DEFAULT_MODEL`.
+#: Opus is only the code default: the chart sets Sonnet at high effort.
 ADVISOR_MODEL_ENV = "ADVISOR_MODEL"
 ADVISOR_DEFAULT_MODEL = "claude-opus-5"
 #: The buddy's own effort; blank = `AGENT_DEFAULT_EFFORT`.
