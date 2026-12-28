@@ -28,7 +28,7 @@ not merely plausible-looking markup.
 from __future__ import annotations
 
 import pytest
-from ui_node import requires_node, run_module
+from ui_node import UI, requires_node, run_module
 
 pytestmark = requires_node
 
@@ -1280,7 +1280,8 @@ const action = {
 const state = baseState({ hands: { alice: [koz] } });
 const store = makeStore(baseApp(state, { action }));
 const calls = [];
-m.mountRibbon(document, store, { ...HANDLERS, onSetX: (n) => calls.push(n) });
+const handlers = { ...HANDLERS, onSetX: (n) => calls.push(n) };
+m.mountRibbon(document, store, handlers);
 store.set({});
 const strip = () => document.querySelector("#casting-strip");
 const x = () => findByField(strip(), "input", "x");
@@ -1355,6 +1356,52 @@ def test_only_enter_or_the_set_button_confirms_x() -> None:
         aff=KOZ_AFF,
     )
     assert result == [[], "2", [2]]
+
+
+@pytest.mark.parametrize("button", [None, "Cast"])
+def test_typing_over_a_confirmed_x_withdraws_it(button: str | None) -> None:
+    """The strip is frozen under the focused box, so an earlier Cast button
+    stays drawn. Neither it nor a target click may send the X typed over."""
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + X_TYPING
+        + """
+        (async () => {
+        const A = await import(actionsUrl);
+        const sent = [];
+        const send = () => {
+          const now = store.get().action;
+          if (A.readyToFire(now)) sent.push(now.xValue);
+        };
+        handlers.onSetX = (n) => store.set((s) => ({ action: A.setX(s.action, n) }));
+        handlers.onCast = () => sent.push(store.get().action.xValue);
+        // Fully announced but for X, and it waits for Cast after a refusal.
+        const ready = {
+          ...action,
+          card: { ...koz, cast: { needs_x: true } },
+          modes: [], affordance: null, error: "refused",
+        };
+        store.set({ action: ready });
+        type("2");
+        click(findByText(strip(), "button", "Set X"));
+        store.set({ action: { ...store.get().action, error: "refused" } });
+        const cast = findByText(strip(), "button", "Cast");
+        type("5");
+        if (button) click(cast);
+        else {
+          store.set({ action: A.chooseTarget(store.get().action, "alice") });
+          send();
+        }
+        return [Boolean(cast), store.get().action.xValue, sent];
+        })()
+        """,
+        koz=KOZILEK,
+        aff=KOZ_AFF,
+        button=button,
+        actionsUrl=(UI / "actions.js").as_uri(),
+    )
+    assert result == [True, None, []]
 
 
 def test_the_stops_box_offers_the_stack_tick_and_wires_it_up() -> None:
@@ -2650,8 +2697,7 @@ def test_a_typed_x_outside_the_range_is_brought_back_inside_it() -> None:
         koz=KOZILEK,
         row=X_BOUNDED_ROW,
     )
-    # The empty box says nothing new: no X was ever stored here.
-    assert calls == [3, 1]
+    assert calls == [3, 1, None]
 
 
 def test_an_unbounded_x_box_is_exactly_what_it_was_before() -> None:

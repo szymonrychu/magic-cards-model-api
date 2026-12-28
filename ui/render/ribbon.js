@@ -533,11 +533,15 @@ function renderRestrictedMana(app) {
  * Announcing X can fire the cast, so only Enter or "Set X" confirms it: a
  * `change` event (blur, spinner, arrow key) does not. Until then the typed
  * text is kept on `strip.__xDraft`, outside the store, to survive repaints.
+ * Typing over a confirmed X withdraws it at once, so nothing can be sent with
+ * a number the box no longer shows.
  */
 function renderXInput(card, action, handlers, rows, strip) {
   if (!needsX(action)) return null;
   const range = xRange(action, rows);
   const [low, high] = range || [0, null];
+  // What the store holds: this node outlives a withdrawal under the focus guard.
+  let stored = action.xValue;
   const attrs = {
     type: "number",
     min: String(low),
@@ -548,6 +552,10 @@ function renderXInput(card, action, handlers, rows, strip) {
     dataset: { field: "x" },
     onInput: (e) => {
       strip.__xDraft = e.target.value;
+      if (stored !== null && e.target.value !== String(stored)) {
+        stored = null;
+        handlers.onSetX(null);
+      }
     },
     onKeydown: (e) => {
       if (e.key === "Enter") confirm();
@@ -559,7 +567,7 @@ function renderXInput(card, action, handlers, rows, strip) {
     const x = input.value === "" ? null : clampX(Number(input.value), range);
     input.value = x === null ? "" : String(x);
     strip.__xDraft = undefined;
-    if (x !== action.xValue) handlers.onSetX(x);
+    if (x !== stored) handlers.onSetX((stored = x));
   };
   const step = h(
     "div",
@@ -912,7 +920,7 @@ function castingStripEditInProgress(el, action) {
   const live = active.value === undefined || active.value === null ? "" : String(active.value);
   if (field === "x") {
     const expected = action && action.xValue !== null && action.xValue !== undefined ? String(action.xValue) : "";
-    return live !== expected;
+    return el.__xDraft !== undefined || live !== expected;
   }
   if (field.startsWith("share:")) {
     const id = field.slice("share:".length);
@@ -1030,8 +1038,13 @@ function renderCastingStrip(el, app, handlers) {
   // (`.strip-actions`) rather than each taking a row of the 340px ribbon
   // column this panel now lives in.
   const actions = h("div", { class: "strip-actions" });
+  // A focused X box holds off repaints, so these may be older than what is
+  // typed in it: neither does anything until that X is confirmed.
+  const unlessTyping = (fn) => () => {
+    if (el.__xDraft === undefined) fn();
+  };
   if (!action.done && action.slots.some(slotIsOpen)) {
-    actions.appendChild(h("button", { onClick: handlers.onDone }, "Done"));
+    actions.appendChild(h("button", { onClick: unlessTyping(handlers.onDone) }, "Done"));
   }
 
   // `needsExplicitFire` fires whenever pinned mana, a division, or any
@@ -1047,7 +1060,7 @@ function renderCastingStrip(el, app, handlers) {
   // announcement and rebuilding it. A refusal is exactly the moment the
   // player needs the button.
   if (readyToFire(action) && (needsExplicitFire(action) || action.error)) {
-    actions.appendChild(h("button", { class: "primary", onClick: handlers.onCast }, title));
+    actions.appendChild(h("button", { class: "primary", onClick: unlessTyping(handlers.onCast) }, title));
   }
 
   if (action.kind === "cast" || (ability && !ability.is_mana_ability)) {
