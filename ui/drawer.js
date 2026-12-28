@@ -20,12 +20,13 @@
 // the drawer over the board.
 //
 // With `touchUi()` the button also carries a mark for a buddy proposal that
-// arrived while the drawer was closed; opening the drawer clears it.
+// arrived while the drawer was closed; opening the drawer clears it, and so
+// does the proposal going stale.
 
 import { decisionIsMine } from "./control.js";
 import { windowSubject, decisionKey } from "./render/decision_window.js";
 import { touchUi } from "./touch.js";
-import { currentAdvice } from "./advice_model.js";
+import { currentAdvice, isFresh } from "./advice_model.js";
 
 /**
  * The question needing a choice this seat is being asked right now, as a
@@ -87,7 +88,9 @@ export function mountDrawer(root, store) {
   const followAdvice = (app) => {
     if (!touchUi() || !app.state || app.replay) return;
     const advice = currentAdvice(app.log, app.state.you);
-    if (!advice || advice.seq === adviceSeq) return;
+    // Only a proposal that can still be approved: not an old or resolved one.
+    if (!isFresh(advice, app.log)) return mark(false);
+    if (advice.seq === adviceSeq) return;
     adviceSeq = advice.seq;
     if (!open) mark(true);
   };
