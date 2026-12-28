@@ -45,7 +45,7 @@ def _run(**overrides):
     probes = {
         "get_health": lambda: (200, {"status": "ok"}),
         "list_tools": lambda: list(GOOD_TOOLS),
-        "default_settings": lambda: ("claude-opus-5-5", "low"),
+        "default_settings": lambda: ("sonnet", "high"),
         "seat_job": lambda: _seat_job({"agent": ["EFFORT", "MODEL"]}),
         "secret": TOKEN,
     }
@@ -88,7 +88,7 @@ def test_health_not_ok_fails():
     assert any(line.startswith("FAIL health") for line in lines)
 
 
-@pytest.mark.parametrize("got", [("claude-sonnet-5", "high"), ("claude-opus-5-5", "high")])
+@pytest.mark.parametrize("got", [("opus", "low"), ("sonnet", "low")])
 def test_a_wrong_lobby_default_fails(got):
     code, lines = _run(default_settings=lambda: got)
 
@@ -97,10 +97,10 @@ def test_a_wrong_lobby_default_fails(got):
 
 
 def test_the_real_default_settings_match_the_prod_env(monkeypatch):
-    monkeypatch.setenv("AGENT_DEFAULT_MODEL", "claude-opus-5-5")
-    monkeypatch.setenv("AGENT_DEFAULT_EFFORT", "low")
+    monkeypatch.setenv("AGENT_DEFAULT_MODEL", "sonnet")
+    monkeypatch.setenv("AGENT_DEFAULT_EFFORT", "high")
 
-    assert smoke._default_settings() == ("claude-opus-5-5", "low")
+    assert smoke._default_settings() == ("sonnet", "high")
 
 
 def test_the_effort_level_env_in_any_seat_container_fails():
