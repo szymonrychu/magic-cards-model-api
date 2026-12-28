@@ -175,6 +175,7 @@ NOT_PLAY = frozenset(
         "script_run",
         "script_run_offered",
         "script_run_started",
+        "script_staged",
         "shuffled",
         "state_based_actions",
         "step",

@@ -7,6 +7,10 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-28 log rows are public to the opponent unless `visibility` says
+  otherwise: `script_staged` leaked a whole play until it joined
+  `SCRIPT_RUN_ACTIONS`. Put a new seat-private action there, and keep uids out
+  of ids that reach a row. Old `adhoc-<n>-<uid>` rows stay stored.
 - 2026-12-27 a seat's state read revalidates (ETag, body cached on `Seats`) and
   its log tail is `/log?limit=`. `live_position` is in the tag because some
   tests move turn or priority on the in-memory store's live `Game` without a
