@@ -442,34 +442,17 @@ export function planPermanentClick(card, app, state) {
     }
     return { kind: "target", id: card.id };
   }
-  // A `declare_attackers`/`declare_blockers` decision paused (CR 508.1, CR
-  // 509.1) freezes `state.step` at whatever it was *before* the pause, not
-  // the one it is trying to enter (`app.py`'s `advance` docstring), and
-  // `state.priority_holder` is equally stale - CR 508.1/509.1's turn-based
-  // action never finished, so neither field ever moved. A plain
-  // `state.step === "declare_attackers"` check can therefore never see the
-  // pause itself, only the state that results *after* someone answers it -
-  // too late to offer this click at all. `pendingDeclareKind` reads the
-  // live decision instead, which is stamped the moment the question is
-  // asked: a click can attack or block while the game is genuinely waiting
-  // on this seat to say so, exactly as it always could once the step
-  // actually became real.
+  // A click attacks or blocks only while the `declare_attackers`/
+  // `declare_blockers` decision is pending (CR 508.1, CR 509.1): the routes
+  // refuse without it, and `state.step` is stale during the pause. Afterwards
+  // the step's priority is for spells and abilities.
   const pendingDeclareKind = decisionIsMine(state, state.pending_decision)
     ? state.pending_decision.kind
     : null;
-  if (
-    card.controller === seat &&
-    state.active_player === seat &&
-    ((state.step === "declare_attackers" && seatHoldsPriority(state)) ||
-      pendingDeclareKind === "declare_attackers")
-  ) {
+  if (card.controller === seat && state.active_player === seat && pendingDeclareKind === "declare_attackers") {
     return { kind: "attack" };
   }
-  if (
-    state.active_player !== seat &&
-    ((state.step === "declare_blockers" && seatHoldsPriority(state)) ||
-      pendingDeclareKind === "declare_blockers")
-  ) {
+  if (state.active_player !== seat && pendingDeclareKind === "declare_blockers") {
     return { kind: "block" };
   }
   if (!mine.has(card.controller)) return { kind: "none" };
