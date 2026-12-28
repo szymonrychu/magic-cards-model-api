@@ -69,11 +69,16 @@ def _box(page: TouchPage, selector: str) -> list[float]:
     )
 
 
-def _posted(page: TouchPage) -> list[str]:
+def _answers(page: TouchPage) -> list[str]:
+    """The posts of the player's own answer. The page also asks `decide-forced`
+    on its own about every such question, so that one is left out."""
     deadline = time.monotonic() + 10
-    while not page.posts and time.monotonic() < deadline:
+    while True:
+        paths = [path.split("?")[0] for path, _ in page.posts]
+        answers = [path for path in paths if path != f"{GAME}/decide-forced"]
+        if answers or time.monotonic() >= deadline:
+            return answers
         time.sleep(0.05)
-    return [path.split("?")[0] for path, _ in page.posts]
 
 
 def test_a_pay_life_question_is_answered_with_the_panel_closed(
@@ -88,7 +93,7 @@ def test_a_pay_life_question_is_answered_with_the_panel_closed(
     assert bar[3] <= 390 and bar[1] >= 195
     assert bar[2] <= _box(touch_page, "#drawer-toggle")[0]
     touch_page.tap(CONFIRM)
-    assert _posted(touch_page) == [f"{GAME}/decide"]
+    assert _answers(touch_page) == [f"{GAME}/decide"]
 
 
 def test_the_opening_hand_fills_the_screen_and_fits(
