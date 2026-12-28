@@ -1251,6 +1251,20 @@ function renderStepIcons(steps, app, handlers) {
   ];
 }
 
+/** On a touch screen the box is redrawn only when the stops changed: a poll
+ * between finger down and up would replace the button under the finger and lose
+ * the tap. The Panel then keeps its scroll position, which the browser may drop
+ * with the tapped, focused button, so the same icon can be tapped again. */
+function updateStopsBox(el, app, handlers) {
+  const touch = touchUi();
+  if (touch && el.__paintedStops === app.stops) return;
+  el.__paintedStops = touch ? app.stops : null;
+  const panel = el.parentNode;
+  const top = touch && panel ? panel.scrollTop : null;
+  renderStopsBox(el, app, handlers);
+  if (top !== null) panel.scrollTop = top;
+}
+
 function renderStopsBox(el, app, handlers) {
   clear(el);
   const steps = STEPS.filter((s) => s !== "untap" && s !== "cleanup");
@@ -1485,7 +1499,7 @@ export function mountRibbon(root, store, handlers) {
     renderCastingStrip(els.strip, app, handlers);
     renderPriorityBox(els.priority, app, handlers);
     renderRailPass(els.railPass, app, handlers);
-    renderStopsBox(els.stops, app, handlers);
+    updateStopsBox(els.stops, app, handlers);
     renderConcedeButton(els.concedeSlot, app, handlers);
     // The board has been redrawn under an open card menu: follow the card.
     place();

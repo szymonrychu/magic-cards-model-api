@@ -145,6 +145,90 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
     assert result == opened + refused_then_tapped
 
 
+_REDRAWS = """
+globalThis.window = {
+  location: { search: SEARCH },
+  matchMedia: () => ({ matches: true }),
+};
+const PANEL = box("side-panel");
+const BOX = box("stops-box");
+PANEL.appendChild(BOX);
+for (const id of ["prompt-box", "casting-strip", "priority-box", "rail-pass"]) box(id);
+// as a browser may do when the focused button goes: the Panel jumps to its top
+const remove = BOX.removeChild.bind(BOX);
+BOX.removeChild = (node) => { PANEL.scrollTop = 0; return remove(node); };
+(async () => {
+  (await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
+  const S = await import(STORE_URL);
+  const stops = { mine: [], theirs: [] };
+  const state = { you: "alice", players: [], pending_decision: null, step: "draw" };
+  const store = S.createStore({ state, stops, action: null, log: { entries: [] } });
+  m.mountRibbon(document, store, {});
+  store.set({ polling: true });
+  PANEL.scrollTop = 120;
+  const seen = [];
+  const redraw = (patch) => {
+    const before = BOX.firstChild;
+    store.set(patch);
+    seen.push([BOX.firstChild !== before, PANEL.scrollTop]);
+  };
+  redraw({ polling: false });                             // a poll
+  redraw({ stops: { mine: ["upkeep"], theirs: [] } });    // a tap
+  return seen;
+})()
+"""
+
+
+def _redraws(search: str) -> list:
+    return run_module(
+        "render/ribbon.js",
+        FAKE_DOM + _REDRAWS,
+        SEARCH=search,
+        STORE_URL=(UI / "store.js").as_uri(),
+        TOUCH_URL=(UI / "touch.js").as_uri(),
+    )
+
+
+@requires_node
+def test_the_stops_stay_under_the_finger() -> None:
+    assert _redraws("?touch-ui=1") == [[False, 120], [True, 120]]
+
+
+@requires_node
+def test_without_the_touch_layout_every_poll_redraws_the_stops() -> None:
+    assert _redraws("") == [[True, 0], [True, 0]]
+
+
+# What a red run needs to tell a scrolled, closed or covered Panel apart.
+_WHERE = """(() => {
+  const icon = document.querySelector(ICON);
+  const box = (e) => {
+    const r = e.getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height].map(Math.round);
+  };
+  const name = (e) => `${e.tagName}#${e.id}.${e.getAttribute("class") || ""}`;
+  const r = icon?.getBoundingClientRect();
+  const panel = document.querySelector("#side-panel");
+  const drawer = document.querySelector("#drawer");
+  return JSON.stringify({
+    taps: window.__taps,
+    icon: icon && box(icon),
+    state: icon?.dataset.state,
+    at_its_centre: r && document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      .slice(0, 4).map(name),
+    panel: box(panel),
+    panel_scroll: [panel.scrollTop, panel.scrollHeight, panel.clientHeight],
+    panel_parts: [...panel.children].map((e) => [e.id, ...box(e)]),
+    drawer: box(drawer),
+    drawer_scroll: drawer.scrollTop,
+    drawer_open: document.querySelector("#game").classList.contains("drawer-open"),
+    drawer_moving: drawer.getAnimations().length,
+    focus: document.activeElement && name(document.activeElement),
+    page: [scrollX, scrollY, innerWidth, innerHeight, visualViewport.scale],
+  });
+})()"""
+
+
 def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> None:  # noqa: F811
     touch_page.screen(844, 390)
     touch_page.open(f"{GAME_PATH}?touch-ui=1")
@@ -177,5 +261,5 @@ def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> N
             touch_page.tap(icon)
             touch_page.wait(f"{query}.dataset.state === '{state}'")
         except AssertionError as error:
-            taps = touch_page.js("window.__taps.join(', ')")
-            raise AssertionError(f"{error}; the page got: {taps}") from None
+            where = touch_page.js(_WHERE.replace("ICON", json.dumps(icon)))
+            raise AssertionError(f"{error}; the page: {where}") from None
