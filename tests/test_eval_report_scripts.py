@@ -129,6 +129,23 @@ def test_an_empty_ledger_reports_an_empty_tally():
     assert eval_report.build_report([])["scripts"] == []
 
 
+def test_an_ad_hoc_id_is_one_play_per_game_and_seat():
+    games = [
+        ledger_game(
+            "g1", [script_run(2, "g1", "adhoc-1"), script_run(3, "g1", "adhoc-1", seat="bob")]
+        ),
+        ledger_game("g2", [script_run(2, "g2", "adhoc-1")]),
+    ]
+
+    report = eval_report.build_report(games)
+
+    assert {(entry["script_id"], entry["runs"]) for entry in report["scripts"]} == {
+        ("adhoc-1 (g1 alice)", 1),
+        ("adhoc-1 (g1 bob)", 1),
+        ("adhoc-1 (g2 alice)", 1),
+    }
+
+
 # -- S1 T3: by_invoker, per seat -----------------------------------------------
 
 

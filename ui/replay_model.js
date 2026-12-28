@@ -38,6 +38,10 @@ import {
 
 // ------------------------------------------------------------- replaySteps
 
+function isScriptAction(action) {
+  return typeof action === "string" && (action.startsWith("script_run") || action === "script_staged");
+}
+
 /** `entry.action`s that are never a decision point and never routine either
  * - a row that exists to say something, not to have happened. Every one of
  * these becomes a message instead (`logMessages`), never a step. Mirrors
@@ -47,7 +51,7 @@ import {
  * needs to know by name. `script_run*` is matched by prefix - `audit.py`
  * has three spellings (`script_run_started`, `script_run`,
  * `script_run_offered`) and a differently-named fourth would still be a
- * script event, not a seat's move. */
+ * script event, not a seat's move. `script_staged` is one too. */
 function isMetaAction(action) {
   if (action === PLAN_ACTION) return true;
   if (action === ADVICE_ACTION || action === ADVICE_APPROVED_ACTION) return true;
@@ -56,7 +60,7 @@ function isMetaAction(action) {
   if (action === "ai_review_failed") return true;
   if (action === "report_problem") return true;
   if (action === "pregame_overruled") return true;
-  if (typeof action === "string" && action.startsWith("script_run")) return true;
+  if (isScriptAction(action)) return true;
   return false;
 }
 
@@ -205,7 +209,8 @@ function planText(detail) {
  * without importing the server's own schema, so it reads defensively). */
 function scriptRunText(detail) {
   const bits = [];
-  if (detail.script_id) bits.push(String(detail.script_id));
+  const id = detail.script_id || detail.id;
+  if (id) bits.push(String(id));
   if (detail.role) bits.push(String(detail.role));
   if (detail.note) bits.push(String(detail.note));
   return bits.join(" - ");
@@ -302,7 +307,7 @@ export function logMessages(review, steps) {
       push(entry, "pregame_overruled", detail.player, "Pregame decision overruled", detail.text || "");
       continue;
     }
-    if (typeof entry.action === "string" && entry.action.startsWith("script_run")) {
+    if (isScriptAction(entry.action)) {
       push(entry, "script_run", detail.seat || detail.player, entry.action, scriptRunText(detail));
       continue;
     }

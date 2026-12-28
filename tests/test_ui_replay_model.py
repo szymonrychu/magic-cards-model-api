@@ -476,6 +476,18 @@ def test_script_run_rows_become_messages_when_present() -> None:
     assert "opening-1" in script_msgs[0]["text"]
 
 
+def test_a_staged_script_is_a_message_and_never_a_step() -> None:
+    entries = [
+        entry(1, "play_land", detail={"player": "bob", "card": "Forest"}),
+        entry(2, "script_staged", detail={"seat": "bob", "id": "adhoc-1"}),
+    ]
+    r = review(entries)
+    steps = call("m.replaySteps(REVIEW)", REVIEW=r)
+    assert [s["seq"] for s in steps] == [1], steps
+    messages = call("m.logMessages(REVIEW, STEPS)", REVIEW=r, STEPS=steps)
+    assert [m["text"] for m in messages if m["kind"] == "script_run"] == ["adhoc-1"]
+
+
 def test_messages_are_returned_in_seq_order() -> None:
     entries = [
         meta_entry(1, "plan_declared", detail={"player": "bob", "plan": "go wide"}),

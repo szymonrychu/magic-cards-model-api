@@ -224,6 +224,28 @@ def test_a_script_staged_row_is_only_its_own_seats(client, game):
 # -- review.adhoc_scripts_by_seat / playscripts.report -----------------------
 
 
+def test_the_review_never_shows_a_seat_uid_an_old_row_spelled(client, game):
+    uid = seat_uid(game, "alice")
+    bob_uid = seat_uid(game, "bob")
+    old_id = f"adhoc-1-{uid}"
+    # As stored before the id stopped carrying the uid: a script move's own words.
+    audit.record(
+        game,
+        "play_land",
+        reasoning=f"{REASONING} | script {old_id}@abcdef12 move 1",
+        player="alice",
+        card="Mountain",
+    )
+    audit.record(game, audit.GAME_OVER_ACTION, winner="alice", drawn=False)
+    store.delete(game)
+
+    response = client.get(f"/api/games/{game}/review", params={"uid": bob_uid})
+
+    assert response.status_code == 200, response.text
+    assert "script adhoc-1-<redacted>@abcdef12" in response.text
+    assert uid not in response.text
+
+
 def test_the_review_record_lists_the_ad_hoc_script(client, game):
     uid = seat_uid(game, "alice")
     result = records.stage_adhoc_script(game, uid, flash_permanent_play("whatever"), REASONING)
