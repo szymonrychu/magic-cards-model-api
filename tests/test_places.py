@@ -69,29 +69,34 @@ def test_the_last_place_goes_to_one_start_only(client: TestClient, pools) -> Non
         before = store.ids()
         refused = _start(client)
         assert refused.status_code == 409 and store.ids() == before
-        assert refused.json()["detail"] == {
-            "reason": "full",
-            "running": 1,
-            "places": 1,
-            "turn": None,
-            "minutes": None,
-            "resets_at": None,
-        }
+        unknown = dict.fromkeys(["turn", "minutes", "resets_at"])
+        assert refused.json()["detail"] == unknown | {"reason": "full", "running": 1, "places": 1}
     assert _start(client).status_code == 200  # released, and then taken by the seat itself
     assert _start(client).status_code == 409
     assert client.get("/api/lobby/places").json()["reason"] == "full"
     assert len(seats.games_in(SEAT)) == 1 and not +seats._claims
 
 
-def test_a_start_that_fails_releases_its_claim(
+def test_a_starting_game_counts_once(
     client: TestClient, pools, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(*args: object, **kwargs: object) -> str:
-        raise ValueError("no game")
+    seats, found = pools
+    found[SEAT], found[BUDDY] = _pool(2), _pool(2)
+    send, seen = seats.client.send, []
 
-    monkeypatch.setattr(store, "create", broken)
-    assert _start(client, buddy=True).status_code == 400
-    assert not +pools[0]._claims
+    def look(**kwargs: object) -> dict:  # the seat is registered, its start not yet over
+        pool = str(kwargs["pool"])
+        seen.append(seats.claim(pool, 2, 0, keep=False))
+        return send(**kwargs)
+
+    monkeypatch.setattr(seats.client, "send", look)
+    assert _start(client, buddy=True).status_code == 200
+    assert seen == [(1, True), (1, True)] and not +seats._claims
+    # A claim counts on top of what the pool reports: the other start may not be in it yet.
+    with places.hold([SEAT], 0):
+        assert seats.claim(SEAT, 2, 1, keep=False) == (2, False)
+    monkeypatch.setattr(store, "create", lambda *a, **k: int("no game"))
+    assert _start(client, buddy=True).status_code == 400 and not +seats._claims  # given back
 
 
 def test_a_full_buddy_pool_refuses_the_buddy_only(client: TestClient, pools) -> None:
@@ -101,15 +106,14 @@ def test_a_full_buddy_pool_refuses_the_buddy_only(client: TestClient, pools) -> 
     assert not +seats._claims  # the seat place claimed first is given back
     assert client.get("/api/lobby/places?buddy=true").json()["reason"] == "no_buddy"
     assert _start(client).status_code == 200
+    found[BUDDY] = _pool()  # the seat pool is full now, and two humans need no seat in it
+    assert client.get("/api/lobby/places?buddy=true&seats=0").json()["reason"] is None
 
 
-def test_a_spent_weekly_limit_answers_when_it_resets(client: TestClient, pools) -> None:
+def test_a_spent_limit_refuses_and_an_unreadable_pool_does_not(client: TestClient, pools) -> None:
     pools[1][SEAT] = _pool(spent="weekly 83%, limit 80%, resets 2026-12-26T11:00:00Z")
     detail = _start(client).json()["detail"]
     assert detail["reason"] == "weekly_limit" and detail["resets_at"] == "2026-12-26T11:00:00Z"
-
-
-def test_an_unreadable_pool_never_blocks_a_game(client: TestClient, pools) -> None:
     pools[1].clear()
     assert _start(client).status_code == 200
     assert client.get("/api/lobby/places").json()["places"] is None

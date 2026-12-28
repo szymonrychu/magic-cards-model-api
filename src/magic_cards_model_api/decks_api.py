@@ -34,7 +34,7 @@ import os
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from magic_cards_model.models import Match
 from pydantic import BaseModel, Field, model_validator
 
@@ -209,13 +209,13 @@ def boot_decklist_game(
 
 
 @router.get("/places", response_model=places.Places)
-def free_places(buddy: bool = False) -> places.Places:
-    """Whether an AI game can start now (with a buddy, if `buddy`), and if not, why and
-    about how long it takes. Claims nothing."""
+def free_places(buddy: bool = False, seats: int = Query(1, ge=0, le=1)) -> places.Places:
+    """Whether a game with an AI seat (none with `seats=0`) and with a buddy, if `buddy`,
+    can start now, and if not, why and about how long it takes. Claims nothing."""
     if ai_seat.ai_seat_mode() != session_seats.MECHANISM:
         return places.Places()
     pool = next(iter(session_seats.pools_from_env(os.environ).values()))
-    with places.hold([pool], int(buddy), keep=False) as answer:
+    with places.hold([pool] * seats, int(buddy), keep=False) as answer:
         return answer
 
 
@@ -235,9 +235,6 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     another; `DELETE /api/lobby/games/{id}` (End game) is the only reset. Refuses
     (409) once `MAX_LIVE_GAMES` lobby games are already live, so the table
     does not grow without bound; ending one from the lobby frees a slot.
-
-    With AI seats as Sessions it also refuses (409, `places.Places` as `detail`)
-    when no place in a session pool is free for a seat or a buddy.
     """
     user = oidc.current_user(request)
     problems: dict[str, Any] = {}

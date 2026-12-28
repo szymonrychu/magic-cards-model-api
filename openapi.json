@@ -20544,7 +20544,7 @@
         ]
       },
       "post": {
-        "description": "Boot a new game from two decklists, right now, from an HTTP body -\nthe request-time counterpart to `serve.py`'s `--deck`/`--match`, sharing\nits exact boot path (`decks.load_deck_into_game`): CR 103's registration,\nlegality check, sideboard set-aside, seeded shuffles, and opening hands.\n\nRefuses (400, via the `ValueError`/`DeckIllegal` handlers already\nregistered in `app.py`) with the same per-card detail\n`api_client.validate_decklist` reports, rather than booting a broken\ngame - both decks are validated before either is registered.\n\nGames the lobby boots live side by side - starting one never ends\nanother; `DELETE /api/lobby/games/{id}` (End game) is the only reset. Refuses\n(409) once `MAX_LIVE_GAMES` lobby games are already live, so the table\ndoes not grow without bound; ending one from the lobby frees a slot.\n\nWith AI seats as Sessions it also refuses (409, `places.Places` as `detail`)\nwhen no place in a session pool is free for a seat or a buddy.",
+        "description": "Boot a new game from two decklists, right now, from an HTTP body -\nthe request-time counterpart to `serve.py`'s `--deck`/`--match`, sharing\nits exact boot path (`decks.load_deck_into_game`): CR 103's registration,\nlegality check, sideboard set-aside, seeded shuffles, and opening hands.\n\nRefuses (400, via the `ValueError`/`DeckIllegal` handlers already\nregistered in `app.py`) with the same per-card detail\n`api_client.validate_decklist` reports, rather than booting a broken\ngame - both decks are validated before either is registered.\n\nGames the lobby boots live side by side - starting one never ends\nanother; `DELETE /api/lobby/games/{id}` (End game) is the only reset. Refuses\n(409) once `MAX_LIVE_GAMES` lobby games are already live, so the table\ndoes not grow without bound; ending one from the lobby frees a slot.",
         "operationId": "start_game_from_decklists_api_lobby_games_post",
         "requestBody": {
           "content": {
@@ -20883,7 +20883,7 @@
     },
     "/api/lobby/places": {
       "get": {
-        "description": "Whether an AI game can start now (with a buddy, if `buddy`), and if not, why and\nabout how long it takes. Claims nothing.",
+        "description": "Whether a game with an AI seat (none with `seats=0`) and with a buddy, if `buddy`,\ncan start now, and if not, why and about how long it takes. Claims nothing.",
         "operationId": "free_places_api_lobby_places_get",
         "parameters": [
           {
@@ -20894,6 +20894,18 @@
               "default": false,
               "title": "Buddy",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seats",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1,
+              "minimum": 0,
+              "title": "Seats",
+              "type": "integer"
             }
           }
         ],

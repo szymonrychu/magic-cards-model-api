@@ -199,6 +199,8 @@ class SessionSeats:
         self.read_pool = read_pool
         #: Places taken by game starts that have no seat yet, per pool.
         self._claims: Counter[str] = Counter()
+        #: Which of them this thread made: a game starts its seats on the thread that claimed.
+        self._mine = threading.local()
         #: When a sweep first found a seat's game over with its note still missing.
         self._over: dict[tuple[str, str], float] = {}
 
@@ -244,15 +246,23 @@ class SessionSeats:
         """`(places taken, whether one is free)`; with `keep`, a free one is claimed until
         `release`. `reported` is what the pool's status counts, which lags a start."""
         with self._lock:
-            taken = max(reported, len(self.games_in(pool)) + self._claims[pool])
+            taken = max(reported, len(self.games_in(pool))) + self._claims[pool]
             free = taken < limit
             if free and keep:
                 self._claims[pool] += 1
+                self._own_claims()[pool] += 1
             return taken, free
 
     def release(self, pool: str) -> None:
+        """Drop one claim of this thread on `pool`, if a seat has not taken it over."""
         with self._lock:
-            self._claims[pool] -= 1
+            own = self._own_claims()
+            if own[pool]:
+                own[pool] -= 1
+                self._claims[pool] -= 1
+
+    def _own_claims(self) -> Counter[str]:
+        return self._mine.__dict__.setdefault("claims", Counter())
 
     # -- start, status, stop -----------------------------------------------------
 
@@ -279,6 +289,7 @@ class SessionSeats:
             with self._lock:
                 self._calls.pop(uid, None)
                 self._seats[uid] = seat
+                self.release(pool)  # the seat holds the place now
             try:
                 self._send(seat)
                 return self.status(uid)
