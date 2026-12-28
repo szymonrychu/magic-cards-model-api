@@ -94,7 +94,7 @@ from uuid import UUID, uuid4
 from magic_cards_model.machines.decisions import Answer, Decision, PendingDecision
 from magic_cards_model.models import Game
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, select, text, update
+from sqlalchemy import delete, func, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
 
@@ -1169,6 +1169,27 @@ class PostgresRepository:
     def live_ui_games(self) -> list[str]:
         with self._engine.connect() as conn:
             return self._live_ui_game_ids(conn)
+
+    def finished_ai_turns(self, limit: int) -> list[int]:
+        # Off the raw JSON, so that snapshots of an older engine count too. `archived_at`
+        # is not filtered: an ended game still says how long a game takes.
+        turn = games.c.state["turn"]["turn_number"].as_integer()
+        query = (
+            select(turn)
+            .where(
+                games.c.ui_game.is_(True),
+                func.jsonb_array_length(games.c.ai_players) > 0,
+                turn > 0,
+                or_(
+                    games.c.state["winner"].as_string().is_not(None),
+                    games.c.state["drawn"].as_boolean().is_(True),
+                ),
+            )
+            .order_by(games.c.ui_game_registered_at.desc())
+            .limit(limit)
+        )
+        with self._engine.connect() as conn:
+            return list(conn.execute(query).scalars())
 
     # -- paused commands --------------------------------------------------
 

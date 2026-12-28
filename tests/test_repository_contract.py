@@ -1580,3 +1580,30 @@ def test_a_deleted_game_does_not_hold_a_live_slot(repo: GameRepository) -> None:
     token = repo.reserve_slot(1)
 
     assert token is not None, "the ended game must have given its slot back"
+
+
+def test_finished_ai_turns_counts_finished_lobby_games_with_an_ai_seat(
+    repo: GameRepository,
+) -> None:
+    def game(turn: int, *, over: bool = True, ai: bool = True, lobby: bool = True) -> str:
+        board = _real_game()
+        board.turn.turn_number = turn
+        board.drawn = over
+        game_id = repo.create(board)
+        if ai:
+            repo.register_ai_players(game_id, ["alice"])
+        if lobby:
+            repo.register_ui_game(game_id)
+        return game_id
+
+    before = repo.finished_ai_turns(100)
+    game(31)
+    ended = game(32)
+    game(0)
+    game(33, over=False)
+    game(34, ai=False)
+    game(35, lobby=False)  # a test match
+    repo.delete(ended)
+
+    assert repo.finished_ai_turns(100) == [32, 31, *before]
+    assert repo.finished_ai_turns(1) == [32]
