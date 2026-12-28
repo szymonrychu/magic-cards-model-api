@@ -7,6 +7,11 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-28 `PostgresRepository` does not cache an ended game's `Game` (about 2 MB, and ended
+  games are never removed): `archived()` decodes it on every call.
+- 2026-12-28 the `/sim/mcp` `play_*` tools (`sim/games.py`) read finished games only,
+  behind `_post_game`, the review's own gate. They redact every 32+ hex run besides the
+  archived seat uids and admin key: an ended game no longer answers `advisor_uids`.
 - 2026-12-28 `ui/` is served with `Cache-Control: no-cache`: without it a
   browser calls a file fresh for a while and reuses it without asking `sw.js`,
   so the worker's own `no-cache` fetch never runs. `tests/touch_page.py` sends

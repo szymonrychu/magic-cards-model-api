@@ -574,6 +574,16 @@ def _store_empty_at_session_end():
 
 
 @pytest.fixture()
+def own_games_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests that read every game: the ended games of earlier tests stay in the store."""
+    earlier = set(store.ids_since(None))
+    ids_since = store.ids_since
+    monkeypatch.setattr(
+        store, "ids_since", lambda since: [g for g in ids_since(since) if g not in earlier]
+    )
+
+
+@pytest.fixture()
 def client():
     with TestClient(app) as test_client:
         yield test_client

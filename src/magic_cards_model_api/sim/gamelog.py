@@ -231,6 +231,7 @@ def _said(detail: dict[str, Any], reason_max: int | None, scrub: Callable[[str],
         ("plan", detail.get("plan")),
         ("expects", prediction.get("expecting")),
         ("because", prediction.get("because")),
+        ("advice", detail.get("summary")),
         ("report", detail.get("text")),
     )
     return "".join(_why(value, reason_max, scrub, label) for label, value in fields)
@@ -482,7 +483,7 @@ def scrub_values(value: Any, scrub: Callable[[str], str]) -> Any:
     if isinstance(value, str):
         return scrub(value)
     if isinstance(value, dict):
-        return {k: scrub_values(v, scrub) for k, v in value.items()}
+        return {scrub_values(k, scrub): scrub_values(v, scrub) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [scrub_values(v, scrub) for v in value]
     return value

@@ -65,7 +65,7 @@ import zlib
 from bisect import bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
@@ -162,6 +162,10 @@ class ArchivedGame:
     may already be soft-deleted by the time the call lands, and `ai_players`
     itself (unlike this field) answers `set()` for an archived game, same as
     every other plain accessor built on the live rows."""
+    owner_user_id: str | None = None
+    decklists: dict[str, str] = field(default_factory=dict)
+    """username -> decklist text; here, like `owner_user_id`, so a read of an
+    ended game (`sim/games.py`) still has it."""
 
 
 @dataclass(frozen=True)
@@ -455,7 +459,7 @@ class GameRepository(Protocol):
         """
         ...
 
-    def archived(self, game_id: str) -> ArchivedGame | None:
+    def archived(self, game_id: str, *, skip_owner: str | None = None) -> ArchivedGame | None:
         """This game as a review may read it - live or ended - or `None`
         when no such game was ever created.
 
@@ -469,6 +473,9 @@ class GameRepository(Protocol):
         is `None` and whose `unloadable` carries the decoder's own words, so
         the ledger of a game that was actually played stays reachable. See
         `ArchivedGame` for why this one read is the exception.
+
+        `skip_owner` answers `None` for a game of that owner, before its
+        snapshot is decoded.
         """
         ...
 
@@ -529,6 +536,11 @@ class GameRepository(Protocol):
         """`records_since` as `{"seq", "payload"}` with only the payload's
         `action` and `detail` (each left out when it has none): what decides
         whether a viewer may see a row, without its snapshots."""
+        ...
+
+    def records_of_action(self, action: str) -> list[dict[str, Any]]:
+        """Every game's rows of `action` as `{"game_id", "seq", "detail"}`,
+        oldest first within a game, without their snapshots."""
         ...
 
     def live_position(self, game_id: str) -> object:
@@ -1496,6 +1508,8 @@ class InMemoryRepository:
                     created_at=self._created_at.get(game_id),
                     deleted_at=datetime.now(UTC).isoformat(),
                     ai_players=frozenset(self._ai_players.get(game_id, set())),
+                    owner_user_id=self._owner_user_id.get(game_id),
+                    decklists=dict(self._decklists.get(game_id, {})),
                 )
             self._seats.pop(game_id, None)
             self._advisors.pop(game_id, None)
@@ -1516,9 +1530,12 @@ class InMemoryRepository:
                 self._archived_ui.add(game_id)
             return game is not None
 
-    def archived(self, game_id: str) -> ArchivedGame | None:
+    def archived(self, game_id: str, *, skip_owner: str | None = None) -> ArchivedGame | None:
         with self._lock:
             ended = self._archived.get(game_id)
+            owner = ended.owner_user_id if ended else self._owner_user_id.get(game_id)
+            if skip_owner is not None and owner == skip_owner:
+                return None
             if ended is not None:
                 return ended
         # Through `get`, outside the lock (which is not reentrant), rather
@@ -1545,6 +1562,8 @@ class InMemoryRepository:
                 deleted_at=None,
                 unloadable=unloadable,
                 ai_players=frozenset(self._ai_players.get(game_id, set())),
+                owner_user_id=self._owner_user_id.get(game_id),
+                decklists=dict(self._decklists.get(game_id, {})),
             )
 
     def _append_record_locked(self, game_id: str, payload: dict[str, Any]) -> int:
@@ -1628,6 +1647,15 @@ class InMemoryRepository:
                 for row in log[bisect_right(log, since, key=lambda row: row["seq"]) :]
             ]
 
+    def records_of_action(self, action: str) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {"game_id": game_id, "seq": row["seq"], "detail": row["payload"].get("detail")}
+                for game_id, log in self._records.items()
+                for row in log
+                if row["payload"].get("action") == action
+            ]
+
     def max_record_seq(self, game_id: str) -> int:
         with self._lock:
             log = self._records.get(game_id, [])
@@ -1676,11 +1704,12 @@ class InMemoryRepository:
 
     def ids_since(self, since: str | None) -> list[str]:
         with self._lock:
-            candidates = set(self._games) | set(self._archived)
+            # `delete` pops `_created_at`; the archived row keeps the stamp.
+            created = {gid: ended.created_at for gid, ended in self._archived.items()}
+            created.update(self._created_at)
             matching = [
                 game_id
-                for game_id in candidates
-                if since is None
-                or ((created := self._created_at.get(game_id)) is not None and created >= since)
+                for game_id in set(self._games) | set(self._archived)
+                if since is None or ((stamp := created.get(game_id)) is not None and stamp >= since)
             ]
-            return sorted(matching, key=lambda game_id: self._created_at.get(game_id) or "")
+            return sorted(matching, key=lambda game_id: created.get(game_id) or "")

@@ -19,6 +19,8 @@ from magic_cards_model_api.store import store
 GUIDES = Path(__file__).parent / "fixtures" / "guides"
 PLAYS = GUIDES / "decks" / "dimir-frog" / "plays"
 
+pytestmark = pytest.mark.usefixtures("own_games_only")
+
 
 @pytest.fixture(autouse=True)
 def _token(monkeypatch: pytest.MonkeyPatch) -> None:
