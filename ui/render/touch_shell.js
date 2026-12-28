@@ -1,4 +1,57 @@
-// The parts of the page only a touch screen has, mounted once by `main()`.
-// Nothing yet.
+// The parts of the page only a touch screen has, mounted once by `main()`:
+// the More button, whose list holds what the top line has no room for.
 
-export function mountTouchShell() {}
+import { touchUi } from "../touch.js";
+
+/** `#more-list`, created on first use: `mountFullscreen()` runs before
+ * `mountTouchShell()` and puts its button in first. */
+export function moreList(doc) {
+  const found = doc.querySelector("#more-list");
+  if (found) return found;
+  const list = doc.createElement("div");
+  list.id = "more-list";
+  list.hidden = true;
+  doc.querySelector("#game").appendChild(list);
+  return list;
+}
+
+/** Moves Report, Lobby and Concede into the More list. The elements keep their
+ * ids and handlers. */
+function mountMoreMenu(doc) {
+  const list = moreList(doc);
+  for (const id of ["#report-problem", "#leave-game", "#concede-slot"]) list.appendChild(doc.querySelector(id));
+  const toggle = doc.createElement("button");
+  toggle.id = "more-toggle";
+  toggle.type = "button";
+  toggle.textContent = "More";
+  toggle.setAttribute("aria-controls", "more-list");
+  doc.querySelector("#game").appendChild(toggle);
+
+  const set = (open) => {
+    list.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  set(false);
+  toggle.addEventListener("click", () => set(list.hidden));
+  // A tap beside the open list closes it and does nothing else. Capture phase:
+  // Concede redraws its button on the first tap, so ask while it is attached.
+  doc.addEventListener(
+    "click",
+    (event) => {
+      if (list.hidden || list.contains(event.target) || toggle.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      set(false);
+    },
+    true,
+  );
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    // Concede's first tap only arms it (`danger`, not yet `armed`): stay open.
+    if (button && (!button.classList.contains("danger") || button.classList.contains("armed"))) set(false);
+  });
+}
+
+export function mountTouchShell(doc) {
+  if (touchUi()) mountMoreMenu(doc);
+}
