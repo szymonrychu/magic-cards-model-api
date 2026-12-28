@@ -71,11 +71,14 @@ def counts(cards: list[dict[str, Any]]) -> Counter[str]:
     return total
 
 
+# The statistics service omits a field it has no value for (`pilot`, `source_url`,
+# `archetype_name`, `side_json`, `finish`); Videre decks never have a `source_url`.
 def best_lists(field: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """slug -> the best finishing, then newest, 60+15 list of the TOP archetypes."""
     groups: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
     for deck in field:
-        slug = re.sub(r"[^a-z0-9]+", "_", deck["archetype_name"].lower().replace("/", ""))
+        name = (deck.get("archetype_name") or "unknown").lower()
+        slug = re.sub(r"[^a-z0-9]+", "_", name.replace("/", ""))
         groups[slug.strip("_")].append(deck)
     best: dict[str, dict[str, Any]] = {}
     for slug, decks in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0])):
@@ -83,7 +86,7 @@ def best_lists(field: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             d
             for d in decks
             if sum(counts(d["main_json"]).values()) == 60
-            and sum(counts(d["side_json"]).values()) == 15
+            and sum(counts(d.get("side_json") or []).values()) == 15
         ]
         if len(best) < TOP and full and slug not in OWNER | {"other", "unknown"}:
             full.sort(key=lambda d: d["tournament_date"], reverse=True)
@@ -92,9 +95,12 @@ def best_lists(field: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def render(slug: str, deck: dict[str, Any]) -> str:
+    deck_id = deck["source_deck_id"]
+    if deck_id.isdigit():  # only mtgtop8 ids are bare numbers
+        deck_id = f"mtgtop8-{deck_id}"
     head = (
-        f"# {slug.replace('_', ' ').capitalize()} - pilot {deck['pilot']}, "
-        f"{deck['tournament_date'][:10]}, source mtgtop8-{deck['source_deck_id']}\n"
+        f"# {slug.replace('_', ' ').capitalize()} - pilot {deck.get('pilot') or 'unknown'}, "
+        f"{deck['tournament_date'][:10]}, source {deck_id}\n"
         "# mainboard 60, sideboard 15\n"
     )
     boards = [
@@ -152,7 +158,10 @@ def build_report(
     changed = []
     for slug, deck in best.items():
         new = (counts(deck["main_json"]), counts(deck["side_json"]))
-        source = f"{deck['pilot']}, {deck['tournament_date'][:10]}, {deck['source_url']}"
+        source = (
+            f"{deck.get('pilot') or 'unknown'}, {deck['tournament_date'][:10]}, "
+            f"{deck.get('source_url') or deck['source_deck_id']}"
+        )
         if slug not in bundled:
             changed.append(f"- {slug}: new archetype - {source}")
             continue
