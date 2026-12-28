@@ -290,8 +290,11 @@ class SessionSeats:
                 from .store import store
                 from .visibility import SIM_OWNER
 
-                if store.owner_user_id(game_id) == SIM_OWNER:
-                    pool = self.sim_pool
+                try:
+                    if store.owner_user_id(game_id) == SIM_OWNER:
+                        pool = self.sim_pool
+                except Exception as exc:  # noqa: BLE001 - the seat stays in the first pool
+                    logger.warning("game owner could not be read (%s)", type(exc).__name__)
         if refused is None:
             seat = _Seat(uid, game_id, player, pool, self._clock(), role=role)
             seat.begun = self._wall()

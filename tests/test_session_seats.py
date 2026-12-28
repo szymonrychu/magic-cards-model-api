@@ -292,6 +292,22 @@ def test_a_test_match_takes_its_seat_from_its_own_pool(
     assert operator.stopped == ["session-2"] and not seats.has(uids["rival"])
 
 
+def test_a_seat_starts_although_the_game_owner_cannot_be_read(
+    client: TestClient, lobby_sessions: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    operator, seats, _ = lobby_sessions
+
+    def down(_game_id: str) -> str:
+        raise OSError("database down")
+
+    monkeypatch.setattr(store, "owner_user_id", down)
+    started = seats.start(
+        uid="u", game_id="g", player="bot", agent=AgentSettings(model="opus", effort="low")
+    )
+    assert started["mechanism"] == "session"
+    assert operator.posts[0]["pool"] == "play-magic-opus-low"
+
+
 def test_a_buddy_session_tells_its_human_when_it_waits_and_when_it_runs(
     client: TestClient, lobby_sessions: tuple
 ) -> None:

@@ -7,7 +7,7 @@
       "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h") }}
 {{- end }}
 {{- /* test matches on the first seat's model, apart from the players' places */}}
-{{- $sim := merge (dict "max" .simMax) (first .seats) }}
+{{- $sim := set (deepCopy (first .seats)) "max" .simMax }}
 {{- $pools = concat $pools (list
       (dict "name" "play-magic-sim" "seat" $sim "what" "AI seats of test matches"
             "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h")
