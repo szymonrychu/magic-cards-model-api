@@ -144,7 +144,9 @@ def test_the_order_is_changed_by_buttons(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    pending = _question("order_triggers", cards=["t1", "t2"], labels=["Draw a card", "Gain 1 life"])
+    pending = _question(
+        "order_triggers", cards=["t1", "t2"], card_labels=["Draw a card", "Gain 1 life"]
+    )
     _open(touch_page, monkeypatch, pending_decision=pending)
     keys = "[...document.querySelectorAll('.dw-slot')].map((s) => s.dataset.key).join()"
     before = touch_page.js(keys)
