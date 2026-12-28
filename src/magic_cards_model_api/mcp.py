@@ -152,7 +152,7 @@ from .baton import (
     refusal,
 )
 from .mcp_descriptions import BATON_DESCRIPTION, SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS
-from .playscripts import script_tools
+from .playscripts import arming, prepared, runtime, script_tools
 from .seatkit import (
     DEFAULT_API,
     NO_SUCH_SEAT,
@@ -220,7 +220,7 @@ MAX_RESULT_SIZE_CHARS = 200_000
 #: (`background_autopass`) keeps going while the seat calls them - above all
 #: `declare_plan`, which is what the seat writes while the run passes for it.
 #: Every other tool stops the run before it does anything.
-BACKGROUND_SAFE_TOOLS = frozenset({"declare_plan"}) | BATON_EXEMPT_TOOLS
+BACKGROUND_SAFE_TOOLS = frozenset({"declare_plan", "list_scripts"}) | BATON_EXEMPT_TOOLS
 
 #: Per-call scratch shared by `_guarded` and `_tool_result` on the worker
 #: thread a sync tool runs on: the background run the call stopped (to be
@@ -1151,7 +1151,9 @@ def _action_answer(payload: dict[str, Any]) -> dict[str, Any]:
 IDLE_REISSUE_SECONDS = {"stdio": 120.0, "http": 45.0}
 
 
-def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServer:
+def build_server(
+    seats: Seats, *, idle_reissue_seconds: float = 0.0, prepare: bool = False
+) -> MCPServer:
     """`idle_reissue_seconds` is `IDLE_REISSUE_SECONDS[transport]` from
     `main()`; left at 0.0 a capped wait hands back idle as it always did."""
     server = MCPServer(name="mtg", instructions=SERVER_INSTRUCTIONS)
@@ -1327,6 +1329,53 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             return InputRequiredResult(request_state=_dump(stamped, sort_keys=sort_keys))
         return _dump(answer, sort_keys=sort_keys)
 
+    def _armed(seat: Seat, state: dict[str, Any]) -> dict[str, Any]:
+        return prepared.armed_for(seats.armed_plays, seat.uid, state, seat.player)
+
+    def _prepare_due(seat: Seat, state: dict[str, Any]) -> bool:
+        """Whether to wake `seat` to prepare, once per changed board; marks it woken."""
+        if (
+            seat.advise
+            or server._tool_manager.get_tool("prepare") is None
+            or not prepared.opponents_moment(state, seat.player)
+            or seats.prepare_woke.get(seat.uid) == prepared.signature(state, seat.player)
+            or isinstance(
+                runtime._corpus(seat, seats.script_corpora, fresh=False), runtime.ScriptExit
+            )
+        ):
+            return False
+        seats.prepare_woke[seat.uid] = prepared.signature(state, seat.player)
+        return True
+
+    def _pass_while_preparing(seat: Seat, player_uid: str, state: dict[str, Any]) -> None:
+        """Pass for the seat where there is nothing to decide while it composes: on the
+        opponent's turn only, up to its own turn, stopping for anything it could answer."""
+        if state.get("active_player") in seatkit.decides_for(state, seat.player):
+            return
+        kwargs = {
+            "until_step": "upkeep",
+            "whose_turn": "mine",
+            "stop_when_attacked": True,
+            "corpora": seats.script_corpora,
+            **_armed(seat, state),
+        }
+        resume = seatkit.resume_autopass(None, state, "upkeep", "mine")
+        _background(seats).start(seat.uid, lambda: background_seat(player_uid), kwargs, resume)
+
+    def _judge_armed(seat: Seat, result: dict[str, Any]) -> None:
+        """Mark the armed play that applies to the board this answer carries."""
+        state = result.get("state")
+        if not isinstance(state, dict) or not seatkit._arming_moment(state, seat.player):
+            return
+        kept = _armed(seat, state)
+        if not kept:
+            return
+        try:
+            judged = seatkit._judge_armed_scripts(seat, seats.script_corpora, **kept)
+            seatkit._merge_armed(result, judged)
+        except Exception:  # noqa: BLE001 - never lose a landed action's answer
+            logger.warning("judging armed plays for %s raised", seat.uid[:8], exc_info=True)
+
     def act(
         seat: Seat,
         perform: Any,
@@ -1350,7 +1399,19 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
         if then_pass:
             result = _then_pass(seat, result, reasoning)
         if not hold_priority or "first" in result:
-            result = _wait_on(seat, result)
+            state = result.get("state")
+            if (
+                isinstance(state, dict)
+                and not seats.baton.enforced(seat.uid)
+                and not seatkit._refused(result.get("outcome"))
+                and not seatkit._refused(result.get("pass_outcome"))
+                and _prepare_due(seat, state)
+            ):
+                result["wake_reason"] = prepared.WAKE_REASON
+                _pass_while_preparing(seat, seat.uid, state)
+            else:
+                result = _wait_on(seat, result)
+                _judge_armed(seat, result)
         return _tool_result(seat, result, protocol_version)
 
     def _wait_on(seat: Seat, result: dict[str, Any]) -> dict[str, Any]:
@@ -1576,16 +1637,31 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             return seatkit.WAKE_TO_DRAFT_ADVISOR_ONLY
         staged = seats.advice_drafts.get(seat.uid)
         draft_staged = staged is not None and staged.get("action") is not None
+        arm_ids = _parse_ids(arm)
+        kept: dict[str, Any] = {}
+        if not arm_ids and seat.uid in seats.armed_plays:
+            kept = _armed(seat, seat.fetch_state())
+        if not seat.advise and server._tool_manager.get_tool("prepare") is not None:
+            board = seat.fetch_state()
+            if _prepare_due(seat, board):
+                board |= {"wake_reason": prepared.WAKE_REASON, "recent_log": seat.recent_log()}
+                _pass_while_preparing(seat, player_uid, board)
+                return _tool_result(seat, board, ctx.protocol_version if ctx is not None else None)
         woken = seatkit.wait_and_arm(
             seat,
             before=None,
             max_seconds=max_seconds,
             should_stop=_stop_probe(ctx),
             corpora=seats.script_corpora,
-            arm=_parse_ids(arm),
-            arm_reasoning=arm_reasoning,
-            opposing_archetype=opposing_archetype,
-            inputs=inputs,
+            **(
+                kept
+                or {
+                    "arm": arm_ids,
+                    "arm_reasoning": arm_reasoning,
+                    "opposing_archetype": opposing_archetype,
+                    "inputs": inputs,
+                }
+            ),
             wake_to_draft=wake_to_draft and seat.advise,
             draft_staged=draft_staged,
             reissue_seconds=idle_reissue_seconds,
@@ -3629,6 +3705,21 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             "opposing_archetype": opposing_archetype,
             "inputs": inputs,
         }
+        if not run_kwargs["arm"] and seat.uid in seats.armed_plays:
+            run_kwargs |= _armed(seat, seat.fetch_state())
+        if not seat.advise and server._tool_manager.get_tool("prepare") is not None:
+            # One look without waiting: a run that passed priority to the opponent wakes to prepare.
+            first = seatkit.pass_until(
+                seat, resume=resumed, should_stop=_stop_probe(ctx), **run_kwargs
+            )
+            board = first.get("state") or {}
+            if not first["finished"] and _prepare_due(seat, board):
+                first["wake_reason"] = prepared.WAKE_REASON
+                _pass_while_preparing(seat, player_uid, board)
+                return _tool_result(seat, first, ctx.protocol_version if ctx is not None else None)
+            if first["finished"]:
+                return _tool_result(seat, first, ctx.protocol_version if ctx is not None else None)
+            resumed = first.get("resume")
         result = seatkit.pass_until(
             seat,
             resume=resumed,
@@ -3785,6 +3876,99 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
             return NO_SUCH_SEAT
         answer = script_tools.stage(seat, seats.script_corpora, body=body, reasoning=reasoning)
         return answer if isinstance(answer, str) else _dump(answer)
+
+    def prepare_call(
+        player_uid: str,
+        reasoning: str,
+        plays: list[dict[str, Any]] | None = None,
+        arm: str | list[str] = "",
+        plan: str = "",
+        expecting: str = "",
+        because: str = "",
+        board_read: str = "",
+        my_role: str = "",
+        reuse_previous: bool = False,
+        still_because: str = "",
+        opposing_archetype: str = "*",
+        inputs: dict[str, Any] | None = None,
+        ctx: Context | None = None,
+        baton: str = "",
+    ) -> str | InputRequiredResult:
+        """Prepare ahead in one call, then wait for your next decision. Send it when an answer
+        says `prepare`.
+
+        - `plan`, `expecting`, `because` (and `board_read`, `my_role`, `reuse_previous`,
+          `still_because`): as in `declare_plan`, for your own turn under way or else next.
+        - `arm`: ids of your stored plays that may apply. `plays`: new play documents, only
+          for what no stored play covers. At most three in all, none is fine.
+
+        They stay armed until the end of your next own turn, and replace what you armed
+        before; an answer marks the one that applies `armed: true` with its `call`. A refused
+        play comes back under `errors` at once: correct it in one more `prepare`, once, naming
+        the ids under `armed` again."""
+        seat = resolve(player_uid)
+        if seat is None:
+            return NO_SUCH_SEAT
+        ids, written = _parse_ids(arm), list(plays or [])
+        if len(ids) + len(written) > prepared.MAX_PREPARED:
+            return f"refused: `arm` and `plays` hold at most {prepared.MAX_PREPARED} together"
+        if ids or written:
+            problem = arming.validate_arm_request(
+                ids or ["new"], reasoning, opposing_archetype, inputs
+            )
+            if problem is not None:
+                return problem
+        state = seat.fetch_state()
+        report: dict[str, Any] = {}
+        if plan or reuse_previous:
+            report["plan"] = seat.declare_plan(
+                board_read=board_read or None,
+                my_role=my_role or None,
+                plan=plan or None,
+                expecting=expecting or None,
+                because=because or None,
+                for_turn="current" if state.get("active_player") == seat.player else "next",
+                reuse_previous=reuse_previous,
+                still_because=still_because or None,
+            )
+        errors = []
+        for index, body in enumerate(written):
+            staged = script_tools.stage(seat, seats.script_corpora, body=body, reasoning=reasoning)
+            if isinstance(staged, dict) and "id" in staged:
+                ids.append(staged["id"])
+            else:
+                errors.append({"play": index, "refused": staged})
+        report["armed"] = ids
+        seats.armed_plays.pop(seat.uid, None)
+        if ids:
+            seats.armed_plays[seat.uid] = {
+                "arm": ids,
+                "arm_reasoning": reasoning,
+                "opposing_archetype": opposing_archetype,
+                "inputs": inputs,
+                "own_turns": prepared.own_turns(state, seat.player),
+            }
+        if errors:
+            return _dump({**report, "errors": errors})
+        result = seatkit.wait_after_action(
+            seat,
+            {"state": seat.fetch_state()},
+            reissue_seconds=idle_reissue_seconds,
+            should_stop=_stop_probe(ctx),
+        )
+        _judge_armed(seat, result)
+        board = result["state"]
+        board |= report
+        board["wake_reason"] = result.get("wake_reason") or (
+            seatkit.compute_wake_reason(board, {}, seat.player) or seatkit.NOTHING_NEW_YET
+        )
+        board["recent_log"] = seat.recent_log()
+        if seatkit.holds_priority(board, seat.player):
+            board["available_actions"] = _compact_actions(seatkit.available_actions(seat, board))
+        return _tool_result(seat, board, ctx.protocol_version if ctx is not None else None)
+
+    if prepare:
+        server.tool(name="prepare")(_guarded(seats)(prepare_call))
 
     @server.tool()
     @_guarded(seats)
@@ -4142,7 +4326,8 @@ def build_server(seats: Seats, *, idle_reissue_seconds: float = 0.0) -> MCPServe
     # 2,048 chars by default, and the docstrings are developer documentation
     # several times that long.
     for name, tool in server._tool_manager._tools.items():
-        tool.description = TOOL_DESCRIPTIONS[name]
+        # `prepare` (session seats only) is short enough to be served as it is written.
+        tool.description = TOOL_DESCRIPTIONS.get(name, tool.description)
         tool.meta = {**(tool.meta or {}), "anthropic/maxResultSizeChars": MAX_RESULT_SIZE_CHARS}
     return server
 

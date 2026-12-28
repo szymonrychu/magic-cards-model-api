@@ -2614,6 +2614,10 @@ class Seats:
         #: `seat_for` mints a fresh `Seat` on every tool call. Keyed by game
         #: too, because a uid is only ever valid inside the game it opens.
         self.script_corpora: dict[tuple[str, str], dict[str, Any]] = {}
+        #: uid -> `prepared.signature` of the last prepare wake, and the armed
+        #: plays a `prepare` call left standing (`playscripts.prepared`).
+        self.prepare_woke: dict[str, tuple[Any, ...]] = {}
+        self.armed_plays: dict[str, dict[str, Any]] = {}
         #: `background_autopass.BackgroundRuns`, set by `mcp.build_server` -
         #: the background `pass_until` runs of this process, by seat uid.
         self.background: Any = None

@@ -373,7 +373,9 @@ def stage(
         return str(answer.get("reason") or "staging the ad-hoc script was refused")
     if not isinstance(answer, dict) or not isinstance(answer.get("id"), str):
         return f"staging the ad-hoc script did not return an id: {answer!r}"
-    corpora.pop((game_id, seat.uid), None)
+    # Re-read, keeping what this process remembers about the set (`runtime._corpus`).
+    if isinstance(runtime._corpus(seat, corpora, fresh=True), runtime.ScriptExit):
+        corpora.pop((game_id, seat.uid), None)
     return {"id": answer["id"], "warnings": answer.get("warnings") or []}
 
 

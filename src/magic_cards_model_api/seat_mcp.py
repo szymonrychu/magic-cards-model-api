@@ -43,9 +43,10 @@ REMOVED_TOOLS = (
     "stage_script",
     "run_script",
     "list_scripts",
+    "prepare",
 )
 #: The play script tools a lobby seat Session has on top.
-SCRIPT_TOOLS = ("run_script", "list_scripts")
+SCRIPT_TOOLS = ("run_script", "list_scripts", "prepare")
 GUIDES_REFRESH_SECONDS = 3600.0
 #: How often a long wait tells the client it is alive; the gateway and Claude Code both end a
 #: call that sends nothing for long.
@@ -180,7 +181,7 @@ def build_seat_server(
 ) -> MCPServer:
     """The seat tools, every call admitted by `guard` on its `player_uid`; a tool added later
     with no `player_uid` argument is open."""
-    server = build_server(seats, idle_reissue_seconds=wait_seconds)
+    server = build_server(seats, idle_reissue_seconds=wait_seconds, prepare=True)
     for name in removed:
         server.remove_tool(name)
     if extra is not None:

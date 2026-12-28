@@ -22,7 +22,58 @@ SCRIPTS_PARAGRAPH = """## Play scripts
 
 Your deck has play scripts: short fixed lines of play. When an answer lists one under
 `scripts.applicable` and it is right for this board, send its `call` (`run_script`, with your
-own `reasoning`) instead of making the moves one by one. `list_scripts` shows them all."""
+own `reasoning`) instead of making the moves one by one. `list_scripts` shows them all; call it
+once early and remember the ids. Once you read the opponent's archetype, name it as
+`opposing_archetype`: some plays are only offered then.
+
+## Prepare while the opponent thinks
+
+An answer whose `wake_reason` starts with `prepare` asks for one `prepare` call: your plan, the
+plays that may apply in your next own turn (land, cast, attack) or as an answer during the
+opponent's turn (counter, removal, block), then it waits. Stored plays first (`arm`, by id);
+write one (`plays`) only where none fits, or as a changed copy of a stored one with other
+conditions. Never name a card. A refused play: correct it once, then go on without it.
+
+A play holds all of `schema_version` 1, `id`, `name`, `priority` (0-100),
+`opposing_archetypes` (`["*"]`), `when` (`whose_turn`: mine, theirs or either; `steps`;
+`stack`: empty or any), `true` and `false` (condition lists), `moves` and `next` (`[]`).
+Cards are described by `select`: `types_all`, `subtypes_any`, `colors_any`,
+`mana_value` (`{{"op": "<=", "n": 2}}`), `oracle_has`. Land drop, small creature, and a
+burn spell at the opponent's end step:
+
+{examples}"""
+
+
+def _example(name: str, whose: str, step: str, move: str) -> str:
+    return (
+        f'{{"schema_version":1,"id":"{name}","name":"{name}","priority":50,'
+        f'"opposing_archetypes":["*"],"when":{{"whose_turn":"{whose}","steps":["{step}"],'
+        f'"stack":"empty"}},"true":[],"false":[],"moves":[{move}],"next":[]}}'
+    )
+
+
+PLAY_EXAMPLES = (
+    _example(
+        "land",
+        "mine",
+        "precombat_main",
+        '{"kind":"play_land","card":{"select":{"types_all":["Land"]}}}',
+    ),
+    _example(
+        "creature",
+        "mine",
+        "precombat_main",
+        '{"kind":"cast","card":{"zone":"hand","select":{"types_all":["Creature"],'
+        '"mana_value":{"op":"<=","n":2}}}}',
+    ),
+    _example(
+        "burn",
+        "theirs",
+        "end_step",
+        '{"kind":"cast","card":{"zone":"hand","select":{"types_all":["Instant"],'
+        '"oracle_has":"damage to any target"}},"targets":[{"player":"opponent"}]}',
+    ),
+)
 NOTE_PARAGRAPH = """## When the game is over
 
 As soon as an answer shows a winner or a draw, call `post_reflection` once with what decided
@@ -70,15 +121,11 @@ def clone_guides() -> None:
         logger.warning("deck guides update failed (%s)", type(exc).__name__)
 
 
-def _lobby_session(game_id: str) -> bool:
-    """A lobby game while the lobby's seats are Sessions; never a simulator match."""
+def _session_game(game_id: str) -> bool:
+    """A game while the lobby's seats are Sessions, simulator matches included."""
     from .ai_seat import ai_seat_mode
 
-    return (
-        ai_seat_mode() == "session"
-        and game_id in store.ui_games()
-        and store.owner_user_id(game_id) != SIM_OWNER
-    )
+    return ai_seat_mode() == "session" and game_id in store.ui_games()
 
 
 def _scripted(game_id: str, uid: str, decklist: str) -> bool:
@@ -115,11 +162,13 @@ def build(uid: str, game_id: str, player: str, role: str = "seat") -> str:
         .read_text()
     )
     extra: list[str] = []
-    if role == "seat" and _lobby_session(game_id):
+    if role == "seat" and _session_game(game_id):
         if decklist and _scripted(game_id, uid, decklist):
             rules = rules.replace(", no play scripts", "")
-            extra.append(SCRIPTS_PARAGRAPH)
-        extra.append(NOTE_PARAGRAPH)
+            examples = "\n".join(f"`{play}`" for play in PLAY_EXAMPLES)
+            extra.append(SCRIPTS_PARAGRAPH.format(examples=examples))
+        if store.owner_user_id(game_id) != SIM_OWNER:
+            extra.append(NOTE_PARAGRAPH)
     return "\n\n".join(
         part
         for part in (

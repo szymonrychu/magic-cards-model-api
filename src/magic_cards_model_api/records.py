@@ -1091,7 +1091,7 @@ def stage_adhoc_script(
     enforce reads no new repository state.
     """
     from . import audit
-    from .playscripts import lint
+    from .playscripts import lint, prepared
     from .playscripts.script_tools import static_conflicts
     from .store import player_for_advisor_uid, store
 
@@ -1116,8 +1116,26 @@ def stage_adhoc_script(
         "registered_at": datetime.now(UTC).isoformat(),
     }
     docs = [doc for doc in corpus.get("scripts") or [] if isinstance(doc, dict)]
+    seat_name = store.player_for_uid(game_id, uid) or player_for_advisor_uid(game_id, uid) or uid
+    own_turns = game.turn.own_turns_taken(seat_name) if game.turn is not None else 0
     existing_ids = _adhoc_ids(docs)
+    ledger = [record["payload"] for record in store.records(game_id)]
+    mine = [row["detail"] for row in ledger if row.get("detail", {}).get("seat") == seat_name]
+    used_ids = {str(detail["id"]) for detail in mine if "play" in detail}
     adhoc_count = sum(1 for doc_id in existing_ids if doc_id.startswith(ADHOC_SCRIPT_ID_PREFIX))
+    if adhoc_count >= MAX_ADHOC_SCRIPTS:
+        # Written plays that expired without ever running give their place back.
+        ran = {detail.get("script_id") for detail in mine}
+        active = game.turn.players[game.turn.active_index] if game.turn is not None else None
+        stale = {
+            detail["id"]
+            for detail in mine
+            if "play" in detail
+            and detail["id"] not in ran
+            and prepared.expired(detail.get("own_turns", own_turns), own_turns, active == seat_name)
+        }
+        docs = [doc for doc in docs if doc.get("id") not in stale]
+        adhoc_count -= len(stale & existing_ids)
     if adhoc_count >= MAX_ADHOC_SCRIPTS:
         raise InvalidScripts(
             [
@@ -1138,7 +1156,7 @@ def stage_adhoc_script(
     if errors:
         raise InvalidScripts([error.to_dict() for error in errors])
 
-    assigned_id = _next_adhoc_id(existing_ids)
+    assigned_id = _next_adhoc_id(existing_ids | used_ids)
     staged_play = {**play, "id": assigned_id}
     warnings = [
         warning.to_dict()
@@ -1155,7 +1173,6 @@ def stage_adhoc_script(
     # function is otherwise keyed on - `review.py`, `playscripts.report` and
     # `playscripts.stats` all read this row back by username, exactly as
     # every other script-run row already is.
-    seat_name = store.player_for_uid(game_id, uid) or player_for_advisor_uid(game_id, uid) or uid
     audit.record(
         game_id,
         SCRIPT_STAGED_ACTION,
@@ -1165,6 +1182,7 @@ def stage_adhoc_script(
         id=assigned_id,
         play=play,
         warnings=warnings,
+        own_turns=own_turns,
     )
     return {"id": assigned_id, "warnings": warnings}
 
