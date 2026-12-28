@@ -1,7 +1,9 @@
 // The parts of the page only a touch screen has, mounted once by `main()`:
-// the More button, whose list holds what the top line has no room for.
+// the More button, whose list holds what the top line has no room for, and the
+// low bar at the bottom for a cast and the small questions.
 
 import { touchUi } from "../touch.js";
+import { promptKey } from "../drawer.js";
 
 /** `#more-list`, created on first use: `mountFullscreen()` runs before
  * `mountTouchShell()` and puts its button in first. */
@@ -53,6 +55,35 @@ function mountMoreMenu(doc, onClose) {
   });
 }
 
-export function mountTouchShell(doc, { onClose } = {}) {
-  if (touchUi()) mountMoreMenu(doc, onClose);
+/** The Panel is closed during a cast or a small question, so both move out of
+ * it. The elements keep their ids and renderers. A button folds the bar away
+ * from the hand and lands, until the next question or cast. */
+function mountQuestionBar(doc, store) {
+  const bar = doc.createElement("div");
+  bar.id = "question-bar";
+  for (const id of ["#casting-strip", "#decision-popover"]) bar.appendChild(doc.querySelector(id));
+  const fold = doc.createElement("button");
+  fold.id = "question-fold";
+  fold.type = "button";
+  const set = (folded) => {
+    bar.classList.toggle("folded", folded);
+    fold.textContent = folded ? "Show question" : "Hide";
+    fold.setAttribute("aria-expanded", String(!folded));
+  };
+  set(false);
+  fold.addEventListener("click", () => set(!bar.classList.contains("folded")));
+  bar.appendChild(fold);
+  doc.querySelector("#game").appendChild(bar);
+  let asked = promptKey(store.get());
+  store.subscribe((app) => {
+    const key = promptKey(app);
+    if (key !== asked) set(false);
+    asked = key;
+  });
+}
+
+export function mountTouchShell(doc, { store, onClose } = {}) {
+  if (!touchUi()) return;
+  mountMoreMenu(doc, onClose);
+  mountQuestionBar(doc, store);
 }

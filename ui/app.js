@@ -2766,7 +2766,7 @@ async function main() {
   // First in `#game-toolbar`, where the Fullscreen API exists.
   mountFullscreen(document);
   // Closing the More list takes back a first Concede tap.
-  mountTouchShell(document, { onClose: () => store.set({ concedeArmed: false }) });
+  mountTouchShell(document, { store, onClose: () => store.set({ concedeArmed: false }) });
   document.addEventListener("keydown", (e) => {
     onKeydown(e).catch((err) => console.error(err));
   });
