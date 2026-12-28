@@ -554,7 +554,7 @@ def piles(battlefield, marks=None, opened=()):
         "m.pileEntries(m.boardLayout(state).seats.alice[row], marks, opened)"
         ".map((e) => e.pile || e.card.id)",
         state=base(battlefield),
-        row="lands" if "Land" in battlefield[0].get("type_line", "") else "main",
+        row="lands" if "Land" in battlefield[0]["type_line"] else "main",
         marks=marks or {},
         opened=list(opened),
     )
@@ -597,9 +597,10 @@ def test_only_lands_and_cards_without_a_mana_cost_pile() -> None:
 
     assert piles([bear("t1"), bear("t2")]) == [["t1", "t2"]]
     assert piles([bear("c1", mana_cost="{G}"), bear("c2", mana_cost="{G}")]) == ["c1", "c2"]
-    # face down and hidden from this seat: the view names no type
-    hidden = [{k: v for k, v in bear(i).items() if k != "type_line"} for i in ("d1", "d2")]
-    assert piles(hidden) == ["d1", "d2"]
+    assert piles([bear("d1", face_up=False), bear("d2", face_up=False)]) == ["d1", "d2"]
+    # as the server sends another seat's face-down creature: typed, with no cost
+    hidden = {"name": "", "card_name": None, "mana_cost": None, "face_up": False}
+    assert piles([card(i, "Creature", **hidden) for i in ("h1", "h2")]) == ["h1", "h2"]
 
 
 def test_an_opened_pile_shows_its_cards_side_by_side() -> None:
