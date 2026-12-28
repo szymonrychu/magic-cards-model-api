@@ -52,8 +52,8 @@ sessionSeats:
     # no new session starts above this share (%) of the login's weekly limit
     weekly: 80
     resources:
-      requests: {cpu: 250m, memory: 1Gi}
-      limits: {memory: 2Gi}
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 512Mi}
   # One Agent and pool `play-magic-<model>-<effort>` each. The first is the default.
   seats:
     - {model: sonnet, effort: high, max: 4}
