@@ -2741,6 +2741,8 @@ class CombatAttackView(BaseModel):
 
 class CombatView(BaseModel):
     attacks: list[CombatAttackView]
+    #: CR 509.1 done: the UI stops reading a board click as a block.
+    blockers_declared: bool
 
 
 class KnownLibraryCardView(BaseModel):

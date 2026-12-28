@@ -1553,6 +1553,7 @@ def _state_view_on(
         "losers": list(game.losers),
         "conceded": list(game.conceded),
         "combat": {
+            "blockers_declared": game.combat.blockers_declared,
             "attacks": [
                 {
                     "attacker": str(attack.attacker_id),
@@ -1560,7 +1561,7 @@ def _state_view_on(
                     "blockers": [str(blocker) for blocker in attack.blockers],
                 }
                 for attack in game.combat.attacks
-            ]
+            ],
         },
     }
     if include_contents:

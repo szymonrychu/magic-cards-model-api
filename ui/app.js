@@ -457,17 +457,20 @@ export function planPermanentClick(card, app, state) {
   const pendingDeclareKind = decisionIsMine(state, state.pending_decision)
     ? state.pending_decision.kind
     : null;
+  // Once a declaration is made (CR 508.1, CR 509.1) the step's priority is
+  // for spells and abilities, so the click falls through to them below.
+  const combat = state.combat || {};
   if (
     card.controller === seat &&
     state.active_player === seat &&
-    ((state.step === "declare_attackers" && seatHoldsPriority(state)) ||
+    ((state.step === "declare_attackers" && seatHoldsPriority(state) && !(combat.attacks || []).length) ||
       pendingDeclareKind === "declare_attackers")
   ) {
     return { kind: "attack" };
   }
   if (
     state.active_player !== seat &&
-    ((state.step === "declare_blockers" && seatHoldsPriority(state)) ||
+    ((state.step === "declare_blockers" && seatHoldsPriority(state) && !combat.blockers_declared) ||
       pendingDeclareKind === "declare_blockers")
   ) {
     return { kind: "block" };

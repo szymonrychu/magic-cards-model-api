@@ -3,7 +3,8 @@
   "allowed": null,
   "battlefield": [],
   "combat": {
-    "attacks": []
+    "attacks": [],
+    "blockers_declared": false
   },
   "command": [],
   "conceded": [],
