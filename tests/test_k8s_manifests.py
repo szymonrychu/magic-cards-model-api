@@ -14,11 +14,11 @@ def _api_env() -> dict[str, dict]:
     return {e["name"]: e for e in values["env"]}
 
 
-def test_the_default_opponent_is_sonnet_high_and_the_buddy_runs_opus_low() -> None:
+def test_the_default_opponent_and_the_buddy_run_sonnet_high() -> None:
     seats = yaml.safe_load((CHART / "values.yaml").read_text())["sessionSeats"]
     first, buddy = seats["seats"][0], seats["buddy"]
     assert (first["model"], first["effort"]) == ("sonnet", "high")
-    assert (buddy["model"], buddy["effort"]) == ("opus", "low")
+    assert (buddy["model"], buddy["effort"]) == ("sonnet", "high")
 
 
 def test_seat_job_carries_no_dead_git_committer_vars() -> None:
@@ -101,5 +101,6 @@ def test_prod_seat_and_buddy_jobs_render_the_owner_speed_settings() -> None:
     assert not seat.get("MAX_THINKING_TOKENS")
     assert seat["SEAT_AGENT_CHANNEL"] == "off"
     buddy = agent_env(AgentSettings.advisor_default(env), ROLE_ADVISOR)
-    assert buddy["EFFORT"] == "low"
+    assert buddy["MODEL"] == "sonnet"
+    assert buddy["EFFORT"] == "high"
     assert not buddy.get("MAX_THINKING_TOKENS")

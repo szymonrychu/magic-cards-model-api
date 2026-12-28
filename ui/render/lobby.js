@@ -43,7 +43,6 @@ import { api } from "../api.js";
 import {
   seatEntry,
   buddyControlState,
-  orderSeatPairs,
   lobbyViewModel,
   loadSavedGames,
   saveGames,
@@ -110,8 +109,8 @@ async function loadDeckText(root, textarea, name) {
  * game still waits for differs between that and Jobs. */
 let sessionMode = false;
 
-/** Fills `#<seat>-agent` of every AI seat from the server's pairs, its first
- * one chosen. No pairs, no drop-down: the server's own default plays. */
+/** Shows the server's first pair, the one it plays by default, in
+ * `#<seat>-agent` of every AI seat. No pairs, no drop-down. */
 async function loadSeatPairs(root) {
   const selects = Object.keys(SEAT_IS_AI)
     .filter((seat) => SEAT_IS_AI[seat])
@@ -122,23 +121,14 @@ async function loadSeatPairs(root) {
   sessionMode = Boolean(sessions);
   if (!pairs.length) return;
   for (const sel of selects) {
-    for (const { model, effort } of orderSeatPairs(pairs)) {
-      const opt = document.createElement("option");
-      opt.value = `${model}/${effort}`;
-      opt.textContent = `${model} ${effort}`;
-      sel.appendChild(opt);
-    }
-    sel.value = `${pairs[0].model}/${pairs[0].effort}`;
+    const { model, effort } = pairs[0];
+    const opt = document.createElement("option");
+    opt.value = `${model}/${effort}`;
+    opt.textContent = `${model} ${effort}`;
+    sel.appendChild(opt);
+    sel.value = opt.value;
     if (sel.parentNode) sel.parentNode.hidden = false;
   }
-}
-
-/** The pair picked for `seat`, `{}` when its drop-down has none. */
-function seatAgent(root, seat) {
-  const value = $(root, `#${seat}-agent`)?.value;
-  if (!value) return {};
-  const [model, effort] = value.split("/");
-  return { model, effort };
 }
 
 function wireDeckPicker(root, prefix) {
@@ -276,14 +266,12 @@ async function startGame(root, handlers) {
         decklistText: youText,
         ai: SEAT_IS_AI.you,
         buddy,
-        ...seatAgent(root, "you"),
       }),
       seatEntry({
         username: aiName,
         decklistText: aiText,
         ai: SEAT_IS_AI.ai,
         buddy: seatWantsBuddy(root, "ai"),
-        ...seatAgent(root, "ai"),
       }),
     ],
   };
