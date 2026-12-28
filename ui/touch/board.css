@@ -95,20 +95,42 @@
   #stack-row::before { content: none; }
   #stack-row > .stack-object { pointer-events: auto; }
 
-  /* The player box: name, counts and pool on the left, the three zones as
-     tall as the row on the right. */
+  /* The player box, two lines beside the three zones, which are as tall as the
+     row: name and life, then the counts and any floating mana. A third line
+     does not fit above a notched phone's home indicator. */
   .player-badge {
     --badge-w: 272px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "head zones" "counts zones" "pool zones";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "head head zones" "counts pool zones";
     grid-auto-rows: min-content;
     gap: 0 4px;
     padding: 0 4px;
   }
+  /* Wider with a known library top, so that most card names fit whole. */
+  .player-badge:has(.known-top) { --badge-w: 360px; }
   .player-badge .badge-head { grid-area: head; }
-  .player-badge .badge-counts { grid-area: counts; flex-wrap: nowrap; }
-  .player-badge .badge-pool { grid-area: pool; }
+  .player-badge .badge-counts { grid-area: counts; flex-wrap: nowrap; min-width: 0; }
+  .player-badge .count { flex: 0 0 auto; }
+  .player-badge .known-top {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-block: 0;
+    line-height: 12px;
+  }
+  .player-badge .badge-pool { grid-area: pool; max-width: 72px; overflow: hidden; }
+  .player-badge .pool { flex-wrap: nowrap; }
+  .player-badge .pool img { width: 12px; height: 12px; }
+  .player-badge .pool.empty { display: none; }
   .player-badge .badge-zones { grid-area: zones; flex-wrap: nowrap; align-self: stretch; }
   .player-badge .zone-count { min-height: 0; }
+  .player-badge > .held-count {
+    grid-area: head;
+    justify-self: center;
+    align-self: start;
+    line-height: 12px;
+    padding-block: 0;
+  }
 }

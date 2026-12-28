@@ -100,6 +100,46 @@ def test_the_player_box_is_symbols_and_tappable_zones(touch_page: TouchPage) -> 
     touch_page.wait("!document.querySelector('#zone-viewer').hidden")
 
 
+@pytest.mark.parametrize("inset", ["0px", "21px"])
+def test_the_player_box_holds_everything_in_the_shortest_row(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    inset: str,
+) -> None:
+    # a known card in the opponent's hand takes a row, and the home indicator of
+    # a notched phone takes height: the land rows are then at their shortest
+    tops = [
+        {
+            "index_from_top": 0,
+            "source": "Opt",
+            "card": {**_card(f"{seat}-top", seat, "Instant", "library"), "name": "Lightning Bolt"},
+        }
+        for seat in ("alice", "bob")
+    ]
+    hand = [_card("bob-k0", "bob", "Instant", "hand")]
+    known = {"hand": hand, "library": tops, "sideboard": []}
+    monkeypatch.setitem(_READS, _STATE, {**_crowded_state(), "known_cards": {"alice": known}})
+    _open(touch_page)
+    touch_page.js(f"document.documentElement.style.setProperty('--safe-bottom', '{inset}')")
+    touch_page.js(_SETTLED)
+    # the mark of a player targeted twice is added and measured in one step,
+    # before the next poll removes it
+    boxes = touch_page.js(
+        "[...document.querySelectorAll('.player-badge')].map((b) => {"
+        " const mark = b.appendChild(document.createElement('span'));"
+        " mark.className = 'held-count'; mark.textContent = 'x2';"
+        " const top = b.querySelector('.known-top');"
+        " const fits = [b.scrollHeight <= b.clientHeight, top.offsetHeight <= 14,"
+        " top.scrollWidth <= top.clientWidth,"
+        " mark.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom];"
+        " mark.remove();"
+        " return [fits, [...b.querySelectorAll('.zone-count')].map((z) => z.offsetWidth)]; })"
+    )
+    for fits, widths in boxes:
+        assert fits == [True, True, True, True]
+        assert min(widths) >= 44
+
+
 @requires_node
 def test_a_floating_row_and_a_strip_are_no_card_rows() -> None:
     floor = run_module(
