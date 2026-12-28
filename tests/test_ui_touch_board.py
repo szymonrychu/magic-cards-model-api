@@ -133,11 +133,36 @@ def test_the_player_box_holds_everything_in_the_shortest_row(
         " top.scrollWidth <= top.clientWidth,"
         " mark.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom];"
         " mark.remove();"
-        " return [fits, [...b.querySelectorAll('.zone-count')].map((z) => z.offsetWidth)]; })"
+        " return [fits, b.clientHeight, [...b.querySelectorAll('.zone-count')]"
+        ".map((z) => [z.offsetWidth, z.offsetHeight])]; })"
     )
-    for fits, widths in boxes:
+    for fits, height, zones in boxes:
         assert fits == [True, True, True, True]
-        assert min(widths) >= 44
+        for wide, high in zones:
+            assert wide >= 44
+            # as tall as the box
+            assert high >= height - 1
+
+
+def test_floating_mana_stands_whole_beside_the_counts(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = _crowded_state()
+    for player in state["players"]:
+        player["mana_pool"] = {"floating": {"W": 2, "U": 1, "B": 1, "R": 3}}
+    monkeypatch.setitem(_READS, _STATE, state)
+    _open(touch_page)
+    boxes = touch_page.js(
+        "[...document.querySelectorAll('.player-badge')].map((b) => {"
+        " const counts = b.querySelector('.badge-counts');"
+        " const pool = b.querySelector('.badge-pool');"
+        " return [b.querySelectorAll('.pool-group').length,"
+        " counts.scrollWidth <= counts.clientWidth,"
+        " counts.getBoundingClientRect().right <= pool.getBoundingClientRect().left,"
+        " pool.scrollWidth <= pool.clientWidth, b.scrollHeight <= b.clientHeight]; })"
+    )
+    assert boxes == [[4, True, True, True, True]] * 2
 
 
 @requires_node

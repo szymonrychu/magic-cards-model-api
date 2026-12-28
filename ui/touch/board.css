@@ -103,12 +103,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "head head zones" "counts pool zones";
-    grid-auto-rows: min-content;
+    grid-template-rows: repeat(2, minmax(min-content, 1fr));
     gap: 0 4px;
     padding: 0 4px;
   }
-  /* Wider with a known library top, so that most card names fit whole. */
-  .player-badge:has(.known-top) { --badge-w: 360px; }
+  /* Wider with a known library top, so that most card names fit whole, and
+     with floating mana, so that it stands beside the counts. */
+  .player-badge:has(.known-top),
+  .player-badge:has(.pool:not(.empty)) { --badge-w: 360px; }
   .player-badge .badge-head { grid-area: head; }
   .player-badge .badge-counts { grid-area: counts; flex-wrap: nowrap; min-width: 0; }
   .player-badge .count { flex: 0 0 auto; }
@@ -120,7 +122,7 @@
     padding-block: 0;
     line-height: 12px;
   }
-  .player-badge .badge-pool { grid-area: pool; max-width: 72px; overflow: hidden; }
+  .player-badge .badge-pool { grid-area: pool; max-width: 140px; overflow-x: auto; }
   .player-badge .pool { flex-wrap: nowrap; }
   .player-badge .pool img { width: 12px; height: 12px; }
   .player-badge .pool.empty { display: none; }
