@@ -212,6 +212,19 @@ window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End game deletes the Job at once,
 and Forget has reconcile delete it within a minute - its driver stops the
 turn and files the outcome as `stopped`.
 
+### Phones and tablets
+
+A device whose main pointer is a finger gets a touch layout of the same game,
+upright or sideways. A desktop window never gets the touch layout, however
+narrow. Tap a card for what it can do and hold it to read it; small questions
+are answered in a bar, larger choices fill a phone's screen, and Concede,
+Report and Lobby sit in the More list.
+
+To put it on the home screen: on Android, in Chrome, open the menu and choose
+"Add to Home screen" or "Install app"; on an iPhone or iPad, in Safari, tap
+Share and then "Add to Home Screen". Without a connection the installed app's
+lobby still opens and says so; Start is off until the server answers again.
+
 ## Play against a continuous agent
 
 `docker compose up --build` brings up three containers, running the

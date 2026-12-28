@@ -85,7 +85,7 @@ def test_the_replay_covers_nothing_and_works_by_touch(
     mountain = _printing("Mountain", "Basic Land - Mountain", "")
     monkeypatch.setitem(_READS, "/api/cards/Mountain", mountain)
     touch_page.screen(width, height)
-    touch_page.open("/?touch-ui=1", ready="#start-game")
+    touch_page.open("/", ready="#start-game")
     touch_page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('touch/replay.css'))")
     # the home indicator of a notched phone
     touch_page.js(f"document.documentElement.style.setProperty('--safe-bottom', '{inset}px')")

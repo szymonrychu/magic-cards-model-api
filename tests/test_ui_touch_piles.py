@@ -20,7 +20,7 @@ def test_a_tap_opens_a_pile_and_a_land_in_it_is_tapped_as_usual(
             card["name"] = "Forest"
     monkeypatch.setitem(_READS, f"/api/games/{GAME_ID}", state)
     touch_page.screen(844, 390)
-    touch_page.open(f"{GAME_PATH}?touch-ui=1")
+    touch_page.open(GAME_PATH)
     touch_page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('touch/board.css'))")
     # three tapped Forests and four untapped ones
     counts = touch_page.js(

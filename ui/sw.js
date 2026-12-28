@@ -9,9 +9,8 @@ const SHELL = /^\/(?:(?:(?:render|touch|icons)\/)?[\w-]+\.(?:html|js|css|png|web
 
 /** The address `url`'s file is stored under, or `null` to leave it alone. */
 function keyFor(url) {
-  const { origin, pathname, searchParams } = new URL(url);
-  if (origin !== self.location.origin) return null;
-  if ([...searchParams.keys()].some((name) => name !== "touch-ui")) return null;
+  const { origin, pathname, search } = new URL(url);
+  if (origin !== self.location.origin || search) return null;
   const path = pathname.replace(GAME_PREFIX, "");
   if (!SHELL.test(path)) return null;
   return origin + (path === "/index.html" ? "/" : path);
