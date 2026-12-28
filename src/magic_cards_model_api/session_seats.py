@@ -19,13 +19,14 @@ import os
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from typing import Any
 
-from .agent_operator import OperatorClient, secret_token_reader
+from .agent_operator import OperatorClient, pool_reader, secret_token_reader
 from .agent_settings import AgentSettings
 
 logger = logging.getLogger(__name__)
@@ -166,6 +167,7 @@ class SessionSeats:
         buddy_uid_of: Callable[[str, str], str | None] | None = None,
         after: Sequence[AfterGame] = (),
         note_pending: Callable[[str, str], bool] | None = None,
+        read_pool: Callable[[str], Mapping[str, Any]] | None = None,
     ) -> None:
         self.client = client
         self.pools = dict(pools)
@@ -187,12 +189,16 @@ class SessionSeats:
         self._bound: dict[str, str] = {}
         self._stopped: set[str] = set()
         self._halt = threading.Event()
-        self._buddy_pool = buddy_pool
+        self.buddy_pool = buddy_pool
         self._buddy_brief = buddy_brief or brief
         self._buddy_uid_of = buddy_uid_of or advisor_uid
         self._after = tuple(after)
         self._jobs: dict[tuple[str, str], _Job] = {}
         self._note_pending = note_pending
+        #: Reads a pool's `SessionPool` object; without one every pool is unreadable.
+        self.read_pool = read_pool
+        #: Places taken by game starts that have no seat yet, per pool.
+        self._claims: Counter[str] = Counter()
         #: When a sweep first found a seat's game over with its note still missing.
         self._over: dict[tuple[str, str], float] = {}
 
@@ -227,6 +233,27 @@ class SessionSeats:
         with self._lock:
             return self._calls.get(uid)
 
+    # -- places --------------------------------------------------------------------
+
+    def games_in(self, pool: str) -> list[str]:
+        """The game of every seat that holds a place in `pool`."""
+        with self._lock:
+            return [s.game_id for s in self._seats.values() if s.pool == pool and not s.stalled]
+
+    def claim(self, pool: str, limit: int, reported: int, *, keep: bool) -> tuple[int, bool]:
+        """`(places taken, whether one is free)`; with `keep`, a free one is claimed until
+        `release`. `reported` is what the pool's status counts, which lags a start."""
+        with self._lock:
+            taken = max(reported, len(self.games_in(pool)) + self._claims[pool])
+            free = taken < limit
+            if free and keep:
+                self._claims[pool] += 1
+            return taken, free
+
+    def release(self, pool: str) -> None:
+        with self._lock:
+            self._claims[pool] -= 1
+
     # -- start, status, stop -----------------------------------------------------
 
     def has(self, uid: str) -> bool:
@@ -242,7 +269,7 @@ class SessionSeats:
             if seat is not None and seat.stalled is None:
                 return self.status(uid)
         if role == "advisor":
-            refused, pool = None, self._buddy_pool  # one pool: its Agent says what it runs
+            refused, pool = None, self.buddy_pool  # one pool: its Agent says what it runs
         else:
             refused = refusal_for(self.pools, agent.model, agent.effort)
             pool = self.pools.get((agent.model, agent.effort), "")
@@ -343,7 +370,7 @@ class SessionSeats:
     def tick(self) -> None:
         steps = [
             (pool, self._tick_pool)
-            for pool in dict.fromkeys([*self.pools.values(), self._buddy_pool])
+            for pool in dict.fromkeys([*self.pools.values(), self.buddy_pool])
         ]
         steps += [(after.pool, partial(self._tick_after, after)) for after in self._after]
         for pool, step in steps:
@@ -354,7 +381,7 @@ class SessionSeats:
 
     def _tick_pool(self, pool: str) -> None:
         living: dict[str, Mapping[str, Any]] = {}
-        role = "advisor" if pool == self._buddy_pool else "seat"
+        role = "advisor" if pool == self.buddy_pool else "seat"
         prefix = _PREFIXES[role]
         for session in self.client.sessions(pool):
             key = session.get("key") or ""
@@ -738,6 +765,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         buddy_brief=partial(seat_brief.build, role="advisor"),
         after=after,
         note_pending=note_pending if lobby else None,
+        read_pool=pool_reader(namespace),
     )
 
 
