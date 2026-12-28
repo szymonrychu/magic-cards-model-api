@@ -57,6 +57,23 @@
 }
 .player-badge.opp.active::after { border-color: var(--opp); }
 
+/* The number an attacker and its blockers share. */
+.block-number {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  min-width: 20px;
+  line-height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* How many equal lands or tokens a pile stands for. */
 .pile-count {
   position: absolute;

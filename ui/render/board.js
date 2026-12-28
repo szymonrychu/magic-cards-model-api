@@ -39,6 +39,7 @@ import { manaPoolNodes } from "../symbols.js";
 import { opponentOf } from "../combat.js";
 import { fitCardWidth, fitCardWidthLines, fitFloor } from "../fit.js";
 import { touchUi } from "../touch.js";
+import { blockNumbers } from "../combat.js";
 
 /** The size class of every card on the seven board rows - sized from the
  * row's `--card-w` in `style.css`, not a fixed pixel width. */
@@ -161,6 +162,18 @@ function updatePermanentNode(el, card, app, onClick) {
   } else {
     const badge = el.querySelector(".held-count");
     if (badge) badge.remove();
+  }
+  // On a touch screen an attacker and its blockers carry the same number.
+  const number =
+    touchUi() && app.state.pending_decision?.kind === "declare_blockers"
+      ? blockNumbers(app.combatDraft)[card.id]
+      : undefined;
+  let tag = el.querySelector && el.querySelector(".block-number");
+  if (number) {
+    if (!tag) tag = el.appendChild(h("span", { class: "block-number" }));
+    setText(tag, String(number));
+  } else if (tag) {
+    tag.remove();
   }
   el.onclick = (event) => onClick(card, event);
 }

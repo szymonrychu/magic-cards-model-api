@@ -42,6 +42,13 @@ export function toggleAttacker(draft, cardId, defenderId) {
   return next;
 }
 
+/** Every candidate attacks the opponent, never a planeswalker. */
+export function attackAll(state) {
+  const [opponent] = defenders(state);
+  if (!opponent) return {};
+  return Object.fromEntries(attackCandidates(state).map((c) => [c.id, opponent.id]));
+}
+
 export function attackBody(draft) {
   return { attackers: Object.entries(draft).map(([card_id, defender]) => ({ card_id, defender })) };
 }
@@ -67,6 +74,17 @@ export function toggleBlock(draft, blockerId, attackerId) {
   if (next[blockerId] === attackerId) delete next[blockerId];
   else next[blockerId] = attackerId;
   return next;
+}
+
+/** `{cardId: number}` for a block draft: an attacker and its blockers share one. */
+export function blockNumbers(draft) {
+  const numbers = {};
+  const attackers = new Map();
+  for (const [blocker, attacker] of Object.entries(draft || {})) {
+    if (!attackers.has(attacker)) attackers.set(attacker, attackers.size + 1);
+    numbers[blocker] = numbers[attacker] = attackers.get(attacker);
+  }
+  return numbers;
 }
 
 export function blockBody(draft, you) {

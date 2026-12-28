@@ -1800,7 +1800,9 @@ function toggleBlock(card) {
   const app = store.get();
   if (card.controller === actingAs(app.state)) {
     store.set({ pendingBlocker: card.id });
-    return toast(`${card.name}: now click the attacker it blocks`);
+    // a touch screen says it in the combat line (`render/touch_shell.js`)
+    if (!touchUi()) toast(`${card.name}: now click the attacker it blocks`);
+    return;
   }
   if (!app.pendingBlocker) return;
   store.set({
@@ -2716,6 +2718,7 @@ async function main() {
     onToggleTappedToast: () => toggleStopFlag("tappedToast"),
     onYieldToggle,
     onAttackConfirm: confirmAttack,
+    onAttackAll: () => store.set({ combatDraft: C.attackAll(store.get().state) }),
     onAttackNone: declareNoAttackers,
     onBlockConfirm: confirmBlocks,
     onBlockNone: declareNoBlockers,

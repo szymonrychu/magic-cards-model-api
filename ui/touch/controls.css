@@ -8,6 +8,24 @@ input, select, textarea { font-size: 16px; } /* below 16px iOS zooms on focus */
 #rail-pass button { min-height: 44px; }
 #rail-pass button[data-testid="pass-until"] { background: transparent; }
 
+/* What to tap next while blocking. Under the top line, and taps go through it. */
+#combat-line {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--strip-h) + 4px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 33;
+  width: max-content;
+  max-width: calc(100vw - 144px);
+  padding: 4px 10px;
+  font-size: 13px;
+  text-align: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  pointer-events: none;
+}
+
 #more-toggle {
   position: fixed;
   top: calc(var(--safe-top) + var(--strip-h) + 4px);
@@ -39,6 +57,7 @@ input, select, textarea { font-size: 16px; } /* below 16px iOS zooms on focus */
 #more-list button { width: 100%; min-height: 44px; }
 #more-list .fullscreen-toggle::after { content: "Fullscreen"; margin-left: 8px; }
 /* A replay hides the top line these came from. */
+#game.replaying #combat-line,
 #game.replaying #more-toggle,
 #game.replaying #more-list { display: none; }
 

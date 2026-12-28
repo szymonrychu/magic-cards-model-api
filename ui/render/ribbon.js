@@ -192,7 +192,7 @@ function renderPregame(state, app, handlers) {
 // same as any other combat, and `#priority-box`/`#rail-pass` swap their
 // ordinary Pass verb for one that submits that draft instead
 // (`combatConfirmButton` below).
-function combatConfirmKind(app) {
+export function combatConfirmKind(app) {
   const state = app.state;
   const pending = state && state.pending_decision;
   if (!pending || !decisionIsMine(state, pending)) return null;
@@ -1151,6 +1151,9 @@ export function renderRailPass(el, app, handlers) {
   const state = app.state;
   const combatKind = combatConfirmKind(app);
   if (combatKind) {
+    if (combatKind === "declare_attackers" && touchUi()) {
+      el.appendChild(h("button", { type: "button", dataset: { testid: "attack-all" }, onClick: handlers.onAttackAll }, "All"));
+    }
     el.appendChild(combatConfirmButton(combatKind, app, handlers));
     el.hidden = false;
     return;
