@@ -962,6 +962,8 @@ class PostgresRepository:
                     games.c.created_at,
                     games.c.archived_at,
                     games.c.ai_players,
+                    games.c.owner_user_id,
+                    games.c.decklists,
                 ).where(games.c.id == game_id)
             ).first()
         if row is None:
@@ -981,6 +983,8 @@ class PostgresRepository:
             deleted_at=_utc_isoformat(row.archived_at),
             unloadable=unloadable,
             ai_players=frozenset(row.ai_players or []),
+            owner_user_id=row.owner_user_id,
+            decklists=dict(row.decklists or {}),
         )
 
     def ids(self) -> list[str]:

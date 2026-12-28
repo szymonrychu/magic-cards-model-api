@@ -65,7 +65,7 @@ import zlib
 from bisect import bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
@@ -162,6 +162,10 @@ class ArchivedGame:
     may already be soft-deleted by the time the call lands, and `ai_players`
     itself (unlike this field) answers `set()` for an archived game, same as
     every other plain accessor built on the live rows."""
+    owner_user_id: str | None = None
+    decklists: dict[str, str] = field(default_factory=dict)
+    """username -> decklist text; here, like `owner_user_id`, so a read of an
+    ended game (`sim/games.py`) still has it."""
 
 
 @dataclass(frozen=True)
@@ -1496,6 +1500,8 @@ class InMemoryRepository:
                     created_at=self._created_at.get(game_id),
                     deleted_at=datetime.now(UTC).isoformat(),
                     ai_players=frozenset(self._ai_players.get(game_id, set())),
+                    owner_user_id=self._owner_user_id.get(game_id),
+                    decklists=dict(self._decklists.get(game_id, {})),
                 )
             self._seats.pop(game_id, None)
             self._advisors.pop(game_id, None)
@@ -1545,6 +1551,8 @@ class InMemoryRepository:
                 deleted_at=None,
                 unloadable=unloadable,
                 ai_players=frozenset(self._ai_players.get(game_id, set())),
+                owner_user_id=self._owner_user_id.get(game_id),
+                decklists=dict(self._decklists.get(game_id, {})),
             )
 
     def _append_record_locked(self, game_id: str, payload: dict[str, Any]) -> int:
@@ -1676,11 +1684,12 @@ class InMemoryRepository:
 
     def ids_since(self, since: str | None) -> list[str]:
         with self._lock:
-            candidates = set(self._games) | set(self._archived)
+            # `delete` pops `_created_at`; the archived row keeps the stamp.
+            created = {gid: ended.created_at for gid, ended in self._archived.items()}
+            created.update(self._created_at)
             matching = [
                 game_id
-                for game_id in candidates
-                if since is None
-                or ((created := self._created_at.get(game_id)) is not None and created >= since)
+                for game_id in set(self._games) | set(self._archived)
+                if since is None or ((stamp := created.get(game_id)) is not None and stamp >= since)
             ]
-            return sorted(matching, key=lambda game_id: self._created_at.get(game_id) or "")
+            return sorted(matching, key=lambda game_id: created.get(game_id) or "")

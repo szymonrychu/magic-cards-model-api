@@ -670,8 +670,9 @@ prediction would be a judgement dressed as arithmetic.
 ## Chat simulation MCP (`/sim/mcp`)
 
 A bearer-protected MCP endpoint (streamable HTTP, stateless) for chat agents that want to study
-a position: build a sandbox board from a spec and drive the real engine through it. It is a
-sandbox only, never a live game: each sandbox runs in its own worker process with a stripped
+a position: build a sandbox board from a spec and drive the real engine through it. Apart
+from the `play_*` tools, which read finished play-magic games (every seat's hands, plans and
+advice; seat uids redacted; never a running game), it is a sandbox only: each sandbox runs in its own worker process with a stripped
 environment, no database and a memory cap.
 
 - Auth: `Authorization: Bearer <MTG_SIM_TOKEN>`. Unset token answers 503 (disabled), a wrong or
@@ -680,7 +681,7 @@ environment, no database and a memory cap.
 - Tools: `sim_card_lookup`, `sim_new`, `sim_state`, `sim_legal_actions`, `sim_act`, `sim_snapshot`, `sim_restore`,
   `sim_run_script`, `sim_import_mtgo_log`, `sim_review_mtgo_log`, `sim_end`, `sim_match_claude_start`, `sim_match_claude_status`,
   `sim_match_claude_wait`, `sim_match_claude_cancel`, `sim_match_log`, `sim_match_claude_export`,
-  `sim_match_claude_list`; and,
+  `sim_match_claude_list`, `play_game_list`, `play_game_log`, `play_problem_list`; and,
   only when `MTG_SIM_BASELINE_ENABLED` is set, `sim_play_new`, `sim_match`, `sim_match_status`.
   The engine baseline AI is off as an opponent by default: with the flag unset those three tools
   are not registered and `BatchManager.start` / `SandboxManager.new(mode="play")` refuse with a

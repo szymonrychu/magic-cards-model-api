@@ -7,6 +7,9 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-28 the `/sim/mcp` `play_*` tools (`sim/games.py`) read finished games only,
+  behind `_post_game`, the review's own gate. They redact every 32+ hex run besides the
+  archived seat uids and admin key: an ended game no longer answers `advisor_uids`.
 - 2026-12-28 log rows are public to the opponent unless `visibility` says
   otherwise: `script_staged` leaked a whole play until it joined
   `SCRIPT_RUN_ACTIONS`. Put a new seat-private action there, and keep uids out
