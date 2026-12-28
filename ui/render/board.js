@@ -38,6 +38,7 @@ import { targetSlotIndex } from "../actions.js";
 import { manaPoolNodes } from "../symbols.js";
 import { opponentOf } from "../combat.js";
 import { fitCardWidth, fitFloor } from "../fit.js";
+import { touchUi } from "../touch.js";
 
 /** The size class of every card on the seven board rows - sized from the
  * row's `--card-w` in `style.css`, not a fixed pixel width. */
@@ -227,32 +228,40 @@ export function fitBoardRow(row, reserveY, floor) {
  * card row's padding, borders and reserved caption (`fitted`, row to
  * `reserveY`) are taken off, split across the card rows - so on a window too
  * short for seven 44px-wide cards (a phone in landscape) the floor drops and
- * every row still fits rather than the board scrolling. A board with no
- * layout box yet is left alone and the rows keep the 44px default. */
+ * every row still fits rather than the board scrolling. A row that floats
+ * (`position: absolute`) takes no room, and one that does not grow (a strip)
+ * is a fixed height rather than a card row (`touch/board.css` has both). A
+ * board with no layout box yet is left alone and the rows keep the 44px
+ * default. */
 export function fitBoardFloor(board, fitted) {
   if (!board || !board.clientHeight) return undefined;
   const reserves = new Map(fitted);
-  const style = typeof getComputedStyle === "function" ? getComputedStyle(board) : null;
-  const kids = [...(board.children || [])].filter((kid) => !kid.hidden);
+  const styleOf = (el) => (typeof getComputedStyle === "function" ? getComputedStyle(el) : null);
+  const style = styleOf(board);
+  const kids = [...(board.children || [])].filter((kid) => !kid.hidden && styleOf(kid)?.position !== "absolute");
   let height =
     board.clientHeight -
     pixels(style, "paddingTop") -
     pixels(style, "paddingBottom") -
     pixels(style, "rowGap") * Math.max(0, kids.length - 1);
-  let rows = 0;
+  const shares = [];
   for (const kid of kids) {
-    if (!reserves.has(kid)) {
+    const own = reserves.has(kid) ? styleOf(kid) : null;
+    if (!reserves.has(kid) || own?.flexGrow === "0") {
       height -= kid.offsetHeight || 0;
       continue;
     }
-    const own = typeof getComputedStyle === "function" ? getComputedStyle(kid) : null;
-    rows += 1;
+    shares.push(parseFloat(own?.flexGrow) || 1);
     height -=
       Math.max(0, (kid.offsetHeight || 0) - (kid.clientHeight || 0)) +
       pixels(own, "paddingTop") +
       pixels(own, "paddingBottom") +
       reserves.get(kid);
   }
+  // A touch screen's rows are far from equal (the hand takes twice a land
+  // row), so there the smallest share sets the floor.
+  const rows =
+    touchUi() && shares.length ? shares.reduce((sum, share) => sum + share, 0) / Math.min(...shares) : shares.length;
   const floor = fitFloor({ height, rows });
   if (board.style && typeof board.style.setProperty === "function") {
     board.style.setProperty("--card-floor", `${floor}px`);
@@ -553,8 +562,15 @@ function patchBadge(el, app, player, side, rows, handlers) {
   el.title = player.username;
   setText(parts.life, String(player.life));
   parts.life.classList.toggle("low", player.life <= LOW_LIFE);
-  setText(parts.hand, `hand ${player.hand_count}`);
-  setText(parts.library, `library ${player.library_count}`);
+  // A touch screen shows a symbol (`touch/board.css`) and the number; the
+  // words move to the label.
+  const touch = touchUi();
+  const setCount = (node, what, count) => {
+    setText(node, touch ? String(count) : `${what} ${count}`);
+    if (touch) node.setAttribute("aria-label", `${what} ${count}`);
+  };
+  setCount(parts.hand, "hand", player.hand_count);
+  setCount(parts.library, "library", player.library_count);
 
   const top = knownLibraryTop(app.state, player.username);
   if (top) {
@@ -582,7 +598,7 @@ function patchBadge(el, app, player, side, rows, handlers) {
     const row = rows.find((r) => r.side === side && r.zone === zone);
     const count = row ? row.cards.length : 0;
     const button = parts.zones[zone];
-    setText(button, `${zone} ${count}`);
+    setCount(button, zone, count);
     button.setAttribute("title", `${player.username}'s ${zone}: ${count} card${count === 1 ? "" : "s"}`);
     button.onclick = (event) => {
       if (event && typeof event.stopPropagation === "function") event.stopPropagation();
@@ -685,12 +701,15 @@ export function mountBoard(root, store, handlers) {
     // is shown to it and is its to play from, through the same click a card
     // in its own hand gets (the api takes the action as theirs).
     const controlled = controlledHand(state, opp.username);
+    const items = controlled.length ? [] : opponentHandItems(state, opp);
+    // On a phone an opponent hand with nothing to read or tap is only a strip.
+    if (touchUi()) els.oppHand.classList.toggle("has-known", controlled.length > 0 || items.some((item) => item.card));
     if (controlled.length) {
       patchCards(els.oppHand, controlled, app, FIT, handlers.onHandCard);
     } else {
       patchChildren(
         els.oppHand,
-        opponentHandItems(state, opp),
+        items,
         (item) => item.key,
         (item) => (item.card ? cardNode(item.card, FIT, {}) : cardBackNode()),
         (el, item) => {

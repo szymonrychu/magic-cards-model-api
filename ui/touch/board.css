@@ -1,1 +1,138 @@
 /* Touch screens: the board. */
+
+/* Every touch screen: symbols for the counts (`render/board.js`'s
+   `patchBadge` writes only the number), readable text, zone buttons a finger
+   can hit and a strong ring in the seat colour around the active player. */
+.player-badge,
+.player-badge .known-top,
+.player-badge .zone-count { font-size: 12px; line-height: 14px; }
+.player-badge .zone-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 32px;
+  padding: 0 3px;
+}
+.player-badge .count { display: inline-flex; align-items: center; gap: 3px; }
+.player-badge .count::before,
+.player-badge .zone-count::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  -webkit-mask: var(--symbol) center / contain no-repeat;
+  mask: var(--symbol) center / contain no-repeat;
+}
+/* two fanned cards */
+.player-badge .count-hand {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 4l6-2 1 3v9l-3 1zM9 2h6v12H9z'/%3E%3C/svg%3E");
+}
+/* a stack of cards */
+.player-badge .count-library {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 1h9v10H2zM12 3h2v11H5v-2h7z'/%3E%3C/svg%3E");
+}
+/* a headstone */
+.player-badge .zone-graveyard {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 13V6a5 5 0 0 1 10 0v7h2v2H1v-2z'/%3E%3C/svg%3E");
+}
+/* a way out */
+.player-badge .zone-exile {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 1h8v3H4v8h5v3H1zM10 3l6 5-6 5v-3H6V6h4z'/%3E%3C/svg%3E");
+}
+/* a crown */
+.player-badge .zone-command {
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 4l4 3 3-5 3 5 4-3-2 10H3z'/%3E%3C/svg%3E");
+}
+.player-badge { position: relative; }
+.player-badge.active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--you);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.player-badge.opp.active::after { border-color: var(--opp); }
+
+/* A phone held sideways: the height goes to the cards that are read and
+   tapped. */
+@media (max-height: 560px) and (orientation: landscape) {
+  /* The opponent's hand is a strip of cropped backs, unless a card in it is
+     known or theirs to play for this seat. */
+  #mtg-board > #opp-hand { flex: 1 1 0; }
+  #mtg-board > #opp-hand:not(.has-known) {
+    flex: 0 0 14px;
+    min-height: 0;
+    padding-block: 0;
+    overflow: hidden;
+  }
+  #opp-battlefield, #my-battlefield { flex: 1.2 1 0; }
+  #my-hand { flex: 2 1 0; }
+
+  /* The stack takes no row: it floats between the two battlefields, and is
+     gone when empty. Only its cards take a touch, so the cards around them
+     stay in reach. */
+  #mtg-board { position: relative; }
+  #mtg-board > #stack-row {
+    position: absolute;
+    top: 37%;
+    left: 30%;
+    width: 40%;
+    height: 112px;
+    min-height: 0;
+    z-index: 10;
+    transform: translateY(-50%);
+    justify-content: safe center;
+    background: none;
+    border: 0;
+    pointer-events: none;
+  }
+  #mtg-board > #stack-row:empty { display: none; }
+  #mtg-board > #stack-row { padding-left: var(--row-pad); }
+  #stack-row::before { content: none; }
+  #stack-row > .stack-object { pointer-events: auto; }
+
+  /* The player box, two lines beside the three zones, which are as tall as the
+     row: name and life, then the counts and any floating mana. A third line
+     does not fit above a notched phone's home indicator. */
+  .player-badge {
+    --badge-w: 272px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "head head zones" "counts pool zones";
+    grid-template-rows: repeat(2, minmax(min-content, 1fr));
+    gap: 0 4px;
+    padding: 0 4px;
+  }
+  /* Wider with a known library top, so that most card names fit whole, and
+     with floating mana, so that it stands beside the counts. */
+  .player-badge:has(.known-top),
+  .player-badge:has(.pool:not(.empty)) { --badge-w: 360px; }
+  .player-badge .badge-head { grid-area: head; }
+  .player-badge .badge-counts { grid-area: counts; flex-wrap: nowrap; min-width: 0; }
+  .player-badge .count { flex: 0 0 auto; }
+  .player-badge .known-top {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-block: 0;
+    line-height: 12px;
+  }
+  .player-badge .badge-pool { grid-area: pool; max-width: 140px; overflow-x: auto; }
+  .player-badge .pool { flex-wrap: nowrap; }
+  .player-badge .pool img { width: 12px; height: 12px; }
+  .player-badge .pool.empty { display: none; }
+  .player-badge .badge-zones { grid-area: zones; flex-wrap: nowrap; align-self: stretch; }
+  .player-badge .zone-count { min-height: 0; }
+  .player-badge > .held-count {
+    grid-area: head;
+    justify-self: center;
+    align-self: start;
+    line-height: 12px;
+    padding-block: 0;
+  }
+}
