@@ -26,7 +26,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from magic_cards_model.machines import Step
 from magic_cards_model.machines.decisions import Answer, DecisionKind, NamedManaAbility
@@ -6135,14 +6135,17 @@ if _ui_dir.is_dir():
     def bare_game_path_no_slash(game_id: str) -> RedirectResponse:
         return RedirectResponse(url=f"/{game_id}/", status_code=307)
 
+    ui_files = _UiFiles(directory=_ui_dir, html=True)
+
     @app.get("/{game_id:game_id}/{rest:path}", include_in_schema=False)
-    def bare_game_path(game_id: str, rest: str = "") -> Response:
+    def bare_game_path(request: Request, game_id: str, rest: str = "") -> Response:
         safe_rest = _safe_ui_rest(rest)
         if safe_rest:
             candidate = (_ui_dir / safe_rest).resolve()
             if candidate.is_file():
-                return FileResponse(candidate, headers=_REVALIDATE)
-        return FileResponse(_ui_dir / "index.html", headers=_REVALIDATE)
+                return ui_files.file_response(candidate, candidate.stat(), request.scope)
+        index = _ui_dir / "index.html"
+        return ui_files.file_response(index, index.stat(), request.scope)
 
     # `/g/<uuid>/` - T4's original address - is kept working, but only as a
     # redirect to the now-canonical bare form above: it is live, tested, and
@@ -6169,7 +6172,7 @@ if _ui_dir.is_dir():
         target = f"/{game_id}/{safe_rest}" if safe_rest else f"/{game_id}/"
         return RedirectResponse(url=target, status_code=307)
 
-    app.mount("/", _UiFiles(directory=_ui_dir, html=True), name="play-ui")
+    app.mount("/", ui_files, name="play-ui")
 elif _frontend is not None:
     app.mount("/", StaticFiles(directory=_frontend, html=True), name="frontend-root")
 else:
