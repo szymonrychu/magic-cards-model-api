@@ -78,7 +78,8 @@ spec:
     weekly: {{ $.Values.sessionSeats.agent.weekly }}
 {{- end }}
 ---
-# the API reads its pool tokens over the Kubernetes API, and nothing else there
+# the API reads its pool tokens, and how full the seat and buddy pools are, over the
+# Kubernetes API, and nothing else there
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -91,6 +92,14 @@ rules:
     resources: ["secrets"]
     resourceNames:
       {{- toYaml $tokens | nindent 6 }}
+    verbs: ["get"]
+  - apiGroups: ["any-agents.io"]
+    resources: ["sessionpools"]
+    resourceNames:
+      - play-magic-buddy
+      {{- range .seats }}
+      - play-magic-{{ .model }}-{{ .effort }}
+      {{- end }}
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

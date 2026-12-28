@@ -10547,6 +10547,83 @@
         "title": "PendingDecisionView",
         "type": "object"
       },
+      "Places": {
+        "properties": {
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "places": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Places"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "no_buddy",
+                  "weekly_limit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets At"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn"
+          }
+        },
+        "title": "Places",
+        "type": "object"
+      },
       "PlayLandRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20799,6 +20876,62 @@
           }
         },
         "summary": "Game Seats",
+        "tags": [
+          "lobby"
+        ]
+      }
+    },
+    "/api/lobby/places": {
+      "get": {
+        "description": "Whether a game with an AI seat (none with `seats=0`) and with a buddy, if `buddy`,\ncan start now, and if not, why and about how long it takes. Claims nothing.",
+        "operationId": "free_places_api_lobby_places_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "buddy",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Buddy",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seats",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1,
+              "minimum": 0,
+              "title": "Seats",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Places"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Free Places",
         "tags": [
           "lobby"
         ]

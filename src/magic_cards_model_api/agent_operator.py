@@ -29,6 +29,21 @@ def secret_token_reader(namespace: str) -> Callable[[str], str]:
     return read
 
 
+def pool_reader(namespace: str) -> Callable[[str], dict[str, Any]]:
+    def read(pool: str) -> dict[str, Any]:
+        from kubernetes import client, config
+
+        configuration = client.Configuration()
+        config.load_incluster_config(client_configuration=configuration)
+        configuration.retries = False  # urllib3's retries would make the timeout four times as long
+        with client.ApiClient(configuration) as api:
+            return client.CustomObjectsApi(api).get_namespaced_custom_object(
+                "any-agents.io", "v1alpha1", namespace, "sessionpools", pool, _request_timeout=5
+            )
+
+    return read
+
+
 class OperatorClient:
     def __init__(
         self,
