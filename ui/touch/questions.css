@@ -1,1 +1,47 @@
 /* Touch screens: card view and questions. */
+
+/* The card view (`showPopover`): the tapped card large in the middle, its
+   actions below it upright and beside it sideways. The shadow dims the board,
+   and a tap on it only closes the view. */
+.popover.card-view {
+  z-index: 57; /* above the rail (56), below `.modal` (60) */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 16px - var(--safe-left) - var(--safe-right)));
+  max-width: none;
+  max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+  padding: 8px;
+  box-shadow: 0 0 0 100vmax rgba(4, 6, 10, 0.72);
+}
+.popover.card-view:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+.card-view-card {
+  flex: none;
+  align-self: center;
+  width: min(100%, calc(55dvh * 63 / 88));
+  aspect-ratio: 63 / 88;
+}
+.popover.card-view button.option {
+  flex: none;
+  min-height: 48px;
+  font-size: 16px;
+  text-align: center;
+  border-color: var(--line-bright);
+  background: var(--bg-sunken);
+}
+.popover.card-view .option .hint { font-size: 13px; }
+@media (orientation: landscape) {
+  .popover.card-view { width: max-content; }
+  .popover.card-view:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 240px;
+    column-gap: 8px;
+  }
+  .popover.card-view > * { grid-column: 2; }
+  .popover.card-view > .card-view-card {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    width: min(360px, calc((100dvh - 34px - var(--safe-top) - var(--safe-bottom)) * 63 / 88));
+  }
+}
