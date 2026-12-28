@@ -31,6 +31,43 @@ export function buddyControlState({ ai }) {
   return { toggleDisabled: Boolean(ai) };
 }
 
+/** What the wait popup says for `places` (`GET /api/lobby/places`, also the
+ * `detail` of a refused start): `{text, detail, main, second}`, where a button
+ * is `{label, action}` or `null`. `waiting` is true once "Wait for a buddy"
+ * was chosen, which swaps that button for the time it takes. */
+export function waitPopupModel(places, waiting = false) {
+  const view = { text: "", detail: "", main: null, second: null };
+  const { reason, minutes, turn, running, resets_at: resetsAt } = places;
+  const until =
+    minutes === null || minutes === undefined
+      ? "No time can be given."
+      : `${minutes > 60 ? "More than an hour" : `About ${minutes} minutes`} until the next one is free.`;
+  if (reason === "full") {
+    view.text = `All places are taken. ${until}`;
+    if (running !== null && running !== undefined) {
+      const next = turn === null || turn === undefined ? "" : `, the next to end is in turn ${turn}`;
+      view.detail = `${running} of ${places.places} games running${next}.`;
+    }
+  } else if (reason === "no_buddy") {
+    view.text = "All buddies are taken.";
+    view.main = { label: "Start without a buddy", action: "start_without_buddy" };
+    if (waiting) view.detail = until;
+    else view.second = { label: "Wait for a buddy", action: "wait" };
+  } else if (reason === "weekly_limit") {
+    view.text = "The AI has used its weekly budget.";
+    if (resetsAt) {
+      const date = new Date(resetsAt);
+      const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      view.text += ` New games are possible again on ${day}, ${time}.`;
+    }
+  } else {
+    view.text = "A place is free.";
+    view.main = { label: "Start", action: "start" };
+  }
+  return view;
+}
+
 /** The first 8 hex chars of a `game_id` (a bare `uuid4().hex`, `app.py`'s
  * own docstring) - the same prefix a human already sees in server logs and
  * a game's own URL, so it is a stable, at-a-glance way to tell two rows

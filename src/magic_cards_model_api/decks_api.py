@@ -34,11 +34,11 @@ import os
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from magic_cards_model.models import Match
 from pydantic import BaseModel, Field, model_validator
 
-from . import ai_pregame, ai_seat, audit, game_access, lobby, oidc, session_seats
+from . import ai_pregame, ai_seat, audit, game_access, lobby, oidc, places, session_seats
 from .agent_settings import AgentSettings, Effort
 from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
@@ -208,6 +208,17 @@ def boot_decklist_game(
     return game_id, {name: uid for uid, name in uids.items()}, match
 
 
+@router.get("/places", response_model=places.Places)
+def free_places(buddy: bool = False, seats: int = Query(1, ge=0, le=1)) -> places.Places:
+    """Whether a game with an AI seat (none with `seats=0`) and with a buddy, if `buddy`,
+    can start now, and if not, why and about how long it takes. Claims nothing."""
+    if ai_seat.ai_seat_mode() != session_seats.MECHANISM:
+        return places.Places()
+    pool = next(iter(session_seats.pools_from_env(os.environ).values()))
+    with places.hold([pool] * seats, int(buddy), keep=False) as answer:
+        return answer
+
+
 @router.post("/games", response_model=NewUiGameResponse, response_model_exclude_unset=True)
 def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any]:
     """Boot a new game from two decklists, right now, from an HTTP body -
@@ -280,7 +291,27 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
         for player in req.players
         if player.buddy
     }
+    wanted: list[str] = []
+    buddies = 0
+    if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
+        wanted = [pools[(agent.model, agent.effort)] for agent in agents.values()]
+        buddies = len(advisors)
+    # The claimed places are held until the seats below have their own, or the start failed.
+    with places.hold(wanted, buddies) as answer:
+        if answer.reason:
+            raise HTTPException(status_code=409, detail=answer.model_dump())
+        owner = user.sub if user is not None else None
+        return _boot_and_start(req, owner, agents, advisors, support_warnings)
 
+
+def _boot_and_start(
+    req: NewUiGame,
+    owner_user_id: str | None,
+    agents: dict[str, AgentSettings],
+    advisors: dict[str, Advisor],
+    support_warnings: dict[str, Any],
+) -> dict[str, Any]:
+    """Create the game in a lobby slot and start its AI seats and buddies."""
     # M8: reserve-then-create, never create-then-reserve. `reserve_slot`
     # claims one of `max_live_games()` slots atomically - counting live ui
     # games and every other outstanding reservation - before any of the
@@ -304,7 +335,7 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
         game_id, seat_uids, _match = boot_decklist_game(
             [(player.username, player.decklist_text, player.ai) for player in req.players],
             seed=req.seed,
-            owner_user_id=user.sub if user is not None else None,
+            owner_user_id=owner_user_id,
             agents=agents,
         )
         if advisors:

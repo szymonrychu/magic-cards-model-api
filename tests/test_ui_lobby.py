@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from ui_node import requires_node, run_module
 
 pytestmark = requires_node
@@ -1761,3 +1762,152 @@ def test_a_live_row_never_schedules_a_recording_repoll() -> None:
         saved=SAVED,
     )
     assert result["scheduled"] == 0
+
+
+# ---------------------------------------------------------------------------
+# The wait popup: why a game cannot start, and the way on
+# ---------------------------------------------------------------------------
+
+
+def _places(reason: str | None, **more: Any) -> dict[str, Any]:
+    empty = {"running": None, "places": None, "turn": None, "minutes": None, "resets_at": None}
+    return {"reason": reason, **empty, **more}
+
+
+_FULL = "All places are taken. "
+
+
+@pytest.mark.parametrize(
+    ("places", "text", "detail", "buttons"),
+    [
+        (
+            _places("full", running=8, places=8, turn=7, minutes=25),
+            _FULL + "About 25 minutes until the next one is free.",
+            "8 of 8 games running, the next to end is in turn 7.",
+            [],
+        ),
+        (
+            _places("full", running=8, places=8, turn=2, minutes=65),
+            _FULL + "More than an hour until the next one is free.",
+            "8 of 8 games running, the next to end is in turn 2.",
+            [],
+        ),
+        (
+            _places("full", running=8, places=8),
+            _FULL + "No time can be given.",
+            "8 of 8 games running.",
+            [],
+        ),
+        (
+            _places("no_buddy", running=4, places=4, minutes=10),
+            "All buddies are taken.",
+            "",
+            ["Start without a buddy", "Wait for a buddy"],
+        ),
+        (
+            _places("weekly_limit", resets_at="2027-01-02T12:00:00Z"),
+            "The AI has used its weekly budget. New games are possible again on 2 January, 12:00.",
+            "",
+            [],
+        ),
+        (_places("weekly_limit"), "The AI has used its weekly budget.", "", []),
+        (_places(None, running=7, places=8), "A place is free.", "", ["Start"]),
+    ],
+)
+def test_wait_popup_model(
+    places: dict[str, Any],
+    text: str,
+    detail: str,
+    buttons: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TZ", "UTC")  # the date is shown in the browser's own time
+    view = run_module("lobby_model.js", "m.waitPopupModel(places)", places=places)
+    assert (view["text"], view["detail"]) == (text, detail)
+    assert [b["label"] for b in (view["main"], view["second"]) if b] == buttons
+
+
+# A refused first start, one poll (its 15 s cut short), then a press of the main button.
+WAIT_FLOW = """
+async function waitFlow(o) {
+  const form = lobbyForm(o);
+  const popup = field("wait-popup", "", "div");
+  popup.hidden = true;
+  const text = field("wait-text", "", "p");
+  field("wait-detail", "", "p");
+  const main = field("wait-main", "", "button");
+  field("wait-second", "", "button");
+  field("wait-close", "", "button");
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => realTimeout(fn, ms === 15000 ? 100 : ms);
+  const posted = [];
+  const asked = [];
+  globalThis.fetch = async (path, opts) => {
+    const method = (opts && opts.method) || "GET";
+    const ok = (payload) => ({ ok: true, status: 200, json: async () => payload });
+    if (method === "POST" && path === "/api/lobby/games") {
+      posted.push(JSON.parse(opts.body).players);
+      if (posted.length === 1) {
+        return { ok: false, status: 409, json: async () => ({ detail: o.refusal }) };
+      }
+      return ok({ game_id: "g1", seat_uids: { you: "u1", claude: "u2" } });
+    }
+    if (path.startsWith("/api/lobby/places")) {
+      asked.push(path);
+      return ok(o.polled);
+    }
+    if (path === "/api/decks/validate") return ok({ valid: true, errors: [], warnings: [] });
+    if (path.startsWith("/api/decks")) return ok({ decks: [] });
+    return ok({ games: [] });
+  };
+  const store = { get: () => ({}), set: () => {}, subscribe: () => () => {} };
+  const started = [];
+  m.mountLobby(document, store, { startGame: (t) => started.push(t) });
+  await tick(20);
+  form.start.listeners.click();
+  await tick(30);
+  const refused = { open: !popup.hidden, text: text.textContent, button: main.textContent };
+  await tick(150);
+  const polled = { text: text.textContent, button: main.textContent };
+  main.onclick();
+  await tick(200);
+  return {
+    refused,
+    polled,
+    posted,
+    asked,
+    started: started.length,
+    open: !popup.hidden,
+    error: document.querySelector("#start-error").textContent,
+  };
+}
+"""
+
+
+def _wait_flow(opts: dict[str, Any]) -> dict[str, Any]:
+    script = FAKE_DOM + LOBBY_FORM + WAIT_FLOW + "waitFlow(opts)"
+    return run_module("render/lobby.js", script, opts=opts)
+
+
+def test_a_refused_start_waits_for_a_place_and_starts_the_same_players() -> None:
+    result = _wait_flow(
+        {"buddy": True, "refusal": _places("full", minutes=25), "polled": _places(None)}
+    )
+    assert result["refused"]["open"] is True
+    assert result["refused"]["text"].startswith("All places are taken.")
+    assert result["polled"] == {"text": "A place is free.", "button": "Start"}
+    first, second = result["posted"]
+    assert first == second
+    assert (result["started"], result["open"], result["error"]) == (1, False, "")
+    # One question only: starting stops the polling.
+    assert result["asked"] == ["/api/lobby/places?buddy=true"]
+
+
+def test_start_without_a_buddy_sends_the_same_decks_without_one() -> None:
+    refusal = _places("no_buddy", running=4, places=4)
+    result = _wait_flow({"buddy": True, "refusal": refusal, "polled": refusal})
+    assert result["refused"]["button"] == "Start without a buddy"
+    first, second = result["posted"]
+    assert first[0].pop("buddy") is True
+    assert first == second
+    assert result["started"] == 1

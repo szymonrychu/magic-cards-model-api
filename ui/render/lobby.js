@@ -51,6 +51,7 @@ import {
   shortGameId,
   relativeTime,
   rowTimestamp,
+  waitPopupModel,
 } from "../lobby_model.js";
 import { apiBase, lobbyBase } from "../config.js";
 
@@ -235,7 +236,93 @@ export function renderValidation(out, result) {
   out.innerHTML = lines.join("") + renderSupportWarnings(result.support_warnings);
 }
 
-async function startGame(root, handlers) {
+/** How often an open wait popup asks whether a place is free. */
+export const PLACES_POLL_MS = 15000;
+
+let placesPollTimer = null;
+/** Bumped on every open and close, so a late answer for an old popup is dropped. */
+let waitGeneration = 0;
+
+function closeWaitPopup(root) {
+  waitGeneration += 1;
+  clearTimeout(placesPollTimer);
+  const popup = $(root, "#wait-popup");
+  if (popup) popup.hidden = true;
+}
+
+/** Say why the start was refused and keep asking until closed or started.
+ * `noBuddy` keeps an earlier "Start without a buddy", `waiting` an earlier
+ * "Wait for a buddy". The form is not touched. */
+function openWaitPopup(root, handlers, refused, noBuddy, waiting) {
+  closeWaitPopup(root);
+  const generation = waitGeneration;
+  const buddy = !noBuddy && seatWantsBuddy(root, "you");
+  let places = refused;
+  const restart = (withoutBuddy) => {
+    closeWaitPopup(root);
+    startGame(root, handlers, withoutBuddy, waiting).catch((e) => {
+      const err = $(root, "#start-error");
+      if (err) err.textContent = e.message;
+    });
+  };
+  const actions = {
+    start: () => restart(noBuddy),
+    start_without_buddy: () => restart(true),
+    wait: () => {
+      waiting = true;
+      render();
+    },
+  };
+  const render = () => {
+    const view = waitPopupModel(places, waiting);
+    $(root, "#wait-text").textContent = view.text;
+    $(root, "#wait-detail").textContent = view.detail;
+    for (const [sel, button] of [["#wait-main", view.main], ["#wait-second", view.second]]) {
+      const el = $(root, sel);
+      el.hidden = !button;
+      el.textContent = button ? button.label : "";
+      el.onclick = button ? actions[button.action] : null;
+    }
+  };
+  const poll = () => {
+    placesPollTimer = setTimeout(async () => {
+      try {
+        const answer = await api("GET", `${lobbyBase()}/places${buddy ? "?buddy=true" : ""}`);
+        if (generation !== waitGeneration) return;
+        places = answer;
+        render();
+      } catch (e) {
+        console.error(`could not ask for a free place: ${e.message}`);
+        if (generation !== waitGeneration) return;
+      }
+      poll();
+    }, PLACES_POLL_MS);
+    // Node only, as for the recording re-poll below.
+    if (typeof placesPollTimer.unref === "function") placesPollTimer.unref();
+  };
+  $(root, "#wait-close").onclick = () => closeWaitPopup(root);
+  render();
+  $(root, "#wait-popup").hidden = false;
+  const close = $(root, "#wait-close");
+  if (typeof close.focus === "function") close.focus();
+  poll();
+}
+
+/** A second click while a start is under way is ignored: its refusal would
+ * open the popup, and keep polling, behind the game the first one opened. */
+let startInFlight = false;
+
+async function startGame(root, handlers, noBuddy = false, waiting = false) {
+  if (startInFlight) return;
+  startInFlight = true;
+  try {
+    await createGame(root, handlers, noBuddy, waiting);
+  } finally {
+    startInFlight = false;
+  }
+}
+
+async function createGame(root, handlers, noBuddy, waiting) {
   const err = $(root, "#start-error");
   if (err) err.textContent = "";
   const youText = $(root, "#you-text").value;
@@ -246,7 +333,7 @@ async function startGame(root, handlers) {
     if (err) err.textContent = "the two players need different names";
     return;
   }
-  const buddy = seatWantsBuddy(root, "you");
+  const buddy = !noBuddy && seatWantsBuddy(root, "you");
   // Both at once: the two validations are independent, write to different
   // panels, and each can still cost a round trip per uncached card.
   const [youResult, aiResult] = await Promise.all([
@@ -280,7 +367,12 @@ async function startGame(root, handlers) {
   try {
     created = await api("POST", `${lobbyBase()}/games`, body);
   } catch (e) {
-    if (err) err.textContent = e.message;
+    // The other 409s (the live-game cap) carry a plain sentence.
+    if (e.status === 409 && e.detail && e.detail.reason) {
+      openWaitPopup(root, handlers, e.detail, noBuddy, waiting);
+    } else if (err) {
+      err.textContent = e.message;
+    }
     return;
   }
   const uid = created.seat_uids[youName];
@@ -715,6 +807,19 @@ export function mountLobby(root, store, handlers) {
       });
     });
   }
+  // Capturing and stopped here, as `zone_viewer.js` does, so `app.js`'s own
+  // Escape does not also fire.
+  (root.ownerDocument || root).addEventListener?.(
+    "keydown",
+    (event) => {
+      const popup = $(root, "#wait-popup");
+      if (event.key !== "Escape" || !popup || popup.hidden) return;
+      closeWaitPopup(root);
+      event.preventDefault?.();
+      event.stopImmediatePropagation?.();
+    },
+    true
+  );
   refreshGames(root, handlers).catch((e) => console.error(e));
   return { refresh: () => refreshGames(root, handlers) };
 }
