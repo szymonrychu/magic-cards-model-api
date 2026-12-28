@@ -117,12 +117,25 @@ def test_concede_needs_two_taps(touch_page: TouchPage) -> None:  # noqa: F811
         time.sleep(0.05)
 
 
+def test_closing_the_list_disarms_concede(touch_page: TouchPage) -> None:  # noqa: F811
+    _open(touch_page)
+    touch_page.tap("#more-toggle")
+    touch_page.wait(_LIST_OPEN)
+    touch_page.tap("#concede-slot button")
+    touch_page.wait("!!document.querySelector('#concede-slot button.armed')")
+    touch_page.tap("#more-toggle")
+    touch_page.wait(f"!({_LIST_OPEN})")
+    touch_page.tap("#more-toggle")
+    touch_page.wait(_LIST_OPEN)
+    touch_page.wait("!document.querySelector('#concede-slot button.armed')")
+
+
 @pytest.mark.parametrize(
     ("entry", "done"),
     [
         ("#report-problem", "!!document.querySelector('#modal textarea')"),
         ("#leave-game", "location.pathname === '/'"),
-        ("#fullscreen-toggle", "true"),
+        ("#fullscreen-toggle", "window.__askedFullscreen === true"),
     ],
 )
 def test_an_entry_works_and_closes_the_list(
@@ -131,6 +144,11 @@ def test_an_entry_works_and_closes_the_list(
     done: str,
 ) -> None:
     _open(touch_page)
+    # only record the request: real fullscreen would outlast this test
+    touch_page.js(
+        "void (document.documentElement.requestFullscreen = () => {"
+        " window.__askedFullscreen = true; return Promise.resolve(); })"
+    )
     touch_page.tap("#more-toggle")
     touch_page.wait(_LIST_OPEN)
     touch_page.tap(entry)

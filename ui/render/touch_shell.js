@@ -16,8 +16,8 @@ export function moreList(doc) {
 }
 
 /** Moves Report, Lobby and Concede into the More list. The elements keep their
- * ids and handlers. */
-function mountMoreMenu(doc) {
+ * ids and handlers; `onClose` runs each time the open list closes. */
+function mountMoreMenu(doc, onClose) {
   const list = moreList(doc);
   for (const id of ["#report-problem", "#leave-game", "#concede-slot"]) list.appendChild(doc.querySelector(id));
   const toggle = doc.createElement("button");
@@ -28,6 +28,7 @@ function mountMoreMenu(doc) {
   doc.querySelector("#game").appendChild(toggle);
 
   const set = (open) => {
+    if (!open && !list.hidden) onClose?.();
     list.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
   };
@@ -52,6 +53,6 @@ function mountMoreMenu(doc) {
   });
 }
 
-export function mountTouchShell(doc) {
-  if (touchUi()) mountMoreMenu(doc);
+export function mountTouchShell(doc, { onClose } = {}) {
+  if (touchUi()) mountMoreMenu(doc, onClose);
 }
