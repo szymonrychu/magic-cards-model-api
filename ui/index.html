@@ -85,6 +85,21 @@
   </div>
   <div id="start-error" class="error"></div>
 
+  <!-- Why a game cannot start now (`lobby_model.js`'s `waitPopupModel`). -->
+  <div id="wait-popup" class="modal" role="dialog" aria-modal="true" aria-labelledby="wait-text" hidden>
+    <div class="modal-inner">
+      <div aria-live="polite">
+        <p id="wait-text"></p>
+        <p id="wait-detail" class="hint"></p>
+      </div>
+      <div class="wait-buttons">
+        <button type="button" id="wait-main" class="primary"></button>
+        <button type="button" id="wait-second"></button>
+        <button type="button" id="wait-close" class="ghost">Close</button>
+      </div>
+    </div>
+  </div>
+
   <h2>Live games</h2>
   <table id="games-table">
     <thead>
