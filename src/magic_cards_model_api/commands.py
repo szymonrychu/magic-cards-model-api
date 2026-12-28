@@ -576,7 +576,8 @@ class RunResult:
     the question was raised, for *viewing only* (`paused_board`): a seat
     reading state mid-cast must see the card on the stack (CR 601.2a) and
     the cost paid (CR 601.2h) that the question comes after, not the board
-    before the command began (battle 2, B2-13). `pending` is the question a
+    before the command began (battle 2, B2-13). It is the remembered copy
+    later reads share, so it must not be changed. `pending` is the question a
     caller stores alongside `(committed game, command, tape)` for the next
     `resume_command` call. `tape` echoes back exactly the answers this
     attempt was given, unchanged, so a caller does not have to thread it
@@ -819,6 +820,8 @@ def _pause_of(
     key = _attempt_key(game, command, tape)
     with _paused_attempts_lock:
         held = _PAUSED_ATTEMPTS.get(key)
+        if held is not None:
+            _PAUSED_ATTEMPTS.move_to_end(key)
     if held is not None:
         return held
     working, _, pending = _attempt(game, command, tape)
@@ -895,14 +898,16 @@ def _attempt(
 
 def board_at_pause(game: Game, command: Command, tape: Sequence[Answer]) -> Game | None:
     """The half-applied game a paused command is standing in, or `None` when
-    replaying it no longer pauses.
+    the command no longer pauses. The object is shared by every read of the
+    same pause (`_pause_of`) and must not be changed.
 
     A pause is never committed - `game` is the board from before the command
     - but what a player is being asked about happened after that: Galvanic
     Discharge's "You get {E}{E}{E}, then you may pay any amount of {E}" asks
     with the three energy already given. Replaying the tape is deterministic
-    (this module's docstring), so this is exactly the board the stored
-    question was raised on, and nothing here is kept or committed.
+    (this module's docstring), so a remembered board is exactly the one the
+    stored question was raised on; a replay runs only when none is
+    remembered, and nothing here is committed.
     """
     try:
         paused = _pause_of(game, command, tape)
@@ -997,12 +1002,12 @@ def paused_board(
     """The board as it stands at a stored pause, or `None` when the pause no
     longer describes `committed_game`.
 
-    Replays `command` from the committed snapshot with the stored `tape` -
-    the same replay `resume_command`'s divergence guard runs - and returns
-    that replay's working copy when it lands on the identical
-    `PendingDecision` again. Nothing is committed: the copy is what a state
-    read shows while the question stands, and a resume still replays from
-    `committed_game`.
+    Takes the board `command` paused on with the stored `tape` from
+    `_pause_of` (remembered, or else replayed from the committed snapshot)
+    and returns it when its question is the identical `PendingDecision`.
+    Nothing is committed: the board is what a state read shows while the
+    question stands, and a resume still replays from `committed_game`. The
+    object is shared between reads and must not be changed.
 
     Why a state read needs it (battle 2, B2-13): the pause is raised part
     way through the command, after whatever the command already did. A cast
@@ -1037,10 +1042,10 @@ def pause_is_live(
 ) -> bool:
     """Whether a stored pause still describes `committed_game`.
 
-    Staleness is **tested, never assumed**: `paused_board` replays `command`
-    from the committed snapshot with the stored `tape`, and the pause is live
-    only if that replay lands on the identical `PendingDecision` again. A
-    replay that completes instead, pauses somewhere else, or refuses outright
+    Staleness is **tested, never assumed**: `paused_board` looks up or
+    replays `command` from the committed snapshot with the stored `tape`, and
+    the pause is live only if that attempt landed on the identical
+    `PendingDecision`. A replay that completes instead, pauses somewhere else, or refuses outright
     means the committed state has moved past the point that ever asked this
     question, and the slot is holding a question nobody can answer any more.
 
@@ -1051,8 +1056,8 @@ def pause_is_live(
     defect this exists to close - see `DecisionInProgressError`.
 
     Cheap in the case that matters: this only runs while something *is*
-    stored, and a replay from a committed snapshot mutates nothing (see
-    `run_command`).
+    stored, a remembered pause needs no replay, and a replay from a committed
+    snapshot mutates nothing (see `run_command`).
     """
     return paused_board(committed_game, command, tape, expected_pending) is not None
 
