@@ -114,6 +114,8 @@ export const store = createStore({
   decisionDraft: {},
   decisionTargets: null,
   combatDraft: {},
+  // the blocker clicked in `declare_blockers`, waiting for its attacker
+  pendingBlocker: null,
   run: null,
   stops: P.loadStops(localStorage),
   symbols: {},
@@ -1767,7 +1769,7 @@ async function confirmAttack() {
   const res = await send("POST", withUid(gamePath("actions/attack"), store.get().uid), body);
   if (res === null) return;
   if (res.allowed === false) return toast(res.reason);
-  store.set({ combatDraft: {} });
+  store.set({ combatDraft: {}, pendingBlocker: null });
   await refresh();
 }
 
@@ -1790,20 +1792,21 @@ export async function declareNoAttackers() {
   );
   if (res === null) return;
   if (res.allowed === false) return toast(res.reason);
-  store.set({ combatDraft: {} });
+  store.set({ combatDraft: {}, pendingBlocker: null });
   await refresh();
 }
 
-let pendingBlocker = null;
 function toggleBlock(card) {
   const app = store.get();
   if (card.controller === actingAs(app.state)) {
-    pendingBlocker = card.id;
+    store.set({ pendingBlocker: card.id });
     return toast(`${card.name}: now click the attacker it blocks`);
   }
-  if (!pendingBlocker) return;
-  store.set({ combatDraft: C.toggleBlock(app.combatDraft, pendingBlocker, card.id) });
-  pendingBlocker = null;
+  if (!app.pendingBlocker) return;
+  store.set({
+    combatDraft: C.toggleBlock(app.combatDraft, app.pendingBlocker, card.id),
+    pendingBlocker: null,
+  });
 }
 
 async function confirmBlocks() {
@@ -1814,7 +1817,7 @@ async function confirmBlocks() {
   );
   if (res === null) return;
   if (res.allowed === false) return toast(res.reason);
-  store.set({ combatDraft: {} });
+  store.set({ combatDraft: {}, pendingBlocker: null });
   await refresh();
 }
 
@@ -1832,7 +1835,7 @@ export async function declareNoBlockers() {
   );
   if (res === null) return;
   if (res.allowed === false) return toast(res.reason);
-  store.set({ combatDraft: {} });
+  store.set({ combatDraft: {}, pendingBlocker: null });
   await refresh();
 }
 
@@ -1891,7 +1894,7 @@ async function maybeAutoAnswerCombatDeclaration(app) {
   // was confirmed must not come back preselected, or jam this one.
   if (generation !== draftGeneration) {
     draftGeneration = generation;
-    store.set({ combatDraft: {} });
+    store.set({ combatDraft: {}, pendingBlocker: null });
   }
   if (generation !== null && generation === autoAnsweredCombatGeneration) return false;
   const possible =
@@ -2325,6 +2328,7 @@ export function leaveGame() {
     actionRows: null,
     pendingRelease: null,
     combatDraft: {},
+    pendingBlocker: null,
     run: null,
     decisionDraft: {},
     decisionTargets: null,

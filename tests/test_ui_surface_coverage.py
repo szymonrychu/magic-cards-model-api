@@ -608,12 +608,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "a third image crop; `ui/cards.js` picks between `image` and `small_image` and has "
         "no surface that wants a cropped art box",
     ),
-    ("_CardViewFields", "face_up"): _Reason(
-        "superseded",
-        "`visibility._redact_facedown_card` already replaces a hidden card's whole view "
-        'with a stub named "a face-down card", so the browser renders the difference '
-        "without reading the flag",
-    ),
     ("_CardViewFields", "mana_value"): _Reason(
         "agent-facing",
         "CR 202.3e's stack-aware mana value, for a seat reasoning about mana value; the "

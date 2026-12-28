@@ -31,7 +31,7 @@
 
 import { controlledHand, decisionIsMine } from "../control.js";
 import { cardNode, updateCardNode, cardBackNode } from "../cards.js";
-import { boardLayout, seatRows, zoneRibbon } from "../board_layout.js";
+import { boardLayout, pileEntries, seatRows, zoneRibbon } from "../board_layout.js";
 import { h, patchChildren, clear, setText } from "../dom.js";
 import { activeSlotIndex, candidateIds } from "../targeting.js";
 import { targetSlotIndex } from "../actions.js";
@@ -96,6 +96,43 @@ function permanentOpts(app, card) {
   opts.pinned = Boolean(app.action && app.action.pinned.some((p) => p.card_id === card.id));
   opts.lifted = Boolean(app.action && app.action.cardId === card.id);
   return opts;
+}
+
+/** What sets one permanent apart from an equal one, beyond its own fields:
+ * how it is drawn, and what a choice in progress, combat, the stack or a
+ * pending question says about this very card (`pileEntries`). */
+export function pileMark(app, card) {
+  const { id } = card;
+  const { state, action, decisionDraft, decisionTargets, combatDraft, pendingBlocker } = app;
+  const names = (value) => JSON.stringify(value ?? null).includes(JSON.stringify(id));
+  const attacks = (state.combat && state.combat.attacks) || [];
+  const slots = [...((action && action.slots) || []), ...((decisionTargets && decisionTargets.slots) || [])];
+  const pins = [...((action && action.pinned) || []), ...((decisionDraft && decisionDraft.pinned) || [])];
+  return [
+    permanentOpts(app, card),
+    slots.map((slot) => (slot.targets || []).includes(id)),
+    [action && action.shares && action.shares[id], decisionDraft && decisionDraft.shares && decisionDraft.shares[id]],
+    pins.filter((pin) => pin.card_id === id).map(({ card_id, ...pin }) => pin),
+    // picked for a cost or as a target; not all of `action`, whose offer names
+    // every candidate
+    ["crewing", "convoke", "delve", "improvise", "choosing", "freeTargets", "pendingTargets"].map((list) =>
+      Boolean(action && (action[list] || []).includes(id))
+    ),
+    Boolean(action && action.tapping === id),
+    Object.entries(decisionDraft || {})
+      .filter(([, value]) => names(value))
+      .map(([key]) => key),
+    pendingBlocker === id,
+    // whom it attacks and who blocks it, what it blocks
+    attacks.filter((a) => a.attacker === id).map(({ attacker, ...attack }) => attack),
+    attacks.filter((a) => (a.blockers || []).includes(id)).map((a) => a.attacker),
+    attacks.filter((a) => a.defender === id).map((a) => a.attacker),
+    // the same for the declaration still being made
+    combatDraft && combatDraft[id],
+    Object.keys(combatDraft || {}).filter((key) => names(combatDraft[key])),
+    (state.stack || []).filter(names).map((object) => object.id),
+    Boolean(state.pending_decision && state.pending_decision.source_card_id === id),
+  ];
 }
 
 /** Bring one already-built `.card` element up to date as a permanent: the
@@ -727,10 +764,34 @@ export function mountBoard(root, store, handlers) {
     const mine = seatRows(layout, you);
     const theirs = seatRows(layout, opp.username);
     const live = (el, card) => updatePermanentNode(el, card, app, handlers.onPermanent);
-    patchStacks(els.oppLandsCards, theirs.lands, FIT, live);
-    patchStacks(els.oppBf, theirs.main, FIT, live);
-    patchStacks(els.myBf, mine.main, FIT, live);
-    patchStacks(els.myLandsCards, mine.lands, FIT, live);
+    // On a touch screen equal lands and tokens are one pile. A tap opens it,
+    // until another is opened or the turn changes.
+    const touch = touchUi();
+    const opened = app.openPile && app.openPile.turn === state.turns_taken ? app.openPile.ids : [];
+    const piles = new Map();
+    const piled = (entries) => {
+      if (!touch) return entries;
+      const marks = Object.fromEntries(entries.map(({ card }) => [card.id, pileMark(app, card)]));
+      const drawn = pileEntries(entries, marks, opened);
+      for (const entry of drawn) if (entry.pile) piles.set(entry.card.id, entry.pile);
+      return drawn;
+    };
+    const liveInPile = (el, card) => {
+      live(el, card);
+      const ids = piles.get(card.id);
+      let count = el.querySelector && el.querySelector(".pile-count");
+      if (!ids) {
+        if (count) count.remove();
+        return;
+      }
+      if (!count) count = el.appendChild(h("span", { class: "pile-count" }));
+      setText(count, `x${ids.length}`);
+      el.onclick = () => store.set({ openPile: { turn: state.turns_taken, ids } });
+    };
+    patchStacks(els.oppLandsCards, piled(theirs.lands), FIT, liveInPile);
+    patchStacks(els.oppBf, piled(theirs.main), FIT, liveInPile);
+    patchStacks(els.myBf, piled(mine.main), FIT, liveInPile);
+    patchStacks(els.myLandsCards, piled(mine.lands), FIT, liveInPile);
     const zones = zoneRibbon(state, layout);
     patchBadge(els.oppBadge, app, opp, "opp", zones, handlers);
     patchBadge(els.myBadge, app, me, "you", zones, handlers);

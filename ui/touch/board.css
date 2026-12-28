@@ -57,6 +57,23 @@
 }
 .player-badge.opp.active::after { border-color: var(--opp); }
 
+/* How many equal lands or tokens a pile stands for. */
+.pile-count {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 85%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  pointer-events: none;
+}
+
 /* A phone held sideways: the height goes to the cards that are read and
    tapped. */
 @media (max-height: 560px) and (orientation: landscape) {
