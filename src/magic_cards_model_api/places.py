@@ -130,5 +130,9 @@ def _next_free(seats: session_seats.SessionSeats, pool: str) -> tuple[int | None
 
 def _typical_turns() -> float:
     """The median length of the last finished AI games, the default while there are few."""
-    turns = store.finished_ai_turns(_SAMPLE)
+    try:
+        turns = store.finished_ai_turns(_SAMPLE)
+    except Exception as exc:  # noqa: BLE001 - a rough estimate beats a failed answer
+        logger.warning("finished games could not be read (%s)", type(exc).__name__)
+        return _DEFAULT_TURNS
     return statistics.median(turns) if len(turns) >= _MIN_SAMPLE else _DEFAULT_TURNS

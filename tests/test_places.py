@@ -156,3 +156,16 @@ def test_the_estimate(
     monkeypatch.setattr(store, "finished_ai_turns", lambda _: past)
     answer = client.get("/api/lobby/places").json()
     assert (answer["turn"], answer["minutes"]) == expected
+
+
+def test_an_unreadable_history_does_not_fail_the_estimate(
+    client: TestClient, pools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: int) -> list[int]:
+        raise RuntimeError("database gone")
+
+    _start(client)
+    monkeypatch.setattr(store, "finished_ai_turns", broken)
+    answer = client.get("/api/lobby/places")
+    assert answer.status_code == 200
+    assert answer.json()["minutes"] is not None
