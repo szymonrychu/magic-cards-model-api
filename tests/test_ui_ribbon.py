@@ -73,7 +73,11 @@ class El {
     if (c.parentNode === this) c.parentNode = null;
     return c;
   }
-  setAttribute(k, v) { this.attrs[k] = v; if (k === "id") this.id = v; }
+  setAttribute(k, v) {
+    this.attrs[k] = v;
+    if (k === "id") this.id = v;
+    if (k === "value") this.value = String(v);
+  }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   removeEventListener(type, fn) { if (this.listeners[type] === fn) delete this.listeners[type]; }
   focus() { document.activeElement = this; }
@@ -1263,6 +1267,94 @@ def test_the_focused_x_input_survives_polls_and_keeps_focus_until_confirmed() ->
         aff=KOZ_AFF,
     )
     assert result == [True, True, True]
+
+
+X_TYPING = """
+const action = {
+  kind: "cast", cardId: koz.id, card: koz, abilityIndex: null, keyword: null,
+  modes: [1, 2], xValue: null, color: null, altCost: null,
+  choosing: [], convoke: [], delve: [], crewing: [], slots: [],
+  shares: {}, pinned: [], freeTargets: [], pendingTargets: [],
+  affordance: aff, error: null, holdPriority: false, done: false,
+};
+const state = baseState({ hands: { alice: [koz] } });
+const store = makeStore(baseApp(state, { action }));
+const calls = [];
+m.mountRibbon(document, store, { ...HANDLERS, onSetX: (n) => calls.push(n) });
+store.set({});
+const strip = () => document.querySelector("#casting-strip");
+const x = () => findByField(strip(), "input", "x");
+function type(value) {
+  const input = x();
+  input.focus();
+  input.value = value;
+  input.listeners.input({ target: input });
+  return input;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        "{ action: null }",  # the cast fired, or Escape cancelled it
+        '{ state: { ...state, winner: "alice" } }',
+    ],
+)
+def test_a_typed_x_does_not_keep_a_finished_strip_up(patch: str) -> None:
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + X_TYPING
+        + f"""
+        type("3");
+        store.set({patch});
+        [strip().hidden, x()];
+        """,
+        koz=KOZILEK,
+        aff=KOZ_AFF,
+    )
+    assert result == [True, None]
+
+
+def test_a_typed_x_does_not_carry_over_to_another_cast() -> None:
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + X_TYPING
+        + """
+        const first = type("3");
+        store.set({ action: { ...action, cardId: "other" } });
+        [x() !== first, x().value];
+        """,
+        koz=KOZILEK,
+        aff=KOZ_AFF,
+    )
+    assert result == [True, ""]
+
+
+def test_only_enter_or_the_set_button_confirms_x() -> None:
+    """Announcing X can fire the cast, so a blur or a spinner step (`change`)
+    must not. The typed text outlives losing focus and a repaint."""
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + X_TYPING
+        + """
+        const input = type("2");
+        if (input.listeners.change) input.listeners.change({ target: input });
+        input.listeners.keydown({ key: "ArrowUp", target: input });
+        document.activeElement = null;
+        store.set({});
+        const kept = x().value;
+        const unconfirmed = [...calls];
+        click(findByText(strip(), "button", "Set X"));
+        [unconfirmed, kept, calls];
+        """,
+        koz=KOZILEK,
+        aff=KOZ_AFF,
+    )
+    assert result == [[], "2", [2]]
 
 
 def test_the_stops_box_offers_the_stack_tick_and_wires_it_up() -> None:
@@ -2548,19 +2640,18 @@ def test_a_typed_x_outside_the_range_is_brought_back_inside_it() -> None:
           const handlers = { ...HANDLERS, onSetX: (n) => calls.push(n) };
           const strip = xStripFor({ cardId: "kc", rows: [row] }, handlers);
           const input = findByField(strip, "input", "x");
-          input.value = "9";
-          input.listeners.change({ target: input });
-          input.value = "0";
-          input.listeners.change({ target: input });
-          input.value = "";
-          input.listeners.change({ target: input });
+          for (const typed of ["9", "0", ""]) {
+            input.value = typed;
+            input.listeners.keydown({ key: "Enter", target: input });
+          }
           return calls;
         })()
         """,
         koz=KOZILEK,
         row=X_BOUNDED_ROW,
     )
-    assert calls == [3, 1, None]
+    # The empty box says nothing new: no X was ever stored here.
+    assert calls == [3, 1]
 
 
 def test_an_unbounded_x_box_is_exactly_what_it_was_before() -> None:

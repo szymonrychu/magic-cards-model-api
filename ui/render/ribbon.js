@@ -529,24 +529,45 @@ function renderRestrictedMana(app) {
  * `renderRestrictedMana` makes about not hiding what a task needs in a
  * `title`), and `clampX` on the way out for a value typed past both. A row
  * that says nothing leaves all three off and the box is exactly what it was.
+ *
+ * Announcing X can fire the cast, so only Enter or "Set X" confirms it: a
+ * `change` event (blur, spinner, arrow key) does not. Until then the typed
+ * text is kept on `strip.__xDraft`, outside the store, to survive repaints.
  */
-function renderXInput(card, action, handlers, rows) {
+function renderXInput(card, action, handlers, rows, strip) {
   if (!needsX(action)) return null;
   const range = xRange(action, rows);
   const [low, high] = range || [0, null];
   const attrs = {
     type: "number",
     min: String(low),
-    value: action.xValue === null ? "" : String(action.xValue),
+    value: strip.__xDraft ?? (action.xValue === null ? "" : String(action.xValue)),
     placeholder: "X",
     // `castingStripEditInProgress` (below) keys off this to tell a live,
     // uncommitted X value apart from a share stepper's own input.
     dataset: { field: "x" },
-    onChange: (e) =>
-      handlers.onSetX(e.target.value === "" ? null : clampX(Number(e.target.value), range)),
+    onInput: (e) => {
+      strip.__xDraft = e.target.value;
+    },
+    onKeydown: (e) => {
+      if (e.key === "Enter") confirm();
+    },
   };
   if (high !== null) attrs.max = String(high);
-  const step = h("div", { class: "tray-step" }, h("div", { class: "label" }, "Announce X"), h("input", attrs));
+  const input = h("input", attrs);
+  const confirm = () => {
+    const x = input.value === "" ? null : clampX(Number(input.value), range);
+    input.value = x === null ? "" : String(x);
+    strip.__xDraft = undefined;
+    if (x !== action.xValue) handlers.onSetX(x);
+  };
+  const step = h(
+    "div",
+    { class: "tray-step" },
+    h("div", { class: "label" }, "Announce X"),
+    input,
+    h("button", { type: "button", onClick: confirm }, "Set X")
+  );
   if (range) {
     step.appendChild(
       h("div", { class: "hint" }, high === null ? `at least ${low}` : `${low} to ${high}`)
@@ -843,6 +864,13 @@ function renderShareSteppers(action, handlers) {
   );
 }
 
+/** Which announcement the strip is showing: stable while its affordance,
+ * targets and errors change, different for another cast or activation. */
+function announcementKey(action) {
+  const { kind, cardId, abilityIndex, keyword, spellFace } = action;
+  return JSON.stringify([kind, cardId, abilityIndex, keyword, spellFace]);
+}
+
 /**
  * Whether `#casting-strip` has a live, uncommitted edit sitting in a focused
  * X or share-stepper `<input type=number>` right now - `renderCastingStrip`
@@ -867,6 +895,11 @@ function renderShareSteppers(action, handlers) {
  * alone would freeze the rest of the strip (a fresh dry-run preview, a newly
  * legal Cast button) behind an input that simply still happens to hold
  * focus.
+ *
+ * Only asked while the announcement the strip painted is still the live one.
+ * Once the cast has fired or been cancelled, the game is over, or another
+ * announcement has begun, a typed value protects nothing and the strip is
+ * repainted or hidden.
  */
 function castingStripEditInProgress(el, action) {
   const active = typeof document !== "undefined" ? document.activeElement : null;
@@ -912,16 +945,20 @@ function stripInput(node, field) {
 
 function renderCastingStrip(el, app, handlers) {
   const action = app.action;
-  const field = focusedStripField(el);
+  const over = app.state.winner || app.state.drawn;
+  const key = action && !over ? announcementKey(action) : null;
+  const same = key !== null && el.__announcement === key;
+  const field = same ? focusedStripField(el) : null;
   // A poll leaves the announcement alone, so it must leave the focused box
   // alone too - an empty one agrees with the store, and the guard below would
   // let it be replaced under the player's cursor.
-  const over = app.state.winner || app.state.drawn;
-  if (field && !over && el.__paintedAction === action) return;
-  if (castingStripEditInProgress(el, action)) return;
+  if (field && el.__paintedAction === action) return;
+  if (same && castingStripEditInProgress(el, action)) return;
+  if (!same) el.__xDraft = undefined;
   clear(el);
   el.__paintedAction = action;
-  if (!action || app.state.winner || app.state.drawn) {
+  el.__announcement = key;
+  if (key === null) {
     el.hidden = true;
     return;
   }
@@ -980,7 +1017,7 @@ function renderCastingStrip(el, app, handlers) {
   const additionalStep = renderAdditionalCosts(card, action, handlers, rows);
   if (additionalStep) el.appendChild(additionalStep);
 
-  const xStep = renderXInput(card, action, handlers, rows);
+  const xStep = renderXInput(card, action, handlers, rows, el);
   if (xStep) el.appendChild(xStep);
 
   const slotsStep = renderSlotChips(action, handlers);
