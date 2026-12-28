@@ -6,7 +6,9 @@
 // When the id is null (no object asks, or the viewer cannot see it) or the
 // card is not on screen, `#prompt-box` renders the decision exactly as it
 // always has; `render/ribbon.js` asks `popoverSubject` below, so the two can
-// never both show it or both miss it.
+// never both show it or both miss it. With `touchUi()` it takes every small
+// question, with or without a card on screen, and `ui/touch/questions.css`
+// places it: a low bar along the bottom.
 //
 // The content is `render/decision_controls.js`'s `renderDecision`, the same
 // controls, draft keys and `handlers.onDecide` answers the prompt box uses,
@@ -22,7 +24,8 @@
 
 import { decisionIsMine } from "../control.js";
 import { clear } from "../dom.js";
-import { usesDecisionPopover, viewModel } from "../decisions.js";
+import { usesDecisionPopover, usesDecisionWindow, viewModel } from "../decisions.js";
+import { touchUi } from "../touch.js";
 import { renderDecision } from "./decision_controls.js";
 import { decisionKey } from "./decision_window.js";
 
@@ -100,10 +103,16 @@ export function popoverSubject(root, app) {
   const state = app && app.state;
   if (!state || state.winner || state.drawn || state.pregame || !state.you) return null;
   const pending = state.pending_decision;
-  if (!pending || !decisionIsMine(state, pending) || !usesDecisionPopover(pending)) return null;
-  if (pending.source_card_id === null || pending.source_card_id === undefined) return null;
+  if (!pending || !decisionIsMine(state, pending)) return null;
+  // On touch screens also `choose_targets`, so no small question needs the
+  // Panel. Combat is declared on the board and the rail.
+  const touch = touchUi();
+  const small = touch
+    ? !usesDecisionWindow(pending) && !["declare_attackers", "declare_blockers"].includes(pending.kind)
+    : usesDecisionPopover(pending);
+  if (!small) return null;
   const anchor = findRenderedCard(root, pending.source_card_id);
-  if (!anchor) return null;
+  if (!anchor && !touch) return null;
   return { pending, anchor, key: `${decisionKey(pending)}|${pending.source_card_id}` };
 }
 
@@ -162,7 +171,7 @@ export function mountDecisionPopover(root, store, handlers, opts) {
   let current = null;
 
   const place = () => {
-    if (!current || el.hidden) return;
+    if (!current || el.hidden || touchUi()) return;
     const anchor = current.anchor.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
     // `scrollHeight` is the content's natural height even while `max-height`
@@ -186,7 +195,7 @@ export function mountDecisionPopover(root, store, handlers, opts) {
   const close = () => {
     if (!current) return;
     const hadFocus = el.contains(activeElement());
-    current.anchor.classList.remove(SOURCE_CLASS);
+    current.anchor?.classList.remove(SOURCE_CLASS);
     current = null;
     el.hidden = true;
     clear(el);
@@ -198,13 +207,13 @@ export function mountDecisionPopover(root, store, handlers, opts) {
     if (!subject) return close();
     const fresh = !current || current.key !== subject.key;
     if (fresh) {
-      if (current) current.anchor.classList.remove(SOURCE_CLASS);
+      current?.anchor?.classList.remove(SOURCE_CLASS);
       current = { key: subject.key, signature: null, anchor: subject.anchor };
     } else if (current.anchor !== subject.anchor) {
-      current.anchor.classList.remove(SOURCE_CLASS);
+      current.anchor?.classList.remove(SOURCE_CLASS);
       current.anchor = subject.anchor;
     }
-    if (!subject.anchor.classList.contains(SOURCE_CLASS)) subject.anchor.classList.add(SOURCE_CLASS);
+    subject.anchor?.classList.add(SOURCE_CLASS);
     const signature = JSON.stringify(viewModel(subject.pending, app.decisionDraft));
     const rebuild = current.signature !== signature;
     const memo = rebuild && !fresh ? rememberFocus(el) : null;

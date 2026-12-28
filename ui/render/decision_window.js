@@ -26,6 +26,9 @@
 // `order`, `bottom`) through `handlers.onDecisionDraft`, and posts through
 // `handlers.onDecide` / `handlers.onPregame` - the same `decide` and
 // `pregame/mulligan` paths, with the same bodies, that the old controls used.
+//
+// With `touchUi()` it is not dragged and remembers no place:
+// `ui/touch/questions.css` puts it, filling a phone's screen.
 
 import { decisionIsMine } from "../control.js";
 import { clear, h, patchChildren, setText } from "../dom.js";
@@ -42,6 +45,7 @@ import {
   viewModel,
 } from "../decisions.js";
 import { withSymbols } from "../symbols.js";
+import { touchUi } from "../touch.js";
 import { findRenderedCard, SOURCE_CLASS } from "./decision_popover.js";
 
 /** Where this viewer last left the window, as `{left, top}` JSON. */
@@ -199,7 +203,8 @@ function setMinimized(root, win, on) {
   if (body) body.hidden = on;
   if (toggle) {
     toggle.setAttribute("aria-expanded", on ? "false" : "true");
-    setText(toggle, on ? "Restore" : "Minimize");
+    const labels = touchUi() ? ["Back to the choice", "Show board"] : ["Restore", "Minimize"];
+    setText(toggle, labels[on ? 0 : 1]);
     toggle.title = on ? "Show the decision again" : "Shrink to the title bar; the decision stays pending";
   }
 }
@@ -842,6 +847,7 @@ export function mountDecisionWindow(root, store, handlers, opts) {
     win.style.top = `${pos.top}px`;
   };
   const place = () => {
+    if (touchUi()) return;
     const size = measure();
     const viewport = viewportOf(view);
     const wanted = loadWindowPosition(storage) || {
@@ -851,7 +857,7 @@ export function mountDecisionWindow(root, store, handlers, opts) {
     applyPosition(clampPosition(wanted, size, viewport, limits()));
   };
   const reclamp = () => {
-    if (win.hidden) return;
+    if (win.hidden || touchUi()) return;
     applyPosition(clampPosition(positionNow(), measure(), viewportOf(view), limits()));
   };
   win.__reclamp = reclamp;
@@ -911,7 +917,7 @@ export function mountDecisionWindow(root, store, handlers, opts) {
 
   // -- moving the window by its title bar
   const onHandleDown = (e) => {
-    if (win.hidden) return;
+    if (win.hidden || touchUi()) return;
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target && e.target.closest && e.target.closest("button")) return;
     const rect = win.getBoundingClientRect();

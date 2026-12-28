@@ -13,13 +13,15 @@
 // combat declarations and the decision window, answered beside it: `promptKey` names the question, and a key different from
 // the last one opens the drawer. The same key on the next poll does not, so a
 // player who closed the drawer on a question keeps it closed until a
-// different one comes along. Plain priority is not such a question: in
+// different one comes along. With `touchUi()` only the pregame opens it: the
+// other questions and a spell being cast have their own bar at the bottom. Plain priority is not such a question: in
 // mobile mode Pass and Pass until sit on the rail (`#rail-pass`,
 // `render/ribbon.js`'s `renderRailPass`), so holding priority never slides
 // the drawer over the board.
 
 import { decisionIsMine } from "./control.js";
 import { windowSubject, decisionKey } from "./render/decision_window.js";
+import { touchUi } from "./touch.js";
 
 /**
  * The question needing a choice this seat is being asked right now, as a
@@ -52,6 +54,7 @@ export function promptKey(app) {
  * and the decision window floats on its own: the drawer would only cover the
  * cards. */
 function answeredOnTheBoard(app, key) {
+  if (touchUi()) return !key.startsWith("pregame|");
   const kind = app.state.pending_decision && app.state.pending_decision.kind;
   return key.startsWith("window|") || kind === "declare_attackers" || kind === "declare_blockers";
 }

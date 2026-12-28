@@ -326,7 +326,7 @@ function renderPopoverPointer(pending) {
   return h(
     "div",
     { class: "decision-pointer" },
-    h("div", { class: "hint" }, `${viewModel(pending, {}).title}: answer it at the card.`)
+    h("div", { class: "hint" }, `${viewModel(pending, {}).title}: answer it ${touchUi() ? "in the bar below" : "at the card"}.`)
   );
 }
 

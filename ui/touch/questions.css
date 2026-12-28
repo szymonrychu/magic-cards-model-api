@@ -45,3 +45,105 @@
     width: min(360px, calc((100dvh - 34px - var(--safe-top) - var(--safe-bottom)) * 63 / 88));
   }
 }
+
+/* The low bar: the cast in progress and the small question. Over the board and
+   left of the rail, under the Panel (34). */
+#question-bar {
+  position: fixed;
+  z-index: 33;
+  left: calc(8px + var(--safe-left));
+  right: calc(var(--rail-w, 56px) + 16px + var(--safe-right));
+  bottom: calc(8px + var(--safe-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: start;
+  gap: 6px;
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#question-bar > div {
+  grid-column: 1;
+  position: static;
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+  padding: 8px 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--warn);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+#question-bar > .casting-strip {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  border-color: var(--accent);
+}
+#question-bar .strip-head,
+#question-bar .casting-strip > .error { flex-basis: 100%; }
+#question-bar .strip-actions { flex: 1; align-self: center; }
+#question-bar .tray-step { margin: 0; }
+#question-bar .decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#question-bar .decision h3 { flex-basis: 100%; margin: 0; }
+#question-bar button,
+#question-bar input:not([type="checkbox"]) { min-height: 44px; min-width: 44px; }
+#question-bar button { font-size: 14px; }
+#question-bar input[type="number"] { width: 80px; }
+#question-bar label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+body.busy #question-bar button { opacity: 0.55; }
+#question-fold { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 0; }
+#question-bar:not(:has(> div:not([hidden]))),
+#game.replaying #question-bar { display: none; }
+/* Folded: only the button, under the top line, so the bottom is free. */
+#question-bar.folded {
+  display: block;
+  top: calc(var(--safe-top) + var(--strip-h, 28px) + 4px);
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+}
+#question-bar.folded > div { display: none; }
+
+/* The decision window: in the middle, not dragged. */
+.decision-window {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  max-height: calc(100dvh - 2 * (var(--strip-h, 28px) + 8px) - var(--safe-top) - var(--safe-bottom));
+}
+.dw-titlebar { cursor: default; }
+/* "Show board": the title bar alone, under the top line. */
+.decision-window.minimized {
+  top: calc(var(--safe-top) + var(--strip-h, 28px) + 4px);
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+.dw-slot-controls { max-width: 160px; gap: 8px; }
+.dw-slot-controls button,
+.dw-actions button,
+.dw-minimize { min-height: 44px; min-width: 44px; font-size: 14px; }
+
+/* A phone: the window fills the screen, over the rail (56) and More. */
+@media (max-height: 560px), (max-width: 600px) {
+  .decision-window:not(.minimized) {
+    z-index: 58;
+    left: var(--safe-left);
+    top: var(--safe-top);
+    translate: none;
+    width: calc(100vw - var(--safe-left) - var(--safe-right));
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    max-height: none;
+    border-radius: 0;
+  }
+  .dw-body { flex: 1; }
+}
+/* Sideways, seven cards stay in one row, also beside a notch. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .dw-grid .card { width: min(108px, calc((100vw - var(--safe-left) - var(--safe-right) - 76px) / 7)); }
+  /* A card to pick sits in a button 10px wider. */
+  .dw-grid .dw-pick .card { width: min(108px, calc((100vw - var(--safe-left) - var(--safe-right) - 146px) / 7)); }
+}
