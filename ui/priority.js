@@ -289,6 +289,21 @@ export function shortcutVerb(key, state) {
   return passButtonsFor(state).includes(verb) ? verb : null;
 }
 
+const STOP_SIDES = ["off", "mine", "theirs", "both"];
+
+/** Whose turn `step` stops on: `off`, `mine`, `theirs` or `both`. */
+export function stopSide(stops, step) {
+  const mine = stops.mine.includes(step);
+  const theirs = stops.theirs.includes(step);
+  if (mine) return theirs ? "both" : "mine";
+  return theirs ? "theirs" : "off";
+}
+
+/** The touch screen's step icon: what one more tap makes of `step`. */
+export function nextStopSide(stops, step) {
+  return STOP_SIDES[(STOP_SIDES.indexOf(stopSide(stops, step)) + 1) % STOP_SIDES.length];
+}
+
 export function saveStops(storage, stops) {
   try {
     storage.setItem(STOPS_KEY, JSON.stringify(stops));

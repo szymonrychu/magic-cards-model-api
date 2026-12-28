@@ -2695,10 +2695,13 @@ async function main() {
       onVerb(verb);
     },
     onStopRun: () => store.set({ run: null }),
-    onToggleStop: (side, step) =>
+    // `sides` is one side's name, or both from a touch screen's step icon.
+    onToggleStop: (sides, step) =>
       store.set((s) => {
-        const list = s.stops[side].includes(step) ? s.stops[side].filter((x) => x !== step) : [...s.stops[side], step];
-        const stops = { ...s.stops, [side]: list };
+        const stops = { ...s.stops };
+        for (const side of [sides].flat()) {
+          stops[side] = stops[side].includes(step) ? stops[side].filter((x) => x !== step) : [...stops[side], step];
+        }
         persistStops(stops);
         return { stops };
       }),

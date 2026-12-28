@@ -18,10 +18,14 @@
 // mobile mode Pass and Pass until sit on the rail (`#rail-pass`,
 // `render/ribbon.js`'s `renderRailPass`), so holding priority never slides
 // the drawer over the board.
+//
+// With `touchUi()` the button also carries a mark for a buddy proposal that
+// arrived while the drawer was closed; opening the drawer clears it.
 
 import { decisionIsMine } from "./control.js";
 import { windowSubject, decisionKey } from "./render/decision_window.js";
 import { touchUi } from "./touch.js";
+import { currentAdvice } from "./advice_model.js";
 
 /**
  * The question needing a choice this seat is being asked right now, as a
@@ -70,9 +74,27 @@ export function mountDrawer(root, store) {
   let lastKey = null;
   // Whether the drawer is up because a question opened it, not the player.
   let openedByQuestion = false;
+  let adviceSeq = null;
+  let marked = false;
+
+  const mark = (value) => {
+    if (!toggleEl || value === marked) return;
+    marked = value;
+    toggleEl.classList.toggle("has-news", value);
+    if (value) toggleEl.setAttribute("aria-label", "Panel, new buddy proposal");
+    else toggleEl.removeAttribute("aria-label");
+  };
+  const followAdvice = (app) => {
+    if (!touchUi() || !app.state || app.replay) return;
+    const advice = currentAdvice(app.log, app.state.you);
+    if (!advice || advice.seq === adviceSeq) return;
+    adviceSeq = advice.seq;
+    if (!open) mark(true);
+  };
 
   const set = (value) => {
     open = Boolean(value);
+    if (open) mark(false);
     if (game) game.classList.toggle("drawer-open", open);
     if (toggleEl) {
       toggleEl.setAttribute("aria-expanded", open ? "true" : "false");
@@ -85,6 +107,7 @@ export function mountDrawer(root, store) {
   };
 
   const follow = (app) => {
+    followAdvice(app);
     const key = promptKey(app);
     if (key === lastKey) return;
     lastKey = key;

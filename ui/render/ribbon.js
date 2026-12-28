@@ -73,7 +73,7 @@ import {
   targetSlotIndex,
   xRange,
 } from "../actions.js";
-import { VERB_LABELS, STEPS, passButtonsFor, advanceOffered } from "../priority.js";
+import { VERB_LABELS, STEPS, passButtonsFor, advanceOffered, stopSide, nextStopSide } from "../priority.js";
 import { renderDecision } from "./decision_controls.js";
 import { windowSubject } from "./decision_window.js";
 import { popoverSubject } from "./decision_popover.js";
@@ -1208,6 +1208,49 @@ function renderConcedeButton(el, app, handlers) {
 
 let stepsOpen = false;
 
+const STEP_NAMES = {
+  upkeep: "Upkeep",
+  draw: "Draw",
+  precombat_main: "Main 1",
+  beginning_of_combat: "Combat",
+  declare_attackers: "Attack",
+  declare_blockers: "Block",
+  first_strike_damage: "First strike",
+  combat_damage: "Damage",
+  end_of_combat: "Combat end",
+  postcombat_main: "Main 2",
+  end_step: "End",
+};
+const SIDE_WORDS = { off: "no stop", mine: "stop on my turn", theirs: "stop on their turn", both: "stop on both turns" };
+const SIDE_LISTS = { off: [], mine: ["mine"], theirs: ["theirs"], both: ["mine", "theirs"] };
+
+/** One icon per step on a touch screen; each tap takes it one state further,
+ * through the same `onToggleStop` as the desktop ticks. */
+function renderStepIcons(steps, app, handlers) {
+  const icons = steps.map((step) => {
+    const side = stopSide(app.stops, step);
+    const next = SIDE_LISTS[nextStopSide(app.stops, step)];
+    const flip = ["mine", "theirs"].filter((s) => SIDE_LISTS[side].includes(s) !== next.includes(s));
+    return h(
+      "button",
+      {
+        type: "button",
+        class: "stop-icon",
+        dataset: { step, state: side },
+        "aria-label": `${step.replace(/_/g, " ")}: ${SIDE_WORDS[side]}`,
+        onClick: () => handlers.onToggleStop(flip, step),
+      },
+      h("span", { class: "stop-mark", "aria-hidden": "true" }),
+      h("span", {}, STEP_NAMES[step])
+    );
+  });
+  return [
+    h("div", { class: "stops-heading" }, "Stop at steps"),
+    h("div", { class: "stops-legend" }, "Lower half: my turn. Upper half: their turn."),
+    h("div", { class: "stops-icons" }, ...icons),
+  ];
+}
+
 function renderStopsBox(el, app, handlers) {
   clear(el);
   const steps = STEPS.filter((s) => s !== "untap" && s !== "cleanup");
@@ -1374,6 +1417,10 @@ function renderStopsBox(el, app, handlers) {
       );
     }
     el.appendChild(list);
+  }
+  if (touchUi()) {
+    for (const node of renderStepIcons(steps, app, handlers)) el.appendChild(node);
+    return;
   }
   const grid = h("div", { class: "stops-grid" }, h("div", {}, "my turn"), h("div", {}, "their turn"));
   for (const step of steps) {

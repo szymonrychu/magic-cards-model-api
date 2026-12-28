@@ -147,3 +147,25 @@ body.busy #question-bar button { opacity: 0.55; }
   /* A card to pick sits in a button 10px wider. */
   .dw-grid .dw-pick .card { width: min(108px, calc((100vw - var(--safe-left) - var(--safe-right) - 146px) / 7)); }
 }
+
+/* The Panel's settings: rows and step icons a finger can hit. A step's disc is
+   filled below for my turn, above for theirs. */
+#stops-box .stops-anything { min-height: 44px; margin: 0; }
+#stops-box .stops-yield-entry button { min-width: 44px; min-height: 44px; }
+.stops-legend { font-size: 12px; color: var(--ink-dim); margin-bottom: 6px; }
+.stops-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.stop-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 52px;
+  padding: 4px 2px;
+  font-size: 11px;
+}
+.stop-mark { width: 18px; height: 18px; border: 2px solid var(--ink-faint); border-radius: 50%; }
+.stop-icon[data-state="mine"] .stop-mark { border-color: var(--you); background: linear-gradient(to top, var(--you) 50%, transparent 50%); }
+.stop-icon[data-state="theirs"] .stop-mark { border-color: var(--opp); background: linear-gradient(to bottom, var(--opp) 50%, transparent 50%); }
+.stop-icon[data-state="both"] .stop-mark { border-color: var(--ink); background: linear-gradient(to bottom, var(--opp) 50%, var(--you) 50%); }
