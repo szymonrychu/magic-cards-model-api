@@ -212,7 +212,7 @@ def test_configured_audience_is_required_and_checked(
 
 
 # ---------------------------------------------------------------------------
-# a browser page load with a dead token goes to login, never raw JSON 401
+# a dead token is a JSON 401 everywhere: signing in is the gateway's job
 # ---------------------------------------------------------------------------
 
 _HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -226,65 +226,6 @@ def _owned_game(client, private_key) -> str:
     )
     assert response.status_code == 200, response.text
     return response.json()["game_id"]
-
-
-def _login_rd(response) -> str:
-    from urllib.parse import parse_qs, urlsplit
-
-    location = urlsplit(response.headers["location"])
-    assert (location.scheme, location.netloc, location.path) == ("", "", "/oauth2/start")
-    (rd,) = parse_qs(location.query)["rd"]
-    return rd
-
-
-@pytest.mark.no_harness_credential
-def test_html_navigation_to_a_game_page_with_an_expired_token_redirects_to_login(
-    configured_env: None, private_key, client
-) -> None:
-    game_id = _owned_game(client, private_key)
-    expired = token(private_key, sub="alice", expired=True)
-
-    response = client.get(
-        f"/{game_id}/",
-        headers={"Authorization": f"Bearer {expired}", "Accept": _HTML_ACCEPT},
-        follow_redirects=False,
-    )
-
-    assert response.status_code == 302, response.text
-    assert _login_rd(response) == f"/{game_id}/"
-
-
-@pytest.mark.no_harness_credential
-def test_the_login_redirect_carries_the_query_string_back(
-    configured_env: None, private_key, client
-) -> None:
-    game_id = _owned_game(client, private_key)
-    expired = token(private_key, sub="alice", expired=True)
-
-    response = client.get(
-        f"/{game_id}/?seat=abc&x=1",
-        headers={"Authorization": f"Bearer {expired}", "Accept": _HTML_ACCEPT},
-        follow_redirects=False,
-    )
-
-    assert response.status_code == 302
-    assert _login_rd(response) == f"/{game_id}/?seat=abc&x=1"
-
-
-@pytest.mark.no_harness_credential
-def test_html_navigation_to_the_old_g_address_with_a_garbage_token_redirects_to_login(
-    configured_env: None, private_key, client
-) -> None:
-    game_id = _owned_game(client, private_key)
-
-    response = client.get(
-        f"/g/{game_id}/",
-        headers={"Authorization": "Bearer not-a-jwt", "Accept": _HTML_ACCEPT},
-        follow_redirects=False,
-    )
-
-    assert response.status_code == 302
-    assert _login_rd(response) == f"/g/{game_id}/"
 
 
 @pytest.mark.no_harness_credential
@@ -339,17 +280,3 @@ def test_html_navigation_with_a_valid_token_serves_the_page(
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["//evil.example", "//evil.example/x", "/\\evil.example", "/\t/evil.example", "evil.example"],
-)
-def test_the_login_return_path_never_leaves_this_origin(path: str) -> None:
-    assert oidc.login_return_path(path, "") == "/"
-    assert oidc.login_return_path(path, "a=1") == "/"
-
-
-def test_the_login_return_path_keeps_a_same_origin_path_and_query() -> None:
-    assert oidc.login_return_path("/abc/", "") == "/abc/"
-    assert oidc.login_return_path("/abc/", "x=1&y=2") == "/abc/?x=1&y=2"

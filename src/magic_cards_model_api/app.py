@@ -24,7 +24,6 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -216,16 +215,6 @@ app.mount("/seat", seat_mcp.mount)
 
 
 # -- error mapping ---------------------------------------------------------
-
-
-@app.exception_handler(oidc.BearerTokenRejected)
-async def _bearer_token_rejected(request: Request, exc: oidc.BearerTokenRejected) -> Response:
-    """A page load whose token expired or failed goes to login, not to a raw
-    JSON 401 in the browser: `/<game_id>/` is gated by `GameAccessRoute` like
-    any `{game_id}` route. `/api/*` and non-HTML callers keep the JSON 401."""
-    if oidc.is_page_navigation(request):
-        return oidc.login_redirect(request)
-    return await http_exception_handler(request, exc)
 
 
 @app.exception_handler(scryfall.CardNotFound)
@@ -1384,7 +1373,7 @@ def health() -> dict[str, Any]:
 def _me_or_404(request: Request) -> str:
     """The caller's OIDC subject, or a 404 for a request that carries none -
     `oidc.current_user` itself already turns an invalid bearer token into a
-    401 (`BearerTokenRejected`); this only covers the *anonymous* case, which
+    401; this only covers the *anonymous* case, which
     is not an error this api can distinguish from "no such resource" for a
     per-user route, and 404 (not 401) is deliberate: it is what lets the play
     UI's `api()` wrapper fall back to `localStorage` on exactly the same

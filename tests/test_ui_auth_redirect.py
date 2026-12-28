@@ -1,11 +1,4 @@
-"""`ui/api.js`'s login-redirect handling under Node (2b's oauth2-proxy gate).
-
-oauth2-proxy is configured with `--api-route=^/api/`: a browser navigation to
-`/` that is not signed in gets a 302 to Keycloak, but an XHR to `/api/*` gets
-a plain 401 with no redirect. `api()` is the single fetch wrapper every UI
-caller goes through (`app.js`'s poll loops, `lobby.js`'s refreshes), so
-teaching it to redirect on 401/403 fixes every one of those call sites
-without touching them - see `ui/api.js`'s module docstring.
+"""`ui/api.js`'s 401 handling under Node: reload, so the gateway signs in again.
 
 Each test spawns its own Node process (`run_module` in `tests/ui_node.py`),
 so the module's "already navigating" latch starts fresh every time except
@@ -43,23 +36,24 @@ def _fetch_non_json(status: int, ok: bool) -> str:
     }})"""
 
 
-def _fake_window(pathname: str = "/", search: str = "") -> str:
-    return f"""{{
-      location: {{
-        pathname: {pathname!r},
-        search: {search!r},
-        assign: (url) => calls.push(url),
-      }},
-    }}"""
+def _fake_window() -> str:
+    return """{
+      sessionStorage: {
+        items: {},
+        getItem(key) { return this.items[key] ?? null; },
+        setItem(key, value) { this.items[key] = value; },
+      },
+      location: { reload: () => calls.push("reload") },
+    }"""
 
 
-def test_a_401_navigates_to_oauth2_start_and_throws_auth_required() -> None:
+def test_a_401_reloads_the_page_and_throws_auth_required() -> None:
     result = run_module(
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(401, False, {"detail": "nope"})};
           const calls = [];
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           let errName = null, errStatus = null;
           try {{
             await m.api("GET", "/api/lobby/games");
@@ -70,18 +64,18 @@ def test_a_401_navigates_to_oauth2_start_and_throws_auth_required() -> None:
           return {{ calls, errName, errStatus }};
         }})()""",
     )
-    assert result["calls"] == ["/oauth2/start?rd=%2F"]
+    assert result["calls"] == ["reload"]
     assert result["errName"] == "AuthRequiredError"
     assert result["errStatus"] == 401
 
 
-def test_a_403_also_navigates_to_oauth2_start_and_throws_auth_required() -> None:
+def test_a_403_is_an_ordinary_refusal_and_does_not_reload() -> None:
     result = run_module(
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(403, False, {"detail": "forbidden"})};
           const calls = [];
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           let errName = null, errStatus = null;
           try {{
             await m.api("GET", "/api/lobby/games");
@@ -92,23 +86,31 @@ def test_a_403_also_navigates_to_oauth2_start_and_throws_auth_required() -> None
           return {{ calls, errName, errStatus }};
         }})()""",
     )
-    assert result["calls"] == ["/oauth2/start?rd=%2F"]
-    assert result["errName"] == "AuthRequiredError"
+    assert result["calls"] == []
+    assert result["errName"] == "Error"
     assert result["errStatus"] == 403
 
 
-def test_rd_is_percent_encoded_for_a_game_path_with_a_query_string() -> None:
+def test_a_401_right_after_the_reload_does_not_reload_again() -> None:
+    """The page loads but `/api/*` still refuses: no loop, until a minute on."""
     result = run_module(
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(401, False, {"detail": "nope"})};
           const calls = [];
-          globalThis.window = {_fake_window("/g/abc-123/", "?x=1")};
-          try {{ await m.api("GET", "/api/games/abc-123"); }} catch {{}}
-          return calls;
+          const win = (globalThis.window = {_fake_window()});
+          const call = async () => {{
+            try {{ await m.api("GET", "/api/x"); }} catch {{}}
+            return calls.length;
+          }};
+          const first = await call();
+          m.resetAuthRedirect(); // the reloaded page starts unlatched
+          const again = await call();
+          win.sessionStorage.items["mcm-login-reload"] = String(Date.now() - 61000);
+          return [first, again, await call()];
         }})()""",
     )
-    assert result == ["/oauth2/start?rd=%2Fg%2Fabc-123%2F%3Fx%3D1"]
+    assert result == [1, 1, 2]
 
 
 def test_three_concurrent_401s_navigate_exactly_once() -> None:
@@ -119,7 +121,7 @@ def test_three_concurrent_401s_navigate_exactly_once() -> None:
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(401, False, {"detail": "nope"})};
           const calls = [];
-          globalThis.window = {_fake_window("/g/xyz/", "")};
+          globalThis.window = {_fake_window()};
           const settled = await Promise.allSettled([
             m.api("GET", "/api/a"),
             m.api("GET", "/api/b"),
@@ -145,7 +147,7 @@ def test_a_200_with_json_body_still_returns_it_and_does_not_navigate() -> None:
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(200, True, {"hello": "world"})};
           const calls = [];
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           const data = await m.api("GET", "/api/x");
           return {{ data, calls }};
         }})()""",
@@ -160,7 +162,7 @@ def test_a_500_with_fastapi_detail_throws_with_that_message_and_does_not_navigat
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(500, False, {"detail": "boom"})};
           const calls = [];
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           let message = null;
           try {{ await m.api("GET", "/api/x"); }} catch (e) {{ message = e.message; }}
           return {{ message, calls }};
@@ -181,7 +183,7 @@ def test_a_422_validation_array_is_formatted_loc_dot_msg_joined_by_semicolons() 
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(422, False, {"detail": detail})};
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           const calls = [];
           let message = null;
           try {{
@@ -203,7 +205,7 @@ def test_a_response_with_no_detail_key_throws_instead_of_returning_the_body_as_d
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_returning(500, False, {"whoops": "no detail field"})};
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           const calls = [];
           let threw = false, message = null;
           try {{
@@ -228,7 +230,7 @@ def test_a_200_with_non_json_body_throws_instead_of_being_returned_as_state() ->
         MODULE,
         f"""(async () => {{
           globalThis.fetch = {_fetch_non_json(200, True)};
-          globalThis.window = {_fake_window("/", "")};
+          globalThis.window = {_fake_window()};
           const calls = [];
           let threw = false, isAuthRequired = false;
           try {{
@@ -243,14 +245,6 @@ def test_a_200_with_non_json_body_throws_instead_of_being_returned_as_state() ->
     assert result["threw"] is True
     assert result["isAuthRequired"] is False
     assert result["calls"] == []
-
-
-def test_login_url_is_a_pure_function_of_pathname_and_search() -> None:
-    result = run_module(
-        MODULE,
-        """m.loginUrl({ pathname: "/g/abc-123/", search: "?x=1" })""",
-    )
-    assert result == "/oauth2/start?rd=%2Fg%2Fabc-123%2F%3Fx%3D1"
 
 
 def test_go_to_login_is_a_safe_no_op_with_no_window() -> None:
