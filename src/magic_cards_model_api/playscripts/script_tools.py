@@ -333,6 +333,7 @@ def stage(
     *,
     body: dict[str, Any],
     reasoning: str,
+    keep: list[str] | None = None,
 ) -> dict[str, Any] | str:
     """FD10 (a): stage `body` - an inline play document this seat wrote for a
     multi-step or repetitive sequence it is facing right now (a mana loop,
@@ -364,7 +365,7 @@ def stage(
     answer = seat.call_json(
         "POST",
         _ADHOC_STAGE_PATH.format(game_id=game_id, uid=seat.uid),
-        {"play": body, "reasoning": reasoning},
+        {"play": body, "reasoning": reasoning} | ({"keep": keep} if keep else {}),
     )
     if isinstance(answer, dict) and answer.get("allowed") is False:
         errors = answer.get("errors")

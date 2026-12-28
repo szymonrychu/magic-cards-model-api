@@ -5277,7 +5277,7 @@ def stage_adhoc_script(
     if store.player_for_uid(game_id, uid) is None and player_for_advisor_uid(game_id, uid) is None:
         raise KeyError(f"no seat or advisor {uid} in this game")
     records.require_reasoning(game_id, uid, req.reasoning)
-    return records.stage_adhoc_script(game_id, uid, req.play, req.reasoning)
+    return records.stage_adhoc_script(game_id, uid, req.play, req.reasoning, req.keep)
 
 
 def _uids_running(game_id: str, player: str, role: str) -> list[str]:

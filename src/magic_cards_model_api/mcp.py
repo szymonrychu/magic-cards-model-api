@@ -1152,7 +1152,7 @@ IDLE_REISSUE_SECONDS = {"stdio": 120.0, "http": 45.0}
 
 
 def build_server(
-    seats: Seats, *, idle_reissue_seconds: float = 0.0, prepare: bool = False
+    seats: Seats, *, idle_reissue_seconds: float = 0.0, with_prepare: bool = False
 ) -> MCPServer:
     """`idle_reissue_seconds` is `IDLE_REISSUE_SECONDS[transport]` from
     `main()`; left at 0.0 a capped wait hands back idle as it always did."""
@@ -1347,20 +1347,23 @@ def build_server(
         seats.prepare_woke[seat.uid] = prepared.signature(state, seat.player)
         return True
 
-    def _pass_while_preparing(seat: Seat, player_uid: str, state: dict[str, Any]) -> None:
-        """Pass for the seat where there is nothing to decide while it composes: on the
-        opponent's turn only, up to its own turn, stopping for anything it could answer."""
-        if state.get("active_player") in seatkit.decides_for(state, seat.player):
-            return
-        kwargs = {
-            "until_step": "upkeep",
-            "whose_turn": "mine",
-            "stop_when_attacked": True,
-            "corpora": seats.script_corpora,
-            **_armed(seat, state),
-        }
-        resume = seatkit.resume_autopass(None, state, "upkeep", "mine")
-        _background(seats).start(seat.uid, lambda: background_seat(player_uid), kwargs, resume)
+    def _wake_to_prepare(seat: Seat, player_uid: str, state: dict[str, Any]) -> bool:
+        """Whether to wake `seat` to prepare. On the opponent's turn it is passed for
+        meanwhile, up to its own turn, only while passing is all it can do."""
+        if not _prepare_due(seat, state):
+            return False
+        if state.get("active_player") not in seatkit.decides_for(state, seat.player):
+            kwargs = {
+                "until_step": "upkeep",
+                "whose_turn": "mine",
+                "stop_when_attacked": True,
+                "halt_on_choice": True,
+                "corpora": seats.script_corpora,
+                **_armed(seat, state),
+            }
+            resume = seatkit.resume_autopass(None, state, "upkeep", "mine")
+            _background(seats).start(seat.uid, lambda: background_seat(player_uid), kwargs, resume)
+        return True
 
     def _judge_armed(seat: Seat, result: dict[str, Any]) -> None:
         """Mark the armed play that applies to the board this answer carries."""
@@ -1405,10 +1408,9 @@ def build_server(
                 and not seats.baton.enforced(seat.uid)
                 and not seatkit._refused(result.get("outcome"))
                 and not seatkit._refused(result.get("pass_outcome"))
-                and _prepare_due(seat, state)
+                and _wake_to_prepare(seat, seat.uid, state)
             ):
                 result["wake_reason"] = prepared.WAKE_REASON
-                _pass_while_preparing(seat, seat.uid, state)
             else:
                 result = _wait_on(seat, result)
                 _judge_armed(seat, result)
@@ -1641,11 +1643,10 @@ def build_server(
         kept: dict[str, Any] = {}
         if not arm_ids and seat.uid in seats.armed_plays:
             kept = _armed(seat, seat.fetch_state())
-        if not seat.advise and server._tool_manager.get_tool("prepare") is not None:
+        if with_prepare:
             board = seat.fetch_state()
-            if _prepare_due(seat, board):
+            if _wake_to_prepare(seat, player_uid, board):
                 board |= {"wake_reason": prepared.WAKE_REASON, "recent_log": seat.recent_log()}
-                _pass_while_preparing(seat, player_uid, board)
                 return _tool_result(seat, board, ctx.protocol_version if ctx is not None else None)
         woken = seatkit.wait_and_arm(
             seat,
@@ -3707,19 +3708,6 @@ def build_server(
         }
         if not run_kwargs["arm"] and seat.uid in seats.armed_plays:
             run_kwargs |= _armed(seat, seat.fetch_state())
-        if not seat.advise and server._tool_manager.get_tool("prepare") is not None:
-            # One look without waiting: a run that passed priority to the opponent wakes to prepare.
-            first = seatkit.pass_until(
-                seat, resume=resumed, should_stop=_stop_probe(ctx), **run_kwargs
-            )
-            board = first.get("state") or {}
-            if not first["finished"] and _prepare_due(seat, board):
-                first["wake_reason"] = prepared.WAKE_REASON
-                _pass_while_preparing(seat, player_uid, board)
-                return _tool_result(seat, first, ctx.protocol_version if ctx is not None else None)
-            if first["finished"]:
-                return _tool_result(seat, first, ctx.protocol_version if ctx is not None else None)
-            resumed = first.get("resume")
         result = seatkit.pass_until(
             seat,
             resume=resumed,
@@ -3727,12 +3715,21 @@ def build_server(
             should_stop=_stop_probe(ctx),
             reissue_seconds=idle_reissue_seconds,
             report_idle=True,
+            wake_if=lambda state: _prepare_due(seat, state),
             **run_kwargs,
         )
         idle = result.pop("_idle", False)
+        if woke := result.pop("_woke", False):
+            result["wake_reason"] = prepared.WAKE_REASON
         board = result.get("state") if isinstance(result.get("state"), dict) else {}
+        if woke:
+            # The seat has not answered what the opponent has on the stack: the run stops
+            # there again if it could.
+            own = {o.get("id") for o in board["stack"] if seatkit._is_own(o, board, seat.player)}
+            known = result["resume"]["known_stack_ids"]
+            result["resume"]["known_stack_ids"] = [i for i in known if i in own]
         if (
-            idle
+            (idle or woke)
             and not seat.advise
             and isinstance(result.get("resume"), dict)
             and board.get("active_player") not in seatkit.decides_for(board, seat.player)
@@ -3877,7 +3874,7 @@ def build_server(
         answer = script_tools.stage(seat, seats.script_corpora, body=body, reasoning=reasoning)
         return answer if isinstance(answer, str) else _dump(answer)
 
-    def prepare_call(
+    def prepare(
         player_uid: str,
         reasoning: str,
         plays: list[dict[str, Any]] | None = None,
@@ -3885,10 +3882,7 @@ def build_server(
         plan: str = "",
         expecting: str = "",
         because: str = "",
-        board_read: str = "",
         my_role: str = "",
-        reuse_previous: bool = False,
-        still_because: str = "",
         opposing_archetype: str = "*",
         inputs: dict[str, Any] | None = None,
         ctx: Context | None = None,
@@ -3897,15 +3891,15 @@ def build_server(
         """Prepare ahead in one call, then wait for your next decision. Send it when an answer
         says `prepare`.
 
-        - `plan`, `expecting`, `because` (and `board_read`, `my_role`, `reuse_previous`,
-          `still_because`): as in `declare_plan`, for your own turn under way or else next.
+        - `plan`, `expecting`, `because`, `my_role`: as in `declare_plan`, for your own turn
+          under way or else next.
         - `arm`: ids of your stored plays that may apply. `plays`: new play documents, only
           for what no stored play covers. At most three in all, none is fine.
 
         They stay armed until the end of your next own turn, and replace what you armed
         before; an answer marks the one that applies `armed: true` with its `call`. A refused
-        play comes back under `errors` at once: correct it in one more `prepare`, once, naming
-        the ids under `armed` again."""
+        play or plan comes back at once (`errors`, `plan`): correct it in one more `prepare`,
+        once, naming the ids under `armed` again."""
         seat = resolve(player_uid)
         if seat is None:
             return NO_SUCH_SEAT
@@ -3920,20 +3914,19 @@ def build_server(
                 return problem
         state = seat.fetch_state()
         report: dict[str, Any] = {}
-        if plan or reuse_previous:
+        if plan:
             report["plan"] = seat.declare_plan(
-                board_read=board_read or None,
                 my_role=my_role or None,
-                plan=plan or None,
+                plan=plan,
                 expecting=expecting or None,
                 because=because or None,
                 for_turn="current" if state.get("active_player") == seat.player else "next",
-                reuse_previous=reuse_previous,
-                still_because=still_because or None,
             )
         errors = []
         for index, body in enumerate(written):
-            staged = script_tools.stage(seat, seats.script_corpora, body=body, reasoning=reasoning)
+            staged = script_tools.stage(
+                seat, seats.script_corpora, body=body, reasoning=reasoning, keep=ids
+            )
             if isinstance(staged, dict) and "id" in staged:
                 ids.append(staged["id"])
             else:
@@ -3949,7 +3942,9 @@ def build_server(
                 "own_turns": prepared.own_turns(state, seat.player),
             }
         if errors:
-            return _dump({**report, "errors": errors})
+            report["errors"] = errors
+        if errors or report.get("plan", {}).get("allowed") is False:
+            return _dump(report)
         result = seatkit.wait_after_action(
             seat,
             {"state": seat.fetch_state()},
@@ -3967,8 +3962,8 @@ def build_server(
             board["available_actions"] = _compact_actions(seatkit.available_actions(seat, board))
         return _tool_result(seat, board, ctx.protocol_version if ctx is not None else None)
 
-    if prepare:
-        server.tool(name="prepare")(_guarded(seats)(prepare_call))
+    if with_prepare:
+        server.tool()(_guarded(seats)(prepare))
 
     @server.tool()
     @_guarded(seats)

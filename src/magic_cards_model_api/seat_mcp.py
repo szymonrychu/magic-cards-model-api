@@ -181,7 +181,7 @@ def build_seat_server(
 ) -> MCPServer:
     """The seat tools, every call admitted by `guard` on its `player_uid`; a tool added later
     with no `player_uid` argument is open."""
-    server = build_server(seats, idle_reissue_seconds=wait_seconds, prepare=True)
+    server = build_server(seats, idle_reissue_seconds=wait_seconds, with_prepare=True)
     for name in removed:
         server.remove_tool(name)
     if extra is not None:

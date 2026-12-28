@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -1045,7 +1045,7 @@ def _card_index_for_game(game: Game) -> Any:
 
 
 def stage_adhoc_script(
-    game_id: str, uid: str, play: dict[str, Any], reasoning: str
+    game_id: str, uid: str, play: dict[str, Any], reasoning: str, keep: Sequence[str] = ()
 ) -> dict[str, Any]:
     """Stage `play` - an inline play document `uid` wrote for a multi-step or
     repetitive sequence it is facing right now - as one of its own ad-hoc
@@ -1125,13 +1125,18 @@ def stage_adhoc_script(
     adhoc_count = sum(1 for doc_id in existing_ids if doc_id.startswith(ADHOC_SCRIPT_ID_PREFIX))
     if adhoc_count >= MAX_ADHOC_SCRIPTS:
         # Written plays that expired without ever running give their place back.
-        ran = {detail.get("script_id") for detail in mine}
+        ran = {
+            row["detail"].get("script_id")
+            for row in ledger
+            if row.get("action") == "script_run" and row["detail"].get("seat") == seat_name
+        }
         active = game.turn.players[game.turn.active_index] if game.turn is not None else None
         stale = {
             detail["id"]
             for detail in mine
             if "play" in detail
             and detail["id"] not in ran
+            and detail["id"] not in keep
             and prepared.expired(detail.get("own_turns", own_turns), own_turns, active == seat_name)
         }
         docs = [doc for doc in docs if doc.get("id") not in stale]

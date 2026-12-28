@@ -1816,6 +1816,13 @@
         "additionalProperties": false,
         "description": "`POST /api/games/{game_id}/seats/{uid}/scripts/adhoc` (FD5 (7)): a\nmid-game ad-hoc play script `uid` wrote and wants staged into its own\ncorpus - `records.stage_adhoc_script`. Judged exactly like a registered\ncorpus's own script (`playscripts.lint.check_play`), plus a static\nconflict check against the corpus it lands in - a conflict is a\n`warning` on a successful stage, never a refusal.",
         "properties": {
+          "keep": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keep",
+            "type": "array"
+          },
           "play": {
             "additionalProperties": true,
             "title": "Play",

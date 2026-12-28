@@ -38,8 +38,8 @@ A play holds all of `schema_version` 1, `id`, `name`, `priority` (0-100),
 `opposing_archetypes` (`["*"]`), `when` (`whose_turn`: mine, theirs or either; `steps`;
 `stack`: empty or any), `true` and `false` (condition lists), `moves` and `next` (`[]`).
 Cards are described by `select`: `types_all`, `subtypes_any`, `colors_any`,
-`mana_value` (`{{"op": "<=", "n": 2}}`), `oracle_has`. Land drop, small creature, and a
-burn spell at the opponent's end step:
+`mana_value` (`{{"op": "<=", "n": 2}}`), `oracle_has`. A land drop, and a burn spell at
+the opponent's end step:
 
 {examples}"""
 
@@ -58,13 +58,6 @@ PLAY_EXAMPLES = (
         "mine",
         "precombat_main",
         '{"kind":"play_land","card":{"select":{"types_all":["Land"]}}}',
-    ),
-    _example(
-        "creature",
-        "mine",
-        "precombat_main",
-        '{"kind":"cast","card":{"zone":"hand","select":{"types_all":["Creature"],'
-        '"mana_value":{"op":"<=","n":2}}}}',
     ),
     _example(
         "burn",

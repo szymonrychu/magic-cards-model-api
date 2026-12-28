@@ -17,6 +17,18 @@ def expired(armed_at: int, own_turns: int, own_turn_now: bool) -> bool:
     return own_turns > armed_at + 1 or (own_turns == armed_at + 1 and not own_turn_now)
 
 
+class Kept(list):
+    """The armed ids a `prepare` call left standing: `arming.arm` judges them only until the
+    end of its seat's own turn after `own_turns`, however long the call judging them runs."""
+
+    def __init__(self, ids: list[str], own_turns: int) -> None:
+        super().__init__(ids)
+        self.own_turns = own_turns
+
+    def ran_out(self, state: dict[str, Any], me: str) -> bool:
+        return expired(self.own_turns, own_turns(state, me), state.get("active_player") == me)
+
+
 def own_turns(state: dict[str, Any], me: str) -> int:
     return next((p.get("own_turns_taken") or 0 for p in state["players"] if p["username"] == me), 0)
 
@@ -47,7 +59,8 @@ def armed_for(armed: dict[str, dict[str, Any]], uid: str, state: dict[str, Any],
     entry = armed.get(uid)
     if entry is None:
         return {}
-    if expired(entry["own_turns"], own_turns(state, me), state.get("active_player") == me):
+    kept = Kept(entry["arm"], entry["own_turns"])
+    if kept.ran_out(state, me):
         del armed[uid]
         return {}
-    return {key: value for key, value in entry.items() if key != "own_turns"}
+    return {key: value for key, value in entry.items() if key != "own_turns"} | {"arm": kept}
