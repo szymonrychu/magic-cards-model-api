@@ -1,4 +1,5 @@
-// The fullscreen button, first in `#game-toolbar`.
+// The fullscreen button, first in `#game-toolbar`; on a touch screen with the
+// touch layout, first in its More list (`render/touch_shell.js`).
 //
 // A phone in landscape loses a strip of its height to the browser's own bars.
 // Where the Fullscreen API exists (`document.fullscreenEnabled`: Chrome and
@@ -23,6 +24,9 @@
 // never reaches this listener, so it neither triggers nor disarms it.
 // Leaving fullscreen - by this button, or by the system back gesture or
 // Escape - forgets the choice; the exit a page unload causes does not.
+
+import { moreList } from "./render/touch_shell.js";
+import { touchUi } from "./touch.js";
 
 const PREF_KEY = "mcm.fullscreen";
 
@@ -68,7 +72,9 @@ export function mountFullscreen(doc) {
   glyph.className = "fullscreen-glyph";
   glyph.setAttribute("aria-hidden", "true");
   button.appendChild(glyph);
-  toolbar.insertBefore(button, toolbar.firstChild);
+  // In the top line it would be only 24px high: too small for a finger.
+  if (touchUi()) moreList(doc).prepend(button);
+  else toolbar.insertBefore(button, toolbar.firstChild);
 
   const enabled = doc.fullscreenEnabled === true;
   button.hidden = !enabled;
