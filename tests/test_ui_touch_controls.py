@@ -56,7 +56,13 @@ def test_the_controls_are_finger_sized_and_apart(
     assert all(box["width"] >= 44 and box["height"] >= 44 for box in rail), rail
     _assert_apart_and_on_screen([*rail, *_boxes(touch_page, ["#phase-track"])], width, height)
     _, pass_box, until_box, _ = rail
-    assert until_box["top"] - pass_box["bottom"] == pytest.approx(16, abs=0.5)
+    # a column beside the board sideways, a bar along the bottom upright
+    gap = (
+        until_box["left"] - pass_box["right"]
+        if height > width
+        else until_box["top"] - pass_box["bottom"]
+    )
+    assert gap == pytest.approx(16, abs=0.5)
     background = "getComputedStyle(document.querySelector({})).backgroundColor"
     assert touch_page.js(background.format(json.dumps(_PASS_UNTIL))) == "rgba(0, 0, 0, 0)"
     assert touch_page.js(background.format(json.dumps(_PASS))) != "rgba(0, 0, 0, 0)"

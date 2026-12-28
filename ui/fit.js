@@ -42,6 +42,26 @@ export function fitCardWidth({ width, height, count, tapped = 0, depths = [], ga
   return { cardWidth: Math.max(floor, whole(Math.min(byWidth, byHeight))), scroll };
 }
 
+/**
+ * `fitCardWidth`, or its cards broken into two lines `lineGap` apart when that
+ * draws them larger (or one line would scroll): `{ cardWidth, scroll, lines }`.
+ * Two lines are never narrower than `floor`. Each is sized as if it held the
+ * widest half of the row, so wherever the row wraps, two lines are enough.
+ */
+export function fitCardWidthLines({ lineGap = 0, ...row }) {
+  const one = { ...fitCardWidth(row), lines: 1 };
+  const { height, count, tapped = 0, depths = [], floor = MIN_CARD_WIDTH } = row;
+  if (count < 2) return one;
+  const half = Math.ceil(count / 2);
+  const deepest = [...depths].sort((a, b) => (b || 0) - (a || 0)).slice(0, half);
+  const line = (height - lineGap) / 2;
+  const fit = fitCardWidth({ ...row, height: line, count: half, tapped: Math.min(tapped, half), depths: deepest, floor: 0 });
+  // a line of tapped cards alone may be lower, but the other line stands upright
+  const cardWidth = Math.min(fit.cardWidth, whole(line / (CARD_ASPECT + (deepest[0] || 0) * TUCK_Y)));
+  if (cardWidth < floor || (!one.scroll && cardWidth <= one.cardWidth)) return one;
+  return { cardWidth, scroll: false, lines: 2 };
+}
+
 /** The smallest a shared floor may get on a very short window - below this
  * the board scrolls inside itself rather than drawing unreadable slivers. */
 export const MIN_FLOOR_WIDTH = 20;

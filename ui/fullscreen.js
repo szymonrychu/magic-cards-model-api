@@ -7,6 +7,7 @@
 // takes the whole page fullscreen with the navigation UI hidden, then asks for
 // landscape - `screen.orientation.lock` only works while fullscreen, and only
 // on Chrome-based Android browsers, so its refusal is expected and ignored.
+// The touch layout also plays upright, so with it nothing is locked.
 // iPhone Safari has no element fullscreen at all: there the button stays
 // hidden and Add to Home Screen (`manifest.webmanifest`) is the way to get
 // the room back.
@@ -96,7 +97,7 @@ export function mountFullscreen(doc) {
         return;
       }
       const orientation = globalThis.screen && globalThis.screen.orientation;
-      if (orientation && typeof orientation.lock === "function") {
+      if (!touchUi() && orientation && typeof orientation.lock === "function") {
         quietly(() => orientation.lock("landscape"));
       }
     });

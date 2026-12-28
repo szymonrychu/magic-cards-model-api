@@ -37,7 +37,7 @@ import { activeSlotIndex, candidateIds } from "../targeting.js";
 import { targetSlotIndex } from "../actions.js";
 import { manaPoolNodes } from "../symbols.js";
 import { opponentOf } from "../combat.js";
-import { fitCardWidth, fitFloor } from "../fit.js";
+import { fitCardWidth, fitCardWidthLines, fitFloor } from "../fit.js";
 import { touchUi } from "../touch.js";
 
 /** The size class of every card on the seven board rows - sized from the
@@ -47,6 +47,10 @@ const FIT = "card-fit";
 /** Height of `.stack-caption` under a stack card (`style.css`: 14px line plus
  * a 2px margin), taken off `#stack-row`'s height before its cards are fitted. */
 const STACK_CAPTION_PX = 16;
+
+/** The narrowest card on a touch screen held upright, where seven lands, three
+ * of them tapped, only fit a 390px phone a little under the usual 44px. */
+const UPRIGHT_FLOOR = 40;
 
 // Exported (Task 17's addition to this render module) so `render/panels.js`'s
 // zones popover can highlight a legal graveyard/exile target with the exact
@@ -238,12 +242,15 @@ function footprint(el) {
  * `.fit-scroll` when even the floor width does not fit. `reserveY` is height
  * inside the row that is not card (a stack card's caption), and `floor` the
  * board's shared floor from `fitBoardFloor` (44px when omitted). A row with
- * no layout box yet (hidden, or not in a rendering document) is left alone. */
+ * no layout box yet (hidden, or not in a rendering document) is left alone.
+ * On a touch screen held upright a row with no caption may break into
+ * `.two-lines`. */
 export function fitBoardRow(row, reserveY, floor) {
   if (!row || !row.clientWidth || !row.clientHeight) return null;
   const style = typeof getComputedStyle === "function" ? getComputedStyle(row) : null;
   const prints = [...row.children].map(footprint);
-  const fit = fitCardWidth({
+  const upright = !reserveY && touchUi() && globalThis.window.matchMedia("(orientation: portrait)").matches;
+  const box = {
     width: row.clientWidth - pixels(style, "paddingLeft") - pixels(style, "paddingRight"),
     height: row.clientHeight - pixels(style, "paddingTop") - pixels(style, "paddingBottom") - (reserveY || 0),
     count: prints.length,
@@ -251,7 +258,11 @@ export function fitBoardRow(row, reserveY, floor) {
     depths: prints.map((p) => p.depth),
     gap: pixels(style, "columnGap"),
     floor,
-  });
+  };
+  const fit = upright
+    ? fitCardWidthLines({ ...box, lineGap: pixels(style, "rowGap"), floor: Math.min(floor ?? UPRIGHT_FLOOR, UPRIGHT_FLOOR) })
+    : fitCardWidth(box);
+  row.classList.toggle("two-lines", fit.lines === 2);
   if (row.style && typeof row.style.setProperty === "function") {
     row.style.setProperty("--card-w", `${fit.cardWidth}px`);
   }
