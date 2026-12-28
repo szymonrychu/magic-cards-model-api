@@ -73,7 +73,7 @@ import {
   targetSlotIndex,
   xRange,
 } from "../actions.js";
-import { VERB_LABELS, STEPS, passButtonsFor, advanceOffered } from "../priority.js";
+import { VERB_LABELS, STEPS, passButtonsFor, advanceOffered, stopSide, nextStopSide } from "../priority.js";
 import { renderDecision } from "./decision_controls.js";
 import { windowSubject } from "./decision_window.js";
 import { popoverSubject } from "./decision_popover.js";
@@ -192,7 +192,7 @@ function renderPregame(state, app, handlers) {
 // same as any other combat, and `#priority-box`/`#rail-pass` swap their
 // ordinary Pass verb for one that submits that draft instead
 // (`combatConfirmButton` below).
-function combatConfirmKind(app) {
+export function combatConfirmKind(app) {
   const state = app.state;
   const pending = state && state.pending_decision;
   if (!pending || !decisionIsMine(state, pending)) return null;
@@ -1151,6 +1151,9 @@ export function renderRailPass(el, app, handlers) {
   const state = app.state;
   const combatKind = combatConfirmKind(app);
   if (combatKind) {
+    if (combatKind === "declare_attackers" && touchUi()) {
+      el.appendChild(h("button", { type: "button", dataset: { testid: "attack-all" }, onClick: handlers.onAttackAll }, "All"));
+    }
     el.appendChild(combatConfirmButton(combatKind, app, handlers));
     el.hidden = false;
     return;
@@ -1204,6 +1207,63 @@ function renderConcedeButton(el, app, handlers) {
 // --------------------------------------------------------------- #stops-box
 
 let stepsOpen = false;
+
+const STEP_NAMES = {
+  upkeep: "Upkeep",
+  draw: "Draw",
+  precombat_main: "Main 1",
+  beginning_of_combat: "Combat",
+  declare_attackers: "Attack",
+  declare_blockers: "Block",
+  first_strike_damage: "First strike",
+  combat_damage: "Damage",
+  end_of_combat: "Combat end",
+  postcombat_main: "Main 2",
+  end_step: "End",
+};
+const SIDE_WORDS = { off: "no stop", mine: "stop on my turn", theirs: "stop on their turn", both: "stop on both turns" };
+const SIDE_LISTS = { off: [], mine: ["mine"], theirs: ["theirs"], both: ["mine", "theirs"] };
+
+/** One icon per step on a touch screen; each tap takes it one state further,
+ * through the same `onToggleStop` as the desktop ticks. */
+function renderStepIcons(steps, app, handlers) {
+  const icons = steps.map((step) => {
+    const side = stopSide(app.stops, step);
+    const next = SIDE_LISTS[nextStopSide(app.stops, step)];
+    const flip = ["mine", "theirs"].filter((s) => SIDE_LISTS[side].includes(s) !== next.includes(s));
+    return h(
+      "button",
+      {
+        type: "button",
+        class: "stop-icon",
+        dataset: { step, state: side },
+        "aria-label": `${step.replace(/_/g, " ")}: ${SIDE_WORDS[side]}`,
+        onClick: () => handlers.onToggleStop(flip, step),
+      },
+      h("span", { class: "stop-mark", "aria-hidden": "true" }),
+      h("span", {}, STEP_NAMES[step])
+    );
+  });
+  return [
+    h("div", { class: "stops-heading" }, "Stop at steps"),
+    h("div", { class: "stops-legend" }, "Lower half: my turn. Upper half: their turn."),
+    h("div", { class: "stops-icons" }, ...icons),
+  ];
+}
+
+/** On a touch screen the box is redrawn only when the stops changed: a poll
+ * between finger down and up would replace the button under the finger and lose
+ * the tap. The Panel then keeps its scroll position, which the browser may drop
+ * with the tapped, focused button, so the same icon can be tapped again. */
+function updateStopsBox(el, app, handlers) {
+  const touch = touchUi();
+  if (touch && el.__paintedStops === app.stops) return;
+  el.__paintedStops = touch ? app.stops : null;
+  const panel = el.parentNode;
+  const top = touch && panel ? panel.scrollTop : null;
+  renderStopsBox(el, app, handlers);
+  if (top !== null) panel.scrollTop = top;
+}
 
 function renderStopsBox(el, app, handlers) {
   clear(el);
@@ -1372,6 +1432,10 @@ function renderStopsBox(el, app, handlers) {
     }
     el.appendChild(list);
   }
+  if (touchUi()) {
+    for (const node of renderStepIcons(steps, app, handlers)) el.appendChild(node);
+    return;
+  }
   const grid = h("div", { class: "stops-grid" }, h("div", {}, "my turn"), h("div", {}, "their turn"));
   for (const step of steps) {
     const label = step.replace(/_/g, " ");
@@ -1435,7 +1499,7 @@ export function mountRibbon(root, store, handlers) {
     renderCastingStrip(els.strip, app, handlers);
     renderPriorityBox(els.priority, app, handlers);
     renderRailPass(els.railPass, app, handlers);
-    renderStopsBox(els.stops, app, handlers);
+    updateStopsBox(els.stops, app, handlers);
     renderConcedeButton(els.concedeSlot, app, handlers);
     // The board has been redrawn under an open card menu: follow the card.
     place();

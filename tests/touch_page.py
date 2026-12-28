@@ -43,6 +43,10 @@ _READS = {
 class _Handler(SimpleHTTPRequestHandler):
     posts: list[tuple[str, Any]]
 
+    def end_headers(self) -> None:
+        self.send_header("Cache-Control", "no-cache")  # as `app.py` sends `ui/`
+        super().end_headers()
+
     def do_GET(self) -> None:  # noqa: N802 - the http.server hook name
         path = self.path.split("?", 1)[0]
         if path in _READS:

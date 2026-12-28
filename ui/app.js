@@ -1800,7 +1800,9 @@ function toggleBlock(card) {
   const app = store.get();
   if (card.controller === actingAs(app.state)) {
     store.set({ pendingBlocker: card.id });
-    return toast(`${card.name}: now click the attacker it blocks`);
+    // a touch screen says it in the combat line (`render/touch_shell.js`)
+    if (!touchUi()) toast(`${card.name}: now click the attacker it blocks`);
+    return;
   }
   if (!app.pendingBlocker) return;
   store.set({
@@ -2693,10 +2695,13 @@ async function main() {
       onVerb(verb);
     },
     onStopRun: () => store.set({ run: null }),
-    onToggleStop: (side, step) =>
+    // `sides` is one side's name, or both from a touch screen's step icon.
+    onToggleStop: (sides, step) =>
       store.set((s) => {
-        const list = s.stops[side].includes(step) ? s.stops[side].filter((x) => x !== step) : [...s.stops[side], step];
-        const stops = { ...s.stops, [side]: list };
+        const stops = { ...s.stops };
+        for (const side of [sides].flat()) {
+          stops[side] = stops[side].includes(step) ? stops[side].filter((x) => x !== step) : [...stops[side], step];
+        }
         persistStops(stops);
         return { stops };
       }),
@@ -2716,6 +2721,7 @@ async function main() {
     onToggleTappedToast: () => toggleStopFlag("tappedToast"),
     onYieldToggle,
     onAttackConfirm: confirmAttack,
+    onAttackAll: () => store.set({ combatDraft: C.attackAll(store.get().state) }),
     onAttackNone: declareNoAttackers,
     onBlockConfirm: confirmBlocks,
     onBlockNone: declareNoBlockers,
