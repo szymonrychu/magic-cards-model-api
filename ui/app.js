@@ -54,7 +54,7 @@ import { mountCardPreview } from "./preview.js";
 import { mountZoneViewer } from "./render/zone_viewer.js";
 import { mountDrawer } from "./drawer.js";
 import { mountFullscreen } from "./fullscreen.js";
-import { applyTouchUi } from "./touch.js";
+import { applyTouchUi, touchUi } from "./touch.js";
 import { mountTouchShell } from "./render/touch_shell.js";
 import { loadSavedGames, saveGames, upsertSavedGame, seatsFromRow } from "./lobby_model.js";
 import { loadConfig, apiBase, lobbyBase } from "./config.js";
@@ -1024,7 +1024,8 @@ function openCardMenu(card, event, items, run) {
  * once it has. The caller resolves the anchor while the click is still live
  * and hands the element on. */
 function openCardMenuAt(anchor, card, items, run) {
-  return showPopover(anchor, menuOptions(items, run), { title: card.name });
+  const opts = { title: card.name, card, symbols: store.get().symbols };
+  return showPopover(anchor, menuOptions(items, run), opts);
 }
 
 /** `menus.js`'s `{key, label, sublabel}` descriptors, each given the thing
@@ -1047,14 +1048,18 @@ function menuOptions(items, run) {
  * can actually pay for and folds that into the menu already open.
  *
  * An empty `items` opens nothing at all rather than an empty box - the same
- * silence a click with nothing to do gets.
+ * silence a click with nothing to do gets. With `touchUi()` it still shows
+ * the card large, so a tap always reads the card.
  *
  * The anchor is resolved ONCE, here, while the click is still being
  * dispatched, for the reason `pinLand` already does it: the enrichment
  * redraws this menu long after that dispatch is over, and a browser has
  * nulled `event.currentTarget` by then. */
 function openActionMenu(card, event, items, run) {
-  if (!items.length) return;
+  if (!items.length) {
+    if (touchUi()) openCardMenuAt(actionAnchor(card, event), card, items, run);
+    return;
+  }
   if (items.length === 1 && store.get().stops.oneClick) return run(items[0].key);
   const anchor = actionAnchor(card, event);
   openCardMenuAt(anchor, card, items, run);
@@ -1311,7 +1316,7 @@ async function onPermanentImpl(card, event) {
   if (plan.kind === "block") return toggleBlock(card);
   if (plan.kind === "none") {
     if (plan.reason) toast(plan.reason);
-    return;
+    return openActionMenu(card, event, [], null);
   }
   // An Equipment's or a Room's menu cannot open from local state alone (see
   // `planPermanentClick`'s own comment) - it has to ask the engine whether
@@ -1394,7 +1399,7 @@ async function openPermanentMenu(card, event, plan) {
     unattach: Boolean(unattachRow),
   };
   const items = M.enrichItems(M.abilityMenuItems(offered, card), rows);
-  if (!items.length) return;
+  if (!items.length && !touchUi()) return;
   openCardMenuAt(anchor, card, items, (key) => {
     if (key === "crew") return beginCrew(card);
     if (key === "station") return beginStation(card);

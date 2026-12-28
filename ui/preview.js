@@ -21,6 +21,10 @@
 //   finger stays down, not just the press guard's one-second cap, so the card
 //   under the finger is not rebuilt mid-read.
 //
+// On a touch layout (`touch.js`) the overlay stays after the finger lifts;
+// the next tap closes it and does nothing else. The hold ends with the first
+// lift, so the page goes on updating behind the card.
+//
 // Everything is delegated from `document` (capturing, so a handler that
 // stops propagation cannot hide a gesture from this) and keyed on the card
 // element's id (`cardIdOf`), looked up fresh against the store's state on
@@ -31,6 +35,7 @@ import { decisionIsMine } from "./control.js";
 import { h, clear } from "./dom.js";
 import { withSymbols } from "./symbols.js";
 import { decisionCards } from "./decisions.js";
+import { touchUi } from "./touch.js";
 
 /** How long a finger must stay down on a card before the preview opens. */
 export const LONG_PRESS_MS = 350;
@@ -151,7 +156,7 @@ function cardFromElement(el) {
 /** The art, with the same legible text card `ui/cards.js` falls back to when
  * there is no image or it fails to load - but the whole oracle text, since
  * this is the copy meant for reading. */
-function zoomContent(card, symbols) {
+export function zoomContent(card, symbols) {
   const img = card.image || card.small_image;
   const pt = card.power !== null && card.power !== undefined ? `${card.power}/${card.toughness}` : "";
   const typeLine = card.type_line || (card.kind === "ability" ? "Ability" : "");
@@ -208,6 +213,8 @@ export function mountCardPreview(root, store, view) {
   let observer = null;
   let press = null; // a touch press that may become a long press
   let overlayOpen = false;
+  let held = false; // touch layout: the overlay stays with no finger on it
+  let closingId = null; // the pointer of the tap that closes a held overlay
   let suppressing = false;
   let suppressTimer = null;
   let releaseTimer = null;
@@ -316,18 +323,23 @@ export function mountCardPreview(root, store, view) {
     }, 0);
   };
 
-  const closeOverlay = (swallowClick) => {
-    overlayOpen = false;
-    press = null;
-    hideZoom();
-    releaseHold();
-    if (!swallowClick) return;
+  const swallowNextClick = () => {
     suppressing = true;
     if (suppressTimer !== null) clearTimeout(suppressTimer);
     suppressTimer = setTimeout(() => {
       suppressTimer = null;
       suppressing = false;
     }, CLICK_SUPPRESS_MS);
+  };
+
+  const closeOverlay = (swallowClick) => {
+    overlayOpen = false;
+    press = null;
+    hideZoom();
+    if (!held) releaseHold(); // a held one let go when the finger lifted
+    held = false;
+    closingId = null;
+    if (swallowClick) swallowNextClick();
   };
 
   const stopSuppressing = () => {
@@ -358,6 +370,11 @@ export function mountCardPreview(root, store, view) {
     // A new press: whatever click an earlier long press was waiting to
     // swallow never came.
     stopSuppressing();
+    if (held) {
+      // Closed on release, so that the swallow covers this tap's own click.
+      closingId = e.pointerId;
+      return;
+    }
     if (!isTouch(e)) {
       if (hoverAnchor) dismissed = hoverAnchor;
       hideHover();
@@ -381,9 +398,20 @@ export function mountCardPreview(root, store, view) {
   };
 
   const onRelease = (e) => {
+    if (held) {
+      if (e.pointerId === closingId) closeOverlay(true);
+      return;
+    }
     if (overlayOpen) {
       if (press && e.pointerId !== press.id) return;
-      closeOverlay(true);
+      if (!touchUi()) {
+        closeOverlay(true);
+        return;
+      }
+      held = true;
+      press = null;
+      releaseHold();
+      swallowNextClick();
       return;
     }
     if (press && e.pointerId === press.id) cancelPress();
