@@ -42,7 +42,7 @@ def _marked(page: TouchPage, mark: str) -> list[str]:
 
 def _wait_marked(page: TouchPage, mark: str, expected: list[str]) -> None:
     # a tap is drawn only after the click, so the marks follow it a moment later
-    page.wait(f"JSON.stringify({_marked_js(mark)}) === {json.dumps(json.dumps(expected))}")
+    page.wait(f"JSON.stringify({_marked_js(mark)}) === JSON.stringify({json.dumps(expected)})")
 
 
 def _open(page: TouchPage, monkeypatch: pytest.MonkeyPatch, kind: str | None, **over: Any) -> None:
