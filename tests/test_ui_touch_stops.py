@@ -113,7 +113,8 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
         const seen = [];
         const step = async (patch, visibility) => {
           app = { ...app, ...patch };
-          if (visibility) { doc.visibilityState = visibility; on.visibilitychange(); } else listener(app);
+          if (!visibility) listener(app);
+          else { doc.visibilityState = visibility; on.visibilitychange(); }
           await settle();
           seen.push([held, asked]);
         };
@@ -139,7 +140,9 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
         })()
         """,
     )
-    assert result == [[0, 0], [1, 1], [1, 1], [0, 1], [1, 2], [0, 2], [1, 3], [0, 3], [0, 4], [0, 4], [1, 5], [1, 5]]
+    opened = [[0, 0], [1, 1], [1, 1], [0, 1], [1, 2], [0, 2], [1, 3], [0, 3]]
+    refused_then_tapped = [[0, 4], [0, 4], [1, 5], [1, 5]]
+    assert result == opened + refused_then_tapped
 
 
 def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> None:  # noqa: F811
