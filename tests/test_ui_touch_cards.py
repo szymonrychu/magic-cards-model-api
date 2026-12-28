@@ -54,7 +54,7 @@ def test_a_tap_shows_the_card_large_and_play_posts_once(
     page: TouchPage, width: int, height: int
 ) -> None:
     page.screen(width, height)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     page.tap(LAND)
     page.wait(f"!!{VIEW}")
     left, top, right, bottom = page.js(
@@ -71,7 +71,7 @@ def test_a_tap_shows_the_card_large_and_play_posts_once(
 
 def test_a_tap_beside_the_card_view_only_closes_it(page: TouchPage) -> None:
     page.screen(844, 390)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     page.tap(LAND)
     page.wait(f"!!{VIEW}")
     # on the Panel button, which would open the Panel if the tap got through
@@ -83,7 +83,7 @@ def test_a_tap_beside_the_card_view_only_closes_it(page: TouchPage) -> None:
 
 def test_the_tap_that_closes_the_card_view_focuses_nothing_under_it(page: TouchPage) -> None:
     page.screen(844, 390)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     page.js(
         "document.querySelector('#game').insertAdjacentHTML('beforeend',"
         " '<input id=under style=\"position:fixed;left:0;top:0;width:60px;height:60px;"
@@ -99,7 +99,7 @@ def test_the_tap_that_closes_the_card_view_focuses_nothing_under_it(page: TouchP
 
 def test_a_held_card_stays_and_the_next_tap_only_closes_it(page: TouchPage) -> None:
     page.screen(844, 390)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     x, y = _middle(page, LAND)
     _finger(page, x, y, held=0.8)
     time.sleep(1.0)
@@ -124,7 +124,7 @@ def test_a_target_is_chosen_by_one_tap(page: TouchPage, monkeypatch: pytest.Monk
     }
     monkeypatch.setitem(harness._READS, f"/api/games/{GAME_ID}", state)
     page.screen(844, 390)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     card = "#mtg-board .card[data-card-id='bob-c4']"
     page.tap(card)
     page.wait(f'document.querySelector("{card}").classList.contains("chosen")')

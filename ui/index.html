@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>magic-cards-model: play</title>
-<!-- A home-screen app: Android installs it fullscreen in landscape; iOS opens
+<!-- A home-screen app: Android installs it fullscreen; iOS opens
      it standalone (apple-mobile-web-app-capable only matters before iOS 26).
      Relative like every other asset, so the manifest's own relative
      start_url reopens the game it was installed from. `use-credentials`
@@ -17,13 +17,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="apple-touch-icon" href="icons/icon-192.png" />
 <link rel="stylesheet" href="style.css" />
-<!-- Touch screens only. No `href`, so nothing is requested until `ui/touch.js`
-     copies `data-href` there. Keep it relative: it resolves under `/<game id>/`. -->
-<link rel="stylesheet" data-href="touch/controls.css" media="not all" data-touch />
-<link rel="stylesheet" data-href="touch/board.css" media="not all" data-touch />
-<link rel="stylesheet" data-href="touch/questions.css" media="not all" data-touch />
-<link rel="stylesheet" data-href="touch/lobby.css" media="not all" data-touch />
-<link rel="stylesheet" data-href="touch/replay.css" media="not all" data-touch />
+<!-- Touch screens only. Keep `href` relative: it resolves under `/<game id>/`. -->
+<link rel="stylesheet" href="touch/controls.css" media="(pointer: coarse)" data-touch />
+<link rel="stylesheet" href="touch/board.css" media="(pointer: coarse)" data-touch />
+<link rel="stylesheet" href="touch/questions.css" media="(pointer: coarse)" data-touch />
+<link rel="stylesheet" href="touch/lobby.css" media="(pointer: coarse)" data-touch />
+<link rel="stylesheet" href="touch/replay.css" media="(pointer: coarse)" data-touch />
 </head>
 <body>
 
@@ -344,13 +343,6 @@
   </div>
 
   <div id="modal" class="modal" hidden></div>
-
-  <!-- A coarse pointer held upright: the board needs a landscape screen, so
-       this covers the game until the device is turned (`style.css`). -->
-  <div id="rotate-overlay" class="rotate-overlay" role="alert">
-    <p class="rotate-title">Turn your device sideways</p>
-    <p class="hint">The board needs a landscape screen.</p>
-  </div>
 </section>
 
 <script type="module" src="app.js"></script>

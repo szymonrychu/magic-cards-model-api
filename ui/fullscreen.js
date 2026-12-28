@@ -1,5 +1,5 @@
-// The fullscreen button, first in `#game-toolbar`; on a touch screen with the
-// touch layout, first in its More list (`render/touch_shell.js`).
+// The fullscreen button, first in `#game-toolbar`; on a touch screen, first in
+// the More list (`render/touch_shell.js`).
 //
 // A phone in landscape loses a strip of its height to the browser's own bars.
 // Where the Fullscreen API exists (`document.fullscreenEnabled`: Chrome and

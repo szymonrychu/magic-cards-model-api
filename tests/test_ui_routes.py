@@ -406,7 +406,7 @@ def test_the_manifest_is_served_as_a_manifest_from_the_lobby_and_a_game(
         manifest = response.json()
         assert manifest["name"] and manifest["short_name"], manifest
         assert manifest["display"] == "fullscreen"
-        assert manifest["orientation"] == "landscape"
+        assert manifest["orientation"] == "any"
         # Relative: installed from `/<game id>/` it reopens that game, from
         # `/` the lobby - both inside the `/` scope.
         assert manifest["start_url"] == "./"

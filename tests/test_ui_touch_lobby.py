@@ -8,7 +8,7 @@ import pytest
 from touch_page import _READS, TouchPage, touch_page  # noqa: F401 - a fixture
 
 SIZES = [(390, 844), (844, 390)]
-LOBBY = "/?touch-ui=1"
+LOBBY = "/"
 DECK = "4 Lightning Bolt\n20 Mountain"
 GAME = {
     "game_id": "1" * 32,

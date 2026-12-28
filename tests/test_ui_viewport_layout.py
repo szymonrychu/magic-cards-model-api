@@ -14,8 +14,7 @@ drawer that is off screen until opened; one extra 844x390 frame is measured
 with the drawer open. The crowded board has this seat holding priority, so in
 mobile mode the rail's Pass controls (`#rail-pass`) are on screen with the
 drawer closed, clear of every card, the toolbar and the toggle; on a desktop
-they are not shown. No frame ever shows the rotate overlay, which is only
-for a coarse pointer held upright.
+they are not shown.
 
 CSS layout cannot be checked from a regex, so this serves `ui/` over HTTP,
 mounts the real `render/board.js` on the real `#game` markup and `style.css`
@@ -436,7 +435,6 @@ function measure(frame, {{ size, open, permitted, safe, decision }}) {{
     }})(),
     toolbarButtons: [...$("#game-toolbar").querySelectorAll("button")].map(box),
     zoneRibbonDisplay: display("#zone-ribbon"),
-    rotateDisplay: display("#rotate-overlay"),
     drawer: box($("#drawer")),
     drawerVisibility: w.getComputedStyle($("#drawer")).visibility,
     toggle: box($("#drawer-toggle")),
@@ -767,13 +765,6 @@ def test_the_zone_ribbon_shows_on_a_desktop_and_hides_in_mobile_mode(
 
 
 @EACH
-def test_no_fine_pointer_window_shows_the_rotate_overlay(
-    measurements: list[dict], index: int
-) -> None:
-    assert measurements[index]["rotateDisplay"] == "none", measurements[index]["size"]
-
-
-@EACH
 def test_the_page_cannot_be_scrolled_at_all(measurements: list[dict], index: int) -> None:
     assert measurements[index]["scrolled"] == [0, 0], measurements[index]["size"]
 
@@ -1007,13 +998,12 @@ def test_at_844x390_with_priority_held_pass_is_on_the_rail_and_the_drawer_stays_
     assert board["scrollHeight"] <= board["clientHeight"] + 1, board
 
 
-def test_at_1920x1080_the_desktop_keeps_the_zone_ribbon_and_no_overlay(
+def test_at_1920x1080_the_desktop_keeps_the_zone_ribbon(
     measurements: list[dict],
 ) -> None:
     m = measurements[VIEWPORTS.index((1920, 1080))]
     assert m["mobile"] is False
     assert m["zoneRibbonDisplay"] != "none" and m["regions"]["#zone-ribbon"]["height"] >= 24
-    assert m["rotateDisplay"] == "none"
     assert m["toggleDisplay"] == "none"
     assert m["railPassDisplay"] == "none"
 
