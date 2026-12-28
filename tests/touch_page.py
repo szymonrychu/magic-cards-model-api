@@ -76,6 +76,7 @@ class TouchPage:
         self.origin = origin
         self.posts = posts
         self.sent = 0
+        self.touch: bool | None = None
 
     def command(self, method: str, **params: Any) -> dict[str, Any]:
         self.sent += 1
@@ -106,6 +107,10 @@ class TouchPage:
 
     def screen(self, width: int, height: int, touch: bool = True) -> None:
         """A phone or tablet of this size; `touch=False` is a desktop window."""
+        if touch != self.touch:
+            # an open page would load again, over the next `open`
+            self.command("Page.navigate", url="about:blank")
+            self.touch = touch
         self.command(
             "Emulation.setDeviceMetricsOverride",
             width=width,

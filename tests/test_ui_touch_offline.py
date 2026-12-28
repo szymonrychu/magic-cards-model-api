@@ -16,7 +16,7 @@ import pytest
 from test_ui_viewport_layout import UI
 from touch_page import GAME_PATH, TouchPage, _Handler, touch_page  # noqa: F401 - a fixture
 
-LOBBY = "/?touch-ui=1"
+LOBBY = "/"
 
 _STORED = (
     "caches.open('mcm-shell').then((c) => c.keys())"
@@ -102,7 +102,7 @@ def test_without_a_connection_the_lobby_opens_and_start_is_off(site: Site) -> No
 
 
 def test_a_game_address_stores_only_the_root_files(site: Site) -> None:
-    _install(site.page, f"{GAME_PATH}?touch-ui=1")
+    _install(site.page, GAME_PATH)
     _reload(site.page)
     stored = site.page.js(_STORED)
     assert not [p for p in stored if p.startswith(("/api/", GAME_PATH)) or p == "/config.json"]
@@ -149,10 +149,9 @@ def test_a_changed_file_is_used_at_the_next_load(site: Site) -> None:
     assert site.page.js("window.__release") == 2
 
 
-@pytest.mark.parametrize(("path", "touch"), [("/", True), (LOBBY, False)])
-def test_nothing_is_registered_without_the_touch_layout(site: Site, path: str, touch: bool) -> None:
-    site.page.screen(844, 390, touch=touch)
-    site.page.open(path, ready="#you-bundled")
+def test_nothing_is_registered_on_a_desktop(site: Site) -> None:
+    site.page.screen(844, 390, touch=False)
+    site.page.open(LOBBY, ready="#you-bundled")
     time.sleep(1)  # `main()` mounts after its first reads
     assert site.page.js(_REGISTRATIONS) == 0
     assert not site.page.js(f"!!{_NOTE}")

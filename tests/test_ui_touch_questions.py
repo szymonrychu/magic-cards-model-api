@@ -22,11 +22,7 @@ TOGGLE = "#decision-window-minimize"
 _SMALL = """
 (async () => {
   const load = (file) => import(new URL(file, pathToFileURL(ui)));
-  globalThis.window = {
-    location: { search: "?touch-ui=1" },
-    matchMedia: () => ({ matches: true }),
-  };
-  (await load("touch.js")).applyTouchUi(window, { querySelectorAll: () => [] });
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
   const { promptKey } = await load("drawer.js");
   return kinds.map((kind) => {
     const app = { state: { you: "a", pending_decision: { kind, player: "a" } } };
@@ -54,7 +50,7 @@ def _open(
     monkeypatch.setitem(harness._READS, GAME, state)
     page.posts.clear()
     page.screen(*size)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
 
 
 def _question(kind: str, **over: Any) -> dict:

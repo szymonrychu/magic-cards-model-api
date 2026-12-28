@@ -174,7 +174,6 @@
 /* Upright: each player box is a line above its lands, a full row of cards may
    break in two, and Pass, Pass until and Panel are a bar along the bottom. */
 @media (orientation: portrait) {
-  #rotate-overlay { display: none; }
   #game { padding: calc(var(--strip-h) + 4px) 2px 56px; }
   #mtg-board { padding: 2px; --row-pad: 2px; }
 

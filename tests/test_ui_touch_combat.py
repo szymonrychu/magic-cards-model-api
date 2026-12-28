@@ -64,7 +64,7 @@ def _open(page: TouchPage, monkeypatch: pytest.MonkeyPatch, kind: str | None, **
     monkeypatch.setitem(harness._READS, GAME, state)
     page.posts.clear()
     page.screen(844, 390)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
 
 
 def _posted(page: TouchPage, action: str) -> list[Any]:

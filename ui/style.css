@@ -421,27 +421,6 @@ h3 { font-size: 14px; }
 .replay-label { flex: 1 1 100%; order: 1; color: var(--ink-faint); font-size: 12px; }
 .replay-error { color: var(--warn); padding: 6px 0; white-space: pre-wrap; }
 
-/* A coarse pointer held upright gets this instead of a board (the portrait
-   media block at the end of this file shows it). Above every other layer and
-   opaque, so nothing behind it can be read or pressed. */
-#rotate-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  text-align: center;
-  background: var(--bg);
-  color: var(--ink);
-  touch-action: none;
-}
-#rotate-overlay .rotate-title { margin: 0; font-size: 20px; font-weight: 700; }
-#rotate-overlay .hint { margin: 0; }
-
 /* The ribbon's top block. A column rather than a bar now that it is 340px
    wide instead of the full window: turn line, then the seat's own controls. */
 #topbar {
@@ -2091,12 +2070,6 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
      own padding already reserves for it, so the transport stops short of
      the toggle rather than sitting under it. */
   #replay-bar { right: calc(var(--rail-w) + 16px); }
-}
-
-/* A coarse pointer held upright: ask for landscape instead of drawing a board
-   too narrow to play on. A desktop never matches, at any window shape. */
-@media (pointer: coarse) and (orientation: portrait) {
-  #rotate-overlay { display: flex; }
 }
 
 /* ------------------------------------------ card preview (ui/preview.js) ---- */
