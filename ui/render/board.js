@@ -36,10 +36,9 @@ import { h, patchChildren, clear, setText } from "../dom.js";
 import { activeSlotIndex, candidateIds } from "../targeting.js";
 import { targetSlotIndex } from "../actions.js";
 import { manaPoolNodes } from "../symbols.js";
-import { opponentOf } from "../combat.js";
+import { blockNumbers, opponentOf } from "../combat.js";
 import { fitCardWidth, fitCardWidthLines, fitFloor } from "../fit.js";
 import { touchUi } from "../touch.js";
-import { blockNumbers } from "../combat.js";
 
 /** The size class of every card on the seven board rows - sized from the
  * row's `--card-w` in `style.css`, not a fixed pixel width. */
@@ -85,14 +84,17 @@ export function targetingOpts(app, id) {
 function permanentOpts(app, card) {
   const opts = targetingOpts(app, card.id);
   const attacks = (app.state.combat && app.state.combat.attacks) || [];
+  // While a combat question is pending, `step` is still the one before it, so a
+  // touch screen reads the question instead.
+  const declaring = touchUi() ? app.state.pending_decision?.kind : app.state.step;
   opts.attacking = Boolean(
-    (app.combatDraft && app.state.step === "declare_attackers" && app.combatDraft[card.id]) ||
+    (app.combatDraft && declaring === "declare_attackers" && app.combatDraft[card.id]) ||
       attacks.some((a) => a.attacker === card.id)
   );
   opts.blocking = Boolean(
     (app.combatDraft &&
       Object.keys(app.combatDraft).includes(card.id) &&
-      app.state.step === "declare_blockers") ||
+      declaring === "declare_blockers") ||
       attacks.some((a) => (a.blockers || []).includes(card.id))
   );
   opts.previewTap = Boolean(
@@ -168,7 +170,7 @@ function updatePermanentNode(el, card, app, onClick) {
     touchUi() && app.state.pending_decision?.kind === "declare_blockers"
       ? blockNumbers(app.combatDraft)[card.id]
       : undefined;
-  let tag = el.querySelector && el.querySelector(".block-number");
+  let tag = el.querySelector(".block-number");
   if (number) {
     if (!tag) tag = el.appendChild(h("span", { class: "block-number" }));
     setText(tag, String(number));
