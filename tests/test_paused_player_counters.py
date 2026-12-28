@@ -18,6 +18,8 @@ from __future__ import annotations
 from conftest import add_card, find, state
 from test_decision_kinds import cast_and_resolve, seats_for, wait_for_pending
 
+from magic_cards_model_api import commands
+
 
 def counters_of(view: dict, username: str) -> dict:
     return next(p for p in view["players"] if p["username"] == username)["counters"]
@@ -66,3 +68,32 @@ def test_answering_leaves_the_committed_counters(client, game):
     view = state(client, game, uid=uids["alice"])
     assert view["pending_decision"] is None
     assert counters_of(view, "alice") == {"energy": 1}
+
+
+def test_reading_a_standing_question_replays_nothing(client, game, monkeypatch):
+    """Every poll and every `decide-forced` used to re-run the whole paused
+    command: seconds each while Kozilek's Command had made 17 tokens, which
+    held the server's one core and left the scry window standing."""
+    uids = pause_on_galvanic_discharge(client, game)
+    replays = []
+    attempt = commands._attempt
+
+    def counted(*args):
+        replays.append(args[1].kind)
+        return attempt(*args)
+
+    monkeypatch.setattr(commands, "_attempt", counted)
+
+    for viewer in (uids["alice"], uids["bob"]):
+        assert counters_of(state(client, game, uid=viewer), "alice") == {"energy": 3}
+    assert replays == []
+
+
+def test_a_board_edited_under_a_standing_question_is_not_read_from_before_the_edit(client, game):
+    uids = pause_on_galvanic_discharge(client, game)
+    state(client, game, uid=uids["alice"])
+
+    add_card(client, game, "Island", "alice", "battlefield")
+
+    names = [card["name"] for card in state(client, game, uid=uids["alice"])["battlefield"]]
+    assert "Island" in names
