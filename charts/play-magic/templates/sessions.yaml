@@ -53,6 +53,8 @@ spec:
     - {name: CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH, value: "4096"}
     # A seat's wait lasts minutes; past 2 minutes Claude Code would move it to the background.
     - {name: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, value: "0"}
+    # A second lock behind the tool hook: at most one subagent at a time.
+    - {name: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, value: "1"}
   mcpServerRefs:
     {{- toYaml (list $pool.server) | nindent 4 }}
   selfCompaction:

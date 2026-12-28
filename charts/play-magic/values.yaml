@@ -52,8 +52,8 @@ sessionSeats:
     # no new session starts above this share (%) of the login's weekly limit
     weekly: 80
     resources:
-      requests: {cpu: 250m, memory: 1Gi}
-      limits: {memory: 2Gi}
+      requests: {cpu: 50m, memory: 256Mi}
+      limits: {memory: 512Mi}
   # One Agent and pool `play-magic-<model>-<effort>` each. The first is the default.
   seats:
     - {model: sonnet, effort: high, max: 4}
@@ -64,7 +64,7 @@ sessionSeats:
     - {model: sonnet, effort: low, max: 2}
   # Agent and pool `play-magic-buddy`, `-review` and `-scripts`. Their sessions read text typed
   # by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
-  buddy: {model: opus, effort: low, max: 2}
+  buddy: {model: sonnet, effort: high, max: 2}
   review: {model: opus, effort: high, max: 2}
   scripts: {model: opus, effort: high, max: 1}
 
@@ -75,7 +75,7 @@ env:
   - name: AGENT_DEFAULT_MODEL
     value: claude-opus-5-5
   - name: ADVISOR_MODEL
-    value: claude-opus-5
+    value: sonnet
   - name: SEAT_AGENT_CHANNEL
     value: "off"
   - name: SEAT_SUBAGENT_MODEL
@@ -85,7 +85,7 @@ env:
   - name: AGENT_DEFAULT_EFFORT
     value: low
   - name: ADVISOR_EFFORT
-    value: low
+    value: high
   - name: AGENT_NAMESPACE
     value: mtg-engine
   - name: MTG_STACK_INSTANCE_ID

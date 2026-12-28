@@ -54,6 +54,8 @@ import { mountCardPreview } from "./preview.js";
 import { mountZoneViewer } from "./render/zone_viewer.js";
 import { mountDrawer } from "./drawer.js";
 import { mountFullscreen } from "./fullscreen.js";
+import { applyTouchUi } from "./touch.js";
+import { mountTouchShell } from "./render/touch_shell.js";
 import { loadSavedGames, saveGames, upsertSavedGame, seatsFromRow } from "./lobby_model.js";
 import { loadConfig, apiBase, lobbyBase } from "./config.js";
 
@@ -2566,6 +2568,7 @@ async function onShortcut(e) {
 }
 
 async function main() {
+  applyTouchUi();
   // Before anything mounts: no re-render may replace a button between the
   // player's mousedown and the click it is about to become (`ui/store.js`).
   installPressGuard(store);
@@ -2750,6 +2753,7 @@ async function main() {
   mountDrawer(document, store);
   // First in `#game-toolbar`, where the Fullscreen API exists.
   mountFullscreen(document);
+  mountTouchShell(document);
   document.addEventListener("keydown", (e) => {
     onKeydown(e).catch((err) => console.error(err));
   });

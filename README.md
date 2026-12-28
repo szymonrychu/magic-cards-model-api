@@ -958,7 +958,8 @@ release build the engine commit in `engine.ref`; bump it to ship a newer engine.
 
 ```sh
 mise run test    # pytest; card data comes from recorded Scryfall fixtures, no network
-mise run test:pg # the same suite against real postgres (docker compose)
+mise run test:pg # the same suite against real postgres (docker compose), without
+                 # the touch screen tests, which use no database
 mise run lint    # ruff
 mise run fmt     # ruff format + fix
 ```

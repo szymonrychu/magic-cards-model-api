@@ -70,7 +70,7 @@ def _resolve(game_id: str, req: StartAiSeat) -> tuple[str, str, str, AgentSettin
     **`agent` for a seat is the settings the game recorded for it** (T-156: a
     lobby seat may name its own model and effort, and a restart keeps them);
     the current `AgentSettings.default()` only for a seat with no record. A
-    buddy is always the current `advisor_default()` (Opus). `AiSeatRegistry`
+    buddy is always the current `advisor_default()`. `AiSeatRegistry`
     is entirely process-local, so a restart forgets what ran."""
     uid, role = req.target()
     if role == ai_seat.ROLE_ADVISOR:
