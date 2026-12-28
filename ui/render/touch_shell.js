@@ -1,5 +1,6 @@
 // The parts of the page only a touch screen has, mounted once by `main()`:
-// the More button, whose list holds what the top line has no room for.
+// the More button, whose list holds what the top line has no room for, and the
+// low bar at the bottom for a cast and the small questions.
 
 import { touchUi } from "../touch.js";
 
@@ -53,6 +54,17 @@ function mountMoreMenu(doc, onClose) {
   });
 }
 
+/** The Panel is closed during a cast or a small question, so both move out of
+ * it. The elements keep their ids and renderers. */
+function mountQuestionBar(doc) {
+  const bar = doc.createElement("div");
+  bar.id = "question-bar";
+  for (const id of ["#casting-strip", "#decision-popover"]) bar.appendChild(doc.querySelector(id));
+  doc.querySelector("#game").appendChild(bar);
+}
+
 export function mountTouchShell(doc, { onClose } = {}) {
-  if (touchUi()) mountMoreMenu(doc, onClose);
+  if (!touchUi()) return;
+  mountMoreMenu(doc, onClose);
+  mountQuestionBar(doc);
 }
