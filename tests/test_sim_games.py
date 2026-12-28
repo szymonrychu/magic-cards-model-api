@@ -10,6 +10,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from magic_cards_model_api import audit, lobby
+from magic_cards_model_api.sim import gamelog, games
 from magic_cards_model_api.sim.config import SimLimits
 from magic_cards_model_api.sim.manager import SandboxManager
 from magic_cards_model_api.sim.server import build_sim_server
@@ -69,6 +70,36 @@ def test_a_finished_game_is_read_without_uids_or_script_rows(client: TestClient)
     everything = json.dumps([listed, log, reports])
     for secret in (*uids, advisor, uids[0][:12]):
         assert secret not in everything
+
+
+def test_a_won_game_that_is_not_ended_is_listed_and_readable(client: TestClient) -> None:
+    game_id, uids = _boot(client)
+    alice = next(u for u, name in store.seat_uids(game_id).items() if name == "alice")
+    conceded = client.post(
+        f"/api/games/{game_id}/actions/concede", params={"uid": alice}, json={"player": "alice"}
+    )
+    assert conceded.status_code == 200, conceded.text
+    try:
+        (listed,) = [g for g in _call("play_game_list")["games"] if g["game_id"] == game_id]
+        assert listed["winner"] == "bob" and listed["ended_at"] is None
+        log = _call("play_game_log", game_id=game_id)
+        assert "concede" in log["lines"]
+        assert not any(uid in json.dumps([listed, log]) for uid in uids)
+    finally:
+        lobby.reset_game(game_id, reason="test cleanup")
+
+
+def test_long_texts_are_read_whole_but_the_answers_stay_bounded(client: TestClient) -> None:
+    game_id, uids = _boot(client)
+    plan = "p" * 1000 + "-planend"
+    audit.record(game_id, audit.ADVICE_ACTION, player="bob", summary=plan)
+    audit.record(game_id, audit.PROBLEM_ACTION, player="alice", text="r" * 100_000 + uids[0])
+    lobby.reset_game(game_id, reason="test over")
+
+    log = _call("play_game_log", game_id=game_id)
+    (report,) = [r for r in _call("play_problem_list")["reports"] if r["game_id"] == game_id]
+    assert "-planend" in log["lines"] and len(log["lines"]) <= gamelog.LOG_ANSWER_MAX_CHARS
+    assert len(report["text"]) == games.REPORT_TEXT_MAX + len(gamelog.CUT_MARK)
 
 
 def test_a_simulator_match_is_not_a_play_game(client: TestClient) -> None:

@@ -538,7 +538,7 @@ def build_sim_server(
         description=(
             "List finished (won, drawn or ended) play-magic games, newest first: game_id,"
             " created_at, ended_at, players, decks (decklist per player), winner, drawn, turns."
-            " Running games and simulator matches are never listed. limit is 1-20 (default 10);"
+            " Running games and simulator matches are never listed. limit is 1-10 (default 10);"
             " pass next_before as before for older games."
         )
     )

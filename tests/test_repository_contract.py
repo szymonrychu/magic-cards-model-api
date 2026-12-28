@@ -1441,6 +1441,20 @@ def test_record_heads_carry_only_action_and_detail(repo: GameRepository) -> None
     assert repo.record_heads(game_id, 1) == [{"seq": 2, "payload": {}}]
 
 
+def test_records_of_action_answers_only_that_action(repo: GameRepository) -> None:
+    game_id = repo.create(_real_game())
+    repo.append_record(game_id, {"action": "a", "detail": {"player": "p"}, "snapshot": {"x": 1}})
+    repo.append_record(game_id, {"action": "b"})
+    repo.append_record(game_id, {"action": "a"})
+
+    found = [r for r in repo.records_of_action("a") if r["game_id"] == game_id]
+
+    assert found == [
+        {"game_id": game_id, "seq": 1, "detail": {"player": "p"}},
+        {"game_id": game_id, "seq": 3, "detail": None},
+    ]
+
+
 def test_max_record_seq_is_the_highest_seq_recorded(repo: GameRepository) -> None:
     game_id = repo.create(_real_game())
 
@@ -1520,6 +1534,21 @@ def test_archived_ai_players_is_empty_for_a_game_that_never_registered_any(
 ) -> None:
     game_id = repo.create(_real_game())
     assert repo.archived(game_id).ai_players == set()
+
+
+def test_archived_keeps_owner_and_decklists_live_and_after_delete(repo: GameRepository) -> None:
+    game_id = repo.create(_real_game(), owner_user_id="oidc-sub-alice")
+    repo.register_decklists(game_id, {"you": LEGAL_DECK})
+
+    for ended in (False, True):
+        if ended:
+            repo.delete(game_id)
+        archived = repo.archived(game_id)
+        assert archived is not None and (archived.deleted_at is not None) is ended
+        assert archived.owner_user_id == "oidc-sub-alice"
+        assert archived.decklists == {"you": LEGAL_DECK}
+        assert repo.archived(game_id, skip_owner="oidc-sub-alice") is None
+        assert repo.archived(game_id, skip_owner="oidc-sub-bob") is not None
 
 
 def test_a_deleted_games_state_and_credentials_survive_for_review(repo: GameRepository) -> None:

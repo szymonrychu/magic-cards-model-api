@@ -483,7 +483,7 @@ def scrub_values(value: Any, scrub: Callable[[str], str]) -> Any:
     if isinstance(value, str):
         return scrub(value)
     if isinstance(value, dict):
-        return {k: scrub_values(v, scrub) for k, v in value.items()}
+        return {scrub_values(k, scrub): scrub_values(v, scrub) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [scrub_values(v, scrub) for v in value]
     return value

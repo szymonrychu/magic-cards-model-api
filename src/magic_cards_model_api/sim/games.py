@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from magic_cards_model_api import audit, review, visibility
@@ -21,6 +22,7 @@ from magic_cards_model_api.sim.redact import REDACTED
 #: Every uid and admin key is a `uuid4().hex`; card ids are hyphenated and never match.
 _HEX_CREDENTIAL = re.compile(r"[0-9a-fA-F]{32,}")
 _REFUSED = "no finished game with that id (unknown, or still in progress)"
+REPORT_TEXT_MAX = 4000
 
 
 def _finished(game_id: str) -> ArchivedGame | None:
@@ -28,8 +30,8 @@ def _finished(game_id: str) -> ArchivedGame | None:
     from magic_cards_model_api.app import _gate_entries, _post_game
     from magic_cards_model_api.store import store
 
-    archived = store.archived(game_id)
-    if archived is None or archived.owner_user_id == visibility.SIM_OWNER:
+    archived = store.archived(game_id, skip_owner=visibility.SIM_OWNER)
+    if archived is None:
         return None
     return archived if _post_game(archived, _gate_entries(archived)) else None
 
@@ -43,15 +45,6 @@ def _scrubber(archived: ArchivedGame) -> Callable[[str], str]:
         return _HEX_CREDENTIAL.sub(REDACTED, text)
 
     return scrub
-
-
-def _scrubbed(value: Any, scrub: Callable[[str], str]) -> Any:
-    """`gamelog.scrub_values`, dict keys included: request bodies are kept as sent."""
-    if isinstance(value, dict):
-        return {_scrubbed(k, scrub): _scrubbed(v, scrub) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_scrubbed(v, scrub) for v in value]
-    return scrub(value) if isinstance(value, str) else value
 
 
 def _summary(archived: ArchivedGame) -> dict[str, Any]:
@@ -70,7 +63,7 @@ def _summary(archived: ArchivedGame) -> dict[str, Any]:
         "game_id": archived.game_id,
         "created_at": archived.created_at,
         "ended_at": archived.deleted_at,
-        **_scrubbed(body, _scrubber(archived)),
+        **gamelog.scrub_values(body, _scrubber(archived)),
         "drawn": drawn,
         "turns": turns,
     }
@@ -88,7 +81,7 @@ def _newest_first(before: str | None) -> list[str]:
 
 
 def list_games(limit: int, before: str | None) -> dict[str, Any]:
-    limit = max(1, min(int(limit), 20))
+    limit = max(1, min(int(limit), 10))
     found: list[dict[str, Any]] = []
     for game_id in _newest_first(before):
         if (archived := _finished(game_id)) is None:
@@ -118,14 +111,14 @@ def game_log(
     scrub = _scrubber(archived)
     # Scrubbed before rendering, which cuts long texts and could leave part of a uid.
     rows = [
-        {**row, "payload": _scrubbed(row["payload"], scrub)}
+        {**row, "payload": gamelog.scrub_values(row["payload"], scrub)}
         for row in rows
         if not visibility.hides_script_run(row["payload"], None)
     ]
-    flt = gamelog.LogFilter(
-        turn=parsed.turn, kinds=kinds, board=board, refused=True
-    )  # the game is over: refused moves too
-    lines = gamelog.project(rows, names, flt, _scrubbed(baseline, scrub), scrub=scrub)
+    flt = replace(parsed, refused=True)  # the game is over: refused moves too
+    baseline = gamelog.scrub_values(baseline, scrub)
+    # Nothing is trimmed per field; `page` caps the whole answer.
+    lines = gamelog.project(rows, names, flt, baseline, reason_max=None, scrub=scrub)
     kept, more = gamelog.page(lines, limit, gamelog.LOG_ANSWER_MAX_CHARS)
     actions = [line for line in kept if not line.header]
     return {
@@ -141,22 +134,24 @@ def list_problems(limit: int, before: str | None) -> dict[str, Any]:
     from magic_cards_model_api.store import store
 
     limit = max(1, min(int(limit), 100))
+    filed: dict[str, list[dict[str, Any]]] = {}
+    for row in store.records_of_action(audit.PROBLEM_ACTION):
+        filed.setdefault(row["game_id"], []).append(row)
     reports: list[dict[str, Any]] = []
     for game_id in _newest_first(before):
-        # The heads first: they are cheap, and most games have no report.
-        found = [
-            row
-            for row in store.record_heads(game_id, 0)
-            if row["payload"].get("action") == audit.PROBLEM_ACTION
-        ]
-        if not found or (archived := _finished(game_id)) is None:
+        if game_id not in filed or (archived := _finished(game_id)) is None:
             continue
         scrub = _scrubber(archived)
-        for row in found:
-            detail = row["payload"].get("detail") or {}
+        for row in filed[game_id]:
+            detail = row["detail"] or {}
             body = {"player": detail.get("player"), "text": detail.get("text")}
             body["category"] = audit.problem_category(detail)
-            reports.append({"game_id": game_id, "seq": row["seq"], **_scrubbed(body, scrub)})
+            body = gamelog.scrub_values(body, scrub)
+            # Cut after the scrub, so a cut never leaves part of a uid.
+            text = body["text"]
+            if isinstance(text, str) and len(text) > REPORT_TEXT_MAX:
+                body["text"] = text[:REPORT_TEXT_MAX] + gamelog.CUT_MARK
+            reports.append({"game_id": game_id, "seq": row["seq"], **body})
         if len(reports) >= limit:
             return {"reports": reports, "next_before": game_id}
     return {"reports": reports, "next_before": None}

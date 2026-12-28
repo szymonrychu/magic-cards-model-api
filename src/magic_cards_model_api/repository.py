@@ -459,7 +459,7 @@ class GameRepository(Protocol):
         """
         ...
 
-    def archived(self, game_id: str) -> ArchivedGame | None:
+    def archived(self, game_id: str, *, skip_owner: str | None = None) -> ArchivedGame | None:
         """This game as a review may read it - live or ended - or `None`
         when no such game was ever created.
 
@@ -473,6 +473,9 @@ class GameRepository(Protocol):
         is `None` and whose `unloadable` carries the decoder's own words, so
         the ledger of a game that was actually played stays reachable. See
         `ArchivedGame` for why this one read is the exception.
+
+        `skip_owner` answers `None` for a game of that owner, before its
+        snapshot is decoded.
         """
         ...
 
@@ -533,6 +536,11 @@ class GameRepository(Protocol):
         """`records_since` as `{"seq", "payload"}` with only the payload's
         `action` and `detail` (each left out when it has none): what decides
         whether a viewer may see a row, without its snapshots."""
+        ...
+
+    def records_of_action(self, action: str) -> list[dict[str, Any]]:
+        """Every game's rows of `action` as `{"game_id", "seq", "detail"}`,
+        oldest first within a game, without their snapshots."""
         ...
 
     def live_position(self, game_id: str) -> object:
@@ -1522,9 +1530,12 @@ class InMemoryRepository:
                 self._archived_ui.add(game_id)
             return game is not None
 
-    def archived(self, game_id: str) -> ArchivedGame | None:
+    def archived(self, game_id: str, *, skip_owner: str | None = None) -> ArchivedGame | None:
         with self._lock:
             ended = self._archived.get(game_id)
+            owner = ended.owner_user_id if ended else self._owner_user_id.get(game_id)
+            if skip_owner is not None and owner == skip_owner:
+                return None
             if ended is not None:
                 return ended
         # Through `get`, outside the lock (which is not reentrant), rather
@@ -1634,6 +1645,15 @@ class InMemoryRepository:
                     },
                 }
                 for row in log[bisect_right(log, since, key=lambda row: row["seq"]) :]
+            ]
+
+    def records_of_action(self, action: str) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {"game_id": game_id, "seq": row["seq"], "detail": row["payload"].get("detail")}
+                for game_id, log in self._records.items()
+                for row in log
+                if row["payload"].get("action") == action
             ]
 
     def max_record_seq(self, game_id: str) -> int:

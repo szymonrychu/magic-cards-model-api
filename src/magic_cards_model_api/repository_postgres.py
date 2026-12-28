@@ -408,7 +408,7 @@ class PostgresRepository:
 
     # -- internal helpers ---------------------------------------------------
 
-    def _game_from_row(self, game_id: str, state: Any, version: int) -> Game:
+    def _game_from_row(self, game_id: str, state: Any, version: int, *, keep: bool = True) -> Game:
         """The identity-preserving cache's single write/read point: `state`
         is only ever re-parsed into a fresh `Game` when `version` has moved
         past what this instance already has cached - otherwise the same
@@ -435,6 +435,9 @@ class PostgresRepository:
         non-fatal to a listing. The engine's own message - whatever raised it
         - is carried through verbatim as `reason` and is what every layer
         above quotes; nothing here paraphrases it or decides what it meant.
+
+        `keep=False` leaves the decoded `Game` out of the cache: ended games
+        are never deleted, so caching them would grow without bound.
         """
         with self._cache_lock:
             cached = self._cache.get(game_id)
@@ -458,7 +461,8 @@ class PostgresRepository:
                 )
                 raise GameUnloadable(game_id, reason) from exc
             self._undecodable.pop(game_id, None)
-            self._cache[game_id] = (game, version)
+            if keep:
+                self._cache[game_id] = (game, version)
             return game
 
     def _read_current(self, game_id: str) -> tuple[Game, int]:
@@ -821,6 +825,17 @@ class PostgresRepository:
             for row in rows
         ]
 
+    def records_of_action(self, action: str) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(
+                    records.c.game_id, records.c.seq, records.c.payload["detail"].label("detail")
+                )
+                .where(records.c.payload["action"].astext == action)
+                .order_by(records.c.game_id, records.c.seq)
+            ).all()
+        return [{"game_id": r.game_id, "seq": r.seq, "detail": r.detail} for r in rows]
+
     def max_record_seq(self, game_id: str) -> int:
         """`max(seq)`, 0 for a game with no rows - the same index-served
         lookup `_next_seq` makes, without the advisory lock, since nothing
@@ -932,13 +947,14 @@ class PostgresRepository:
             self._locks.pop(game_id, None)
         return result.rowcount > 0
 
-    def archived(self, game_id: str) -> ArchivedGame | None:
+    def archived(self, game_id: str, *, skip_owner: str | None = None) -> ArchivedGame | None:
         """The one read that looks past `archived_at` - see `ArchivedGame`.
 
         Goes through `_game_from_row` rather than parsing `state` itself, so
         a game this process is still holding live comes back as the same
         object every other read hands out (in-place mutations included), the
-        way the contract suite requires of every read on this class.
+        way the contract suite requires of every read on this class. An ended
+        game is decoded on every call and not cached.
 
         **The one read that reports `GameUnloadable` instead of raising it.**
         Every other single-game read lets the refusal escape to `app.py`'s
@@ -966,12 +982,14 @@ class PostgresRepository:
                     games.c.decklists,
                 ).where(games.c.id == game_id)
             ).first()
-        if row is None:
+        if row is None or (skip_owner is not None and row.owner_user_id == skip_owner):
             return None
         game: Game | None
         unloadable: str | None = None
         try:
-            game = self._game_from_row(game_id, row.state, row.version)
+            game = self._game_from_row(
+                game_id, row.state, row.version, keep=row.archived_at is None
+            )
         except GameUnloadable as exc:
             game, unloadable = None, exc.reason
         return ArchivedGame(
