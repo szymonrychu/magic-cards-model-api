@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import statistics
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -24,7 +25,8 @@ from .store import store
 logger = logging.getLogger(__name__)
 
 #: Turns are the engine's `turn_number`: a round, in which every player has a turn.
-TYPICAL_TURNS = 8
+_DEFAULT_TURNS = 8
+_SAMPLE, _MIN_SAMPLE = 20, 5
 _MINUTES_PER_TURN = 6.0
 _TURNS_WHEN_OVERDUE = 2
 _NOTE_MINUTES = 3.0
@@ -104,6 +106,7 @@ def _take(
 def _next_free(seats: session_seats.SessionSeats, pool: str) -> tuple[int | None, int | None]:
     """`(turn, minutes)` of the game in `pool` expected to end first, rounded up to 5 minutes."""
     now = time.time()
+    typical = _typical_turns()
     rests: list[tuple[float, int]] = []
     for game_id in seats.games_in(pool):
         try:
@@ -117,9 +120,19 @@ def _next_free(seats: session_seats.SessionSeats, pool: str) -> tuple[int | None
             rests.append((_NOTE_MINUTES, turn))
         elif now - (session_seats.moved_at_of(game_id) or created) <= _QUIET_SECONDS:
             pace = (now - created) / 60 / turn if turn >= 3 else _MINUTES_PER_TURN
-            left = TYPICAL_TURNS - turn
+            left = typical - turn
             rests.append(((left if left > 0 else _TURNS_WHEN_OVERDUE) * pace, turn))
     if not rests:
         return None, None
     minutes, turn = min(rests)
     return turn, 5 * math.ceil(round(minutes, 1) / 5)  # 40.0000001 is 40, not 45
+
+
+def _typical_turns() -> float:
+    """The median length of the last finished AI games, the default while there are few."""
+    try:
+        turns = store.finished_ai_turns(_SAMPLE)
+    except Exception as exc:  # noqa: BLE001 - a rough estimate beats a failed answer
+        logger.warning("finished games could not be read (%s)", type(exc).__name__)
+        return _DEFAULT_TURNS
+    return statistics.median(turns) if len(turns) >= _MIN_SAMPLE else _DEFAULT_TURNS
