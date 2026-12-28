@@ -35,10 +35,7 @@ def test_a_step_cycles_off_mine_theirs_both() -> None:
 
 
 _MARK = """
-globalThis.window = {
-  location: { search: SEARCH },
-  matchMedia: () => ({ matches: true }),
-};
+globalThis.window = { matchMedia: () => ({ matches: TOUCH }) };
 const GAME_EL = box("game");
 const TOGGLE = document.createElement("button");
 TOGGLE.setAttribute("id", "drawer-toggle");
@@ -48,7 +45,6 @@ const advice = (seq) => ({
   detail: { player: "alice", method: "POST", path: "/x", based_on_seq: seq - 1 },
 });
 (async () => {
-  (await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
   const S = await import(STORE_URL);
   const state = { you: "alice", players: [], pending_decision: null };
   // the first read of the log: a proposal the game has already moved past
@@ -70,24 +66,23 @@ const advice = (seq) => ({
 """
 
 
-def _marks(search: str) -> list[bool]:
+def _marks(touch: bool) -> list[bool]:
     return run_module(
         "drawer.js",
         FAKE_DOM + _MARK,
-        SEARCH=search,
+        TOUCH=touch,
         STORE_URL=(UI / "store.js").as_uri(),
-        TOUCH_URL=(UI / "touch.js").as_uri(),
     )
 
 
 @requires_node
 def test_the_panel_button_is_marked_for_a_new_proposal() -> None:
-    assert _marks("?touch-ui=1") == [False, True, False, False, False, True, False]
+    assert _marks(True) == [False, True, False, False, False, True, False]
 
 
 @requires_node
-def test_without_the_touch_layout_there_is_no_mark() -> None:
-    assert _marks("") == [False] * 7
+def test_with_a_mouse_there_is_no_mark() -> None:
+    assert _marks(False) == [False] * 7
 
 
 @requires_node
@@ -146,10 +141,7 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
 
 
 _REDRAWS = """
-globalThis.window = {
-  location: { search: SEARCH },
-  matchMedia: () => ({ matches: true }),
-};
+globalThis.window = { matchMedia: () => ({ matches: TOUCH }) };
 const PANEL = box("side-panel");
 const BOX = box("stops-box");
 PANEL.appendChild(BOX);
@@ -158,7 +150,6 @@ for (const id of ["prompt-box", "casting-strip", "priority-box", "rail-pass"]) b
 const remove = BOX.removeChild.bind(BOX);
 BOX.removeChild = (node) => { PANEL.scrollTop = 0; return remove(node); };
 (async () => {
-  (await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
   const S = await import(STORE_URL);
   const stops = { mine: [], theirs: [] };
   const state = { you: "alice", players: [], pending_decision: null, step: "draw" };
@@ -179,24 +170,23 @@ BOX.removeChild = (node) => { PANEL.scrollTop = 0; return remove(node); };
 """
 
 
-def _redraws(search: str) -> list:
+def _redraws(touch: bool) -> list:
     return run_module(
         "render/ribbon.js",
         FAKE_DOM + _REDRAWS,
-        SEARCH=search,
+        TOUCH=touch,
         STORE_URL=(UI / "store.js").as_uri(),
-        TOUCH_URL=(UI / "touch.js").as_uri(),
     )
 
 
 @requires_node
 def test_the_stops_stay_under_the_finger() -> None:
-    assert _redraws("?touch-ui=1") == [[False, 120], [True, 120]]
+    assert _redraws(True) == [[False, 120], [True, 120]]
 
 
 @requires_node
-def test_without_the_touch_layout_every_poll_redraws_the_stops() -> None:
-    assert _redraws("") == [[True, 0], [True, 0]]
+def test_with_a_mouse_every_poll_redraws_the_stops() -> None:
+    assert _redraws(False) == [[True, 0], [True, 0]]
 
 
 # What a red run needs to tell a scrolled, closed or covered Panel apart.
@@ -231,7 +221,7 @@ _WHERE = """(() => {
 
 def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> None:  # noqa: F811
     touch_page.screen(844, 390)
-    touch_page.open(f"{GAME_PATH}?touch-ui=1")
+    touch_page.open(GAME_PATH)
     icon = '.stop-icon[data-step="upkeep"]'
     query = f"document.querySelector({json.dumps(icon)})"
     touch_page.wait(f"!!{query}")

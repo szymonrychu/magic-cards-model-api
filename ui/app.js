@@ -54,7 +54,7 @@ import { mountCardPreview } from "./preview.js";
 import { mountZoneViewer } from "./render/zone_viewer.js";
 import { mountDrawer } from "./drawer.js";
 import { mountFullscreen } from "./fullscreen.js";
-import { applyTouchUi, touchUi } from "./touch.js";
+import { reloadOnPointerChange, touchUi } from "./touch.js";
 import { mountTouchShell } from "./render/touch_shell.js";
 import { loadSavedGames, saveGames, upsertSavedGame, seatsFromRow } from "./lobby_model.js";
 import { loadConfig, apiBase, lobbyBase } from "./config.js";
@@ -2582,10 +2582,10 @@ async function onShortcut(e) {
 }
 
 async function main() {
-  applyTouchUi();
   // Before anything mounts: no re-render may replace a button between the
   // player's mousedown and the click it is about to become (`ui/store.js`).
   installPressGuard(store);
+  reloadOnPointerChange();
   await loadConfig();
   store.set({ symbols: await loadSymbols(api, apiBase()) });
   // The Replay door, mounted before the lobby because the lobby's "Replay"

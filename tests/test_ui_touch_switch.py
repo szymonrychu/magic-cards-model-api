@@ -1,49 +1,51 @@
-"""`ui/touch.js` under Node: who gets the touch screen layout."""
+"""Who gets the touch screen layout: `ui/touch.js` under Node, and the style
+links in `ui/index.html`.
+"""
 
 from __future__ import annotations
 
-from ui_node import requires_node, run_module
+import re
 
-pytestmark = requires_node
-
-#: A fake window and document; `visit` loads the page once at `search` and
-#: answers what the switch did.
-_FAKE = """
-const stored = new Map();
-const storage = {
-  getItem: (k) => stored.get(k) ?? null,
-  setItem: (k, v) => stored.set(k, v),
-  removeItem: (k) => stored.delete(k),
-};
-const visit = (search, coarse = true, localStorage = storage) => {
-  const win = { location: { search }, localStorage, matchMedia: () => ({ matches: coarse }) };
-  const link = { media: "not all", dataset: { href: "touch/a.css" } };
-  m.applyTouchUi(win, { querySelectorAll: () => [link] });
-  return [m.touchUi(win), link.media, link.href ?? null];
-};
-"""
-
-OFF = [False, "not all", None]
-ON = [True, "(pointer: coarse)", "touch/a.css"]
+from ui_node import UI, requires_node, run_module
 
 
-def _run(expression: str) -> list:
-    return run_module("touch.js", _FAKE + expression)
+@requires_node
+def test_only_a_coarse_pointer_gets_it() -> None:
+    result = run_module(
+        "touch.js",
+        """
+        const win = (coarse) => ({
+          matchMedia: (query) => ({ matches: coarse && query === "(pointer: coarse)" }),
+        });
+        [m.touchUi(win(true)), m.touchUi(win(false)), m.touchUi()]
+        """,
+    )
+    assert result == [True, False, False]
 
 
-def test_it_is_off_until_asked_for() -> None:
-    assert _run("[visit(''), m.touchUi()]") == [OFF, False]
+@requires_node
+def test_the_page_loads_again_when_the_pointer_changes() -> None:
+    result = run_module(
+        "touch.js",
+        """
+        let reloads = 0;
+        const heard = [];
+        m.reloadOnPointerChange({
+          matchMedia: (query) => ({
+            addEventListener: (type, fn) => heard.push([query, type, fn]),
+          }),
+          location: { reload: () => reloads++ },
+        });
+        const before = reloads;
+        heard[0][2]();
+        [before, reloads, heard.map(([query, type]) => [query, type])]
+        """,
+    )
+    assert result == [0, 1, [["(pointer: coarse)", "change"]]]
 
 
-def test_the_address_option_is_remembered_and_zero_clears_it() -> None:
-    result = _run("[visit('?touch-ui=1'), visit(''), visit('?touch-ui=0'), visit('')]")
-    assert result == [ON, ON, OFF, OFF]
-
-
-def test_a_fine_pointer_never_gets_it() -> None:
-    assert _run("visit('?touch-ui=1', false)") == [False, "(pointer: coarse)", "touch/a.css"]
-
-
-def test_without_storage_the_address_still_counts() -> None:
-    result = _run("[visit('?touch-ui=1', true, null), visit('', true, null)]")
-    assert result == [ON, OFF]
+def test_the_touch_styles_apply_to_a_coarse_pointer_only() -> None:
+    links = re.findall(r"<link[^>]*touch/[^>]*>", (UI / "index.html").read_text())
+    assert len(links) == 5
+    for link in links:
+        assert re.search(r' href="touch/\w+\.css" media="\(pointer: coarse\)"', link), link

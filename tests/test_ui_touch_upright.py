@@ -23,7 +23,7 @@ _BAR = [
 
 def _open(page: TouchPage, width: int, height: int) -> None:
     page.screen(width, height)
-    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.open(GAME_PATH)
     page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('touch/board.css'))")
     page.wait(f"!!document.querySelector({json.dumps(_BAR[1])})")
     page.js(_SETTLED)
@@ -43,10 +43,6 @@ def test_a_crowded_board_fits_upright(
     height: int,
 ) -> None:
     _open(touch_page, width, height)
-    assert (
-        touch_page.js("getComputedStyle(document.querySelector('#rotate-overlay')).display")
-        == "none"
-    )
     rows = "#my-hand, #my-battlefield, #opp-battlefield, #my-lands-cards, #opp-lands-cards"
     for name, count, narrowest, sideways, cut in touch_page.js(
         f"[...document.querySelectorAll('{rows}')].map((row) => {{"
@@ -114,7 +110,7 @@ def test_turning_the_device_keeps_the_game_and_the_question(
     state = {**_crowded_state(), "priority_holder": "alice", "pending_decision": question}
     monkeypatch.setitem(_READS, f"/api/games/{GAME_ID}", state)
     touch_page.screen(390, 844)
-    touch_page.open(f"{GAME_PATH}?touch-ui=1")
+    touch_page.open(GAME_PATH)
     asked = "!document.querySelector('#decision-popover').hidden"
     wrapped = "!!document.querySelector('#my-battlefield.two-lines')"
     touch_page.wait(f"{asked} && {wrapped}")

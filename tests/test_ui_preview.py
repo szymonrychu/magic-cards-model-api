@@ -891,14 +891,9 @@ def test_app_js_mounts_the_preview_after_the_press_guard() -> None:
 
 # ----------------------------------------------------------- touch layout --
 
-TOUCH_URL = (UI / "touch.js").as_uri()
-
-# Turns the real switch on, as `?touch-ui=1` on a touch screen does.
+# A touch screen: its pointer is coarse.
 TOUCH_ON = """
-window.location = { search: "?touch-ui=1" };
-window.localStorage = { setItem() {}, removeItem() {}, getItem: () => "1" };
 window.matchMedia = () => ({ matches: true });
-(await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
 """
 
 
@@ -943,7 +938,6 @@ def test_on_touch_the_held_card_stays_until_the_next_tap_which_does_nothing_else
           return out;
         })()
         """,
-        TOUCH_URL=TOUCH_URL,
     )
     assert result["lifted"] == {"shown": True, "clicked": 0, "renders": 1}
     assert result["down"] is True
@@ -974,7 +968,6 @@ def test_on_touch_the_held_card_follows_a_rotation_and_its_closing_tap_focuses_n
           return out;
         })()
         """,
-        TOUCH_URL=TOUCH_URL,
     )
     assert result["shown"] is True
     # 390px less a 16px margin each side is 358px wide; 358 x 88/63.

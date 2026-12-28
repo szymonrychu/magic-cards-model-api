@@ -10,9 +10,6 @@ it stays closed until a different question comes. Plain priority does not open
 it: in mobile mode Pass and Pass until sit on the right rail instead
 (`tests/test_ui_rail_pass.py`).
 
-A coarse pointer held upright gets a full-screen "rotate your device"
-overlay instead of a board.
-
 The DOM half runs the real module under Node against
 `tests/test_ui_preview.py`'s fake DOM; the CSS and markup halves read
 `ui/style.css` and `ui/index.html`. `tests/test_ui_viewport_layout.py` checks
@@ -27,7 +24,6 @@ from test_ui_preview import FAKE_DOM
 from ui_node import UI, requires_node, run_module
 
 MOBILE_QUERY = "@media (max-width: 1100px), (pointer: coarse) and (orientation: landscape)"
-PORTRAIT_QUERY = "@media (pointer: coarse) and (orientation: portrait)"
 
 SETUP = """
 const GAME_EL = box("game");
@@ -317,12 +313,6 @@ def test_the_drawer_wraps_the_turn_block_banners_and_side_panel() -> None:
     assert 'aria-expanded="false"' in toggle.group(1)
 
 
-def test_the_rotate_overlay_is_part_of_the_game_screen() -> None:
-    html = _index()
-    game = re.search(r'<section id="game" hidden>(.*?)</section>', html, re.S)
-    assert game and 'id="rotate-overlay"' in game.group(1)
-
-
 # ------------------------------------------------------------- the style --
 
 
@@ -330,7 +320,6 @@ def test_desktop_keeps_the_ribbon_and_the_drawer_is_only_a_wrapper() -> None:
     css = _css()
     assert "display: contents;" in _rule(css, "#drawer")
     assert "display: none;" in _rule(css, "#drawer-toggle")
-    assert "display: none;" in _rule(css, "#rotate-overlay")
     assert "grid-area: zones;" in _rule(css, "#zone-ribbon")
 
 
@@ -346,16 +335,6 @@ def test_mobile_mode_hides_the_ribbon_and_slides_the_drawer_over_the_board() -> 
     assert "transform: none;" in opened and "visibility: visible;" in opened
     toggle = _rule(block, "#drawer-toggle")
     assert "position: fixed;" in toggle and "display: flex;" in toggle
-
-
-def test_a_coarse_pointer_upright_gets_the_rotate_overlay() -> None:
-    block = _media_block(_css(), PORTRAIT_QUERY)
-    overlay = _rule(block, "#rotate-overlay")
-    assert "display: flex;" in overlay
-    base = _rule(_css(), "#rotate-overlay")
-    assert "position: fixed;" in base and "inset: 0;" in base
-    z = re.search(r"z-index:\s*(\d+)", base)
-    assert z and int(z.group(1)) >= 100, "the overlay must sit above every other layer"
 
 
 # ------------------------------------------------------ the rail's Pass --
