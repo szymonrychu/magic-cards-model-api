@@ -44,23 +44,27 @@ const TOGGLE = document.createElement("button");
 TOGGLE.setAttribute("id", "drawer-toggle");
 GAME_EL.appendChild(TOGGLE);
 const advice = (seq) => ({
-  seq, action: "advice", detail: { player: "alice", method: "POST", path: "/x" },
+  seq, action: "advice",
+  detail: { player: "alice", method: "POST", path: "/x", based_on_seq: seq - 1 },
 });
 (async () => {
   (await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
   const S = await import(STORE_URL);
   const state = { you: "alice", players: [], pending_decision: null };
-  const store = S.createStore({ state, action: null, log: { entries: [] } });
+  // the first read of the log: a proposal the game has already moved past
+  const old = [advice(1), { seq: 2, action: "pass_priority", detail: {} }];
+  const store = S.createStore({ state, action: null, log: { entries: old } });
   const drawer = m.mountDrawer(document, store);
   const seen = [];
   const note = () => seen.push(TOGGLE.classList.contains("has-news"));
-  const arrive = (seq) => { store.set({ log: { entries: [advice(seq)] } }); note(); };
+  const read = (...entries) => { store.set({ log: { entries } }); note(); };
   note();
-  arrive(1);
+  read(advice(3));
   drawer.open(); note();
-  arrive(2);
-  drawer.close(); arrive(2);
-  arrive(3);
+  read(advice(4));
+  drawer.close(); read(advice(4));
+  read(advice(5));
+  read(advice(5), { seq: 6, action: "pass_priority", detail: {} });
   return seen;
 })()
 """
@@ -78,12 +82,12 @@ def _marks(search: str) -> list[bool]:
 
 @requires_node
 def test_the_panel_button_is_marked_for_a_new_proposal() -> None:
-    assert _marks("?touch-ui=1") == [False, True, False, False, False, True]
+    assert _marks("?touch-ui=1") == [False, True, False, False, False, True, False]
 
 
 @requires_node
 def test_without_the_touch_layout_there_is_no_mark() -> None:
-    assert _marks("") == [False] * 6
+    assert _marks("") == [False] * 7
 
 
 @requires_node
@@ -91,7 +95,8 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
     result = run_module(
         "wake_lock.js",
         """
-        let held = 0, asked = 0, refuse = false, onVisibility, listener;
+        let held = 0, asked = 0, refuse = false, listener;
+        const on = {};
         const nav = { wakeLock: { request: async () => {
           asked++;
           if (refuse) throw new Error("no");
@@ -100,7 +105,7 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
         } } };
         const doc = {
           visibilityState: "visible",
-          addEventListener: (type, fn) => { onVisibility = fn; },
+          addEventListener: (type, fn) => { on[type] = fn; },
         };
         let app = { gameId: null, state: null, replay: null };
         const store = { get: () => app, subscribe: (fn) => { listener = fn; } };
@@ -108,7 +113,8 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
         const seen = [];
         const step = async (patch, visibility) => {
           app = { ...app, ...patch };
-          if (visibility) { doc.visibilityState = visibility; onVisibility(); } else listener(app);
+          if (!visibility) listener(app);
+          else { doc.visibilityState = visibility; on.visibilitychange(); }
           await settle();
           seen.push([held, asked]);
         };
@@ -124,12 +130,19 @@ def test_the_screen_stays_on_only_during_a_visible_running_game() -> None:
           await step({ state: { winner: "alice" } });            // game over
           refuse = true;
           await step({ state: {} });                             // refused, silently
+          await step({});                                        // no retry per poll
+          refuse = false;
+          const tap = async () => { on.click(); await settle(); seen.push([held, asked]); };
+          await tap();                                           // a tap acquires
+          await tap();                                           // already held
           m.mountWakeLock(doc, store, {});                       // no such API
           return seen;
         })()
         """,
     )
-    assert result == [[0, 0], [1, 1], [1, 1], [0, 1], [1, 2], [0, 2], [1, 3], [0, 3], [0, 4]]
+    opened = [[0, 0], [1, 1], [1, 1], [0, 1], [1, 2], [0, 2], [1, 3], [0, 3]]
+    refused_then_tapped = [[0, 4], [0, 4], [1, 5], [1, 5]]
+    assert result == opened + refused_then_tapped
 
 
 def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> None:  # noqa: F811
@@ -141,7 +154,8 @@ def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> N
     touch_page.tap("#drawer-toggle")
     # scrolled into view and the Panel done sliding in: the icon is on top
     touch_page.wait(
-        f"(() => {{ const e = {query}; e.scrollIntoView({{block: 'center'}});"
+        "document.querySelector('#drawer').getAnimations().length === 0 &&"
+        f" (() => {{ const e = {query}; e.scrollIntoView({{block: 'center'}});"
         " const r = e.getBoundingClientRect();"
         " return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()"
     )
