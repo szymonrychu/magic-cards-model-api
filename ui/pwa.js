@@ -53,6 +53,8 @@ async function register(win) {
   if (win.document.readyState !== "complete") {
     await new Promise((done) => win.addEventListener("load", done, { once: true }));
   }
+  // a page the worker already answers has had its files stored on the way
+  if (workers.controller) return;
   const loaded = win.performance.getEntriesByType("resource").map((entry) => entry.name);
   active.postMessage({ keep: [win.location.href, ...loaded] });
 }

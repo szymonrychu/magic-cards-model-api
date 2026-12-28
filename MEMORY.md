@@ -3708,3 +3708,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-28: a board click attacks or blocks only while that declaration is pending, never by `step`; afterwards it must reach abilities.
 - 2026-12-28 (S-801) a "turn" in the place estimate (`places.py`) is the engine's `turn_number`, which counts rounds (every player once), not one player's turn; `turns_taken` would double it.
 - 2026-12-28 the casting strip keeps a focused box only while the painted announcement is live: by `app.action` identity (never mutate it in place; an empty box agrees with the store) or by an uncommitted value. X is confirmed only by Enter or "Set X", never `change`, because announcing it can fire the cast.
+- 2026-12-28 deleting `ui/sw.js` does not unregister it in browsers that have it: to remove the worker, ship a `sw.js` that deletes the `mcm-shell` cache and calls `self.registration.unregister()`.

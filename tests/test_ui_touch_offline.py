@@ -23,6 +23,13 @@ _STORED = (
     "caches.open('mcm-shell').then((c) => c.keys())"
     ".then((keys) => keys.map((r) => new URL(r.url).pathname))"
 )
+#: the start page and every script and style this page loaded are stored
+_ALL_STORED = (
+    f"{_STORED}.then((paths) => paths.includes('/') && performance"
+    ".getEntriesByType('resource')"
+    ".map((e) => new URL(e.name).pathname.replace(/^\\/[0-9a-f]{32}(?=\\/)/, ''))"
+    ".filter((p) => /[.](js|css)$/.test(p)).every((p) => paths.includes(p)))"
+)
 _REGISTRATIONS = "navigator.serviceWorker.getRegistrations().then((all) => all.length)"
 _NOTE = "document.querySelector('#offline-note')"
 _START_OFF = "document.querySelector('#start-game').disabled"
@@ -45,6 +52,7 @@ def site(touch_page: TouchPage, tmp_path: Path) -> Iterator[Site]:  # noqa: F811
         posts: list = []
         down = False
         redirected: tuple[str, ...] = ()
+        redirect_to = "/index.html"
 
         def handle_one_request(self) -> None:
             if type(self).down:
@@ -55,7 +63,7 @@ def site(touch_page: TouchPage, tmp_path: Path) -> Iterator[Site]:  # noqa: F811
         def do_GET(self) -> None:  # noqa: N802 - the http.server hook name
             if self.path in self.redirected:
                 self.send_response(302)
-                self.send_header("Location", "/index.html")
+                self.send_header("Location", self.redirect_to)
                 self.end_headers()
                 return
             super().do_GET()
@@ -75,9 +83,7 @@ def site(touch_page: TouchPage, tmp_path: Path) -> Iterator[Site]:  # noqa: F811
 def _install(page: TouchPage, path: str = LOBBY) -> None:
     page.screen(390, 844)
     page.open(path, ready="#more-toggle")
-    # the worker has the page's files once the last kind of them is in
-    for name in ("/", "/app.js", "/render/touch_shell.js", "/touch/lobby.css"):
-        page.wait(f"{_STORED}.then((paths) => paths.includes('{name}'))")
+    page.wait(_ALL_STORED)
 
 
 def _reload(page: TouchPage) -> None:
@@ -107,8 +113,31 @@ def test_a_game_address_stores_only_the_root_files(site: Site) -> None:
 def test_a_redirect_is_never_stored(site: Site) -> None:
     site.handler.redirected = ("/icons/icon-192.png",)
     _install(site.page)
-    site.page.js("fetch('/icons/icon-192.png').then((r) => r.status)")
+    _reload(site.page)  # only now does the worker see this page's requests
+    assert site.page.js("!!navigator.serviceWorker.controller")
+    assert site.page.js("fetch('/icons/icon-192.png').then((r) => r.redirected)")
+    time.sleep(1)  # storing runs after the answer
     assert "/icons/icon-192.png" not in site.page.js(_STORED)
+
+
+def test_a_login_redirect_reaches_the_browser_and_keeps_the_stored_page(site: Site) -> None:
+    signin = site.files / "signin"  # a folder the worker leaves alone
+    signin.mkdir()
+    (signin / "login.html").write_text('<!doctype html><p id="signin">Sign in</p>')
+    _install(site.page)
+    _reload(site.page)
+    assert site.page.js("!!navigator.serviceWorker.controller")
+    site.handler.redirect_to = "/signin/login.html"
+    site.handler.redirected = (LOBBY,)
+    site.page.command("Page.reload")
+    site.page.wait(
+        "location.pathname === '/signin/login.html' && !!document.querySelector('#signin')"
+    )
+    time.sleep(1)  # storing runs after the answer
+    stored = site.page.js(
+        "caches.open('mcm-shell').then((c) => c.match('/')).then((r) => r.text())"
+    )
+    assert 'id="lobby"' in stored
 
 
 def test_a_changed_file_is_used_at_the_next_load(site: Site) -> None:
