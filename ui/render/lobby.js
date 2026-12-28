@@ -54,6 +54,7 @@ import {
   waitPopupModel,
 } from "../lobby_model.js";
 import { apiBase, lobbyBase } from "../config.js";
+import { touchUi } from "../touch.js";
 
 function $(root, sel) {
   return root.querySelector(sel);
@@ -153,13 +154,102 @@ function wireDeckPicker(root, prefix) {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
-        $(root, `#${prefix}-text`).value = reader.result;
+        const field = $(root, `#${prefix}-text`);
+        field.value = reader.result;
+        field.dispatchEvent?.(new Event("input"));
       };
       reader.readAsText(file);
     });
   }
   const validateBtn = $(root, `#${prefix}-validate`);
   if (validateBtn) validateBtn.addEventListener("click", () => validateAndReport(root, prefix));
+}
+
+const OWN_DECK_KEY = "mcm.ownDeck.v1";
+
+/** Your own uploaded, typed or pasted decklist, kept on this device only;
+ * empty text forgets it (a bundled pick is kept under `DECKS_KEY`). */
+function rememberOwnDeck(text) {
+  try {
+    if (text.trim()) currentStorage().setItem(OWN_DECK_KEY, text);
+    else currentStorage().removeItem(OWN_DECK_KEY);
+  } catch {
+    // no storage: nothing to come back to
+  }
+}
+
+function rememberedOwnDeck() {
+  try {
+    return currentStorage().getItem(OWN_DECK_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+async function pasteDeck(field, status) {
+  let text = null;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    // refused, or no clipboard on this origin
+  }
+  if (text && text.trim()) {
+    field.value = text;
+    field.dispatchEvent(new Event("input"));
+    status.textContent = "Pasted.";
+    return;
+  }
+  status.textContent =
+    text === null ? "Could not read the clipboard. Paste into the field." : "The clipboard is empty.";
+  field.closest("details").open = true;
+  field.focus();
+}
+
+/** Touch screens: each deck's list stays in view, with a Paste button; name,
+ * upload, text and check fold away. */
+function mountTouchDeck(root, prefix) {
+  const bundled = $(root, `#${prefix}-bundled`);
+  const field = $(root, `#${prefix}-text`);
+  const paste = document.createElement("button");
+  paste.type = "button";
+  paste.id = `${prefix}-paste`;
+  paste.textContent = "Paste decklist";
+  const status = document.createElement("div");
+  status.className = "hint paste-status";
+  status.setAttribute("aria-live", "polite");
+  paste.addEventListener("click", () => pasteDeck(field, status));
+
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Name and decklist";
+  details.appendChild(summary);
+  bundled.parentNode.after(paste, status, details);
+  for (const id of ["name", "upload", "text"]) details.appendChild($(root, `#${prefix}-${id}`).parentNode);
+  details.appendChild($(root, `#${prefix}-validate`));
+  details.appendChild($(root, `#${prefix}-validation`));
+
+  field.addEventListener("input", () => {
+    bundled.value = "";
+    if (prefix === "you") rememberOwnDeck(field.value);
+  });
+  if (prefix !== "you") return;
+  bundled.addEventListener("change", () => {
+    if (bundled.value) rememberOwnDeck("");
+  });
+  // Before the bundled list arrives: it leaves a filled field alone.
+  const kept = rememberedOwnDeck();
+  if (kept) {
+    field.value = kept;
+    bundled.value = "";
+  }
+}
+
+/** Touch screens: Start stays at the bottom of the screen with the error text
+ * above it; the seed scrolls with the form. */
+function mountTouchFooter(root) {
+  const footer = $(root, "#start-game").parentNode;
+  footer.before($(root, "#seed").parentNode);
+  footer.prepend($(root, "#start-error"));
 }
 
 async function validateAndReport(root, prefix) {
@@ -341,6 +431,11 @@ async function createGame(root, handlers, noBuddy, waiting) {
     validateAndReport(root, "ai"),
   ]);
   if (!youResult || !youResult.valid || !aiResult || !aiResult.valid) {
+    // Touch screens fold the errors away: open what holds them.
+    for (const [seat, result] of [["you", youResult], ["ai", aiResult]]) {
+      const details = !result?.valid && $(root, `#${seat}-text`).closest?.("details");
+      if (details) details.open = true;
+    }
     if (err) err.textContent = "fix the decklist errors above before starting";
     return;
   }
@@ -792,6 +887,11 @@ export function mountLobby(root, store, handlers) {
     .catch((e) => console.error(e));
   wireDeckPicker(root, "you");
   wireDeckPicker(root, "ai");
+  if (touchUi()) {
+    mountTouchDeck(root, "you");
+    mountTouchDeck(root, "ai");
+    mountTouchFooter(root);
+  }
   for (const seat of Object.keys(SEAT_IS_AI)) {
     const toggle = $(root, `#${seat}-buddy`);
     if (!toggle) continue;

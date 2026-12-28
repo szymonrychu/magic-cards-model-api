@@ -1,1 +1,44 @@
 /* Touch screens: the lobby. */
+
+#lobby { padding: 12px 12px calc(120px + var(--safe-bottom)); }
+.deck-pickers { grid-template-columns: minmax(0, 1fr); }
+#lobby button, #lobby select, #lobby input:not([type="checkbox"]), #wait-popup button { min-height: 44px; }
+#lobby details summary { min-height: 44px; line-height: 44px; }
+#lobby .buddy-toggle { padding: 12px 0; }
+.paste-status:empty { display: none; }
+
+.lobby-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+#start-error { max-height: 30vh; overflow-y: auto; }
+
+/* One block per game: opponent, state, turn, when, then the buttons. */
+#games-table, #games-table tbody { display: block; }
+#games-table thead { display: none; }
+#games-table tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+#games-table td { padding: 0; border: 0; }
+#games-table td:first-child { font-size: 16px; font-weight: 600; }
+#games-table td:nth-child(2), #games-table td:nth-child(5) { display: none; } /* game id, model */
+#games-table td:nth-child(4)::before { content: "Turn "; }
+#games-table td.pill { padding: 1px 8px; border: 1px solid var(--line-bright); }
+#games-table td:last-child { flex-basis: 100%; gap: 8px; }
+#games-table td:last-child button { flex: 1; }
