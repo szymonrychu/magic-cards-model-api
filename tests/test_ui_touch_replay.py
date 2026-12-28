@@ -12,6 +12,12 @@ from touch_page import _READS, GAME_ID, TouchPage, touch_page  # noqa: F401 - a 
 _SIZES = [(844, 390), (667, 375), (390, 844), (820, 1180)]
 _STEPS = 5
 _SETTLED = "new Promise((done) => setTimeout(() => requestAnimationFrame(() => done(true)), 300))"
+_EIGHT_BEARS = "document.querySelectorAll('#my-battlefield .perm-stack').length === 8"
+
+
+def _printing(name: str, type_line: str, mana_cost: str) -> dict:
+    card = {"type_line": type_line, "mana_cost": mana_cost}
+    return {"requested": name, "card": card, "images": {}}
 
 
 def _review() -> dict:
@@ -73,6 +79,11 @@ def test_the_replay_covers_nothing_and_works_by_touch(
     inset: int,
 ) -> None:
     monkeypatch.setitem(_READS, f"/api/games/{GAME_ID}/review", _review())
+    # without a type and a cost the bears would be drawn as one pile
+    bears = _printing("Grizzly Bears", "Creature - Bear", "{1}{G}")
+    monkeypatch.setitem(_READS, "/api/cards/Grizzly%20Bears", bears)
+    mountain = _printing("Mountain", "Basic Land - Mountain", "")
+    monkeypatch.setitem(_READS, "/api/cards/Mountain", mountain)
     touch_page.screen(width, height)
     touch_page.open("/?touch-ui=1", ready="#start-game")
     touch_page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('touch/replay.css'))")
@@ -85,6 +96,7 @@ def test_the_replay_covers_nothing_and_works_by_touch(
     )
     touch_page.wait("!!document.querySelector('#my-hand .card')")
     touch_page.tap(".replay-play-pause")
+    touch_page.wait(_EIGHT_BEARS)
     touch_page.js(_SETTLED)
 
     covered = touch_page.js(
