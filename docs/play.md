@@ -31,6 +31,10 @@ Screenshots are in `.play/shots/`.
     p click pass                            # also pass-until, decision-confirm
     mise run play:down
 
+In mobile mode the page loads again at every command, because the touch emulation ends with the
+command and the page reloads when its pointer type changes. A half-made action (an open menu, a
+cast being announced) is lost, so do each whole action in one `p seq`.
+
 Logs: `.play/api.log`, `.play/chrome.log`, `.play/opponent.log`. Ports 8137 and 9337, override with
 `PLAY_PORT` and `PLAY_CDP_PORT`.
 

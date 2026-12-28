@@ -61,7 +61,7 @@ def test_api_config_login_and_queries_are_left_alone() -> None:
         f"{SITE}/config.json",
         f"{SITE}/oauth2/start",
         f"{SITE}/app.js?uid=secret",
-        f"{GAME}/?touch-ui=1&token=secret",
+        f"{GAME}/?token=secret",
         f"{SITE}/sim/x.js",
         "https://elsewhere.example/app.js",
     ]
@@ -77,7 +77,7 @@ def test_api_config_login_and_queries_are_left_alone() -> None:
 
 def test_a_game_address_stores_the_files_of_the_root() -> None:
     keys = _run(
-        "server.html = true; await ask(`${game}/?touch-ui=1`); await ask(`${site}/index.html`);"
+        "server.html = true; await ask(`${game}/`); await ask(`${site}/index.html`);"
         " server.html = false; await ask(`${game}/render/board.js`)",
         "[...stored.keys()]",
     )

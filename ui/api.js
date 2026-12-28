@@ -2,14 +2,11 @@
 // unchanged so the store, the pure view-model modules, and `app.js` itself
 // all go through the same fetch wrapper.
 //
-// oauth2-proxy (2b) fronts this app with `--api-route=^/api/`: a browser
-// navigation to `/` with no session gets a 302 to Keycloak, but an XHR to
-// `/api/*` gets a plain 401/403 with no redirect. Handling that here, once,
-// means every caller - `app.js`'s two poll loops (one swallows its error
-// entirely) and `lobby.js`'s refreshes - starts redirecting to the login
-// screen with no changes of their own.
+// The gateway in front of this app does the login: a page load without a session
+// is redirected there and back, while `/api/*` gets a plain 401. So a 401 here
+// reloads the page. Handled once, for every caller.
 
-/** Thrown instead of a plain `Error` when `api()` sees a 401/403, so a
+/** Thrown instead of a plain `Error` when `api()` sees a 401, so a
  * caller that wants to tell "not signed in" apart from an ordinary refusal
  * can `instanceof` it. Nothing currently does; `goToLogin` has already fired
  * by the time this reaches a `catch`, so most callers just let it be one
@@ -22,19 +19,9 @@ export class AuthRequiredError extends Error {
   }
 }
 
-/** oauth2-proxy's documented URL to start the OAuth cycle
- * (https://oauth2-proxy.github.io/oauth2-proxy/features/endpoints/,
- * `/oauth2/start`), with `rd` set to the current same-origin path so login
- * returns here rather than to `/`. Kept relative on purpose - an absolute
- * URL would need `--whitelist-domain` on the proxy and buys nothing since
- * this app is always same-origin with itself. */
-export function loginUrl(location) {
-  return `/oauth2/start?rd=${encodeURIComponent(location.pathname + location.search)}`;
-}
-
 // Guards against the board poll (1.2s), the seat poll (5s) and a lobby
 // refresh all hitting a 401 in the same tick and each trying to navigate -
-// only the first should fire; a second `location.assign` while the first is
+// only the first should fire; a second `location.reload` while the first is
 // still in flight is a wasted navigation at best.
 let redirecting = false;
 
@@ -44,14 +31,21 @@ export function resetAuthRedirect() {
   redirecting = false;
 }
 
-/** Navigate to the login screen, at most once. No-op (returns `false`)
- * outside a browser - Node tests, or any non-browser import of this module -
- * rather than throwing on a missing `window`. */
+// When this tab last reloaded to sign in. A 401 that soon after means the page
+// loads fine and the API still refuses, so another reload would only loop.
+const RELOADED_KEY = "mcm-login-reload";
+const RELOAD_GAP_MS = 60_000;
+
+/** Reload the page so the gateway signs in again, at most once. No-op (returns
+ * `false`) outside a browser - Node tests, or any non-browser import of this
+ * module - rather than throwing on a missing `window`. */
 export function goToLogin(win) {
   const w = win !== undefined ? win : typeof window === "undefined" ? undefined : window;
   if (!w || redirecting) return false;
+  if (Date.now() - Number(w.sessionStorage.getItem(RELOADED_KEY)) < RELOAD_GAP_MS) return false;
   redirecting = true;
-  w.location.assign(loginUrl(w.location));
+  w.sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+  w.location.reload();
   return true;
 }
 
@@ -62,7 +56,8 @@ export async function api(method, path, body) {
     opts.body = JSON.stringify(body);
   }
   const res = await fetch(path, opts);
-  if (res.status === 401 || res.status === 403) {
+  // a 403 is signed in but not allowed: an ordinary refusal, below
+  if (res.status === 401) {
     goToLogin();
     throw new AuthRequiredError(res.status);
   }
