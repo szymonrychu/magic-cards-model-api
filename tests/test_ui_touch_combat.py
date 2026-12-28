@@ -4,6 +4,7 @@ creature blocks which, and a line says what to tap next.
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -28,11 +29,20 @@ def _number(card_id: str) -> str:
     return f"document.querySelector('{_card_at(card_id)} .block-number')?.textContent"
 
 
-def _marked(page: TouchPage, mark: str) -> list[str]:
-    return page.js(
+def _marked_js(mark: str) -> str:
+    return (
         f"[...document.querySelectorAll('#mtg-board .card.{mark}')]"
         ".map((c) => c.dataset.cardId).sort()"
     )
+
+
+def _marked(page: TouchPage, mark: str) -> list[str]:
+    return page.js(_marked_js(mark))
+
+
+def _wait_marked(page: TouchPage, mark: str, expected: list[str]) -> None:
+    # a tap is drawn only after the click, so the marks follow it a moment later
+    page.wait(f"JSON.stringify({_marked_js(mark)}) === {json.dumps(json.dumps(expected))}")
 
 
 def _open(page: TouchPage, monkeypatch: pytest.MonkeyPatch, kind: str | None, **over: Any) -> None:
@@ -77,9 +87,9 @@ def test_all_attacks_and_a_tap_takes_one_out(
     _open(touch_page, monkeypatch, "declare_attackers", step="beginning_of_combat")
     touch_page.wait(f'!!document.querySelector("{ALL}")')
     touch_page.tap(ALL)
-    assert _marked(touch_page, "attacking") == ["alice-c0", "alice-c1", "alice-c2"]
+    _wait_marked(touch_page, "attacking", ["alice-c0", "alice-c1", "alice-c2"])
     touch_page.tap(_card_at("alice-c1"))
-    assert _marked(touch_page, "attacking") == ["alice-c0", "alice-c2"]
+    _wait_marked(touch_page, "attacking", ["alice-c0", "alice-c2"])
     touch_page.tap(CONFIRM)
     (body,) = _posted(touch_page, "actions/attack")
     assert sorted((a["card_id"], a["defender"]) for a in body["attackers"]) == [
@@ -104,6 +114,7 @@ def test_blockers_and_their_attackers_share_numbers(
         touch_page.tap(_card_at(blocker))
         touch_page.wait(f"{LINE}.textContent.startsWith('Now tap the attacker')")
         touch_page.tap(_card_at(attacker))
+    touch_page.wait(f"{_number('bob-c1')} === '2'")
     for card_id, number in [("alice-c0", "1"), ("bob-c0", "1"), ("alice-c1", "2"), ("bob-c1", "2")]:
         assert touch_page.js(_number(card_id)) == number, card_id
     assert _marked(touch_page, "blocking") == ["alice-c0", "alice-c1"]
