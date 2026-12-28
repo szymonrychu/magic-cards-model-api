@@ -95,7 +95,8 @@ def test_the_wait_popup_and_the_error_can_be_used(
         " if (options?.method !== 'POST') return real(url, options);"
         " if (String(url).includes('validate'))"
         " return answer(200, {valid: true, errors: [], warnings: []});"
-        " return answer(409, {detail: {reason: 'no_place'}}); };"
+        " return answer(409, {detail:"
+        " {reason: 'full', minutes: 5, running: 3, places: 3}}); };"
         " for (const id of ['#you-text', '#ai-text'])"
         " document.querySelector(id).value = '60 Mountain'; })()"
     )

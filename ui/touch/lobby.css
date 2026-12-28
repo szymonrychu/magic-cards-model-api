@@ -22,7 +22,7 @@
 }
 #start-error { max-height: 30vh; overflow-y: auto; }
 
-/* One block per game: opponent, state, turn, when, then the buttons. */
+/* One block per game: opponent, turn, state, when, then the buttons. */
 #games-table, #games-table tbody { display: block; }
 #games-table thead { display: none; }
 #games-table tr {
@@ -38,7 +38,10 @@
 #games-table td { padding: 0; border: 0; }
 #games-table td:first-child { font-size: 16px; font-weight: 600; }
 #games-table td:nth-child(2), #games-table td:nth-child(5) { display: none; } /* game id, model */
+#games-table td:nth-child(4) { order: 1; } /* turn, then state, then when */
+#games-table td:nth-child(6) { order: 2; }
+#games-table td:nth-child(3) { order: 3; }
 #games-table td:nth-child(4)::before { content: "Turn "; }
 #games-table td.pill { padding: 1px 8px; border: 1px solid var(--line-bright); }
-#games-table td:last-child { flex-basis: 100%; gap: 8px; }
+#games-table td:last-child { order: 4; flex-basis: 100%; gap: 8px; }
 #games-table td:last-child button { flex: 1; }

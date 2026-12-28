@@ -97,14 +97,16 @@ async function loadBundledDecks(root) {
     const text = $(root, selId.replace("bundled", "text"));
     if (wanted && text && !text.value) {
       sel.value = wanted;
-      await loadDeckText(root, text, wanted);
+      await loadDeckText(sel, text, wanted);
     }
   }
 }
 
-async function loadDeckText(root, textarea, name) {
+/** Writes the deck only while `select` still asks for it: a late answer must not
+ * overwrite what was picked, typed or pasted since. */
+async function loadDeckText(select, textarea, name) {
   const { text } = await api("GET", `${apiBase()}/decks/${encodeURIComponent(name)}`);
-  textarea.value = text;
+  if (select.value === name) textarea.value = text;
 }
 
 /** Whether AI seats run as Sessions, as `seat-pairs` says: what a finished
@@ -144,7 +146,7 @@ function wireDeckPicker(root, prefix) {
       } catch {
         // no storage: the defaults next time
       }
-      await loadDeckText(root, $(root, `#${prefix}-text`), e.target.value);
+      await loadDeckText(bundled, $(root, `#${prefix}-text`), e.target.value);
     });
   }
   const upload = $(root, `#${prefix}-upload`);
