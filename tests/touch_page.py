@@ -111,7 +111,7 @@ class TouchPage:
         )
         self.command("Emulation.setTouchEmulationEnabled", enabled=touch)
 
-    def open(self, path: str) -> None:
+    def open(self, path: str, ready: str = "#my-hand .card") -> None:
         """Load a game address as a browser that has never been here, and wait until
         `main()` has mounted the page."""
         self.command("Storage.clearDataForOrigin", origin=self.origin, storageTypes="local_storage")
@@ -119,7 +119,7 @@ class TouchPage:
         self.command("Page.navigate", url=self.origin + path)
         self.wait(
             "!window.__old && document.readyState === 'complete'"
-            " && !!document.querySelector('#my-hand .card')"
+            f" && !!document.querySelector({json.dumps(ready)})"
         )
 
     def tap(self, selector: str) -> None:

@@ -661,6 +661,36 @@ def test_a_choose_cards_selection_survives_a_poll() -> None:
     assert result == {"picked": ["c2"], "same": True}
 
 
+def test_a_half_typed_damage_amount_survives_a_poll() -> None:
+    pending = {
+        "kind": "assign_combat_damage",
+        "generation": 1,
+        "player": "alice",
+        "prompt": "assign damage",
+        "amount": 3,
+        "targets": [{"kind": "player", "id": "bob"}],
+        "lethal_damage": [0],
+    }
+    result = _run(
+        """
+        (() => {
+          const store = makeStore(baseApp(baseState({ pending_decision: P })));
+          mount(store, []);
+          store.set({});
+          const input = walkAll(WIN, hasClass("dw-damage-amount"))[0];
+          input.focus();
+          input.value = "3"; // typed, no change event yet
+          poll(store, { pending_decision: clone(P) });
+          const typed = input.value;
+          store.set({ decisionDraft: { damage: { "player:bob": 2 } } });
+          return [typed, String(input.value)];
+        })()
+        """,
+        P=pending,
+    )
+    assert result == ["3", "2"]
+
+
 # ------------------------------------------------------------ split lanes ---
 
 

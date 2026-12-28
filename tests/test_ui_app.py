@@ -847,6 +847,28 @@ def _fire_paths(kind: str, keep_by_default: bool | None, hold: bool | None = Non
     return [c["path"] for c in result["calls"] if c["method"] == "POST"]
 
 
+def test_fire_sends_nothing_once_the_x_has_been_withdrawn() -> None:
+    """A dry run for the old X can still be in flight when the player types
+    over it."""
+    result = run_app(
+        _fetch_stub_body()
+        + """
+        (async () => {
+          const A = await import(pathToFileURL(actionsPath).href);
+          m.store.set({
+            gameId: "g1", uid: "u1",
+            state: { you: "alice", battlefield: [] },
+            action: A.begin("cast", { id: "c1", cast: { needs_x: true } }, {}),
+          });
+          await m.fire();
+          return { calls: globalThis.__calls };
+        })()
+        """,
+        actionsPath=str(ACTIONS_JS),
+    )
+    assert result["calls"] == []
+
+
 def test_casting_keeps_priority_by_default() -> None:
     paths = _fire_paths("cast", True)
     assert any("actions/cast" in p for p in paths), paths
