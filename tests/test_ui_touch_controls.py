@@ -21,7 +21,9 @@ _LIST_OPEN = "!document.querySelector('#more-list').hidden"
 def _open(page: TouchPage, width: int = 844, height: int = 390) -> None:
     page.screen(width, height)
     page.open(f"{GAME_PATH}?touch-ui=1")
-    page.wait("getComputedStyle(document.querySelector('#drawer-toggle')).height === '56px'")
+    # upright the Panel button is part of the bar along the bottom
+    button = "48px" if height > width else "56px"
+    page.wait(f"getComputedStyle(document.querySelector('#drawer-toggle')).height === '{button}'")
     page.wait(f"!!document.querySelector({json.dumps(_PASS_UNTIL)})")
 
 

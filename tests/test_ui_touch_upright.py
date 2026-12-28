@@ -66,20 +66,26 @@ def test_a_crowded_board_fits_upright(
     )
 
 
+@pytest.mark.parametrize("inset", [0, 34])
 @pytest.mark.parametrize(("width", "height"), _SIZES)
 def test_the_bottom_bar_covers_no_card(
     touch_page: TouchPage,  # noqa: F811
     width: int,
     height: int,
+    inset: int,
 ) -> None:
     _open(touch_page, width, height)
+    # the home indicator of a notched phone
+    touch_page.js(f"document.documentElement.style.setProperty('--safe-bottom', '{inset}px')")
+    touch_page.js(_SETTLED)
     bar = _boxes(touch_page, _BAR)
     (board, more) = _boxes(touch_page, ["#mtg-board", "#more-toggle"])
     for left, right in zip(bar, bar[1:], strict=False):
         assert left["right"] <= right["left"]
     for box in bar:
         assert box["height"] >= 44 and box["width"] >= 44
-        assert box["top"] >= board["bottom"] and box["bottom"] <= height
+        assert box["top"] >= board["bottom"]
+        assert box["bottom"] == pytest.approx(height - inset - 4, abs=0.5)
     assert more["right"] == width - 8 and more["top"] == 0
 
     touch_page.tap("#drawer-toggle")

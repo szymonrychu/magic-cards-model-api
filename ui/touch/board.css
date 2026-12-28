@@ -163,7 +163,8 @@
 
   #opp-battlefield, #my-battlefield, #my-hand { flex: 2 1 0; }
   #mtg-board .fit-row, #mtg-board .fit-cards { gap: 3px; }
-  #mtg-board .fit-row.two-lines, #mtg-board .fit-cards.two-lines { flex-wrap: wrap; align-content: flex-start; }
+  #mtg-board .fit-row.two-lines, #mtg-board .fit-cards.two-lines,
+  #mtg-board > #permitted-row.two-lines { flex-wrap: wrap; align-content: flex-start; }
 
   /* a land row is its box and then an equal share for the lands */
   #mtg-board > .fit-row.badge-row { flex-direction: column; }
@@ -175,6 +176,9 @@
 
   #mtg-board > #stack-row { top: 42%; left: 20%; width: 60%; }
 
+  /* These rules place the three from the safe insets, so `style.css` must not
+     also translate them by those. */
+  #rail-pass, #drawer-toggle, #drawer { translate: none; }
   /* left of the Panel button, which is 88px wide */
   #rail-pass {
     left: calc(4px + var(--safe-left));
@@ -196,6 +200,7 @@
     right: var(--safe-right);
     bottom: calc(56px + var(--safe-bottom));
     width: auto;
+    padding-bottom: 8px;
   }
   /* the low bar of a cast or a small question stands on this one */
   #game #question-bar:not(.folded) {
