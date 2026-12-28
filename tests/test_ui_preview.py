@@ -887,3 +887,97 @@ def test_app_js_mounts_the_preview_after_the_press_guard() -> None:
     assert 'import { mountCardPreview } from "./preview.js";' in app
     assert "mountHoverPreview" not in app
     assert app.index("installPressGuard(store);") < app.index("mountCardPreview(document, store);")
+
+
+# ----------------------------------------------------------- touch layout --
+
+TOUCH_URL = (UI / "touch.js").as_uri()
+
+# Turns the real switch on, as `?touch-ui=1` on a touch screen does.
+TOUCH_ON = """
+window.location = { search: "?touch-ui=1" };
+window.localStorage = { setItem() {}, removeItem() {}, getItem: () => "1" };
+window.matchMedia = () => ({ matches: true });
+(await import(TOUCH_URL)).applyTouchUi(window, { querySelectorAll: () => [] });
+"""
+
+
+def test_on_touch_the_held_card_stays_until_the_next_tap_which_does_nothing_else() -> None:
+    result = run(
+        """
+        (async () => {"""
+        + TOUCH_ON
+        + """
+          const card = cardEl("a", { left: 500, top: 300, width: 100, height: 140 });
+          let clicked = 0;
+          card.onclick = () => { clicked += 1; };
+          const { S, store } = await mounted(STATE({ battlefield: [CARD("a")] }));
+          S.installPressGuard(store, document, window);
+          let renders = 0;
+          store.subscribe(() => { renders += 1; });
+          const out = {};
+
+          touch(card, "pointerdown");
+          advance(600);
+          store.set({ state: STATE({ battlefield: [CARD("a")], turn_number: 2 }) });
+          touch(card, "pointerup");
+          dispatch(card, "click", {});
+          advance(2000);
+          out.lifted = { shown: shown(), clicked, renders };
+
+          // a finger kept down longer than a long press, on the card itself
+          touch(card, "pointerdown", { pointerId: 8 });
+          advance(1000);
+          out.down = shown();
+          touch(card, "pointerup", { pointerId: 8 });
+          dispatch(card, "click", {});
+          advance(1000);
+          out.tapped = { shown: shown(), clicked };
+
+          // nothing is left held: updates land at once, and a tap acts again
+          store.set({ state: STATE({ battlefield: [CARD("a")], turn_number: 3 }) });
+          touch(card, "pointerdown", { pointerId: 9 });
+          touch(card, "pointerup", { pointerId: 9 });
+          dispatch(card, "click", {});
+          out.after = { clicked, renders };
+          return out;
+        })()
+        """,
+        TOUCH_URL=TOUCH_URL,
+    )
+    assert result["lifted"] == {"shown": True, "clicked": 0, "renders": 1}
+    assert result["down"] is True
+    assert result["tapped"] == {"shown": False, "clicked": 0}
+    assert result["after"] == {"clicked": 1, "renders": 2}
+
+
+def test_on_touch_the_held_card_follows_a_rotation_and_its_closing_tap_focuses_nothing() -> None:
+    result = run(
+        """
+        (async () => {"""
+        + TOUCH_ON
+        + """
+          const card = cardEl("a", { left: 500, top: 300, width: 100, height: 140 });
+          await mounted(STATE({ battlefield: [CARD("a")] }));
+          touch(card, "pointerdown");
+          advance(600);
+          touch(card, "pointerup");
+          advance(2000);
+          window.innerWidth = 390;
+          window.innerHeight = 844;
+          dispatch(window, "resize", {});
+          const out = { shown: shown(), box: zoomBox() };
+          out.idle = dispatch(card, "mousedown", {}).defaultPrevented;
+          touch(card, "pointerdown", { pointerId: 8 });
+          touch(card, "pointerup", { pointerId: 8 });
+          out.closing = dispatch(card, "mousedown", {}).defaultPrevented;
+          return out;
+        })()
+        """,
+        TOUCH_URL=TOUCH_URL,
+    )
+    assert result["shown"] is True
+    # 390px less a 16px margin each side is 358px wide; 358 x 88/63.
+    assert result["box"] == {"left": "16px", "top": "172px", "width": "358px", "height": "500px"}
+    assert result["idle"] is False
+    assert result["closing"] is True

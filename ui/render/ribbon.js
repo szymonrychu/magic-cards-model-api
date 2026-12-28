@@ -52,6 +52,8 @@
 // 117.3c (holding priority), 700.2 (modal spells).
 
 import { decisionIsMine, holdsPriority } from "../control.js";
+import { zoomContent } from "../preview.js";
+import { touchUi } from "../touch.js";
 import { promptKey } from "../drawer.js";
 import { attackCandidates, blockCandidates } from "../combat.js";
 import { clear, h, setText } from "../dom.js";
@@ -1375,17 +1377,20 @@ export function mountRibbon(root, store, handlers) {
 let popoverEl = null;
 let popoverAnchor = null;
 let outsideHandler = null;
+let pressHandler = null;
 let keyHandler = null;
 let repositionHandler = null;
 
 function removeGlobalHandlers() {
   if (outsideHandler) document.removeEventListener("click", outsideHandler, true);
+  if (pressHandler) document.removeEventListener("mousedown", pressHandler, true);
   if (keyHandler) document.removeEventListener("keydown", keyHandler, true);
   if (repositionHandler && typeof window !== "undefined" && window.removeEventListener) {
     window.removeEventListener("resize", repositionHandler);
     window.removeEventListener("scroll", repositionHandler, true);
   }
   outsideHandler = null;
+  pressHandler = null;
   keyHandler = null;
   repositionHandler = null;
 }
@@ -1455,6 +1460,8 @@ function moveFocus(el, step) {
  * where its card used to be. */
 function place() {
   if (!popoverEl || !popoverAnchor) return;
+  // the card view sits in the middle, by `touch/questions.css` alone
+  if (popoverEl.classList?.contains("card-view")) return;
   const anchor = popoverAnchor.getBoundingClientRect();
   // Measured with the menu already visible and unconstrained, so `height` is
   // the list's natural height - what `anchoredPosition` needs to decide
@@ -1475,15 +1482,27 @@ function place() {
 /** Anchor a menu over `anchorEl` and list `items` as buttons -
  * `{label, sublabel, disabled, title, onSelect}` each. `opts.title` captions
  * it with the card it is about. Closes on a click outside it, on Escape, or
- * on picking something; arrow keys walk the options. */
+ * on picking something; arrow keys walk the options.
+ *
+ * With `touchUi()` and `opts.card` it is the card view instead: that card
+ * large in the middle of the screen (`opts.symbols` for its text) with the
+ * items as big buttons, and the tap that closes it reaches nothing else. */
 export function showPopover(anchorEl, items, opts) {
   const el = document.querySelector("#popover");
   if (!el || !anchorEl) return;
   hidePopover();
   clear(el);
+  const view = Boolean(opts && opts.card) && touchUi();
+  if (view) {
+    el.classList.add("card-view");
+    el.style.left = el.style.top = "";
+    el.appendChild(h("div", { class: "card-view-card" }, ...zoomContent(opts.card, opts.symbols)));
+  }
   const title = (opts && opts.title) || "";
   if (title) el.appendChild(h("div", { class: "menu-title" }, title));
   for (const item of items) el.appendChild(optionNode(item));
+  // sideways, the card spans every row and the spare height goes below the buttons
+  if (view) el.style.gridTemplateRows = `repeat(${el.childNodes.length - 1}, auto) 1fr`;
   el.hidden = false;
   popoverEl = el;
   popoverAnchor = anchorEl;
@@ -1491,7 +1510,12 @@ export function showPopover(anchorEl, items, opts) {
   place();
   removeGlobalHandlers();
   outsideHandler = (e) => {
-    if (popoverEl && !popoverEl.contains(e.target)) hidePopover();
+    if (!popoverEl || popoverEl.contains(e.target)) return;
+    if (view) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    hidePopover();
   };
   keyHandler = (e) => {
     if (e.key === "Escape") return hidePopover();
@@ -1510,6 +1534,13 @@ export function showPopover(anchorEl, items, opts) {
   repositionHandler = () => place();
   document.addEventListener("click", outsideHandler, true);
   document.addEventListener("keydown", keyHandler, true);
+  if (view) {
+    // else the closing tap would still focus a form field under it
+    pressHandler = (e) => {
+      if (popoverEl && !popoverEl.contains(e.target)) e.preventDefault();
+    };
+    document.addEventListener("mousedown", pressHandler, true);
+  }
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("resize", repositionHandler);
     window.addEventListener("scroll", repositionHandler, true);
@@ -1572,6 +1603,8 @@ export function hidePopover() {
   if (popoverEl) {
     popoverEl.hidden = true;
     popoverEl.style.maxHeight = "";
+    popoverEl.style.gridTemplateRows = "";
+    popoverEl.classList?.remove("card-view");
     clear(popoverEl);
   }
   popoverEl = null;

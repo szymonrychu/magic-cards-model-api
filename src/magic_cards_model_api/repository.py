@@ -855,6 +855,11 @@ class GameRepository(Protocol):
         Lobby-owned."""
         ...
 
+    def finished_ai_turns(self, limit: int) -> list[int]:
+        """The last turn of each of the newest finished lobby games with an AI seat, ended
+        (archived) ones included, without games still in turn 0."""
+        ...
+
     def store_paused_command(
         self,
         game_id: str,
@@ -1071,6 +1076,7 @@ class InMemoryRepository:
         # archiving) and moves the handful of facts a review needs into
         # this one dict instead. See `ArchivedGame` and `archived()`.
         self._archived: dict[str, ArchivedGame] = {}
+        self._archived_ui: set[str] = set()  # which of them the lobby had booted
         # OIDC `sub` -> `{"preferences": <opaque dict>, "updated_at": <UTC
         # ISO 8601>}`. Not keyed by game id or uid at all, unlike everything
         # else in this store - see `get_user_preferences`'s own docstring.
@@ -1166,6 +1172,22 @@ class InMemoryRepository:
                 for game_id in self._ui_games
                 if game_id in self._games and not self._games[game_id].is_over
             ]
+
+    def finished_ai_turns(self, limit: int) -> list[int]:
+        with self._lock:
+            games = [
+                (self._created_at[gid], self._games[gid])
+                for gid in self._ui_games
+                if gid in self._games and self._ai_players.get(gid)
+            ]
+            games += [
+                (ended.created_at or "", ended.game)
+                for gid, ended in self._archived.items()
+                if gid in self._archived_ui and ended.ai_players and ended.game
+            ]
+        games.sort(key=lambda entry: entry[0], reverse=True)
+        turns = [g.turn.turn_number for _, g in games if g.is_over and g.turn]
+        return [turn for turn in turns if turn > 0][:limit]
 
     def register_decklists(self, game_id: str, decklists: dict[str, str]) -> None:
         """Record the decklist text each seat was booted from: username -> text.
@@ -1491,6 +1513,7 @@ class InMemoryRepository:
             self._pregame_stalls.pop(game_id, None)
             if game_id in self._ui_games:
                 self._ui_games.remove(game_id)
+                self._archived_ui.add(game_id)
             return game is not None
 
     def archived(self, game_id: str) -> ArchivedGame | None:
