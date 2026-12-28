@@ -6064,6 +6064,18 @@ _frontend = frontend_dir()
 if _frontend is not None:
     app.mount("/frontend", StaticFiles(directory=_frontend, html=True), name="frontend")
 
+# Without this a browser guesses how long a file stays fresh and reuses it
+# after a release, without even asking `ui/sw.js`.
+_REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+class _UiFiles(StaticFiles):
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers.update(_REVALIDATE)
+        return response
+
+
 if _ui_dir.is_dir():
     # /play/ was where this UI lived until the lobby moved to /. Redirected
     # rather than 404ed, because the people most likely to hit it are the ones
@@ -6129,8 +6141,8 @@ if _ui_dir.is_dir():
         if safe_rest:
             candidate = (_ui_dir / safe_rest).resolve()
             if candidate.is_file():
-                return FileResponse(candidate)
-        return FileResponse(_ui_dir / "index.html")
+                return FileResponse(candidate, headers=_REVALIDATE)
+        return FileResponse(_ui_dir / "index.html", headers=_REVALIDATE)
 
     # `/g/<uuid>/` - T4's original address - is kept working, but only as a
     # redirect to the now-canonical bare form above: it is live, tested, and
@@ -6157,7 +6169,7 @@ if _ui_dir.is_dir():
         target = f"/{game_id}/{safe_rest}" if safe_rest else f"/{game_id}/"
         return RedirectResponse(url=target, status_code=307)
 
-    app.mount("/", StaticFiles(directory=_ui_dir, html=True), name="play-ui")
+    app.mount("/", _UiFiles(directory=_ui_dir, html=True), name="play-ui")
 elif _frontend is not None:
     app.mount("/", StaticFiles(directory=_frontend, html=True), name="frontend-root")
 else:

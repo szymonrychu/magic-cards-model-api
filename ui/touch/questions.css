@@ -164,6 +164,7 @@ body.busy #question-bar button { opacity: 0.55; }
   min-height: 52px;
   padding: 4px 2px;
   font-size: 11px;
+  touch-action: manipulation; /* tapped in a row: never a double-tap zoom */
 }
 .stop-mark { width: 18px; height: 18px; border: 2px solid var(--ink-faint); border-radius: 50%; }
 .stop-icon[data-state="mine"] .stop-mark { border-color: var(--you); background: linear-gradient(to top, var(--you) 50%, transparent 50%); }

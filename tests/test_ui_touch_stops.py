@@ -161,6 +161,21 @@ def test_a_tapped_step_icon_goes_through_four_states(touch_page: TouchPage) -> N
     )
     assert touch_page.js(f"{query}.offsetWidth >= 44 && {query}.offsetHeight >= 44")
     assert touch_page.js(f"{query}.dataset.state") == "off"
+    # what reached the page, to tell a lost tap from a misplaced one
+    touch_page.js(
+        "window.__taps = []; for (const type of ['pointerdown', 'pointercancel', 'click'])"
+        " addEventListener(type, (e) => __taps.push(`${type} ${e.target.className}`), true)"
+    )
+    on_top = (
+        f"(() => {{ const e = {query}; const r = e.getBoundingClientRect();"
+        " return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()"
+    )
     for state in ["mine", "theirs", "both", "off"]:
-        touch_page.tap(icon)
-        touch_page.wait(f"{query}.dataset.state === '{state}'")
+        try:
+            # a redraw replaces the icon: it has to be under the finger again
+            touch_page.wait(on_top)
+            touch_page.tap(icon)
+            touch_page.wait(f"{query}.dataset.state === '{state}'")
+        except AssertionError as error:
+            taps = touch_page.js("window.__taps.join(', ')")
+            raise AssertionError(f"{error}; the page got: {taps}") from None

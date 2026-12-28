@@ -7,6 +7,10 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-28 `ui/` is served with `Cache-Control: no-cache`: without it a
+  browser calls a file fresh for a while and reuses it without asking `sw.js`,
+  so the worker's own `no-cache` fetch never runs. `tests/touch_page.py` sends
+  the same header.
 - 2026-12-28 log rows are public to the opponent unless `visibility` says
   otherwise: `script_staged` leaked a whole play until it joined
   `SCRIPT_RUN_ACTIONS`. Put a new seat-private action there, and keep uids out

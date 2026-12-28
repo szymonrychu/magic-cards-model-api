@@ -56,6 +56,12 @@ def test_the_relative_assets_resolve_from_the_root(client: TestClient) -> None:
     assert "startGame" in client.get("/app.js").text
 
 
+def test_a_new_release_is_not_hidden_by_a_stored_file(client: TestClient) -> None:
+    game = "0" * 32
+    for path in ("/", "/app.js", f"/{game}/", f"/{game}/app.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
+
+
 def test_play_redirects_to_the_root(client: TestClient) -> None:
     for path in ("/play", "/play/"):
         response = client.get(path, follow_redirects=False)
