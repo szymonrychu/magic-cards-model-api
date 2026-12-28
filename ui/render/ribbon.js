@@ -894,10 +894,33 @@ function castingStripEditInProgress(el, action) {
   return false;
 }
 
+/** The `dataset.field` of the casting-strip input holding focus, or `null`. */
+function focusedStripField(el) {
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  if (!active || typeof el.contains !== "function" || !el.contains(active)) return null;
+  return (active.dataset && active.dataset.field) || null;
+}
+
+function stripInput(node, field) {
+  if (node.dataset && node.dataset.field === field) return node;
+  for (const child of node.childNodes || []) {
+    const found = stripInput(child, field);
+    if (found) return found;
+  }
+  return null;
+}
+
 function renderCastingStrip(el, app, handlers) {
   const action = app.action;
+  const field = focusedStripField(el);
+  // A poll leaves the announcement alone, so it must leave the focused box
+  // alone too - an empty one agrees with the store, and the guard below would
+  // let it be replaced under the player's cursor.
+  const over = app.state.winner || app.state.drawn;
+  if (field && !over && el.__paintedAction === action) return;
   if (castingStripEditInProgress(el, action)) return;
   clear(el);
+  el.__paintedAction = action;
   if (!action || app.state.winner || app.state.drawn) {
     el.hidden = true;
     return;
@@ -1008,6 +1031,9 @@ function renderCastingStrip(el, app, handlers) {
 
   actions.appendChild(h("button", { onClick: handlers.onCancel }, "Cancel"));
   el.appendChild(actions);
+  // The announcement changed under a focused box (its affordance landed):
+  // hand focus to the box that replaced it.
+  if (field) stripInput(el, field)?.focus?.();
   if (action.error) el.appendChild(h("div", { class: "error" }, action.error));
 }
 

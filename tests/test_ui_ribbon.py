@@ -76,6 +76,7 @@ class El {
   setAttribute(k, v) { this.attrs[k] = v; if (k === "id") this.id = v; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   removeEventListener(type, fn) { if (this.listeners[type] === fn) delete this.listeners[type]; }
+  focus() { document.activeElement = this; }
   contains(other) {
     if (other === this) return true;
     return this.children.some((c) => (c.contains ? c.contains(other) : false));
@@ -1225,6 +1226,43 @@ def test_once_the_x_input_agrees_with_the_store_the_strip_repaints_normally() ->
     )
     assert result[0] is True, "a repaint with nothing uncommitted must go through, as a fresh node"
     assert "no combination of sources can pay this" in result[1]
+
+
+def test_the_focused_x_input_survives_polls_and_keeps_focus_until_confirmed() -> None:
+    """A freshly offered X box is empty and agrees with the store, so the
+    value comparison alone let every poll replace it mid-typing. A repaint the
+    announcement itself asks for (the affordance landing) hands focus on."""
+    result = run_module(
+        "render/ribbon.js",
+        FAKE_DOM
+        + """
+        (() => {
+          const action = {
+            kind: "cast", cardId: koz.id, card: koz, abilityIndex: null, keyword: null,
+            modes: [1, 2], xValue: null, color: null, altCost: null,
+            choosing: [], convoke: [], delve: [], crewing: [], slots: [],
+            shares: {}, pinned: [], freeTargets: [], pendingTargets: [],
+            affordance: aff, error: null, holdPriority: false, done: false,
+          };
+          const state = baseState({ hands: { alice: [koz] } });
+          const store = makeStore(baseApp(state, { action }));
+          m.mountRibbon(document, store, HANDLERS);
+          store.set({});
+          const x = () => findByField(document.querySelector("#casting-strip"), "input", "x");
+          const first = x();
+          first.focus();
+          store.set({ state: { ...state } }); // a poll: new board, same announcement
+          const kept = x() === first;
+          store.set({ action: { ...action, error: "refused" } });
+          const handedOn = x() !== first && document.activeElement === x();
+          store.set({ state: { ...state, winner: "alice" } });
+          return [kept, handedOn, document.querySelector("#casting-strip").hidden];
+        })()
+        """,
+        koz=KOZILEK,
+        aff=KOZ_AFF,
+    )
+    assert result == [True, True, True]
 
 
 def test_the_stops_box_offers_the_stack_tick_and_wires_it_up() -> None:

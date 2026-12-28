@@ -619,7 +619,8 @@ function damageMode(ctx) {
   };
   const updateRow = (el, row) => {
     if (el.__card) updateCardNode(el.__card, cards[row.id], {});
-    if (Number(el.__input.value) !== row.amount) el.__input.value = String(row.amount);
+    // Only when the draft moves: a poll must not overwrite a half-typed amount.
+    if (el.__amount !== row.amount) el.__input.value = String((el.__amount = row.amount));
   };
 
   return {
