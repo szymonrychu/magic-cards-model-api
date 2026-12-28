@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -153,6 +154,14 @@ def test_delete_removes_the_game_and_reports_it_existed(repo: GameRepository) ->
     assert repo.delete(game_id) is True
     assert repo.get(game_id) is None
     assert game_id not in repo.ids()
+
+
+def test_ids_since_still_lists_a_deleted_game(repo: GameRepository) -> None:
+    before = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    game_id = repo.create(_real_game())
+    repo.delete(game_id)
+
+    assert game_id in repo.ids_since(before)
 
 
 def test_delete_of_an_unknown_id_reports_false_and_changes_nothing(

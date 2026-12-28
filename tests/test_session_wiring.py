@@ -107,6 +107,7 @@ def test_a_simulator_opponent_is_briefed_to_prepare_but_files_no_note(
     store.delete(game_id)
 
 
+@pytest.mark.usefixtures("own_games_only")
 def test_the_writer_tools_open_one_game_and_the_export_needs_no_bearer(
     session_mode: None,
     server: str,  # noqa: F811
