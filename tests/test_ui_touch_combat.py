@@ -28,8 +28,15 @@ def _number(card_id: str) -> str:
     return f"document.querySelector('{_card_at(card_id)} .block-number')?.textContent"
 
 
-def _open(page: TouchPage, monkeypatch: pytest.MonkeyPatch, kind: str | None) -> None:
-    state = _crowded_state()
+def _marked(page: TouchPage, mark: str) -> list[str]:
+    return page.js(
+        f"[...document.querySelectorAll('#mtg-board .card.{mark}')]"
+        ".map((c) => c.dataset.cardId).sort()"
+    )
+
+
+def _open(page: TouchPage, monkeypatch: pytest.MonkeyPatch, kind: str | None, **over: Any) -> None:
+    state = {**_crowded_state(), **over}
     # a mana cost, so that equal creatures are not drawn as one pile of tokens
     state["battlefield"] = [
         _card(f"{seat}-c{i}", seat, "Creature - Bear", "battlefield", mana_cost="{G}")
@@ -66,10 +73,13 @@ def test_all_attacks_and_a_tap_takes_one_out(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _open(touch_page, monkeypatch, "declare_attackers")
+    # the step is still the one before the question while it is pending
+    _open(touch_page, monkeypatch, "declare_attackers", step="beginning_of_combat")
     touch_page.wait(f'!!document.querySelector("{ALL}")')
     touch_page.tap(ALL)
+    assert _marked(touch_page, "attacking") == ["alice-c0", "alice-c1", "alice-c2"]
     touch_page.tap(_card_at("alice-c1"))
+    assert _marked(touch_page, "attacking") == ["alice-c0", "alice-c2"]
     touch_page.tap(CONFIRM)
     (body,) = _posted(touch_page, "actions/attack")
     assert sorted((a["card_id"], a["defender"]) for a in body["attackers"]) == [
@@ -82,7 +92,13 @@ def test_blockers_and_their_attackers_share_numbers(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _open(touch_page, monkeypatch, "declare_blockers")
+    _open(
+        touch_page,
+        monkeypatch,
+        "declare_blockers",
+        step="declare_attackers",
+        active_player="bob",
+    )
     touch_page.wait(f"{LINE}?.textContent.startsWith('Tap your creature')")
     for blocker, attacker in [("alice-c0", "bob-c0"), ("alice-c1", "bob-c1")]:
         touch_page.tap(_card_at(blocker))
@@ -90,6 +106,8 @@ def test_blockers_and_their_attackers_share_numbers(
         touch_page.tap(_card_at(attacker))
     for card_id, number in [("alice-c0", "1"), ("bob-c0", "1"), ("alice-c1", "2"), ("bob-c1", "2")]:
         assert touch_page.js(_number(card_id)) == number, card_id
+    assert _marked(touch_page, "blocking") == ["alice-c0", "alice-c1"]
+    assert _marked(touch_page, "attacking") == []
     touch_page.tap(CONFIRM)
     (body,) = _posted(touch_page, "actions/declare-blockers")
     assert sorted((b["blocker"], b["blocked"]) for b in body["blocks"]) == [
@@ -118,6 +136,7 @@ def test_attack_all_and_block_numbers() -> None:
             _card("a", "alice", "Creature", "battlefield"),
             _card("b", "alice", "Creature", "battlefield"),
             _card("t", "alice", "Creature", "battlefield", tapped=True),
+            _card("d", "alice", "Creature", "battlefield", keywords=["Defender"]),
             _card("w", "bob", "Planeswalker", "battlefield"),
         ],
     }

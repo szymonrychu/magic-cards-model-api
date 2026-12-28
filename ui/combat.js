@@ -42,11 +42,14 @@ export function toggleAttacker(draft, cardId, defenderId) {
   return next;
 }
 
-/** Every candidate attacks the opponent, never a planeswalker. */
+/** Every candidate without defender attacks the opponent, never a planeswalker. */
 export function attackAll(state) {
   const [opponent] = defenders(state);
   if (!opponent) return {};
-  return Object.fromEntries(attackCandidates(state).map((c) => [c.id, opponent.id]));
+  const able = attackCandidates(state).filter(
+    (c) => !(c.keywords || []).some((k) => String(k).toLowerCase() === "defender")
+  );
+  return Object.fromEntries(able.map((c) => [c.id, opponent.id]));
 }
 
 export function attackBody(draft) {
