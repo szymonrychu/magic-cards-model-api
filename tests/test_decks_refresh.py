@@ -20,4 +20,7 @@ def test_fields_the_statistics_service_omits_do_not_stop_the_report():
 
     assert list(best) == ["boros_ponza"]
     assert "- boros_ponza: new archetype - unknown, 2026-09-22, videre-1\n" in report
-    assert "pilot unknown, 2026-09-22" in decks_refresh.render("boros_ponza", videre)
+    head = "# Boros ponza - pilot unknown, 2026-09-22, source "
+    for deck_id, source in (("videre-1", "videre-1"), ("892275", "mtgtop8-892275")):
+        text = decks_refresh.render("boros_ponza", videre | {"source_deck_id": deck_id})
+        assert text.splitlines()[0] == head + source

@@ -95,9 +95,12 @@ def best_lists(field: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def render(slug: str, deck: dict[str, Any]) -> str:
+    deck_id = deck["source_deck_id"]
+    if deck_id.isdigit():  # only mtgtop8 ids are bare numbers
+        deck_id = f"mtgtop8-{deck_id}"
     head = (
         f"# {slug.replace('_', ' ').capitalize()} - pilot {deck.get('pilot') or 'unknown'}, "
-        f"{deck['tournament_date'][:10]}, source mtgtop8-{deck['source_deck_id']}\n"
+        f"{deck['tournament_date'][:10]}, source {deck_id}\n"
         "# mainboard 60, sideboard 15\n"
     )
     boards = [
