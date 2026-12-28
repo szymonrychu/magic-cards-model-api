@@ -70,10 +70,14 @@ the command boundary rather than the single-decision boundary.
 
 from __future__ import annotations
 
+import json
 import logging
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from hashlib import sha256
 from typing import Any
 from uuid import UUID
 
@@ -782,6 +786,48 @@ def _attach_notices(outcome: Any, notices: list[dict[str, Any]]) -> None:
         outcome["notices"] = notices
 
 
+#: The boards of the latest pauses, so reading a standing question does not
+#: re-run its command: a resolution making many tokens takes seconds, and every
+#: state poll and every answer reads the board. Keyed by everything a replay is
+#: a function of, so an entry cannot go stale. The boards are for viewing only.
+_PAUSED_ATTEMPTS: OrderedDict[str, tuple[Game, PendingDecision]] = OrderedDict()
+_PAUSED_ATTEMPTS_LIMIT = 8
+_paused_attempts_lock = threading.Lock()
+
+
+def _attempt_key(game: Game, command: Command, tape: Sequence[Answer]) -> str:
+    digest = sha256(game.model_dump_json().encode())
+    digest.update(json.dumps(command.to_json(), sort_keys=True, default=str).encode())
+    for answer in tape:
+        digest.update(answer.model_dump_json().encode())
+    return digest.hexdigest()
+
+
+def _remember_pause(key: str, board: Game, pending: PendingDecision) -> None:
+    with _paused_attempts_lock:
+        _PAUSED_ATTEMPTS[key] = (board, pending)
+        _PAUSED_ATTEMPTS.move_to_end(key)
+        while len(_PAUSED_ATTEMPTS) > _PAUSED_ATTEMPTS_LIMIT:
+            _PAUSED_ATTEMPTS.popitem(last=False)
+
+
+def _pause_of(
+    game: Game, command: Command, tape: Sequence[Answer]
+) -> tuple[Game, PendingDecision] | None:
+    """The board and question `command` pauses on, or `None` when it does not
+    pause: the remembered attempt when there is one, else a replay."""
+    key = _attempt_key(game, command, tape)
+    with _paused_attempts_lock:
+        held = _PAUSED_ATTEMPTS.get(key)
+    if held is not None:
+        return held
+    working, _, pending = _attempt(game, command, tape)
+    if pending is None:
+        return None
+    _remember_pause(key, working, pending)
+    return working, pending
+
+
 def run_command(game: Game, command: Command, tape: Sequence[Answer] = ()) -> RunResult:
     """Run `command` against a fresh copy of `game`, replaying `tape` for
     every decision an earlier, paused attempt at this same command already
@@ -815,6 +861,7 @@ def run_command(game: Game, command: Command, tape: Sequence[Answer] = ()) -> Ru
     before_notices = _notice_snapshot(game)
     working, outcome, pending = _attempt(game, command, tape)
     if pending is not None:
+        _remember_pause(_attempt_key(game, command, tape), working, pending)
         return RunResult(status=RunStatus.PAUSED, pending=pending, tape=tuple(tape), board=working)
 
     working.decisions.finish_replay()
@@ -858,11 +905,11 @@ def board_at_pause(game: Game, command: Command, tape: Sequence[Answer]) -> Game
     question was raised on, and nothing here is kept or committed.
     """
     try:
-        working, _, pending = _attempt(game, command, tape)
+        paused = _pause_of(game, command, tape)
     except Exception:  # a read must survive a replay that no longer runs
         logger.exception("replaying the paused %s command for a state view failed", command.kind)
         return None
-    return working if pending is not None else None
+    return paused[0] if paused is not None else None
 
 
 def run_command_to_completion(game: Game, command: Command) -> RunResult:
@@ -970,16 +1017,16 @@ def paused_board(
     point that ever asked this question.
     """
     try:
-        guard = run_command(committed_game, command, tape)
+        paused = _pause_of(committed_game, command, tape)
     except Exception:  # noqa: BLE001 - any engine refusal means "no longer live"
         # `DecisionPending` is a `BaseException` and is caught by name inside
         # `run_command`, so it never reaches here; an ordinary `ValueError`
         # (or a pydantic `ValidationError`, which is one) does, and means the
         # stored command is not even legal to attempt any more.
         return None
-    if guard.status is not RunStatus.PAUSED or guard.pending != expected_pending:
+    if paused is None or paused[1] != expected_pending:
         return None
-    return guard.board
+    return paused[0]
 
 
 def pause_is_live(
