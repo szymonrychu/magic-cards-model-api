@@ -554,7 +554,7 @@ def piles(battlefield, marks=None, opened=()):
         "m.pileEntries(m.boardLayout(state).seats.alice[row], marks, opened)"
         ".map((e) => e.pile || e.card.id)",
         state=base(battlefield),
-        row="lands" if "Land" in battlefield[0]["type_line"] else "main",
+        row="lands" if "Land" in battlefield[0].get("type_line", "") else "main",
         marks=marks or {},
         opened=list(opened),
     )
@@ -597,7 +597,9 @@ def test_only_lands_and_cards_without_a_mana_cost_pile() -> None:
 
     assert piles([bear("t1"), bear("t2")]) == [["t1", "t2"]]
     assert piles([bear("c1", mana_cost="{G}"), bear("c2", mana_cost="{G}")]) == ["c1", "c2"]
-    assert piles([bear("d1", face_up=False), bear("d2", face_up=False)]) == ["d1", "d2"]
+    # face down and hidden from this seat: the view names no type
+    hidden = [{k: v for k, v in bear(i).items() if k != "type_line"} for i in ("d1", "d2")]
+    assert piles(hidden) == ["d1", "d2"]
 
 
 def test_an_opened_pile_shows_its_cards_side_by_side() -> None:
@@ -610,8 +612,8 @@ def test_a_choice_combat_or_the_stack_marks_the_one_card_it_is_about() -> None:
         app = {"state": {**base([]), **(state_over or {})}, "combatDraft": {}, **(app_over or {})}
         return run_module(
             "render/board.js",
-            "JSON.stringify(m.pileMark(app, 'a', { id: 'a' }))"
-            " !== JSON.stringify(m.pileMark(app, 'b', { id: 'b' }))",
+            "JSON.stringify(m.pileMark(app, { id: 'a' }))"
+            " !== JSON.stringify(m.pileMark(app, { id: 'b' }))",
             app=app,
         )
 
@@ -628,6 +630,11 @@ def test_a_choice_combat_or_the_stack_marks_the_one_card_it_is_about() -> None:
     spell = {"id": "s", "target_refs": [{"kind": "card", "id": "a"}]}
     assert differ(state_over={"stack": [spell]})
     assert differ(state_over={"pending_decision": {"source_card_id": "a"}})
+    assert differ({"action": {"crewing": ["a"], "pinned": [], "slots": []}})
+    assert differ({"action": {"tapping": "a", "pinned": [], "slots": []}})
+    assert differ({"decisionDraft": {"card_ids": ["a"]}})
+    assert differ({"pendingBlocker": "a"})
+    assert differ(state_over={"combat": {"attacks": [{"attacker": "x", "defender": "a"}]}})
 
 
 def test_two_engine_tokens_pile(client, game) -> None:

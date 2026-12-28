@@ -14,7 +14,7 @@ def test_a_tap_opens_a_pile_and_a_land_in_it_is_tapped_as_usual(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    state = _crowded_state()
+    state = {**_crowded_state(), "turns_taken": 5}
     for card in state["battlefield"]:
         if card["id"].startswith("alice-l"):
             card["name"] = "Forest"
@@ -36,3 +36,7 @@ def test_a_tap_opens_a_pile_and_a_land_in_it_is_tapped_as_usual(
     touch_page.tap("#my-lands .card[data-card-id='alice-l4']")
     touch_page.wait("!document.querySelector('#popover').hidden")
     assert touch_page.js("document.querySelector('#popover .menu-title').textContent") == "Forest"
+
+    # the next turn, in the same round of the table: the pile is closed again
+    monkeypatch.setitem(_READS, f"/api/games/{GAME_ID}", {**state, "turns_taken": 6})
+    touch_page.wait(f"{_LANDS} === 2")

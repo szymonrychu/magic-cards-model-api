@@ -114,6 +114,8 @@ export const store = createStore({
   decisionDraft: {},
   decisionTargets: null,
   combatDraft: {},
+  // the blocker clicked in `declare_blockers`, waiting for its attacker
+  pendingBlocker: null,
   run: null,
   stops: P.loadStops(localStorage),
   symbols: {},
@@ -1791,16 +1793,17 @@ export async function declareNoAttackers() {
   await refresh();
 }
 
-let pendingBlocker = null;
 function toggleBlock(card) {
   const app = store.get();
   if (card.controller === actingAs(app.state)) {
-    pendingBlocker = card.id;
+    store.set({ pendingBlocker: card.id });
     return toast(`${card.name}: now click the attacker it blocks`);
   }
-  if (!pendingBlocker) return;
-  store.set({ combatDraft: C.toggleBlock(app.combatDraft, pendingBlocker, card.id) });
-  pendingBlocker = null;
+  if (!app.pendingBlocker) return;
+  store.set({
+    combatDraft: C.toggleBlock(app.combatDraft, app.pendingBlocker, card.id),
+    pendingBlocker: null,
+  });
 }
 
 async function confirmBlocks() {

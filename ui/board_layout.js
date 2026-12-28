@@ -121,9 +121,11 @@ export function boardLayout(state) {
 
 /** A land or a token. The state view has no "token" field: a permanent with
  * no mana cost is taken for one, so a token that copies a card (it has the
- * card's cost) stays single. A face-down permanent is never one of them. */
+ * card's cost) stays single. A face-down permanent hidden from this seat comes
+ * with no type line and is neither. */
 function pileable({ card, under }) {
-  return !under.length && card.face_up !== false && (/\bland\b/i.test(card.type_line || "") || !card.mana_cost);
+  if (under.length || !card.type_line) return false;
+  return /\bland\b/i.test(card.type_line) || !card.mana_cost;
 }
 
 /** One row's entries with equal lands and equal tokens drawn as one.
