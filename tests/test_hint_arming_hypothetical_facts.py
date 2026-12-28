@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
 from test_mcp_input_required import call_tool
 from test_playscript_runtime import (
+    PREFERENCE,
     _unlocks_land_script,
     land_script,
     register,
@@ -368,3 +369,44 @@ def test_a_play_another_condition_rules_out_fetches_no_facts(
     assert listed["scripts"][0]["failing_condition"]["index"] == 1, listed
     assert ran.script_exit.exit is Exit.NOT_APPLICABLE, ran.to_dict()
     assert asked == []
+
+
+def test_a_skipped_all_of_with_an_input_still_asks_for_the_input(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    alice = seat_uid(game, "alice")
+    unlocks_hand(client, game)
+    script = land_script("asks-race")
+    script["false"] = [
+        {
+            "kind": "all_of",
+            "conditions": [
+                {
+                    "kind": "count",
+                    "zone": "hand",
+                    "side": "me",
+                    "op": ">=",
+                    "n": 1,
+                    "select": {"unlocks": True},
+                },
+                {"kind": "input", "name": "race", "op": "eq", "value": True},
+            ],
+        },
+        {"kind": "life", "side": "opponent", "op": ">=", "n": 1},
+    ]
+    register(client, game, alice, script)
+    seats = wired(monkeypatch, game)
+    seat = seats.seat_for(alice)
+    assert seat is not None
+
+    ran = run_script(
+        seat,
+        script_id="asks-race",
+        reasoning="test",
+        corpora=seats.script_corpora,
+        declared_inputs=[{**PREFERENCE, "name": "race", "required": True}],
+        wait=False,
+    )
+
+    assert ran.script_exit.exit is Exit.NEEDS_INPUT, ran.to_dict()

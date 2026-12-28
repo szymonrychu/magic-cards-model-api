@@ -655,6 +655,9 @@ def evaluate(
             return _result(invalid_input={"name": name, "value": value, "reason": reason})
     for polarity, index, condition in _conditions(doc):
         if cheap_only and needs_hypothetical(condition):
+            if any(member.get("kind") == "input" for member in condition.get("conditions") or []):
+                # Its input may be unsupplied: nothing after it may rule out.
+                break
             continue
         holds, seen, needs_input = _check(
             condition, view, viewer, supplied, known, hypo=hypothetical, untapped=untapped
