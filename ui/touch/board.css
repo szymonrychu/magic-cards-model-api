@@ -225,5 +225,4 @@
     right: calc(4px + var(--safe-right));
     bottom: calc(56px + var(--safe-bottom));
   }
-  #replay-bar { right: calc(108px + var(--safe-right)); }
 }
