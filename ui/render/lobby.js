@@ -251,16 +251,16 @@ function closeWaitPopup(root) {
 }
 
 /** Say why the start was refused and keep asking until closed or started.
- * `noBuddy` keeps an earlier "Start without a buddy". The form is not touched. */
-function openWaitPopup(root, handlers, refused, noBuddy) {
+ * `noBuddy` keeps an earlier "Start without a buddy", `waiting` an earlier
+ * "Wait for a buddy". The form is not touched. */
+function openWaitPopup(root, handlers, refused, noBuddy, waiting) {
   closeWaitPopup(root);
   const generation = waitGeneration;
   const buddy = !noBuddy && seatWantsBuddy(root, "you");
   let places = refused;
-  let waiting = false;
   const restart = (withoutBuddy) => {
     closeWaitPopup(root);
-    startGame(root, handlers, withoutBuddy).catch((e) => {
+    startGame(root, handlers, withoutBuddy, waiting).catch((e) => {
       const err = $(root, "#start-error");
       if (err) err.textContent = e.message;
     });
@@ -303,10 +303,26 @@ function openWaitPopup(root, handlers, refused, noBuddy) {
   $(root, "#wait-close").onclick = () => closeWaitPopup(root);
   render();
   $(root, "#wait-popup").hidden = false;
+  const close = $(root, "#wait-close");
+  if (typeof close.focus === "function") close.focus();
   poll();
 }
 
-async function startGame(root, handlers, noBuddy = false) {
+/** A second click while a start is under way is ignored: its refusal would
+ * open the popup, and keep polling, behind the game the first one opened. */
+let startInFlight = false;
+
+async function startGame(root, handlers, noBuddy = false, waiting = false) {
+  if (startInFlight) return;
+  startInFlight = true;
+  try {
+    await createGame(root, handlers, noBuddy, waiting);
+  } finally {
+    startInFlight = false;
+  }
+}
+
+async function createGame(root, handlers, noBuddy, waiting) {
   const err = $(root, "#start-error");
   if (err) err.textContent = "";
   const youText = $(root, "#you-text").value;
@@ -353,7 +369,7 @@ async function startGame(root, handlers, noBuddy = false) {
   } catch (e) {
     // The other 409s (the live-game cap) carry a plain sentence.
     if (e.status === 409 && e.detail && e.detail.reason) {
-      openWaitPopup(root, handlers, e.detail, noBuddy);
+      openWaitPopup(root, handlers, e.detail, noBuddy, waiting);
     } else if (err) {
       err.textContent = e.message;
     }
@@ -791,6 +807,19 @@ export function mountLobby(root, store, handlers) {
       });
     });
   }
+  // Capturing and stopped here, as `zone_viewer.js` does, so `app.js`'s own
+  // Escape does not also fire.
+  (root.ownerDocument || root).addEventListener?.(
+    "keydown",
+    (event) => {
+      const popup = $(root, "#wait-popup");
+      if (event.key !== "Escape" || !popup || popup.hidden) return;
+      closeWaitPopup(root);
+      event.preventDefault?.();
+      event.stopImmediatePropagation?.();
+    },
+    true
+  );
   refreshGames(root, handlers).catch((e) => console.error(e));
   return { refresh: () => refreshGames(root, handlers) };
 }
