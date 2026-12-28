@@ -25,6 +25,16 @@ def _token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SEAT_MCP_TOKEN", "seat-test-token")
 
 
+@pytest.fixture(autouse=True)
+def _own_games_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The export reads every game, and the ended games of earlier tests stay in the store."""
+    earlier = set(store.ids_since(None))
+    ids_since = store.ids_since
+    monkeypatch.setattr(
+        store, "ids_since", lambda since: [g for g in ids_since(since) if g not in earlier]
+    )
+
+
 def _game(client: TestClient, *, ai: bool = True, over: bool = True) -> dict[str, Any]:
     created = create(client, ai=ai)
     store.register_decklists(
