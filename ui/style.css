@@ -1801,6 +1801,7 @@ label.option { display: flex; gap: 6px; align-items: flex-start; cursor: pointer
   box-shadow: var(--shadow);
 }
 .modal-inner label { display: block; margin: 7px 0; font-size: 12px; }
+.wait-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 .state-error { color: var(--bad); }
 .state-running { color: var(--good); }
