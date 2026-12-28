@@ -83,22 +83,16 @@ def _take(
         limit = int(found["spec"]["maxSessions"])
         status = found.get("status") or {}
         reported = int(status.get("running") or 0) + int(status.get("queued") or 0)
-        spent = next(
-            (
-                condition
-                for condition in status.get("conditions") or []
-                if condition.get("type") == "WithinUsageLimit"
-                and condition.get("status") == "False"
-            ),
-            None,
-        )
-        resets = re.search(r"resets (\S+Z)", (spent or {}).get("message") or "")
+        conditions = {c.get("type"): c for c in status.get("conditions") or []}
+        usage = conditions.get("WithinUsageLimit", {})
+        spent = usage.get("status") == "False"
+        resets = re.search(r"resets (\S+Z)", usage.get("message") or "")
     except Exception as exc:  # noqa: BLE001 - an unreadable pool never blocks a game
         logger.warning("pool %s could not be read (%s)", pool, type(exc).__name__)
         return Places()
-    taken, free = seats.claim(pool, limit, reported, keep=keep and spent is None)
+    taken, free = seats.claim(pool, limit, reported, keep=keep and not spent)
     answer = Places(running=min(taken, limit), places=limit)
-    if spent is not None:
+    if spent:
         answer.reason = "weekly_limit"
         answer.resets_at = resets.group(1) if resets else None
     elif not free:
