@@ -190,7 +190,8 @@ def _judge_round(
     state = seat.fetch_state()
     judged: dict[str, dict[str, Any]] = {}
     deferred: list[str] = []
-    for script_id in ids:
+    wanted = [(i, plays.get(i, (None, None))[1]) for i in ids]
+    for script_id, _ in script_tools.next_turn_first(wanted):
         entry = plays.get(script_id)
         if entry is None:
             judged[script_id] = {
@@ -235,7 +236,7 @@ def _judge_round(
                     "index": None,
                     "seen": position,
                 }
-    return judged, state
+    return {script_id: judged[script_id] for script_id in ids}, state
 
 
 __all__ = [

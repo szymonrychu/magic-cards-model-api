@@ -438,7 +438,10 @@ def listing(
     state = seat.fetch_state(include_contents=wants_contents)
     bindings = judge_bindings(seat, corpus, archetype=asserted, supplied=supplied)
     warnings = static_conflicts(docs, declared, str(corpus.get("deck_slug") or ""))
-    entries = [_judged(doc, play, state, seat.player, bindings, warnings) for doc, play in plays]
+    entries = [
+        _judged(doc, play, state, seat.player, bindings, warnings)
+        for doc, play in next_turn_first(plays)
+    ]
     entries.sort(key=lambda entry: (-_priority(entry), str(entry["id"])))
     # API-3 item 3: an advice-only entry never joins `applicable` (nothing
     # about it is runnable) even when its own conditions genuinely `apply`,
@@ -634,21 +637,34 @@ def _judged(
         # (unknown, not "checked and failed" - `failing_condition` stays
         # `None` rather than naming a list never evaluated).
         pass
-    elif conditions.needs_hypothetical(play) and bindings.facts(play)[1] is not None:
-        # D2: this play's own selectors need the facts `bindings.facts`
-        # could not read - marked not applicable, with why, rather than
-        # `conditions.evaluate` raising `HypotheticalRequired` uncaught.
-        entry["failing_condition"] = {
-            "list": "hypothetical",
-            "index": None,
-            "seen": bindings.facts(play)[1],
-        }
     else:
-        hypothetical = bindings.facts(play)[0] if conditions.needs_hypothetical(play) else None
-        result = conditions.evaluate(
-            play, state, me, bindings.inputs, bindings.catalog, hypothetical=hypothetical
-        )
-        if result["invalid_input"] is not None:
+        result = None
+        hypothetical, unavailable = None, None
+        if conditions.needs_hypothetical(play):
+            # The play's other conditions first: facts are costly to compute.
+            cheap = conditions.evaluate(
+                play, state, me, bindings.inputs, bindings.catalog, cheap_only=True
+            )
+            if cheap["applies"]:
+                hypothetical, unavailable = bindings.facts(play)
+            else:
+                result = cheap
+        if unavailable is not None:
+            # D2: this play's own selectors need the facts `bindings.facts`
+            # could not read - marked not applicable, with why, rather than
+            # `conditions.evaluate` raising `HypotheticalRequired` uncaught.
+            entry["failing_condition"] = {
+                "list": "hypothetical",
+                "index": None,
+                "seen": unavailable,
+            }
+        elif result is None:
+            result = conditions.evaluate(
+                play, state, me, bindings.inputs, bindings.catalog, hypothetical=hypothetical
+            )
+        if result is None:
+            pass
+        elif result["invalid_input"] is not None:
             entry["invalid_input"] = result["invalid_input"]
         elif result["applies"]:
             entry["applies"] = True
@@ -662,6 +678,15 @@ def _judged(
                 entry["needs_input"] = result["needs_input"]
     entry["conflicts"] = [warning.to_dict() for warning in warnings if entry["id"] in warning.plays]
     return entry
+
+
+def next_turn_first(plays: list[tuple[Any, Any]]) -> list[tuple[Any, Any]]:
+    """`(doc, play)` pairs, those needing the `next_turn` facts first, so one
+    fetch serves the whole judging round (`bindings._FactsCache`)."""
+    return sorted(
+        plays,
+        key=lambda pair: not (isinstance(pair[1], dict) and conditions.needs_next_turn(pair[1])),
+    )
 
 
 def _priority(entry: dict[str, Any]) -> int:
@@ -1191,7 +1216,7 @@ def applicable_hint(
     plays_by_id = {doc["id"]: (doc, play) for doc, play in plays if isinstance(doc.get("id"), str)}
     entries: list[dict[str, Any]] = []
     deferred: list[tuple[dict[str, Any], dict[str, Any] | runtime.ScriptExit]] = []
-    for doc, play in plays:
+    for doc, play in next_turn_first(plays):
         try:
             entries.append(
                 _judged(

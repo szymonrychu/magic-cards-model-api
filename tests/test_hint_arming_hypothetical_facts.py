@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
 from test_mcp_input_required import call_tool
 from test_playscript_runtime import (
+    PREFERENCE,
     _unlocks_land_script,
     land_script,
     register,
@@ -34,6 +35,7 @@ from test_playscript_runtime import (
 
 from magic_cards_model_api.mcp import build_server
 from magic_cards_model_api.playscripts import arming, script_tools
+from magic_cards_model_api.playscripts.runtime import Exit, run_script
 from magic_cards_model_api.seatkit import HypotheticalFactsUnavailable, Seat
 
 
@@ -258,3 +260,153 @@ def test_arm_surfaces_scripts_it_skipped_for_unavailable_facts(
     [skip] = result["armed_facts_unavailable"]
     assert skip["id"] == "needs-facts"
     assert "404" in skip["reason"]
+
+
+# -- cost: one computation per round, none for a play already ruled out --------
+
+
+def recording_horizons(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
+    asked: list[str | None] = []
+    real = Seat.hypothetical_facts
+
+    def recording(self: Seat, *, horizon: str | None = None) -> dict[str, Any]:
+        asked.append(horizon)
+        return real(self, horizon=horizon)
+
+    monkeypatch.setattr(Seat, "hypothetical_facts", recording)
+    return asked
+
+
+def next_turn_script(script_id: str, **over: Any) -> dict[str, Any]:
+    doc = _unlocks_land_script(script_id, **over)
+    doc["true"][0]["select"] = {"types_all": ["Land"], "unlocks_next": True}
+    return doc
+
+
+def test_one_next_turn_fetch_serves_plain_plays_too(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    alice = seat_uid(game, "alice")
+    unlocks_hand(client, game)
+    register(
+        client,
+        game,
+        alice,
+        _unlocks_land_script("plain", priority=50),
+        next_turn_script("horizon", priority=40),
+    )
+    asked = recording_horizons(monkeypatch)
+
+    answer = wait(monkeypatch, game, alice)
+
+    ids = [entry["id"] for entry in answer["scripts"]["applicable"]]
+    assert ids == ["plain", "horizon"], answer["scripts"]
+    assert asked == ["next_turn"]
+
+    asked.clear()
+    seats = wired(monkeypatch, game)
+    seat = seats.seat_for(alice)
+    assert seat is not None
+    judged, _ = arming._judge_round(
+        seat, seats.script_corpora, ["plain", "horizon"], {"opposing_archetype": "*"}
+    )
+    assert list(judged) == ["plain", "horizon"]
+    assert all(entry["applies"] for entry in judged.values()), judged
+    assert asked == ["next_turn"]
+
+
+def test_the_next_turn_answer_holds_the_plain_one_unchanged(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    alice = seat_uid(game, "alice")
+    unlocks_hand(client, game)
+    seat = wired(monkeypatch, game).seat_for(alice)
+    assert seat is not None
+
+    plain = seat.hypothetical_facts()["cards"]
+    wide = seat.hypothetical_facts(horizon="next_turn")["cards"]
+
+    added = ("payable_any", "unlocks_next")
+    assert plain == {
+        card: {key: value for key, value in facts.items() if key not in added}
+        for card, facts in wide.items()
+    }
+
+
+def test_a_play_another_condition_rules_out_fetches_no_facts(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    alice = seat_uid(game, "alice")
+    unlocks_hand(client, game)
+    script = _unlocks_land_script("late-game")
+    # Listed after the facts condition, and still enough to skip the fetch.
+    script["true"].append(
+        {
+            "kind": "count",
+            "zone": "battlefield",
+            "side": "me",
+            "op": ">=",
+            "n": 5,
+            "select": {"types_all": ["Land"]},
+        }
+    )
+    register(client, game, alice, script)
+    seats = wired(monkeypatch, game)
+    seat = seats.seat_for(alice)
+    assert seat is not None
+    asked = recording_horizons(monkeypatch)
+
+    listed = script_tools.listing(seat, seats.script_corpora)
+    ran = run_script(
+        seat, script_id="late-game", reasoning="test", corpora=seats.script_corpora, wait=False
+    )
+
+    assert isinstance(listed, dict)
+    assert listed["applicable"] == []
+    assert listed["scripts"][0]["failing_condition"]["index"] == 1, listed
+    assert ran.script_exit.exit is Exit.NOT_APPLICABLE, ran.to_dict()
+    assert asked == []
+
+
+def test_a_skipped_all_of_with_an_input_still_asks_for_the_input(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    alice = seat_uid(game, "alice")
+    unlocks_hand(client, game)
+    script = land_script("asks-race")
+    script["false"] = [
+        {
+            "kind": "all_of",
+            "conditions": [
+                {
+                    "kind": "count",
+                    "zone": "hand",
+                    "side": "me",
+                    "op": ">=",
+                    "n": 1,
+                    "select": {"unlocks": True},
+                },
+                {"kind": "input", "name": "race", "op": "eq", "value": True},
+            ],
+        },
+        {"kind": "life", "side": "opponent", "op": ">=", "n": 1},
+    ]
+    register(client, game, alice, script)
+    seats = wired(monkeypatch, game)
+    seat = seats.seat_for(alice)
+    assert seat is not None
+
+    ran = run_script(
+        seat,
+        script_id="asks-race",
+        reasoning="test",
+        corpora=seats.script_corpora,
+        declared_inputs=[{**PREFERENCE, "name": "race", "required": True}],
+        wait=False,
+    )
+
+    assert ran.script_exit.exit is Exit.NEEDS_INPUT, ran.to_dict()

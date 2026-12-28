@@ -615,6 +615,8 @@ def evaluate(
     inputs: dict[str, Any] | None = None,
     catalog: dict[str, dict[str, Any]] | None = None,
     hypothetical: Hypo | None = None,
+    *,
+    cheap_only: bool = False,
 ) -> dict[str, Any]:
     """Does `script` apply for `viewer` on this redacted `view`?
 
@@ -638,6 +640,10 @@ def evaluate(
     (`hypothetical_facts.py`), which a caller with only a view does not have.
     `affordable`'s own `untapped_mana` count, unlike `castable_now`, is
     computed here, from `view` alone, once per call.
+
+    `cheap_only` skips every condition that needs `hypothetical`: `applies`
+    false then rules the script out without fetching it, and true only means
+    "not ruled out".
     """
     doc = _as_dict(script)
     supplied = inputs or {}
@@ -648,10 +654,18 @@ def evaluate(
         if reason is not None:
             return _result(invalid_input={"name": name, "value": value, "reason": reason})
     for polarity, index, condition in _conditions(doc):
+        if cheap_only and needs_hypothetical(condition):
+            if any(member.get("kind") == "input" for member in condition.get("conditions") or []):
+                # Its input may be unsupplied: nothing after it may rule out.
+                break
+            continue
         holds, seen, needs_input = _check(
             condition, view, viewer, supplied, known, hypo=hypothetical, untapped=untapped
         )
         if needs_input is not None:
+            if cheap_only:
+                # An earlier skipped condition may fail first: the full pass says.
+                break
             return _result(polarity=polarity, index=index, needs_input=needs_input)
         if holds is not (polarity == "true"):
             return _result(polarity=polarity, index=index, seen=seen)
