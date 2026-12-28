@@ -3072,11 +3072,12 @@ def _on_side(controller: str | None, side: str, me: str) -> bool:
 
 def _evaluate(ctx: _Context, play: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
     view = ctx.seat.fetch_state(include_contents=True) if conditions.needs_contents(play) else state
-    hypo = (
-        ctx.hypothetical.get(ctx.seat, view, horizon=conditions.needs_next_turn(play))
-        if conditions.needs_hypothetical(play)
-        else None
-    )
+    hypo = None
+    if conditions.needs_hypothetical(play):
+        cheap = conditions.evaluate(play, view, ctx.me, ctx.inputs, ctx.catalog, cheap_only=True)
+        if not cheap["applies"]:
+            return cheap
+        hypo = ctx.hypothetical.get(ctx.seat, view, horizon=conditions.needs_next_turn(play))
     return conditions.evaluate(play, view, ctx.me, ctx.inputs, ctx.catalog, hypothetical=hypo)
 
 

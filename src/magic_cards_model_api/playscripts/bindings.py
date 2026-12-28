@@ -57,11 +57,10 @@ __all__ = ["Bindings", "judge_bindings", "references_archetype"]
 
 class _FactsCache:
     """This seat's hypothetical facts (`Seat.hypothetical_facts`), fetched at
-    most once per horizon for one judging round - the plain fetch and the
-    `next_turn` one are two independent slots, since one round can judge
-    plays that need either or both, or neither (`Bindings.facts`'s own
-    caller still gates the call on `conditions.needs_hypothetical(play)`, so
-    a round that judges no such play never fetches at all).
+    most once per horizon for one judging round. A `next_turn` answer holds
+    everything the plain one does, so once it is read it serves plain asks too
+    (callers judge `next_turn` plays first, `next_turn_first`). A round that
+    judges no facts-needing play never fetches at all.
 
     A failed fetch is remembered as `unavailable`, the error's own text, so
     a caller marks only the plays that needed it not applicable, with why -
@@ -73,6 +72,9 @@ class _FactsCache:
         self._slots: dict[bool, tuple[dict[str, Any] | None, str | None]] = {}
 
     def get(self, *, horizon: bool) -> tuple[dict[str, Any] | None, str | None]:
+        wide = self._slots.get(True)
+        if not horizon and wide is not None and wide[0] is not None:
+            return wide
         if horizon not in self._slots:
             try:
                 fetched = self._seat.hypothetical_facts(horizon="next_turn" if horizon else None)

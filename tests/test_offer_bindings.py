@@ -570,14 +570,12 @@ def test_a_play_needing_the_next_turn_pass_asks_with_that_horizon(
     assert "next_turn" in horizons, horizons
 
 
-def test_two_horizons_in_one_corpus_each_fetch_at_most_once_per_hint(
+def test_two_horizons_in_one_corpus_cost_one_next_turn_fetch(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A corpus mixing a plain-hypothetical play and a next-turn-horizon
-    play still pays at most one fetch per horizon for the whole judging
-    round, never one per play (mirrors `test_listing_fetches_hypothetical_
-    facts_once_for_every_script_at_one_position`, extended to two horizons -
-    B1's own `_FactsCache`, two independent single slots)."""
+    play pays one `next_turn` fetch for the whole judging round: its answer
+    holds the plain facts too (`_FactsCache`)."""
     game_id = _board(client, _new_game(client))
     add_card(client, game_id, "Preordain", "alice", "hand")
     alice = seat_uid(game_id, "alice")
@@ -597,7 +595,7 @@ def test_two_horizons_in_one_corpus_each_fetch_at_most_once_per_hint(
 
     assert isinstance(result, dict), result
     horizons = _horizons_asked(hook)
-    assert sorted(horizons, key=str) == sorted([None, "next_turn"], key=str), horizons
+    assert horizons == ["next_turn"], horizons
 
 
 # -- _first_move_allowed (FC1 part 5, after FC4) ---------------------------------
