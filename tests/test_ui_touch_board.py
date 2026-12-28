@@ -22,7 +22,7 @@ _CARD_PLACES = (
 def _open(page: TouchPage) -> None:
     page.screen(844, 390)
     page.open(GAME_PATH)
-    # the preview's styles arrive after the board was first fitted
+    # the touch styles may arrive after the board was first fitted
     page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('touch/board.css'))")
     page.js(_SETTLED)
 

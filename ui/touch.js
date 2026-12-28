@@ -8,3 +8,9 @@ export const COARSE = "(pointer: coarse)";
 export function touchUi(win = globalThis.window) {
   return Boolean(win?.matchMedia?.(COARSE).matches);
 }
+
+/** What `main()` mounts for one kind of pointer is not taken back, so a page
+ * whose pointer changes (a 2-in-1) loads again. */
+export function reloadOnPointerChange(win = globalThis.window) {
+  win.matchMedia(COARSE).addEventListener("change", () => win.location.reload());
+}

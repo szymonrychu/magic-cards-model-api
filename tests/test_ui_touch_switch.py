@@ -23,6 +23,27 @@ def test_only_a_coarse_pointer_gets_it() -> None:
     assert result == [True, False, False]
 
 
+@requires_node
+def test_the_page_loads_again_when_the_pointer_changes() -> None:
+    result = run_module(
+        "touch.js",
+        """
+        let reloads = 0;
+        const heard = [];
+        m.reloadOnPointerChange({
+          matchMedia: (query) => ({
+            addEventListener: (type, fn) => heard.push([query, type, fn]),
+          }),
+          location: { reload: () => reloads++ },
+        });
+        const before = reloads;
+        heard[0][2]();
+        [before, reloads, heard.map(([query, type]) => [query, type])]
+        """,
+    )
+    assert result == [0, 1, [["(pointer: coarse)", "change"]]]
+
+
 def test_the_touch_styles_apply_to_a_coarse_pointer_only() -> None:
     links = re.findall(r"<link[^>]*touch/[^>]*>", (UI / "index.html").read_text())
     assert len(links) == 5
