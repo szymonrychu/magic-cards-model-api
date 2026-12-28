@@ -81,6 +81,22 @@ def test_a_tap_beside_the_card_view_only_closes_it(page: TouchPage) -> None:
     assert _posts(page) == []
 
 
+def test_the_tap_that_closes_the_card_view_focuses_nothing_under_it(page: TouchPage) -> None:
+    page.screen(844, 390)
+    page.open(f"{GAME_PATH}?touch-ui=1")
+    page.js(
+        "document.querySelector('#game').insertAdjacentHTML('beforeend',"
+        " '<input id=under style=\"position:fixed;left:0;top:0;width:60px;height:60px;"
+        "z-index:56\">')"
+    )
+    page.tap(LAND)
+    page.wait(f"!!{VIEW}")
+    _finger(page, *_middle(page, "#under"))
+    page.wait(f"!{VIEW}")
+    time.sleep(0.5)
+    assert page.js("document.activeElement.id") != "under"
+
+
 def test_a_held_card_stays_and_the_next_tap_only_closes_it(page: TouchPage) -> None:
     page.screen(844, 390)
     page.open(f"{GAME_PATH}?touch-ui=1")

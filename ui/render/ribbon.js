@@ -1377,17 +1377,20 @@ export function mountRibbon(root, store, handlers) {
 let popoverEl = null;
 let popoverAnchor = null;
 let outsideHandler = null;
+let pressHandler = null;
 let keyHandler = null;
 let repositionHandler = null;
 
 function removeGlobalHandlers() {
   if (outsideHandler) document.removeEventListener("click", outsideHandler, true);
+  if (pressHandler) document.removeEventListener("mousedown", pressHandler, true);
   if (keyHandler) document.removeEventListener("keydown", keyHandler, true);
   if (repositionHandler && typeof window !== "undefined" && window.removeEventListener) {
     window.removeEventListener("resize", repositionHandler);
     window.removeEventListener("scroll", repositionHandler, true);
   }
   outsideHandler = null;
+  pressHandler = null;
   keyHandler = null;
   repositionHandler = null;
 }
@@ -1531,6 +1534,13 @@ export function showPopover(anchorEl, items, opts) {
   repositionHandler = () => place();
   document.addEventListener("click", outsideHandler, true);
   document.addEventListener("keydown", keyHandler, true);
+  if (view) {
+    // else the closing tap would still focus a form field under it
+    pressHandler = (e) => {
+      if (popoverEl && !popoverEl.contains(e.target)) e.preventDefault();
+    };
+    document.addEventListener("mousedown", pressHandler, true);
+  }
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("resize", repositionHandler);
     window.addEventListener("scroll", repositionHandler, true);

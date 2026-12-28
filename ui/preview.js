@@ -427,6 +427,18 @@ export function mountCardPreview(root, store, view) {
     e.stopImmediatePropagation();
   };
 
+  // A tap's mouse events come after its release, and `mousedown` would focus
+  // a form field under a tap that only closes the held card.
+  const onMouseDown = (e) => {
+    if (suppressing) e.preventDefault();
+  };
+
+  const onResize = () => {
+    if (!overlayOpen) return hideHover();
+    const zoom = zoomEl();
+    for (const [side, value] of Object.entries(overlayRect(...viewport()))) zoom.style[side] = `${value}px`;
+  };
+
   const onCardDefault = (e) => {
     if (e.target && e.target.closest && e.target.closest(".card, .stack-object")) e.preventDefault();
   };
@@ -467,8 +479,9 @@ export function mountCardPreview(root, store, view) {
   ];
   const winListeners = [
     ["click", onClick, true],
+    ["mousedown", onMouseDown, true],
     ["blur", onBlur, false],
-    ["resize", hideHover, false],
+    ["resize", onResize, false],
   ];
   for (const [type, fn] of docListeners) doc.addEventListener(type, fn, true);
   if (win && win.addEventListener) for (const [type, fn, capture] of winListeners) win.addEventListener(type, fn, capture);

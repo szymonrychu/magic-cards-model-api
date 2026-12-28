@@ -949,3 +949,35 @@ def test_on_touch_the_held_card_stays_until_the_next_tap_which_does_nothing_else
     assert result["down"] is True
     assert result["tapped"] == {"shown": False, "clicked": 0}
     assert result["after"] == {"clicked": 1, "renders": 2}
+
+
+def test_on_touch_the_held_card_follows_a_rotation_and_its_closing_tap_focuses_nothing() -> None:
+    result = run(
+        """
+        (async () => {"""
+        + TOUCH_ON
+        + """
+          const card = cardEl("a", { left: 500, top: 300, width: 100, height: 140 });
+          await mounted(STATE({ battlefield: [CARD("a")] }));
+          touch(card, "pointerdown");
+          advance(600);
+          touch(card, "pointerup");
+          advance(2000);
+          window.innerWidth = 390;
+          window.innerHeight = 844;
+          dispatch(window, "resize", {});
+          const out = { shown: shown(), box: zoomBox() };
+          out.idle = dispatch(card, "mousedown", {}).defaultPrevented;
+          touch(card, "pointerdown", { pointerId: 8 });
+          touch(card, "pointerup", { pointerId: 8 });
+          out.closing = dispatch(card, "mousedown", {}).defaultPrevented;
+          return out;
+        })()
+        """,
+        TOUCH_URL=TOUCH_URL,
+    )
+    assert result["shown"] is True
+    # 390px less a 16px margin each side is 358px wide; 358 x 88/63.
+    assert result["box"] == {"left": "16px", "top": "172px", "width": "358px", "height": "500px"}
+    assert result["idle"] is False
+    assert result["closing"] is True
