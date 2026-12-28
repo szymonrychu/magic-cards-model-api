@@ -18,7 +18,12 @@ board-state clarity, not from a numbered rule.
 
 from __future__ import annotations
 
+import pytest
+from magic_cards_model.models.token import HEARTWOOD, create_tokens
 from ui_node import requires_node, run_module
+
+from magic_cards_model_api import serialize
+from magic_cards_model_api.store import store
 
 pytestmark = requires_node
 
@@ -537,3 +542,102 @@ def test_the_ribbon_reuses_a_layout_it_is_handed() -> None:
         state=state,
     )
     assert cards_in(rows, "you-exile") == ["mine"]
+
+
+# ------------------------------------------------------------- piles (touch)
+
+
+def piles(battlefield, marks=None, opened=()):
+    """The ids drawn in the one row, a pile as the list of its cards."""
+    return run_module(
+        "board_layout.js",
+        "m.pileEntries(m.boardLayout(state).seats.alice[row], marks, opened)"
+        ".map((e) => e.pile || e.card.id)",
+        state=base(battlefield),
+        row="lands" if "Land" in battlefield[0]["type_line"] else "main",
+        marks=marks or {},
+        opened=list(opened),
+    )
+
+
+def forest(id_, **over):
+    return card(id_, "Basic Land - Forest", **{"name": "Forest", **over})
+
+
+def test_equal_lands_are_one_pile_at_the_first_of_them() -> None:
+    cards = [forest("f1"), forest("i1", name="Island"), forest("f2"), forest("f3")]
+    assert piles(cards) == [["f1", "f2", "f3"], "i1"]
+
+
+@pytest.mark.parametrize(
+    "difference",
+    [
+        {"tapped": True},
+        {"counters": {"+1/+1": 1}},
+        {"summoning_sick": True},
+        {"damage": 1},
+        {"owner": "bob"},
+        {"a_field_nobody_knows_yet": 1},
+    ],
+)
+def test_a_card_that_differs_in_any_field_stays_single(difference) -> None:
+    cards = [forest("f1"), forest("f2"), forest("f3", **difference)]
+    assert piles(cards) == [["f1", "f2"], "f3"]
+
+
+def test_a_marked_card_and_a_card_with_an_aura_stay_single() -> None:
+    aura = card("aura", "Enchantment - Aura", attached_to=to_card("f4"))
+    cards = [forest("f1"), forest("f2"), forest("f3"), forest("f4"), aura]
+    assert piles(cards, marks={"f2": [True]}) == [["f1", "f3"], "f2", "f4"]
+
+
+def test_only_lands_and_cards_without_a_mana_cost_pile() -> None:
+    def bear(id_, **over):
+        return card(id_, "Creature - Bear", name="Bear", **over)
+
+    assert piles([bear("t1"), bear("t2")]) == [["t1", "t2"]]
+    assert piles([bear("c1", mana_cost="{G}"), bear("c2", mana_cost="{G}")]) == ["c1", "c2"]
+    assert piles([bear("d1", face_up=False), bear("d2", face_up=False)]) == ["d1", "d2"]
+
+
+def test_an_opened_pile_shows_its_cards_side_by_side() -> None:
+    cards = [forest("f1"), forest("i1", name="Island"), forest("f2")]
+    assert piles(cards, opened=["f1", "f2"]) == ["f1", "f2", "i1"]
+
+
+def test_a_choice_combat_or_the_stack_marks_the_one_card_it_is_about() -> None:
+    def differ(app_over=None, state_over=None):
+        app = {"state": {**base([]), **(state_over or {})}, "combatDraft": {}, **(app_over or {})}
+        return run_module(
+            "render/board.js",
+            "JSON.stringify(m.pileMark(app, 'a', { id: 'a' }))"
+            " !== JSON.stringify(m.pileMark(app, 'b', { id: 'b' }))",
+            app=app,
+        )
+
+    assert not differ()
+    pin = {"card_id": "a", "color": "G", "ability_index": None}
+    assert differ({"decisionDraft": {"pinned": [pin]}})
+    other = {**pin, "card_id": "b", "color": "U"}
+    assert differ({"decisionDraft": {"pinned": [pin, other]}})
+    slots = {"slots": [{"targets": ["a"]}, {"targets": ["b"]}], "affordance": None}
+    assert differ({"decisionTargets": slots})
+    attacks = [{"attacker": "a", "blockers": ["x"]}, {"attacker": "b", "blockers": []}]
+    assert differ(state_over={"combat": {"attacks": attacks}})
+    assert differ({"combatDraft": {"x": "a"}})
+    spell = {"id": "s", "target_refs": [{"kind": "card", "id": "a"}]}
+    assert differ(state_over={"stack": [spell]})
+    assert differ(state_over={"pending_decision": {"source_card_id": "a"}})
+
+
+def test_two_engine_tokens_pile(client, game) -> None:
+    engine = store.get(game)
+    create_tokens(engine, HEARTWOOD, "alice")
+    create_tokens(engine, HEARTWOOD, "alice")
+    view = serialize.state_view(engine, game)
+    first, second = (c["id"] for c in view["battlefield"])
+    assert run_module(
+        "board_layout.js",
+        "m.pileEntries(m.boardLayout(state).seats.alice.main, {}, []).map((e) => e.pile)",
+        state=view,
+    ) == [[first, second]]

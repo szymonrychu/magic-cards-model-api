@@ -119,6 +119,48 @@ export function boardLayout(state) {
   return { seats, exile };
 }
 
+/** A land or a token. The state view has no "token" field: a permanent with
+ * no mana cost is taken for one, so a token that copies a card (it has the
+ * card's cost) stays single. A face-down permanent is never one of them. */
+function pileable({ card, under }) {
+  return !under.length && card.face_up !== false && (/\bland\b/i.test(card.type_line || "") || !card.mana_cost);
+}
+
+/** One row's entries with equal lands and equal tokens drawn as one.
+ *
+ * Equal means every card field but the id, plus `marks[id]` (whatever the
+ * page shows or holds about this one card): a difference nobody thought of
+ * keeps two cards apart, never together. A pile of two or more becomes its
+ * first entry with `pile`, the ids in it. The cards in `opened` are never
+ * piled and stand side by side where the first of them was. */
+export function pileEntries(entries, marks, opened) {
+  const open = new Set(opened);
+  const groups = new Map();
+  const slots = [];
+  let openSlot = null;
+  for (const entry of entries) {
+    const { id, ...fields } = entry.card;
+    if (open.has(id)) {
+      if (!openSlot) slots.push((openSlot = []));
+      openSlot.push(entry);
+      continue;
+    }
+    const key = pileable(entry) ? JSON.stringify([fields, marks[id]]) : null;
+    if (key !== null && groups.has(key)) {
+      groups.get(key).push(entry);
+      continue;
+    }
+    const group = [entry];
+    if (key !== null) groups.set(key, group);
+    slots.push(group);
+  }
+  return slots.flatMap((group) =>
+    group === openSlot || group.length === 1
+      ? group
+      : [{ ...group[0], pile: group.map((entry) => entry.card.id) }]
+  );
+}
+
 /** `boardLayout(state).seats[username]`, with the empty rows filled in. */
 export function seatRows(layout, username) {
   return layout.seats[username] || { lands: [], main: [] };
