@@ -121,7 +121,7 @@ def test_show_board_and_back_keeps_the_choice(
     pending = _question(
         "choose_cards",
         cards=[c["id"] for c in hand],
-        card_details={c["id"]: c for c in hand},
+        card_details=hand,
         amount=1,
         exact=True,
     )
@@ -157,25 +157,45 @@ def test_the_order_is_changed_by_buttons(
     touch_page.wait(f"{keys} !== '{before}'")
 
 
-def test_a_target_is_chosen_while_the_cast_bar_is_open(
-    touch_page: TouchPage,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _cast(page: TouchPage, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
+    """A spell of one target, `target`, announced from the hand."""
     state = _crowded_state()
     spell = state["hands"]["alice"][0]
     spell["cast"] = {"targeting": {"targets_anything": True}}
     affordance = {
+        "targets_anything": True,
+        "understood": True,
         "requirements": [{"phrase": "target creature", "count": 1, "minimum": 1}],
-        "candidates": [{"kind": "card", "id": "bob-c4", "requirements": [0]}],
+        "candidates": [{"kind": "card", "id": target, "requirements": [0]}],
     }
     monkeypatch.setitem(harness._READS, f"{GAME}/affordances/{spell['id']}", affordance)
-    _open(touch_page, monkeypatch, hands=state["hands"])
-    touch_page.tap(f"#my-hand .card[data-card-id='{spell['id']}']")
-    touch_page.wait("!!document.querySelector('#popover.card-view:not([hidden])')")
-    touch_page.tap("#popover.card-view button.option")
-    touch_page.wait("!!document.querySelector('#question-bar .slot-chip')")
+    _open(page, monkeypatch, hands=state["hands"])
+    page.tap(f"#my-hand .card[data-card-id='{spell['id']}']")
+    page.wait("!!document.querySelector('#popover.card-view:not([hidden])')")
+    page.tap("#popover.card-view button.option")
+    page.wait("!!document.querySelector('#question-bar .slot-chip')")
+
+
+def test_a_target_is_chosen_while_the_cast_bar_is_open(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cast(touch_page, monkeypatch, "bob-c4")
     assert not touch_page.js(PANEL_OPEN)
     card = "#mtg-board .card[data-card-id='bob-c4']"
     touch_page.tap(card)
     touch_page.wait(f'document.querySelector("{card}").classList.contains("chosen")')
     assert not touch_page.js(PANEL_OPEN)
+
+
+def test_the_folded_cast_bar_uncovers_the_own_lands(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _cast(touch_page, monkeypatch, "alice-l4")
+    assert min(_box(touch_page, "#question-fold")[4:]) >= 44
+    touch_page.tap("#question-fold")
+    assert _box(touch_page, "#question-bar")[3] <= 195
+    land = "#mtg-board .card[data-card-id='alice-l4']"
+    touch_page.tap(land)
+    touch_page.wait(f'document.querySelector("{land}").classList.contains("chosen")')
