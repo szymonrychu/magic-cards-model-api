@@ -99,15 +99,15 @@ def test_a_401_right_after_the_reload_does_not_reload_again() -> None:
           globalThis.fetch = {_fetch_returning(401, False, {"detail": "nope"})};
           const calls = [];
           const win = (globalThis.window = {_fake_window()});
-          const load = async () => {{
-            m.resetAuthRedirect();
+          const call = async () => {{
             try {{ await m.api("GET", "/api/x"); }} catch {{}}
             return calls.length;
           }};
-          const first = await load();
-          const again = await load();
+          const first = await call();
+          m.resetAuthRedirect(); // the reloaded page starts unlatched
+          const again = await call();
           win.sessionStorage.items["mcm-login-reload"] = String(Date.now() - 61000);
-          return [first, again, await load()];
+          return [first, again, await call()];
         }})()""",
     )
     assert result == [1, 1, 2]

@@ -42,8 +42,8 @@ const RELOAD_GAP_MS = 60_000;
 export function goToLogin(win) {
   const w = win !== undefined ? win : typeof window === "undefined" ? undefined : window;
   if (!w || redirecting) return false;
-  redirecting = true;
   if (Date.now() - Number(w.sessionStorage.getItem(RELOADED_KEY)) < RELOAD_GAP_MS) return false;
+  redirecting = true;
   w.sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
   w.location.reload();
   return true;
