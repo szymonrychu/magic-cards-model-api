@@ -913,6 +913,9 @@ async function previewAndMaybeFire() {
 export async function fire() {
   const app = store.get();
   const action = app.action;
+  // The announcement may have changed since a button was drawn or a dry run
+  // sent: an X withdrawn in between must not be cast without one.
+  if (!action || !A.readyToFire(action)) return;
   const body = actionRequestBody(app, you());
   const res = await send("POST", gamePath(A.endpointFor(action)), body);
   if (res === null) return;
