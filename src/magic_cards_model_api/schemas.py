@@ -893,6 +893,8 @@ class AdhocScriptRequest(RequestModel):
     """Why this sequence is worth writing as a script rather than chaining
     manual calls - required the same way every committing action's own
     `reasoning` is (`records.require_reasoning`)."""
+    keep: list[str] = Field(default_factory=list)
+    """Ids armed right now: never dropped to make room for this one."""
 
 
 class AdhocScriptResponse(BaseModel):

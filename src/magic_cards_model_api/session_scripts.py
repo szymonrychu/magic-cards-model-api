@@ -177,6 +177,17 @@ def record_text(game_id: str, part: int = 1) -> str:
     return f"part {part} of {len(parts)}\n{text[start : start + RECORD_PART_CHARS]}"
 
 
+def _written_and_ran(rows: list[dict[str, Any]], player: str) -> list[dict[str, Any]]:
+    """The documents of the plays `player` wrote during the game and then ran."""
+    ran = {c.dsl["id"] for c in report.adhoc_script_candidates(rows, player)}
+    details = (row["payload"].get("detail") or {} for row in rows)
+    return [
+        {**detail["play"], "id": detail["id"]}
+        for detail in details
+        if detail.get("seat") == player and "play" in detail and detail["id"] in ran
+    ]
+
+
 def candidates(root: Path, game_id: str) -> str:
     """Each player's deck with its present scripts, and for an AI seat what a script missed."""
     rows = store.records(game_id)
@@ -196,6 +207,7 @@ def candidates(root: Path, game_id: str) -> str:
         if player in ai:
             missed = report.development_candidates(rows, game_id, player)
             entry.update(declined_or_passed_over=missed.plays, played_by_hand=missed.lines)
+            entry["written_plays_that_ran"] = _written_and_ran(rows, player)
         players.append(entry)
     return _scrub(game_id, json.dumps({"players": players, "format": json_schema()}))
 

@@ -92,6 +92,21 @@ def test_a_lobby_seat_gets_its_decks_scripts_and_files_one_note(
     store.delete(game_id)
 
 
+def test_a_simulator_opponent_is_briefed_to_prepare_but_files_no_note(
+    session_mode: None,
+    server: str,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    game_id, uids = _scripted_game(server)
+    monkeypatch.setattr(store, "owner_user_id", lambda _: seat_brief.SIM_OWNER)
+
+    brief = seat_brief.build(uids["bot"], game_id, "bot")
+
+    assert "## Prepare while the opponent thinks" in brief
+    assert "post_reflection" not in brief
+    store.delete(game_id)
+
+
 def test_the_writer_tools_open_one_game_and_the_export_needs_no_bearer(
     session_mode: None,
     server: str,  # noqa: F811
@@ -289,7 +304,8 @@ def test_a_buddy_runs_no_play_script(
         },
     ).json()
     buddy = created["advisor_uids"]["you"]
-    for tool, extra in (("list_scripts", {}), ("run_script", {"body": {"id": "x"}})):
+    refused = (("list_scripts", {}), ("run_script", {"body": {"id": "x"}}), ("prepare", {}))
+    for tool, extra in refused:
         answer = _call(server, "s-buddy", tool, {"player_uid": buddy, "reasoning": "r", **extra})
         assert answer.is_error and "not buddies" in answer.content[0].text
     store.delete(created["game_id"])

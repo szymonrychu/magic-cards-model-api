@@ -2614,6 +2614,10 @@ class Seats:
         #: `seat_for` mints a fresh `Seat` on every tool call. Keyed by game
         #: too, because a uid is only ever valid inside the game it opens.
         self.script_corpora: dict[tuple[str, str], dict[str, Any]] = {}
+        #: uid -> `prepared.signature` of the last prepare wake, and the armed
+        #: plays a `prepare` call left standing (`playscripts.prepared`).
+        self.prepare_woke: dict[str, tuple[Any, ...]] = {}
+        self.armed_plays: dict[str, dict[str, Any]] = {}
         #: `background_autopass.BackgroundRuns`, set by `mcp.build_server` -
         #: the background `pass_until` runs of this process, by seat uid.
         self.background: Any = None
@@ -5433,6 +5437,10 @@ BACKGROUND_HALT = (
 )
 
 
+#: `_pass_until_once(halt_on_choice=True)`'s hand-back: passing is not all the seat can do.
+BACKGROUND_HALT_CHOICE = "the background run stopped: you have something you could do here"
+
+
 def _background_must_halt(state: dict[str, Any], player: str) -> bool:
     """Whether a background run must leave the next pass to the seat itself:
     it is this seat's own turn (or the turn of a player it decides for), or
@@ -5668,6 +5676,7 @@ def pass_until(
     inputs: dict[str, Any] | None = None,
     reissue_seconds: float = 0.0,
     report_idle: bool = False,
+    wake_if: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """`_pass_until_once` (below), optionally ridden out across a bounded wait
     rather than handed straight back the first time it would otherwise have
@@ -5805,6 +5814,7 @@ def pass_until(
             call_started=call_started,
             passes_before=0 if previous is None else previous["passes"],
             reissued=previous is not None,
+            wake_if=wake_if,
         )
 
     result = _reissue_while_idle(
@@ -5850,6 +5860,7 @@ def _pass_until_bounded(
     call_started: float,
     passes_before: int,
     reissued: bool,
+    wake_if: Callable[[dict[str, Any]], bool] | None,
 ) -> dict[str, Any]:
     """One bounded `pass_until` attempt (see `pass_until`): at most
     `max_seconds` of retrying a hand-back that waits on the opponent, then
@@ -5857,7 +5868,8 @@ def _pass_until_bounded(
     are the whole `pass_until` call's own, so a re-issued attempt reports
     how long the call has waited and every priority it passed in total.
     Marks its answer `_idle` (popped by `pass_until`) when it is still only
-    waiting - the one answer `_reissue_while_idle` re-issues."""
+    waiting - the one answer `_reissue_while_idle` re-issues. `wake_if`, asked
+    of each board that waits on the opponent, ends the wait instead (`_woke`)."""
     max_seconds = max(0.0, min(max_seconds, MAX_WAIT_SECONDS))
     deadline = time.monotonic() + max_seconds
     kwargs: dict[str, Any] = {
@@ -5882,7 +5894,11 @@ def _pass_until_bounded(
     result = _pass_until_once(seat, resume=resume, **kwargs)
     total_passes = passes_before + result["passes"]
     retried = reissued
-    while not result["finished"] and result.get("retryable", False) and time.monotonic() < deadline:
+    woke = False
+    while not result["finished"] and result.get("retryable", False):
+        woke = wake_if is not None and wake_if(result["state"])
+        if woke or time.monotonic() >= deadline:
+            break
         if should_stop is not None and should_stop():
             result["stopped_because"] = WAIT_INTERRUPTED
             break
@@ -5933,7 +5949,9 @@ def _pass_until_bounded(
     # L2: still only waiting - on the opponent (a retryable hand-back this
     # attempt's own bound ran out on), or on this seat's own priority at an
     # armed destination. Both carry the `resume` that keeps the same window.
-    result["_idle"] = not result["finished"] and (
+    if woke:
+        result["_woke"] = True
+    result["_idle"] = not (woke or result["finished"]) and (
         (retryable and result["stopped_because"] != WAIT_INTERRUPTED)
         or result["stopped_because"] == _own_priority_wait_note(until_step)
     )
@@ -5988,6 +6006,7 @@ def _pass_until_once(
     inputs: dict[str, Any] | None = None,
     include_extras: bool = True,
     background: bool = False,
+    halt_on_choice: bool = False,
 ) -> dict[str, Any]:
     """Pass every priority this seat is *currently* able to pass, up to a named
     point in the turn - then return. Never sleeps, never waits for the
@@ -6431,6 +6450,10 @@ def _pass_until_once(
 
             if background and _background_must_halt(state, seat.player):
                 return handed_back(state, BACKGROUND_HALT, retryable=False)
+            if halt_on_choice and stack_stop_needs_you(
+                [], available_actions(seat, state), state, seat.player
+            ):
+                return handed_back(state, BACKGROUND_HALT_CHOICE, retryable=False)
 
             def perform_pass() -> Any:
                 body: dict[str, Any] = {"player": seat.player}

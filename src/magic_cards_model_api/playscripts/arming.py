@@ -40,7 +40,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..seatkit import Seat
-from . import conditions, script_tools
+from . import conditions, prepared, script_tools
 from .inputs import BUILTIN_INPUT
 from .runtime import REASONING_PLACEHOLDER, ScriptExit, _corpus
 
@@ -131,6 +131,8 @@ def arm(
 
     ids = list(dict.fromkeys(arm))
     judged, state = _judge_round(seat, corpora, ids, supplied)
+    if isinstance(arm, prepared.Kept) and arm.ran_out(state, seat.player):
+        return None
 
     applying = [script_id for script_id in ids if judged.get(script_id, {}).get("applies")]
     out: dict[str, Any] = {"applying": []}

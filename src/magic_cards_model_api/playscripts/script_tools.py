@@ -333,6 +333,7 @@ def stage(
     *,
     body: dict[str, Any],
     reasoning: str,
+    keep: list[str] | None = None,
 ) -> dict[str, Any] | str:
     """FD10 (a): stage `body` - an inline play document this seat wrote for a
     multi-step or repetitive sequence it is facing right now (a mana loop,
@@ -364,7 +365,7 @@ def stage(
     answer = seat.call_json(
         "POST",
         _ADHOC_STAGE_PATH.format(game_id=game_id, uid=seat.uid),
-        {"play": body, "reasoning": reasoning},
+        {"play": body, "reasoning": reasoning} | ({"keep": keep} if keep else {}),
     )
     if isinstance(answer, dict) and answer.get("allowed") is False:
         errors = answer.get("errors")
@@ -373,7 +374,9 @@ def stage(
         return str(answer.get("reason") or "staging the ad-hoc script was refused")
     if not isinstance(answer, dict) or not isinstance(answer.get("id"), str):
         return f"staging the ad-hoc script did not return an id: {answer!r}"
-    corpora.pop((game_id, seat.uid), None)
+    # Re-read, keeping what this process remembers about the set (`runtime._corpus`).
+    if isinstance(runtime._corpus(seat, corpora, fresh=True), runtime.ScriptExit):
+        corpora.pop((game_id, seat.uid), None)
     return {"id": answer["id"], "warnings": answer.get("warnings") or []}
 
 
