@@ -164,10 +164,10 @@ def test_an_entry_works_and_closes_the_list(
     touch_page.wait("document.querySelector('#more-list')?.hidden !== false")
 
 
-def test_without_the_touch_layout_the_top_line_keeps_its_buttons(
+def test_with_a_mouse_the_top_line_keeps_its_buttons(
     touch_page: TouchPage,  # noqa: F811
 ) -> None:
-    touch_page.screen(844, 390)
+    touch_page.screen(844, 390, touch=False)
     touch_page.open(GAME_PATH)
     assert touch_page.js("!document.querySelector('#more-toggle, #more-list')")
     assert touch_page.js(

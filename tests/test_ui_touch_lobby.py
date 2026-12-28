@@ -109,11 +109,11 @@ def test_the_wait_popup_and_the_error_can_be_used(
     assert _inside_screen(touch_page, "#start-error")
 
 
-def test_a_phone_that_did_not_ask_gets_todays_lobby(
+def test_a_desktop_gets_todays_lobby(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setitem(_READS, "/api/lobby/games", {"games": [GAME]})
-    touch_page.screen(390, 844)
+    touch_page.screen(390, 844, touch=False)
     touch_page.open("/", ready="#games-tbody button")
     assert not touch_page.js("!!document.querySelector('#lobby details, #you-paste')")
