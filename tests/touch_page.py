@@ -139,8 +139,12 @@ def _debug_socket(profile: Path, within: float = 60.0) -> websocket.WebSocket:
     while True:
         lines = port_file.read_text().split() if port_file.exists() else []
         if lines:
-            with urllib.request.urlopen(f"http://127.0.0.1:{lines[0]}/json") as response:
-                pages = [t for t in json.load(response) if t["type"] == "page"]
+            try:
+                url = f"http://127.0.0.1:{lines[0]}/json"
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    pages = [t for t in json.load(response) if t["type"] == "page"]
+            except OSError:
+                pages = []  # not listening yet, or too slow to answer
             if pages:
                 return websocket.create_connection(
                     pages[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=60

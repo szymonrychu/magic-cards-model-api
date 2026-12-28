@@ -23,12 +23,15 @@ function previewAsked(win) {
   }
 }
 
-/** Called first by `main()`: sets the switch and, when it is on, lets the
- * `ui/touch/*.css` links apply on a coarse pointer. */
+/** Called first by `main()`: sets the switch and, when it is on, loads the
+ * `ui/touch/*.css` links, which apply on a coarse pointer. */
 export function applyTouchUi(win = globalThis.window, doc = globalThis.document) {
   on = previewAsked(win) || READY;
   if (!on) return;
-  for (const link of doc.querySelectorAll("link[data-touch]")) link.media = COARSE;
+  for (const link of doc.querySelectorAll("link[data-touch]")) {
+    link.media = COARSE;
+    link.href = link.dataset.href;
+  }
 }
 
 /** True when the switch is on and the pointer is coarse; false under Node. */

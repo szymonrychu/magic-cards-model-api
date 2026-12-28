@@ -17,14 +17,14 @@ const storage = {
 };
 const visit = (search, coarse = true, localStorage = storage) => {
   const win = { location: { search }, localStorage, matchMedia: () => ({ matches: coarse }) };
-  const link = { media: "not all" };
+  const link = { media: "not all", dataset: { href: "touch/a.css" } };
   m.applyTouchUi(win, { querySelectorAll: () => [link] });
-  return [m.touchUi(win), link.media];
+  return [m.touchUi(win), link.media, link.href ?? null];
 };
 """
 
-OFF = [False, "not all"]
-ON = [True, "(pointer: coarse)"]
+OFF = [False, "not all", None]
+ON = [True, "(pointer: coarse)", "touch/a.css"]
 
 
 def _run(expression: str) -> list:
@@ -41,7 +41,7 @@ def test_the_address_option_is_remembered_and_zero_clears_it() -> None:
 
 
 def test_a_fine_pointer_never_gets_it() -> None:
-    assert _run("visit('?touch-ui=1', false)") == [False, "(pointer: coarse)"]
+    assert _run("visit('?touch-ui=1', false)") == [False, "(pointer: coarse)", "touch/a.css"]
 
 
 def test_without_storage_the_address_still_counts() -> None:

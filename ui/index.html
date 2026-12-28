@@ -17,12 +17,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="apple-touch-icon" href="icons/icon-192.png" />
 <link rel="stylesheet" href="style.css" />
-<!-- Touch screens only; `ui/touch.js` turns these on. -->
-<link rel="stylesheet" href="touch/controls.css" media="not all" data-touch />
-<link rel="stylesheet" href="touch/board.css" media="not all" data-touch />
-<link rel="stylesheet" href="touch/questions.css" media="not all" data-touch />
-<link rel="stylesheet" href="touch/lobby.css" media="not all" data-touch />
-<link rel="stylesheet" href="touch/replay.css" media="not all" data-touch />
+<!-- Touch screens only. No `href`, so nothing is requested until `ui/touch.js`
+     copies `data-href` there. Keep it relative: it resolves under `/<game id>/`. -->
+<link rel="stylesheet" data-href="touch/controls.css" media="not all" data-touch />
+<link rel="stylesheet" data-href="touch/board.css" media="not all" data-touch />
+<link rel="stylesheet" data-href="touch/questions.css" media="not all" data-touch />
+<link rel="stylesheet" data-href="touch/lobby.css" media="not all" data-touch />
+<link rel="stylesheet" data-href="touch/replay.css" media="not all" data-touch />
 </head>
 <body>
 

@@ -93,7 +93,7 @@ description = "Apply postgres schema migrations. One-shot - never from app start
 run = "uv run alembic upgrade head"
 
 [tasks."test:pg"]
-description = "Run the full suite against real postgres (T9): brings up docker compose's `postgres` locally, or uses MCM_TEST_DATABASE_URL as-is when it is already set (CI's service container). Always exercises the postgres-backed tests - fails loudly rather than skip if it cannot reach a database."
+description = "Run the full suite against real postgres (T9): brings up docker compose's `postgres` locally, or uses MCM_TEST_DATABASE_URL as-is when it is already set (CI's service container). Always exercises the postgres-backed tests - fails loudly rather than skip if it cannot reach a database. Leaves out the touch screen tests (tests/test_ui_touch_*.py), which use no database."
 run = """
 set -eu
 # scripts/compose_env.py: a worktree checkout (same basename as the main
