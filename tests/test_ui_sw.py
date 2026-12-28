@@ -1,5 +1,4 @@
-"""`ui/sw.js` under Node, with a fake worker scope: what is stored, and that the
-stored copy is only for when there is no connection."""
+"""`ui/sw.js` under Node with a fake worker scope: what is stored and served."""
 
 from __future__ import annotations
 

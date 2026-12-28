@@ -1,10 +1,6 @@
-// The service worker: the page opens without a connection. Served from the
-// root, so it covers the whole site. Always the network first, the stored copy
-// only when there is no connection.
-//
-// Only the page's own static files are handled and stored, so never `/api/`,
-// `/config.json` or the login. A request with any query but the touch switch is
-// left alone, so no seat id or token gets into the store.
+// The service worker, for the whole site: the network first, the stored copy
+// only without a connection. It handles the page's static files alone, never
+// `/api/`, `/config.json`, the login, or a query that may hold a seat id.
 
 const CACHE = "mcm-shell";
 /** `/<game id>/x` is the same file as `/x` (`app.py`'s `bare_game_path`). */

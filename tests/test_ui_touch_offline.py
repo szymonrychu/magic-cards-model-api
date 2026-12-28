@@ -1,5 +1,4 @@
-"""The installable app on a touch screen: it opens without a connection, stores
-only the page's own files, and is not there for anyone else."""
+"""The installable app on a touch screen: offline, what it stores, and who gets it."""
 
 from __future__ import annotations
 
@@ -43,8 +42,7 @@ class Site(NamedTuple):
 
 @pytest.fixture
 def site(touch_page: TouchPage, tmp_path: Path) -> Iterator[Site]:  # noqa: F811
-    """A server of its own for each test, so a new origin with no worker yet,
-    over a copy of `ui/` that the test may change."""
+    """A new origin for each test, so no worker yet, over a changeable `ui/`."""
     files = tmp_path / "ui"
     shutil.copytree(UI, files)
 

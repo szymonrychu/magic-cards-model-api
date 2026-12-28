@@ -1,11 +1,9 @@
-// The installable app, touch screens only: registers `sw.js` and says in the
-// lobby when there is no connection.
+// Touch screens only: registers `sw.js`, and says when there is no connection.
 
 /** How often a lost connection is asked about again. */
 const RETRY_MS = 3000;
 
-/** Whether the server answers. `navigator.onLine` alone stays true on a network
- * that leads nowhere. Any answer counts, a redirect to the login included. */
+/** Whether the server answers at all; `onLine` alone is true on dead networks. */
 async function reachable(win) {
   if (!win.navigator.onLine) return false;
   try {
@@ -43,8 +41,7 @@ function watchConnection(doc, win) {
   check();
 }
 
-/** Registers the worker, then hands it the files this page has loaded, so there
- * is no list of files to maintain. */
+/** Registers the worker and hands it the files loaded before it was there. */
 async function register(win) {
   const workers = win.navigator.serviceWorker;
   if (!workers) return;
