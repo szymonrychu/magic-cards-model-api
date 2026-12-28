@@ -43,6 +43,8 @@ class Page:
 
     def size(self, width: int, height: int, mobile: bool = False) -> None:
         """Set the viewport. Emulation ends with the connection, so it is saved for the next one."""
+        saved = RUN / "size.json"
+        was_mobile = saved.exists() and json.loads(saved.read_text())[2]
         self.command(
             "Emulation.setDeviceMetricsOverride",
             width=width,
@@ -51,7 +53,9 @@ class Page:
             mobile=mobile,
         )
         self.command("Emulation.setTouchEmulationEnabled", enabled=mobile)
-        (RUN / "size.json").write_text(json.dumps([width, height, mobile]))
+        saved.write_text(json.dumps([width, height, mobile]))
+        if mobile or was_mobile:
+            time.sleep(1.5)  # the pointer type flipped, so the page loads again (`ui/touch.js`)
 
     def js(self, expression: str) -> Any:
         reply = self.command(
