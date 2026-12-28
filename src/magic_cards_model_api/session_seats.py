@@ -55,6 +55,7 @@ _NO_PROGRESS = frozenset(
         "script_run_started",
         "script_run",
         "script_run_offered",
+        "script_staged",
     }
 )
 

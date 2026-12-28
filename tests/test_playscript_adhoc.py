@@ -20,7 +20,7 @@ import pytest
 from conftest import add_card
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api import audit, records, review
+from magic_cards_model_api import audit, records, review, session_scripts, visibility
 from magic_cards_model_api.playscripts import report, runtime, script_tools
 from magic_cards_model_api.store import store
 
@@ -92,7 +92,7 @@ def test_stage_adhoc_script_stores_a_valid_play_and_returns_an_id(client, game):
         game, uid, flash_permanent_play("whatever-i-called-it"), REASONING
     )
     assert result["id"].startswith(records.ADHOC_SCRIPT_ID_PREFIX)
-    assert result["id"] == f"adhoc-1-{uid}"
+    assert result["id"] == "adhoc-1"
     assert result["warnings"] == []
 
     corpus = store.scripts(game, uid)
@@ -141,7 +141,7 @@ def test_the_id_prefix_and_the_cap(client, game):
     uid = seat_uid(game, "alice")
     for n in range(1, records.MAX_ADHOC_SCRIPTS + 1):
         result = records.stage_adhoc_script(game, uid, flash_permanent_play(f"try-{n}"), REASONING)
-        assert result["id"] == f"adhoc-{n}-{uid}"
+        assert result["id"] == f"adhoc-{n}"
     with pytest.raises(records.InvalidScripts) as excinfo:
         records.stage_adhoc_script(game, uid, flash_permanent_play("one-too-many"), REASONING)
     codes = {error["code"] for error in excinfo.value.errors}
@@ -194,7 +194,56 @@ def test_a_refused_stage_writes_no_script_staged_row(client, game):
     assert staged_entries(game) == []
 
 
+def test_a_script_staged_row_is_only_its_own_seats(client, game):
+    uid = seat_uid(game, "alice")
+    records.stage_adhoc_script(game, uid, flash_permanent_play("whatever"), REASONING)
+    # A row stored before the id stopped carrying the uid.
+    audit.record(
+        game,
+        records.SCRIPT_STAGED_ACTION,
+        player="alice",
+        seat="alice",
+        id="adhoc-2-placeholder-uid",
+        play=flash_permanent_play("old"),
+    )
+
+    def staged(viewer_uid: str) -> int:
+        log = client.get(f"/api/games/{game}/log", params={"uid": viewer_uid}).json()["log"]
+        return sum(entry["action"] == records.SCRIPT_STAGED_ACTION for entry in log)
+
+    assert staged(uid) == 2
+    assert staged(seat_uid(game, "bob")) == 0
+    assert staged("nobody") == 0
+    for entry in staged_entries(game):
+        assert visibility.redact_log_entry(entry, "bob") is None
+        assert visibility.redact_blind_log_entry(entry, "bob") is None
+    # The after-game script writer reads the unredacted record.
+    assert session_scripts.record_text(game).count("script_staged") == 2
+
+
 # -- review.adhoc_scripts_by_seat / playscripts.report -----------------------
+
+
+def test_the_review_never_shows_a_seat_uid_an_old_row_spelled(client, game):
+    uid = seat_uid(game, "alice")
+    bob_uid = seat_uid(game, "bob")
+    old_id = f"adhoc-1-{uid}"
+    # As stored before the id stopped carrying the uid: a script move's own words.
+    audit.record(
+        game,
+        "play_land",
+        reasoning=f"{REASONING} | script {old_id}@abcdef12 move 1",
+        player="alice",
+        card="Mountain",
+    )
+    audit.record(game, audit.GAME_OVER_ACTION, winner="alice", drawn=False)
+    store.delete(game)
+
+    response = client.get(f"/api/games/{game}/review", params={"uid": bob_uid})
+
+    assert response.status_code == 200, response.text
+    assert "script adhoc-1-<redacted>@abcdef12" in response.text
+    assert uid not in response.text
 
 
 def test_the_review_record_lists_the_ad_hoc_script(client, game):

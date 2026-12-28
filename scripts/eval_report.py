@@ -175,6 +175,7 @@ NOT_PLAY = frozenset(
         "script_run",
         "script_run_offered",
         "script_run_started",
+        "script_staged",
         "shuffled",
         "state_based_actions",
         "step",
@@ -816,7 +817,8 @@ def script_tally(games: Sequence[GameRows]) -> list[dict[str, Any]]:
     """One entry per `(script_id, opposing_archetype_asserted)` over every
     `script_run` row in `games`, ordered by script then archetype (none
     first). The seat's own runs are the entry's top-level figures; advise
-    runs are the same figures under `advise`.
+    runs are the same figures under `advise`. An ad-hoc script's id carries
+    its game and seat.
 
     `win_rate_when_completed` is over (game, seat) pairs, not runs: a finished
     game in which that seat's run of this script exited `chain_complete` at
@@ -833,8 +835,12 @@ def script_tally(games: Sequence[GameRows]) -> list[dict[str, Any]]:
                 continue
             detail = payload.get("detail") or {}
             archetype = detail.get("opposing_archetype_asserted")
+            script_id = str(detail.get("script_id"))
+            if script_id.startswith("adhoc-"):
+                # `adhoc-<n>` names a play only within one seat of one game.
+                script_id = f"{script_id} ({game.game_id} {detail.get('seat')})"
             key = (
-                str(detail.get("script_id")),
+                script_id,
                 None if archetype is None else str(archetype),
                 bool(detail.get("advise")),
             )

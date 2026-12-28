@@ -899,7 +899,7 @@ class AdhocScriptResponse(BaseModel):
     """`POST .../scripts/adhoc`'s answer on a successful stage."""
 
     id: str
-    """The assigned `adhoc-<n>-<uid>` id - what `run_script`/`stage_script`
+    """The assigned `adhoc-<n>` id - what `run_script`/`stage_script`
     and the CLI's `script run`/`script stage` name this play by afterward."""
     warnings: list[dict[str, Any]] = Field(default_factory=list)
     """Static conflicts with a play already in this uid's own corpus, one

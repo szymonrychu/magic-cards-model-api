@@ -62,6 +62,7 @@ from .audit import (
     SCRIPT_RUN_ACTION,
     SCRIPT_RUN_SLOT_ACTIONS,
     SCRIPT_RUN_STARTED_ACTION,
+    SCRIPT_STAGED_ACTION,
 )
 from .repository import RECENT_RECORDS_WINDOW
 
@@ -979,18 +980,12 @@ def inputs_errors(inputs: list[Any]) -> list[dict[str, str]]:
 # this through FD5's `POST .../scripts/adhoc` route); this function is the
 # one place the mechanics live.
 
-#: The ledger action `stage_adhoc_script` writes for every successful stage -
-#: never for a refused one, which changed nothing. `review.
-#: adhoc_scripts_by_seat` reads it back for the post-game review, and
-#: `playscripts.report.adhoc_script_candidates` turns a staged script that
-#: actually ran into a decision candidate the review must close.
-SCRIPT_STAGED_ACTION = "script_staged"
-
 #: The prefix every ad-hoc script's own assigned id carries -
-#: `adhoc-<n>-<uid>`. Read back, prefix-only, by `playscripts.stats.
-#: _is_adhoc_script_id` and `playscripts.report.adhoc_script_candidates` to
-#: tell an ad-hoc run from a registered one by its `script_id` alone, without
-#: a second lookup against the corpus.
+#: `adhoc-<n>`, unique within one uid's corpus and never carrying the uid.
+#: Read back, prefix-only, by `playscripts.stats._is_adhoc_script_id` and
+#: `playscripts.report.adhoc_script_candidates` to tell an ad-hoc run from a
+#: registered one by its `script_id` alone, without a second lookup against
+#: the corpus.
 ADHOC_SCRIPT_ID_PREFIX = "adhoc-"
 
 #: How many ad-hoc scripts one seat may stage in one game. A seat writing a
@@ -1006,14 +1001,14 @@ def _adhoc_ids(scripts: list[Any]) -> set[str]:
     }
 
 
-def _next_adhoc_id(existing_ids: set[str], uid: str) -> str:
-    """The lowest-numbered `adhoc-<n>-<uid>` not already in `existing_ids` -
+def _next_adhoc_id(existing_ids: set[str]) -> str:
+    """The lowest-numbered `adhoc-<n>` not already in `existing_ids` -
     every id this uid's own corpus already holds, registered or ad-hoc, so a
     freshly assigned id can never collide with, or silently replace, one that
     is already there."""
     n = 1
     while True:
-        candidate = f"{ADHOC_SCRIPT_ID_PREFIX}{n}-{uid}"
+        candidate = f"{ADHOC_SCRIPT_ID_PREFIX}{n}"
         if candidate not in existing_ids:
             return candidate
         n += 1
@@ -1143,7 +1138,7 @@ def stage_adhoc_script(
     if errors:
         raise InvalidScripts([error.to_dict() for error in errors])
 
-    assigned_id = _next_adhoc_id(existing_ids, uid)
+    assigned_id = _next_adhoc_id(existing_ids)
     staged_play = {**play, "id": assigned_id}
     warnings = [
         warning.to_dict()

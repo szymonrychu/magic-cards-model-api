@@ -760,12 +760,16 @@ def evidence_record(
     (`_offer_outcomes`). `offered` is every offer of the play, whatever came
     of it; `taken`, `passed_over` and `declined` count the offers that came
     to each - so an offer nobody answered is counted as offered and nothing
-    else, exactly as the table treats it."""
+    else, exactly as the table treats it. Ad-hoc scripts are left out: their
+    ids name a play only within one seat of one game."""
+    from .stats import _is_adhoc_script_id
+
     plays: dict[str, dict[str, int]] = {}
     for offer, outcome, _, _ in _offer_outcomes(records, game_id, seat):
-        play = plays.setdefault(
-            str(offer.detail.get("script_id")), dict.fromkeys(EVIDENCE_COUNTS, 0)
-        )
+        script_id = str(offer.detail.get("script_id"))
+        if _is_adhoc_script_id(script_id):
+            continue
+        play = plays.setdefault(script_id, dict.fromkeys(EVIDENCE_COUNTS, 0))
         play["offered"] += 1
         if outcome in _OUTCOME_COUNT:
             play[_OUTCOME_COUNT[outcome]] += 1
@@ -798,7 +802,10 @@ def evidence_table(root: Path | str, deck: str, games: int = EVIDENCE_GAMES) -> 
     Newest is by file modification time, then name: the schema carries no
     timestamp, and a file is written once, when its game is admitted. A file
     that does not parse, or is not the schema's shape, is skipped and the
-    table says how many were. Bounded like every table here."""
+    table says how many were. Ad-hoc ids are left out, as in
+    `evidence_record`. Bounded like every table here."""
+    from .stats import _is_adhoc_script_id
+
     folder = evidence_dir(root, deck)
     try:
         files = [path for path in folder.glob("*.json") if path.is_file()]
@@ -819,7 +826,7 @@ def evidence_table(root: Path | str, deck: str, games: int = EVIDENCE_GAMES) -> 
             continue
         read += 1
         for play_id, counts in plays.items():
-            if not isinstance(counts, Mapping):
+            if not isinstance(counts, Mapping) or _is_adhoc_script_id(play_id):
                 continue
             row = totals.setdefault(
                 str(play_id), {"games": 0, **dict.fromkeys(EVIDENCE_COUNTS, 0), "declined_games": 0}

@@ -353,3 +353,8 @@ def test_a_review_lost_before_it_was_sent_is_sent_at_the_next_startup(
     lobby.resume_after_game()
     _wait_until(lambda: any(p["key"] == f"review/{game_id}" for p in operator.posts))
     store.delete(game_id)
+
+
+@pytest.mark.parametrize("action", ["script_run", "script_staged"])
+def test_a_script_row_does_not_move_the_game(action: str) -> None:
+    assert not session_seats._moves_the_game({"action": action, "detail": {}})

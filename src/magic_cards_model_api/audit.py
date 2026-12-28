@@ -221,12 +221,21 @@ SCRIPT_RUN_ACTION = "script_run"
 #: once-per-turn-and-step slot a `start` does (`SCRIPT_RUN_SLOT_ACTIONS`).
 SCRIPT_RUN_OFFERED_ACTION = "script_run_offered"
 
-#: All three script-run rows. A run (or an offer) names the seat's own
+#: A seat staging an ad-hoc script (`records.stage_adhoc_script`): the row
+#: carries the whole play.
+SCRIPT_STAGED_ACTION = "script_staged"
+
+#: All the script rows. Each names the seat's own
 #: cards, plans and guides, so `visibility.redact_log_entry` drops these
 #: rows outright for every viewer but that seat, its advisor and the admin
-#: key - and `review._is_move`/`app.game_review` treat all three the same
+#: key - and `review._is_move`/`app.game_review` treat all of them the same
 #: way: never a move, never shown to the opponent.
-SCRIPT_RUN_ACTIONS = (SCRIPT_RUN_STARTED_ACTION, SCRIPT_RUN_ACTION, SCRIPT_RUN_OFFERED_ACTION)
+SCRIPT_RUN_ACTIONS = (
+    SCRIPT_RUN_STARTED_ACTION,
+    SCRIPT_RUN_ACTION,
+    SCRIPT_RUN_OFFERED_ACTION,
+    SCRIPT_STAGED_ACTION,
+)
 
 #: The two rows that hold the once-per-turn-and-step slot `records.
 #: _prior_script_run` reads back for `already_ran` - deliberately narrower

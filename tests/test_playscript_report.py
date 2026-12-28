@@ -234,6 +234,25 @@ def test_an_evidence_record_with_no_offers_has_no_plays():
     }
 
 
+def test_ad_hoc_ids_are_left_out_of_evidence(tmp_path):
+    record = report.evidence_record(
+        [offered(1, "adhoc-1", "run-a"), started(2, "adhoc-1", "run-a")],
+        "g1",
+        "alice",
+        "dimir-frog",
+        None,
+    )
+    assert record["plays"] == {}
+
+    folder = report.evidence_dir(tmp_path, "dimir-frog")
+    folder.mkdir(parents=True)
+    counts = {"offered": 1, "taken": 1, "passed_over": 0, "declined": 0}
+    (folder / "g1.json").write_text(json.dumps({"plays": {"adhoc-1": counts, "kept": counts}}))
+    table = report.evidence_table(tmp_path, "dimir-frog")
+    assert line_of(table, "kept")
+    assert "adhoc-1" not in table
+
+
 # -- evidence_table ---------------------------------------------------------------------
 
 
