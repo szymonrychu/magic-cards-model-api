@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from test_ui_lobby import FAKE_DOM
 from ui_node import requires_node, run_module
 
@@ -26,27 +25,7 @@ def test_the_route_lists_the_seat_pools_pairs_default_first(client, monkeypatch)
 
 
 @requires_node
-@pytest.mark.parametrize(
-    ("pairs", "options", "chosen"),
-    [
-        (
-            PAIRS,
-            [
-                "opus high",
-                "opus medium",
-                "opus low",
-                "sonnet high",
-                "sonnet medium",
-                "sonnet low",
-            ],
-            "opus/low",
-        ),
-        (PAIRS[3:4], ["sonnet high"], "sonnet/high"),
-    ],
-)
-def test_the_drop_down_is_in_the_owners_order_with_the_default_chosen_and_sent(
-    pairs, options, chosen
-) -> None:
+def test_the_drop_down_has_only_the_default_pair_and_the_browser_names_none() -> None:
     result = run_module(
         "render/lobby.js",
         FAKE_DOM
@@ -61,7 +40,7 @@ def test_the_drop_down_is_in_the_owners_order_with_the_default_chosen_and_sent(
           globalThis.fetch = async (path, opts) => {
             const post = opts && opts.method === "POST";
             if (post && path.endsWith("/games")) created = JSON.parse(opts.body);
-            const body = path.endsWith("/seat-pairs") ? { pairs }
+            const body = path.endsWith("/seat-pairs") ? { pairs, sessions: true }
               : path.endsWith("/validate") ? { valid: true, errors: [] }
               : post ? { game_id: "g", seat_uids: {} }
               : { decks: [], games: [] };
@@ -79,13 +58,13 @@ def test_the_drop_down_is_in_the_owners_order_with_the_default_chosen_and_sent(
           return { ...shown, players: created.players };
         })()
         """,
-        pairs=pairs,
+        pairs=PAIRS,
     )
-    assert result["options"] == options
-    assert result["chosen"] == chosen
-    you, ai = result["players"]
-    assert "model" not in you
-    assert f"{ai['model']}/{ai['effort']}" == chosen
+    assert result["options"] == ["opus low"]
+    assert result["chosen"] == "opus/low"
+    for player in result["players"]:
+        assert "model" not in player
+        assert "effort" not in player
 
 
 @requires_node
