@@ -1,7 +1,7 @@
 """add matches, user decks, game results, game events, seat runs
 
 Revision ID: e2b6f0a4c9d1
-Revises: b7d1e4a2c9f5
+Revises: c4e8a1f7d302
 Create Date: 2026-12-29 18:00:00.000000
 
 Only adds, so the previous version keeps working against the new schema.
@@ -16,7 +16,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e2b6f0a4c9d1"
-down_revision: str | Sequence[str] | None = "b7d1e4a2c9f5"
+down_revision: str | Sequence[str] | None = "c4e8a1f7d302"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

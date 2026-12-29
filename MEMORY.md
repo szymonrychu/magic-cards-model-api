@@ -7,6 +7,12 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
+  before the key-shape check. Its log takes the blind redaction in every game, and a card id is
+  named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:
+  seen is matched by name over the whole game, so a face-down or hidden card sharing a name with
+  a public one, or turned up later, can be named in an earlier row. Only dreamers read the
+  documents, never a playing AI.
 - 2026-12-29 a stack object on the live board is an opaque panel, caption beside
   the card: a floating bare card read as a permanent on a phone, and a caption
   one card wide was cut off.
@@ -3730,4 +3736,5 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-28 (S-803) the touch layout is on for every `(pointer: coarse)` device and nothing else gates it: `touchUi()` is that query, the `ui/touch/*.css` links carry it as `media` (a desktop downloads them, never applies them). A Node test gets the touch layout by faking `window.matchMedia`.
 - 2026-12-29 (S-803) the touch cast bar has two views, `pickingTargets` in `render/ribbon.js`: modes, X and costs first, then only the targets, slim enough to leave the own player box in reach. On touch a cast with modes or an X always waits for Cast (`needsExplicitFire`): X goes up by steps, so its first legal value is rarely the meant one. The boxes in `#question-bar` scroll, never the bar itself: it is invisible, so what it clipped looked like it slid behind the cards (it was never a z-index problem).
 - 2026-12-29 (S-805) `post_reflection` takes four answers (detail `decided`, `worst_decision`, `surprised`, `differently`); old rows and the driver's `POST .../reflection` keep `text`. A sim match takes one only with `counts_for_scores`; the reaper then waits up to `NOTE_SECONDS` before it stops the seat and deletes the game.
+- 2026-12-29 (S-805) uploads to any-rag (`player_upload.py`): the row in `player_documents` is written when the seat's Session stops and carries the game kind, because a match leaves `SCORED_GAMES` at its cleanup. A game that ended before `playerDocuments.since` gets no row: after the release a restart meets old Sessions again (decision 2778). any-rag gives a `meta` part to the file part before it, so their order counts.
 - 2026-12-29 SQLAlchemy reports `rowcount` -1 for an INSERT: with `on_conflict_do_nothing`, ask `.returning(...)` whether a row was written (`add_game_result`).

@@ -352,6 +352,18 @@ seat_runs = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
+player_documents = Table(
+    "player_documents",
+    metadata,
+    # One game document in any-rag, or due there (`player_upload`). No foreign key to `games`.
+    Column("path", String, primary_key=True),
+    Column("game_id", String, nullable=False),
+    Column("player", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("stored_at", DateTime(timezone=True), nullable=False),
+    Column("uploaded", Boolean, nullable=False),
+)
+
 #: The component variables a DSN is assembled from when `DATABASE_URL` is not
 #: set. They are named for what CloudNativePG publishes in a cluster's Secret
 #: (`host`, `port`, `user`, `password`, `dbname`), so the Helm chart maps them
