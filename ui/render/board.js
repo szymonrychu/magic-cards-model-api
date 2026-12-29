@@ -44,9 +44,9 @@ import { touchUi } from "../touch.js";
  * row's `--card-w` in `style.css`, not a fixed pixel width. */
 const FIT = "card-fit";
 
-/** Height of `.stack-caption` under a stack card (`style.css`: 14px line plus
- * a 2px margin), taken off `#stack-row`'s height before its cards are fitted. */
-const STACK_CAPTION_PX = 16;
+/** Padding and border above and below a stack card (`style.css`'s panel), taken
+ * off `#stack-row`'s height before its cards are fitted. */
+const STACK_PANEL_PX = 10;
 
 /** The narrowest card on a touch screen held upright, where seven lands, three
  * of them tapped, only fit a 390px phone a little under the usual 44px. */
@@ -255,10 +255,10 @@ function footprint(el) {
 
 /** Measure one board row and set its `--card-w` from `ui/fit.js`, toggling
  * `.fit-scroll` when even the floor width does not fit. `reserveY` is height
- * inside the row that is not card (a stack card's caption), and `floor` the
+ * inside the row that is not card (a stack card's panel), and `floor` the
  * board's shared floor from `fitBoardFloor` (44px when omitted). A row with
  * no layout box yet (hidden, or not in a rendering document) is left alone.
- * On a touch screen held upright a row with no caption may break into
+ * On a touch screen held upright a row with no panel may break into
  * `.two-lines`. */
 export function fitBoardRow(row, reserveY, floor) {
   if (!row || !row.clientWidth || !row.clientHeight) return null;
@@ -401,7 +401,7 @@ function patchYieldToggle(el, obj, app, handlers) {
 }
 
 /** One object on the stack, drawn as the card it is (a spell's printing, an
- * ability's text card) with a caption under it for the two things the card
+ * ability's text card) with a caption beside it for the two things the card
  * cannot say: the announced X and what it targets. */
 function patchStackObjects(container, stack, app, onClick, handlers) {
   patchChildren(
@@ -731,7 +731,7 @@ export function mountBoard(root, store, handlers) {
     [els.oppHand, 0],
     [els.oppLands, 0, els.oppLandsCards],
     [els.oppBf, 0],
-    [els.stack, STACK_CAPTION_PX],
+    [els.stack, STACK_PANEL_PX],
     [els.myBf, 0],
     [els.myLands, 0, els.myLandsCards],
     [els.myHand, 0],

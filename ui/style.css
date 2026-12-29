@@ -780,12 +780,12 @@ h3 { font-size: 14px; }
 #my-battlefield { flex: 1.2 1 0; }
 #my-lands { flex: 1 1 0; }
 #my-hand { flex: 1.2 1 0; }
-/* The stack's cards carry a caption line under them (`STACK_CAPTION_PX` in
-   `render/board.js`), so its floor is one card plus that line, and its label
+/* The stack's cards stand in a panel (`STACK_PANEL_PX` in
+   `render/board.js`), so its floor is one card plus that frame, and its label
    stands sideways in the left padding rather than taking a card's room. */
 #mtg-board > #stack-row {
   position: relative;
-  min-height: calc(var(--card-floor) * 88 / 63 + 2 * var(--row-pad) + 16px + 2px);
+  min-height: calc(var(--card-floor) * 88 / 63 + 2 * var(--row-pad) + 10px + 2px);
   padding-left: 20px;
 }
 #stack-row::before {
@@ -815,29 +815,30 @@ h3 { font-size: 14px; }
   overflow-y: hidden;
 }
 
-/* One stack object on the live board: the card itself, then a one-line
-   caption for what the card cannot say - the announced X and its targets.
-   The targeting outline is on the card, like any other card. */
+/* One stack object on the live board: an opaque, framed panel, so it never
+   reads as a permanent, holding the card and beside it what the card cannot
+   say - the announced X and its targets. */
 #stack-row > .stack-object {
   flex: 0 0 auto;
-  gap: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto 1fr;
+  column-gap: 0;
+  padding: 3px;
+  background: var(--bg-raised);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow);
 }
+#stack-row > .stack-object > .card { grid-row: span 2; }
 .stack-caption {
-  display: block;
-  width: var(--card-w);
-  height: 14px;
-  margin-top: 2px;
-  font-size: 10px;
-  line-height: 14px;
-  color: var(--ink-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: 128px;
+  margin-left: 6px;
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
+.stack-caption:empty { margin: 0; }
 
 /* A stack object as a replay's frame writes it: a text chip. */
 .stack-object {

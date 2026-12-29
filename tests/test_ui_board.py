@@ -944,7 +944,7 @@ def test_the_fit_pass_writes_card_w_per_row_after_render_and_on_resize() -> None
     assert result["rendered"] == {
         "myHand": "143px",
         "oppLands": "125px",
-        "stack": "100px",
+        "stack": "104px",
         "myBattlefield": "44px",
         "scrolls": True,
         "handScrolls": False,

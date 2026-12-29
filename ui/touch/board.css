@@ -131,6 +131,18 @@
   #mtg-board > #stack-row { padding-left: var(--row-pad); }
   #stack-row::before { content: none; }
   #stack-row > .stack-object { pointer-events: auto; }
+  /* the row's own label is off here, so the top panel names the stack; the
+     caption is narrow, as the panel covers the cards under it */
+  #stack-row .stack-caption { max-width: 104px; }
+  #stack-row > :first-child > .stack-caption:empty { margin-left: 6px; }
+  #stack-row > :first-child > .stack-caption::before {
+    content: "stack";
+    display: block;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
 
   /* The player box, two lines beside the three zones, which are as tall as the
      row: name and life, then the counts and any floating mana. A third line
@@ -193,7 +205,7 @@
   }
   .player-badge { flex: 0 0 46px; }
 
-  #mtg-board > #stack-row { top: 42%; left: 20%; width: 60%; }
+  #mtg-board > #stack-row { top: 42%; left: 4%; width: 92%; }
 
   /* These rules place the three from the safe insets, so `style.css` must not
      also translate them by those. */

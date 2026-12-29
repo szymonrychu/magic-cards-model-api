@@ -182,3 +182,36 @@ def test_a_floating_row_and_a_strip_are_no_card_rows() -> None:
     )
     # (126 - 14) / 2 rows = 56px high, so 40px wide
     assert floor == 40
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "touch"), [(390, 664, True), (844, 340, True), (1280, 800, False)]
+)
+def test_the_stack_stands_on_a_panel_with_its_whole_caption(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+    height: int,
+    touch: bool,
+) -> None:
+    spell = _card(
+        "s1", "alice", "Instant", "stack", x_value=2, targets=["you", "Thought-Knot Seer"]
+    )
+    monkeypatch.setitem(_READS, _STATE, {**_crowded_state(), "stack": [spell]})
+    touch_page.screen(width, height, touch=touch)
+    touch_page.open(GAME_PATH, ready="#stack-row .card")
+    if touch:
+        touch_page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('board.css'))")
+    touch_page.js(_SETTLED)
+    panel, border, cut, inside = touch_page.js(
+        "(() => { const p = document.querySelector('#stack-row > .stack-object');"
+        " const c = p.querySelector('.stack-caption');"
+        " const row = p.parentElement.getBoundingClientRect(), r = p.getBoundingClientRect();"
+        " const t = c.getBoundingClientRect(), style = getComputedStyle(p);"
+        " return [style.backgroundColor, parseFloat(style.borderTopWidth),"
+        " c.scrollWidth > c.clientWidth || t.bottom > r.bottom,"
+        " r.top >= row.top && r.bottom <= row.bottom + 1"
+        " && r.left >= row.left && r.right <= row.right]; })()"
+    )
+    assert panel == "rgb(24, 29, 39)" and border == 2  # opaque --bg-raised
+    assert not cut and inside
