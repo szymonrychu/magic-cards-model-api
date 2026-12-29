@@ -54,6 +54,15 @@ function dockStyle(box: BoardBox, onBoard: boolean, stacked: boolean) {
   return { rail: false, style: { left, right, bottom: box.height - bottom, maxHeight: bottom - zones.myCreatures!.y } };
 }
 
+/** The opponent's card backs; on a phone upright that row is a sliver, so the
+ * top of their lands, short of the stack. */
+function statusArea(box: BoardBox, stacked: boolean): Rect {
+  const { form, zones, slots } = emptyLayout(box);
+  if (form !== "phone-portrait") return zones.oppHand!;
+  const lands = zones.oppLands!;
+  return { x: lands.x, y: lands.y, w: stacked ? slots.stack.x - lands.x - 4 : lands.w, h: 0 };
+}
+
 /** The places of the zones, which no card moves. */
 function emptyLayout(box: BoardBox) {
   const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
@@ -187,7 +196,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         }}
       />
       {slots.arrows(props)}
-      {passing && size && <PassStatus passing={passing} board={board} area={emptyLayout(size).zones.oppHand!} />}
+      {passing && size && <PassStatus passing={passing} board={board} area={statusArea(size, board.stack.length > 0)} />}
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
