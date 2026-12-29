@@ -5,7 +5,7 @@ import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts } from "../lobby/api";
 import { stacks, total, type Entry, type Facts } from "../lobby/model";
-import { BETWEEN, cardHeight, faceOf, fit, GAP, strip, tops, type Column } from "./layout";
+import { BETWEEN, cardHeight, faceOf, fit, GAP, strip, tops, words, type Column } from "./layout";
 import type { Boards, Zone } from "./model";
 
 const HOLD_MS = 350;
@@ -165,7 +165,8 @@ export function Boarding({ boards, changed, onMove, locked, layout, touch }: Pro
             image: fact?.image,
           };
           const label = strip(entry.name, width, sizing);
-          const delta = changed.get(entry.name);
+          // the change of this pile: what one gains the other loses
+          const delta = (changed.get(entry.name) ?? 0) * (zone === "main" ? 1 : -1);
           return (
             <div
               key={entry.name}
@@ -188,10 +189,18 @@ export function Boarding({ boards, changed, onMove, locked, layout, touch }: Pro
                 onActivate={() => tap(entry.name, zone)}
               />
               <span className="mt-label" style={{ height: label.height - 3, fontSize: label.font }} aria-hidden="true">
-                <span style={{ maxHeight: `${label.lines * 1.2}em` }}>
+                <span>
                   <b>{entry.count}x</b>
                   {delta ? <i className={delta > 0 ? "is-in" : "is-out"}>{delta > 0 ? `+${delta}` : delta}</i> : null}
-                  {entry.name}
+                  {words(entry.name).map((part, n) =>
+                    part.trim() ? (
+                      <em key={n} className="mt-word">
+                        {part}
+                      </em>
+                    ) : (
+                      part
+                    ),
+                  )}
                 </span>
               </span>
             </div>

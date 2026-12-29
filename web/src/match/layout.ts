@@ -12,14 +12,48 @@ const CAPTION = 22;
 export const faceOf = (width: number) => (width < 130 ? "tile" : "whole");
 export const cardHeight = (width: number) => Math.round(width * (faceOf(width) === "tile" ? 1.15 : 1.4));
 
-/** The name strip of one card: its text size, its lines, and the height a tap has. */
+/** A name in the pieces a line may hold: words, ending after a hyphen or slash. */
+export const words = (name: string) => name.match(/[^\s/-]+[/-]?|[/-]|\s+/g) ?? [];
+
+let canvas: CanvasRenderingContext2D | null | undefined;
+
+/** The width of bold text in the page's font; a guess where there is no page. */
+function measure(text: string, font: number): number {
+  canvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!canvas) return text.length * font * 0.6;
+  canvas.font = `700 ${font}px system-ui, sans-serif`;
+  return canvas.measureText(text).width;
+}
+
+/** The name strip of one card: its text size, its lines, and the height a tap
+ * has. No word is ever broken: the type gets smaller for a long one. */
 export function strip(name: string, width: number, { touch }: Sizing) {
-  const font = touch ? 11.5 : Math.max(11.5, Math.min(19, Math.round(width * 0.072)));
-  const perLine = (width - 10) / (font * 0.58);
-  // a narrow card needs a third line for a long name
-  const lines = name.length + 5 > perLine * 1.8 ? 3 : 2;
+  const base = touch ? 11.5 : Math.max(11.5, Math.min(19, Math.round(width * 0.072)));
+  const inner = width - 10;
+  const parts = words(name).filter((part) => part.trim());
+  const longest = Math.max(...parts.map((part) => measure(part, base)));
+  // below 9 px a word is cut with an ellipsis instead
+  const font = longest > inner ? Math.max(9, Math.floor((base * inner * 2) / longest) / 2) : base;
+  // the count stands at the right of the first line, a change under it
+  const taken = font * 2.2;
+  const space = measure(" ", font);
+  let lines = 1;
+  let used = 0;
+  for (const part of words(name)) {
+    if (!part.trim()) {
+      used += space;
+      continue;
+    }
+    const wide = Math.min(measure(part, font), inner);
+    while (used + wide > inner - (lines <= 2 ? taken : 0) && (used > 0 || lines <= 2)) {
+      lines++;
+      used = 0;
+    }
+    used += wide;
+  }
+  lines = Math.max(2, lines);
   const text = Math.ceil(lines * font * 1.2) + 4;
-  return { font, lines, height: Math.max(text, touch ? Math.round(cardHeight(width) * 0.14) : 44) };
+  return { font, height: Math.max(text, touch ? Math.round(cardHeight(width) * 0.14) : 44) };
 }
 
 /** Where each card of a pile starts, and last where the next would. */

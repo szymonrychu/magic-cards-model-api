@@ -125,12 +125,21 @@
   font-weight: 700;
   line-height: 1.2;
   overflow: hidden;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
   pointer-events: none;
 }
 .mt-label span {
   display: block;
   overflow: hidden;
+}
+.mt-word {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+  font-style: normal;
 }
 .mt-label b {
   float: right;
