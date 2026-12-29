@@ -249,6 +249,21 @@ def test_a_cast_that_is_not_finished_is_cancelled(client, game) -> None:
     assert row["action"] == "cancel_cast" and row["detail"]["takes_back"], row
 
 
+def test_a_cancelled_cast_adds_no_events(client, game) -> None:
+    put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    activate(client, game, put(client, game)["Swamp"])
+    body = {"player": "alice", "card": "Test Rites"}
+    body["sacrificing"] = [put(client, game)["Test Phoenix"]]
+    assert client.post(f"/api/games/{game}/actions/cast", json=body).json()["paused"] is True
+    asked = store.events_since(game, 0, 100)[-1]
+    assert asked.payload["type"] == "question"
+
+    assert cancel(client, game)["allowed"] is True
+
+    assert store.max_event_number(game) == asked.number
+
+
 def test_an_answer_that_loses_to_a_cancel_casts_nothing(client, game, monkeypatch) -> None:
     ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
     add_card(client, game, "Test Rites", "alice", "hand")
