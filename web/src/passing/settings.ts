@@ -55,9 +55,6 @@ export function convertStops(old: Stops): KeptPassing {
     on_stack: old.onStack,
     at_own_attack: old.askAttackers,
     keep_priority: old.keepPriorityByDefault,
-    ask_blockers: old.askBlockers,
-    auto_pass_nothing: old.autoPassNothing,
-    auto_forced: old.autoForced,
   };
 }
 
@@ -94,6 +91,20 @@ export function localAccount(storage: Storage | null): Account {
   return account;
 }
 
+interface Change {
+  ui: Partial<Account>;
+  passing: KeptPassing;
+  base: KeptPassing;
+}
+
+const NOTHING: Change = { ui: {}, passing: {}, base: {} };
+
+const both = (first: Change, then: Change): Change => ({
+  ui: { ...first.ui, ...then.ui },
+  passing: { ...first.passing, ...then.passing },
+  base: { ...first.base, ...then.base },
+});
+
 type Preferences = { preferences: { passing?: KeptPassing; ui?: Partial<Account> } & Record<string, unknown> };
 
 export function createSettings(gameId: string, storage: Storage | null) {
@@ -101,6 +112,8 @@ export function createSettings(gameId: string, storage: Storage | null) {
   let device: Device = { face: "auto", vibration: false, ...read<Device>(storage, DEVICE) };
   let muted = storage?.getItem(mute(gameId)) === "1";
   let signedIn = false;
+  /** The preferences could not be read, and a login was not ruled out. */
+  let unread = false;
   let version = 0;
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -118,32 +131,57 @@ export function createSettings(gameId: string, storage: Storage | null) {
       mirrorMotion();
       changed();
     })
-    // no login: the browser's own
-    .catch(() => mirrorMotion());
+    .catch((error: { status?: number }) => {
+      // 404 is no login: the browser's own
+      unread = error.status !== 404;
+      mirrorMotion();
+    });
 
   let saving = Promise.resolve();
-  function save() {
-    if (!signedIn) return write(storage, LOCAL, account);
-    saving = saving
-      .then(async () => {
+  let unsaved: Change = NOTHING;
+  /** Only what this tab changed, onto what is stored now: another tab or device
+   * may have saved since this one read. */
+  function save(change: Change) {
+    const local = () => {
+      const stored = localAccount(storage);
+      const passing = stored.passing || Object.keys(change.passing).length ? { ...(stored.passing ?? change.base), ...change.passing } : null;
+      write(storage, LOCAL, { ...stored, ...change.ui, passing });
+    };
+    if (!signedIn && !unread) return local();
+    unsaved = both(unsaved, change);
+    saving = saving.then(async () => {
+      const now = unsaved;
+      unsaved = NOTHING;
+      try {
         const { preferences } = await http.api<Preferences>("GET", path());
-        const { passing, ...ui } = account;
-        await http.api("PUT", path(), { preferences: { ...preferences, ui, ...(passing ? { passing } : {}) } });
-      })
-      .catch(() => {});
+        const passing = preferences.passing || Object.keys(now.passing).length ? { ...(preferences.passing ?? now.base), ...now.passing } : null;
+        await http.api("PUT", path(), { preferences: { ...preferences, ui: { ...preferences.ui, ...now.ui }, ...(passing ? { passing } : {}) } });
+      } catch (error) {
+        if ((error as { status?: number }).status === 404) return local();
+        // goes with the next change
+        unsaved = both(now, unsaved);
+      }
+    });
   }
 
   return {
     loaded,
     signedIn: () => signedIn,
+    unread: () => unread,
     account: () => account,
     device: () => device,
     muted: () => muted,
     version: () => version,
-    setAccount(patch: Partial<Account>) {
+    setAccount(patch: Partial<Omit<Account, "passing">>) {
       account = { ...account, ...patch };
       if (patch.animation) mirrorMotion();
-      save();
+      save({ ...NOTHING, ui: patch });
+      changed();
+    },
+    /** `base` is what a player with nothing stored yet starts from. */
+    setPassing(fields: KeptPassing, base: KeptPassing) {
+      account = { ...account, passing: { ...(account.passing ?? base), ...fields } };
+      save({ ui: {}, passing: fields, base });
       changed();
     },
     setDevice(patch: Partial<Device>) {

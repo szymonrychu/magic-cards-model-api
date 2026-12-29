@@ -37,8 +37,8 @@ export function StackRowActions({ controller, board, object }: SlotProps & { obj
   return (
     <div className="stack-actions">
       {!pointless && (
-        <button type="button" data-testid="stop-before" disabled={stopped} onClick={() => void passing.stopBefore(object.id!)}>
-          {stopped ? "Stops before this" : "Stop before this"}
+        <button type="button" data-testid="stop-before" aria-pressed={stopped} onClick={() => void passing.stopBefore(object.id!)}>
+          {stopped ? "Stops before this: take off" : "Stop before this"}
         </button>
       )}
       <button type="button" data-testid="always-yield" aria-pressed={yielded} onClick={() => void passing.toggleYield(object)}>

@@ -118,3 +118,38 @@
 .game-page[data-playmat="slate"] .board {
   background: radial-gradient(120% 90% at 50% 50%, #2b2f36, #17191d);
 }
+.stored {
+  flex-shrink: 0;
+  text-align: left;
+}
+.stored h3 {
+  margin: 4px 0;
+  font-size: 1rem;
+}
+.stored ul {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.stored li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.stored li span {
+  min-width: 0;
+}
+.stored small {
+  display: block;
+  opacity: 0.75;
+}
+.stored li button {
+  flex: none;
+  min-height: 44px;
+}
+.stored > button {
+  width: 100%;
+  min-height: 44px;
+}

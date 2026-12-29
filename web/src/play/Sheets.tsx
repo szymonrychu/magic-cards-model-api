@@ -2,6 +2,8 @@
 import type { ReactNode } from "react";
 import type { Controller } from "../game/controller";
 import type { PassUntil } from "../game/rules";
+import { serverOf } from "../passing/server";
+import { StoredAnswers } from "../passing/StoredAnswers";
 import { HELP } from "./keys";
 
 export type SheetName = "until" | "more" | "keys" | "settings";
@@ -35,6 +37,7 @@ export function Sheets({ name, open, controller, menu }: { name: SheetName; open
     run();
   };
   if (name === "until") {
+    const passing = serverOf(controller.rules);
     return (
       <Sheet title="Pass until" close={close}>
         {UNTIL.map(([until, label]) => (
@@ -42,6 +45,7 @@ export function Sheets({ name, open, controller, menu }: { name: SheetName; open
             {label}
           </button>
         ))}
+        {passing && <StoredAnswers passing={passing} />}
       </Sheet>
     );
   }

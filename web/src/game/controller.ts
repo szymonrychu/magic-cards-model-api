@@ -56,6 +56,15 @@ export function createController(options: ControllerOptions) {
   const state = () => store.get();
   const set = (patch: Partial<State>) => store.set(patch);
   const dropRules = rules.subscribe(() => set({}));
+  rules.attach?.({ casting: () => !!(state().action || state().ask), say: (text) => notify(text) });
+  /** A second tap on Stop, or one just as a run ends, must not pass. */
+  let stopShown = false;
+  let calmUntil = 0;
+  store.subscribe(() => {
+    const running = rules.running() !== null;
+    if (stopShown && !running) calmUntil = Date.now() + 400;
+    stopShown = running;
+  });
 
   function notify(text: string | null | undefined) {
     if (!text) return;
@@ -584,7 +593,7 @@ export function createController(options: ControllerOptions) {
     const body = bodyOf(action, b);
     const number = castNumber;
     const keep = action.holdPriority ?? (options.heldKeep?.() ? true : null);
-    if (keep !== null && keep !== rules.stops().keepPriorityByDefault) await rules.keepNext?.(keep);
+    if (keep !== null && !(await keepOnce(keep))) return;
     await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
       if (refused(res)) {
         const now = stillAsking(action, body, b);
@@ -594,6 +603,20 @@ export function createController(options: ControllerOptions) {
       if (number === castNumber) set({ action: null, preview: null });
       await settled(res);
     });
+  }
+
+  /** Keep priority set for one action; false, and said, when the server did not take it. */
+  async function keepOnce(keep: boolean) {
+    if (keep === rules.stops().keepPriorityByDefault) return true;
+    const answer = await rules.keepNext?.(keep);
+    if (answer && !answer.ok) notify("Keep priority was not set, so nothing was sent.");
+    return !answer || answer.ok;
+  }
+
+  /** Shift held on an action that has no cast strip. */
+  async function keepingPriority(run: () => unknown) {
+    if (options.heldKeep?.() && !(await keepOnce(true))) return;
+    return run();
   }
 
   function change(action: Action) {
@@ -689,7 +712,7 @@ export function createController(options: ControllerOptions) {
   }
 
   function cycle(cardId: string) {
-    return act("actions/cycle", { player: you(), card_id: cardId });
+    return keepingPriority(() => act("actions/cycle", { player: you(), card_id: cardId }));
   }
 
   /** Foretell, plot, suspend. An X (suspend) is asked for first. */
@@ -708,7 +731,9 @@ export function createController(options: ControllerOptions) {
   function keyword(route: string, fields: Record<string, unknown>, expectedSeq?: number) {
     closeMenu();
     const body = { player: you(), ...fields, ...(expectedSeq === undefined ? {} : { expected_seq: expectedSeq }) };
-    return act(`actions/${route}`, body);
+    const go = () => act(`actions/${route}`, body);
+    // the server passes after none of the other keywords
+    return route === "unlock-door" ? go() : keepingPriority(go);
   }
 
   // ---- combat ------------------------------------------------------------
@@ -883,6 +908,7 @@ export function createController(options: ControllerOptions) {
   function pressMain() {
     const button = main();
     if (!button || button.disabled) return;
+    if (button.run !== "stop" && Date.now() < calmUntil) return;
     const you_ = you();
     switch (button.run) {
       case "stop":

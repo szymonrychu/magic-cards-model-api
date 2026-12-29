@@ -15,13 +15,18 @@ export function usePassing(controller: Controller, settings: Settings): ServerPa
 export function useHaptics(controller: Controller, settings: Settings) {
   useEffect(() => {
     let last: string | null = null;
+    let attacked = "";
     return controller.subscribe(() => {
       const board = controller.board();
       if (!board) return;
-      const { key, cue } = cueOf(board);
+      const { key, cue, attack } = cueOf(board);
+      const news = attack !== "" && attack !== attacked;
+      // the blockers question of an attack already buzzed is only a move
+      const kind = news ? "attacked" : key !== last ? (cue === "attacked" && attack ? "move" : cue) : null;
       // nothing on the first board, which only shows where the game stands
-      if (last !== null && key !== last && cue && settings.device().vibration) buzz(BUZZ[cue]);
+      if (last !== null && kind && settings.device().vibration) buzz(BUZZ[kind]);
       last = key;
+      attacked = attack || attacked;
     });
   }, [controller, settings]);
 }

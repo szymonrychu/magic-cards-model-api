@@ -4,6 +4,7 @@ import { STEPS } from "../board/phaseIcons";
 import type { Controller } from "../game/controller";
 import { canVibrate } from "./haptics";
 import type { ServerPassing } from "./server";
+import { StoredAnswers } from "./StoredAnswers";
 import { PLAYMATS, type Motion, type Playmat, type Settings, type Side } from "./settings";
 import { usePassing } from "./usePassing";
 
@@ -37,7 +38,10 @@ function Stops({ passing }: { passing: ServerPassing }) {
           const side = passing.side(step.id);
           return (
             <tr key={step.id}>
-              <th scope="row">{step.name}</th>
+              <th scope="row">
+                {step.name}
+                {step.id === "combat_damage" && passing.firstStrikeOnly() && " (first strike only)"}
+              </th>
               {(["mine", "theirs"] as const).map((which) => (
                 <td key={which}>
                   <input
@@ -83,6 +87,7 @@ export function SettingsPage({ controller, settings, close }: { controller: Cont
           <Switch name="Stop on anything on the stack" testid="set-on-stack" on={now.on_stack} set={flag("onStack")} />
           <Switch name="Stop at my own attack" testid="set-own-attack" on={now.at_own_attack} set={flag("askAttackers")} />
           <Switch name="Keep priority" testid="set-keep" on={now.keep_priority} set={flag("keepPriorityByDefault")} />
+          <StoredAnswers passing={passing} />
         </section>
       )}
       <section>

@@ -27,7 +27,9 @@ export type PassRules = {
   /** The server gives the automatic answers; the page must not. */
   serverAnswers?(): boolean;
   /** Keep priority, or not, for the next cast or activation only. */
-  keepNext?(keep: boolean): Promise<void>;
+  keepNext?(keep: boolean): Promise<Answer>;
+  /** What no run may start over, and where a refusal is said. */
+  attach?(page: { casting(): boolean; say(text: string): void }): void;
 };
 
 const NOT_RUNNING: Answer = { ok: false, reason: "passing needs the server" };

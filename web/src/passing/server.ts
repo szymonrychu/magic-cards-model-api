@@ -6,7 +6,7 @@ import type { StackEntry } from "../api/types";
 import { config, http } from "../logic/api";
 import { priority, type Stops } from "../logic/priority";
 import type { Answer, PassRules, PassUntil } from "../game/rules";
-import { keptPassing, type Settings, type Side } from "./settings";
+import { keptPassing, type KeptPassing, type Settings, type Side } from "./settings";
 
 export type AutoAnswer = PassingSettings["auto_answers"][number];
 
@@ -36,8 +36,11 @@ const stable = (value: unknown): string =>
 
 export function createServerPassing(gameId: string, uid: string | null, settings: Settings) {
   let view: PassingView | null = null;
-  /** Bumped by every write, so that a read sent before it is dropped. */
+  /** Bumped by every write: only the newest one's answer is taken. */
   let writes = 0;
+  /** Writes go one after another, so that the server ends with the newest. */
+  let queue: Promise<unknown> = Promise.resolve();
+  let page: { casting(): boolean; say(text: string): void } = { casting: () => false, say: () => {} };
   let reading: Promise<void> | null = null;
   let opened = false;
   const listeners = new Set<() => void>();
@@ -53,19 +56,34 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     if (changed) tell();
   }
 
-  async function write(method: string, rest: string, body?: unknown): Promise<Answer> {
-    if (!uid) return { ok: false, reason: "you are watching this game" };
-    writes += 1;
-    try {
-      take(await http.api<PassingView>(method, url(rest), body));
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, reason: (error as Error).message };
-    }
+  function write(method: string, rest: string, body?: unknown): Promise<Answer> {
+    if (!uid) return Promise.resolve({ ok: false, reason: "you are watching this game" });
+    const mine = (writes += 1);
+    const sent = queue.then(async (): Promise<Answer> => {
+      try {
+        const next = await http.api<PassingView>(method, url(rest), body);
+        if (mine === writes) take(next);
+        return { ok: true };
+      } catch (error) {
+        // what the page shows may never have arrived
+        if (mine === writes) void read();
+        return { ok: false, reason: (error as Error).message };
+      }
+    });
+    queue = sent;
+    return sent;
+  }
+
+  /** A change of a setting that was refused says so. */
+  async function said(answer: Promise<Answer>) {
+    const result = await answer;
+    if (!result.ok) page.say(`Not changed: ${result.reason}`);
+    return result;
   }
 
   async function readOnce() {
     await settings.loaded;
+    for (let last; last !== queue; ) await (last = queue);
     const at = writes;
     const next = await http.api<PassingView>("GET", url());
     if (at !== writes) return;
@@ -75,8 +93,11 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     // Once per page: the server keeps the settings by game, so the player's own
     // are sent to a game that holds others, and a new seat is put on the
     // server's passing.
-    const own = settings.account().passing;
+    // Unread preferences are not the browser's: nothing of them is sent.
+    const own = settings.unread() ? null : { ...settings.account().passing };
     const held = next.settings as unknown as Record<string, unknown>;
+    // key 8 turned it on for this game
+    if (held.skip_idle_stops) delete own?.auto_pass_nothing;
     const differs = Object.entries(own ?? {}).some(([key, value]) => stable(value) !== stable(held[key]));
     if (!next.active || differs) await write("PUT", "", own ?? {});
   }
@@ -97,8 +118,8 @@ export function createServerPassing(gameId: string, uid: string | null, settings
       view = { ...view, settings: { ...view.settings, ...(patch as Partial<PassingSettings>) } };
       tell();
     }
-    if (keep) settings.setAccount({ passing: { ...(settings.account().passing ?? keptPassing(before)), ...(patch as object) } });
-    return write("PUT", "", patch);
+    if (keep) settings.setPassing(patch as KeptPassing, keptPassing(before));
+    return said(write("PUT", "", patch));
   }
 
   function setSide(step: string, side: Side) {
@@ -110,7 +131,9 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     return update({ stops: stops as PassingUpdate["stops"] }, true);
   }
 
-  const start = (body: RunRequest) => write("POST", "/run", body);
+  // every kind of run starts here
+  const start = (body: RunRequest): Promise<Answer> =>
+    page.casting() ? Promise.resolve({ ok: false, reason: "Finish or cancel the cast first." }) : write("POST", "/run", body);
 
   const boardStops = (): Stops => {
     const now = current();
@@ -154,7 +177,14 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     seq: () => view?.seq,
     ready: () => !uid || view !== null,
     serverAnswers: () => !!view?.server_answers,
-    keepNext: async (keep) => void (await write("PUT", "", { keep_next: keep })),
+    keepNext: (keep) => write("PUT", "", { keep_next: keep }),
+    attach: (to) => void (page = to),
+  };
+
+  const side = (step: string): Side => {
+    const sides = twins(step).map((name) => current().stops[name] as Side | undefined);
+    const has = (which: Side) => sides.some((s) => s === which || s === "both");
+    return has("mine") && has("theirs") ? "both" : has("mine") ? "mine" : has("theirs") ? "theirs" : "off";
   };
 
   return {
@@ -163,10 +193,26 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     settings: current,
     update,
     setSide,
-    side: (step: string): Side => (current().stops[step] as Side | undefined) ?? "off",
-    cycle: (step: string) => setSide(step, priority.nextStopSide(boardStops(), step)),
-    passUntilStep: (step: string) => start({ until: "step", step: step as RunRequest["step"], side: "both" }),
+    side,
+    /** The stop shown for combat damage is only the first strike step's. */
+    firstStrikeOnly: () => !current().stops.combat_damage && !!current().stops.first_strike_damage,
+    cycle(step: string) {
+      const now = side(step);
+      const lit = (which: Side) => (now === which || now === "both" ? [step] : []);
+      return setSide(step, priority.nextStopSide({ ...boardStops(), mine: lit("mine"), theirs: lit("theirs") }, step));
+    },
+    async passUntilStep(step: string) {
+      const answer = await start({ until: "step", step: step as RunRequest["step"], side: "both" });
+      if (!answer.ok) page.say(answer.reason!);
+      return answer;
+    },
+    /** Put on, or taken off by a second call. */
     stopBefore: (objectId: string) => update({ stop_before: objectId }),
+    takeBackYield(entry: PassingSettings["yields"][number]) {
+      const list = current().yields as NonNullable<PassingUpdate["yields"]>;
+      const same = (y: (typeof list)[number]) => y.controller === entry.controller && y.name === entry.name && (y.text ?? null) === (entry.text ?? null);
+      return update({ yields: list.filter((y) => !same(y)) });
+    },
     yielded: (object: StackEntry) => current().yields.some((y) => sameYield(y, object)),
     toggleYield(object: StackEntry) {
       const list = current().yields as NonNullable<PassingUpdate["yields"]>;

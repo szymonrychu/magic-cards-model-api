@@ -85,7 +85,7 @@ export function PhaseStrip({ area, columns, step, stops, onPhase, onHold, onMenu
         const mine = has(stops.mine);
         const note = s.noStop
           ? "no stop, nobody gets priority here"
-          : `stop: ${mine && theirs ? "both turns" : mine ? "my turn" : theirs ? "their turn" : "off"}`;
+          : `stop: ${mine && theirs ? "both turns" : mine ? "my turn" : theirs ? "their turn" : "off"}${s.id === "combat_damage" && (mine || theirs) && ![...stops.mine, ...stops.theirs].includes(s.id) ? ", first strike only" : ""}`;
         return (
           <button
             key={s.id}
