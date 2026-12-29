@@ -561,16 +561,16 @@ function hasChoosableAltCost(action) {
  * Whether firing this action needs an explicit confirmation rather than
  * happening automatically the moment it is legal: pinned mana was chosen by
  * hand, the cost divides across targets (CR 601.2d), any target slot is
- * "up to"/unbounded, an available alternative cost has not yet been chosen,
- * or, on a touch screen, there is an X to announce or the cast has modes. The "up to" case holds whether or not the slot is currently
- * filled to its cap - a spell offering "up to three targets" that already
- * has three chosen is still one the player might have meant to stop short
- * on, so it is never auto-fired just because `readyToFire` agrees the
- * announcement would already be legal. A non-targeting cast with a real,
- * payable alternative cost is the same shape of unmade decision: the player
- * never asked for anything, so firing it at full price the instant it
- * becomes legal is exactly as wrong as firing an unbounded target slot
- * empty.
+ * "up to"/unbounded, an available alternative cost has not yet been chosen, or,
+ * on a touch screen, there is an X to announce or the cast has modes. The
+ * "up to" case holds whether or not the slot is currently filled to its cap
+ * - a spell offering "up to three targets" that already has three chosen is
+ * still one the player might have meant to stop short on, so it is never
+ * auto-fired just because `readyToFire` agrees the announcement would
+ * already be legal. A non-targeting cast with a real, payable alternative
+ * cost is the same shape of unmade decision: the player never asked for
+ * anything, so firing it at full price the instant it becomes legal is
+ * exactly as wrong as firing an unbounded target slot empty.
  */
 export function needsExplicitFire(action) {
   return Boolean(

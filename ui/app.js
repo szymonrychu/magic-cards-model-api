@@ -2656,11 +2656,11 @@ async function main() {
       refreshAffordance();
     },
     onChooseColor: (c) => {
-      store.set((s) => ({ action: A.chooseColor(s.action, c) }));
+      store.set((s) => ({ action: s.action && A.chooseColor(s.action, c) }));
       previewAndMaybeFire();
     },
     onChooseAltCost: (i) => {
-      store.set((s) => ({ action: A.chooseAltCost(s.action, i) }));
+      store.set((s) => ({ action: s.action && A.chooseAltCost(s.action, i) }));
       previewAndMaybeFire();
     },
     onTogglePitch: (id) => {
@@ -2709,7 +2709,7 @@ async function main() {
     },
     onCast: () => fire(),
     onCancel: cancel,
-    onHoldPriority: (hold) => store.set((s) => ({ action: { ...s.action, holdPriority: hold } })),
+    onHoldPriority: (hold) => store.set((s) => ({ action: s.action && { ...s.action, holdPriority: hold } })),
     onDecisionDraft,
     onDecide: decide,
     onVerb: (verb) => {

@@ -332,11 +332,15 @@ _X = "document.querySelector('[data-field=x]').value"
 _STRIP_ERROR = "document.querySelector('#casting-strip > .error')"
 
 
-@pytest.mark.parametrize("refusal", [None, "not now"])
-def test_a_second_tap_on_cast_survives_the_answer(
+_KEEP = "#casting-strip input[type=checkbox]"
+
+
+@pytest.mark.parametrize(("refusal", "second"), [(None, _GO), ("not now", _GO), (None, _KEEP)])
+def test_a_second_tap_survives_the_answer(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
     refusal: str | None,
+    second: str,
 ) -> None:
     answered = threading.Event()
 
@@ -351,8 +355,8 @@ def test_a_second_tap_on_cast_survives_the_answer(
     touch_page.tap(_RAISE)
     touch_page.wait(f"!!document.querySelector('{_GO}:not(:disabled)')")
     touch_page.tap(_GO)
-    x, y = _box(touch_page, _GO)[:2]
-    point = [{"x": x + 10, "y": y + 10}]
+    x, y = _box(touch_page, second)[:2]
+    point = [{"x": x + 5, "y": y + 5}]
     touch_page.command("Input.dispatchTouchEvent", type="touchStart", touchPoints=point)
     answered.set()
     time.sleep(0.5)  # the answer arrives under the finger
@@ -417,13 +421,35 @@ def test_a_refusal_is_shown_after_keep_priority_is_ticked(
         touch_page.wait(f"!!document.querySelector('{_GO}:not(:disabled)')")
         touch_page.tap(_GO)
     assert sent.wait(10)
-    keep = "#casting-strip input[type=checkbox]"
+    keep = _KEEP
     ticked = touch_page.js(f"document.querySelector('{keep}').checked")
     touch_page.tap(keep)
     touch_page.wait(f"document.querySelector('{keep}').checked !== {json.dumps(ticked)}")
     answered.set()
     touch_page.wait(f"{_STRIP_ERROR}?.textContent.includes('not now')")
     assert touch_page.js(f"document.querySelector('{keep}').checked") is not ticked
+
+
+def test_a_typed_x_out_of_range_is_seen_before_it_is_cast(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _serve_posts(monkeypatch, lambda path, body: {"allowed": True})
+    _announce(touch_page, monkeypatch)
+    touch_page.js(
+        "import('./app.js').then(({ store }) => { const { cardId } = store.get().action;"
+        " store.set({ actionRows: { cardId, rows:"
+        " [{ kind: 'cast', card_id: cardId, x_range: [0, 5] }] } }); })"
+    )
+    touch_page.wait("document.querySelector('[data-field=x]').max === '5'")
+    touch_page.tap("#casting-strip [data-field=x]")
+    touch_page.command("Input.insertText", text="9")
+    touch_page.tap(_GO)
+    touch_page.wait(f"{_X} === '5' && !!document.querySelector('{_GO}:not(:disabled)')")
+    assert all(body.get("dry_run") for _, body in touch_page.posts)
+    touch_page.tap(_GO)
+    touch_page.wait("document.querySelector('#casting-strip').hidden")
+    assert [b["x_value"] for _, b in touch_page.posts if not b.get("dry_run")] == [5]
 
 
 def test_a_typed_x_takes_one_tap_on_targets(
