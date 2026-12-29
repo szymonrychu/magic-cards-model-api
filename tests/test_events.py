@@ -11,6 +11,12 @@ from uuid import uuid4
 import pytest
 from conftest import add_card, find, force_turn_position, state
 from magic_cards_model.machines import Step
+from magic_cards_model.machines.combat import Attack
+from magic_cards_model.models import Zone
+from magic_cards_model.models.card_state import TargetKind, TargetRef
+from test_action_answer_size import stage_card
+from test_view_arrows import act, card, move, shock
+from test_view_facts import view
 
 from magic_cards_model_api import events_api, visibility
 from magic_cards_model_api.store import store
@@ -59,9 +65,9 @@ def board_places(view):
         for player, cards in view[key].items():
             found.update((card["id"], zone, player) for card in cards)
     for zone in ("battlefield", "stack", "exile"):
-        for card in view[zone]:
-            holder = card.get("controller") or card["owner"]
-            found[(card["id"], zone, holder)] += 1
+        for entry in view[zone]:
+            holder = entry.get("controller") or entry["owner"]
+            found[(entry["id"], zone, holder)] += 1
     return found
 
 
@@ -234,3 +240,57 @@ def test_taking_back_a_tap_gives_events_that_lead_to_the_board(client, game):
     assert [(e["type"], e["card"]["id"]) for e in read(client, game, uids["bob"], before)] == [
         ("untapped", forest)
     ]
+
+
+def test_events_and_arrows_name_the_same_objects(client, game):
+    stage_card(game, "Grizzly Bears", "alice", "graveyard")
+    stage_card(game, "Raise Dead", "alice", "hand")
+    stage_card(game, "Swamp", "alice", "battlefield")
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    dead = str(card(game, "Grizzly Bears").id)
+    act(client, game, "cast", card_id=str(card(game, "Raise Dead").id), targets=[dead])
+    stage_card(game, "Hill Giant", "bob", "battlefield")
+    shock(client, game, str(card(game, "Hill Giant").id))
+    stage_card(game, "Mogg Fanatic", "alice", "battlefield")
+    fanatic = str(card(game, "Mogg Fanatic").id)
+    act(client, game, "activate", card_id=fanatic, ability_index=0, targets=["bob"])
+    move(game, "Hill Giant", Zone.GRAVEYARD)
+    stage_card(game, "Elvish Mystic", "alice", "battlefield")
+    stage_card(game, "Savannah Lions", "bob", "battlefield")
+    with store.locked(game) as live:
+        live.combat.attacks = [
+            Attack(
+                attacker_id=card(game, "Elvish Mystic").id,
+                defender=TargetRef(kind=TargetKind.PLAYER, username="bob"),
+                blockers=[card(game, "Savannah Lions").id],
+                blocked=True,
+            )
+        ]
+    _, uids = seats(client, game)
+    events = read(client, game, uids["bob"])
+    seen = view(client, game, uids["bob"])
+
+    def named(ref):
+        return ref.get("player") or ref.get("ability") or ref["card"]["id"]
+
+    def subject(event):
+        return event["ability"] if "ability" in event else event["card"]["id"]
+
+    put = {subject(e) for e in events if e["type"] in ("cast", "ability")}
+    assert put == {item["id"] for item in seen["stack"]}
+    assert {
+        subject(e): [named(t) for t in e["targets"]] for e in events if e["type"] == "targets"
+    } == {item["id"]: [ref["id"] for ref in item["target_refs"]] for item in seen["stack"]}
+    ability = next(e for e in events if e["type"] == "ability")
+    assert ability["source"]["id"] == seen["stack"][0]["source"]["id"] == fanatic
+    attack = next(e for e in events if e["type"] == "attack")
+    block = next(e for e in events if e["type"] == "block")
+    (shown,) = seen["combat"]["attacks"]
+    assert (attack["attacker"]["id"], named(attack["defender"])) == (
+        shown["attacker"],
+        shown["defender"],
+    )
+    assert (block["attacker"]["id"], [block["blocker"]["id"]]) == (
+        shown["attacker"],
+        shown["blockers"],
+    )
