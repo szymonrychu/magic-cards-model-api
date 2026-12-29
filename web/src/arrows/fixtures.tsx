@@ -21,7 +21,6 @@ window.fetch = async (input, init) => {
   const url = new URL(String(input), location.href);
   const path = url.pathname;
   if (path.endsWith("/events")) {
-    if (url.searchParams.get("follow") === "false") return new Response("");
     return new Response(
       new ReadableStream({
         start(controller) {
@@ -39,7 +38,7 @@ window.fetch = async (input, init) => {
   if (path === "/api/games/scene") {
     const tag = `"${version}"`;
     if (new Headers(init?.headers).get("If-None-Match") === tag) return new Response(null, { status: 304 });
-    return json(current, { ETag: tag });
+    return json({ ...current, last_event: number }, { ETag: tag });
   }
   return json({ allowed: true, accepted: true, games: [] });
 };
@@ -68,6 +67,14 @@ window.scene = {
     for (const send of listeners) send(nudge);
   },
 };
+
+// test values for the safe areas of a phone, there before the board measures itself
+const insets = query.get("insets")?.split(",");
+if (insets) {
+  const [top, right, bottom, left] = insets.map((v) => `${Number(v)}px`);
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = `:root { --safe-top: ${top}; --safe-right: ${right}; --safe-bottom: ${bottom}; --safe-left: ${left}; } .safe-probe { padding: ${top} ${right} ${bottom} ${left} !important; }`;
+}
 
 rememberSeat(localStorage, { gameId: "scene", uid: "seat", aiUid: null } as Parameters<typeof rememberSeat>[1]);
 createRoot(document.getElementById("root")!).render(<GamePage gameId="scene" />);

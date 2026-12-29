@@ -408,8 +408,7 @@ class _Reason(NamedTuple):
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
-    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart

@@ -46,7 +46,9 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
     };
 
     async function readBoard(ticket: Ticket) {
-      const response = await fetch(url(""), {
+      // `events`: the number of the newest event this board already shows
+      const path = url("");
+      const response = await fetch(`${path}${path.includes("?") ? "&" : "?"}include=events`, {
         cache: "no-store",
         headers: tag ? { "If-None-Match": tag } : {},
       });

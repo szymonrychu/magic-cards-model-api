@@ -34,23 +34,23 @@ export interface StreamOptions {
   wait?: (ms: number) => Promise<unknown>;
 }
 
-/** Reads what is stored once, without telling anyone, then follows from there.
- * Every reconnect asks from the last number seen. */
-export function openStream(url: (after: number, follow: boolean) => string, onEvents: (events: GameEvent[]) => void, options: StreamOptions = {}) {
+/** Follows the stream from `after`, the number of the newest event the board
+ * already shows. Every reconnect asks from the last number seen, and a number
+ * that has been played is dropped: after a parallel command one can come twice. */
+export function openStream(url: (after: number) => string, after: number, onEvents: (events: GameEvent[]) => void, options: StreamOptions = {}) {
   const fetcher = options.fetcher ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const wait = options.wait ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
-  let last = 0;
-  let caughtUp = false;
+  let last = after;
   let failures = 0;
   let stopped = false;
   let request: AbortController | null = null;
 
-  async function read(follow: boolean) {
+  async function read() {
     const own = new AbortController();
     request = own;
     let silence = setTimeout(() => own.abort(), SILENCE_MS);
     try {
-      const response = await fetcher(url(last, follow), { cache: "no-store", signal: own.signal });
+      const response = await fetcher(url(last), { cache: "no-store", signal: own.signal });
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
@@ -70,7 +70,7 @@ export function openStream(url: (after: number, follow: boolean) => string, onEv
           fresh.push(event);
         }
         failures = 0;
-        if (follow && fresh.length) onEvents(fresh);
+        if (fresh.length) onEvents(fresh);
       }
     } finally {
       clearTimeout(silence);
@@ -80,12 +80,9 @@ export function openStream(url: (after: number, follow: boolean) => string, onEv
   async function run() {
     while (!stopped) {
       try {
-        await read(caughtUp);
+        await read();
         if (stopped) return;
-        const first = !caughtUp;
-        caughtUp = true;
         failures = 0;
-        if (first) continue;
         await wait(RETRY_MS[0]);
       } catch {
         if (stopped) return;
@@ -106,12 +103,22 @@ export function openStream(url: (after: number, follow: boolean) => string, onEv
   };
 }
 
-/** Polling, with a read at once whenever the stream says something happened. */
+/** Polling, with a read at once whenever the stream says something happened.
+ * The stream starts where the first board that names its event number stands. */
 export function eventSource(gameId: string, uid: string | null, feed: Feed = gameFeed, inner: SourceFactory = pollingSource(gameId, uid)): SourceFactory {
   return (sink) => {
-    const polling = inner(sink);
     let reading = false;
     let again = false;
+    let stopped = false;
+    let stream: ReturnType<typeof openStream> | null = null;
+    const polling = inner({
+      ...sink,
+      board(ticket, board) {
+        const taken = sink.board(ticket, board);
+        if (taken && !stream && !stopped && typeof board.last_event === "number") listen(board.last_event);
+        return taken;
+      },
+    });
     async function nudge() {
       if (reading) {
         again = true;
@@ -124,25 +131,31 @@ export function eventSource(gameId: string, uid: string | null, feed: Feed = gam
       } while (again);
       reading = false;
     }
-    const stream = openStream(
-      (after, follow) => {
-        const path = `${config.apiBase()}/games/${gameId}/events?after=${after}&follow=${follow}`;
-        return uid ? http.withUid(path, uid) : path;
-      },
-      (events) => {
-        feed.push(events);
-        void nudge();
-      },
-    );
+    function listen(after: number) {
+      stream = openStream(
+        (from) => {
+          const path = `${config.apiBase()}/games/${gameId}/events?after=${from}`;
+          return uid ? http.withUid(path, uid) : path;
+        },
+        after,
+        (events) => {
+          feed.push(events);
+          void nudge();
+        },
+      );
+      stream.start();
+    }
     return {
       refresh: polling.refresh,
       start() {
+        stopped = false;
         feed.take();
         polling.start();
-        stream.start();
       },
       stop() {
-        stream.stop();
+        stopped = true;
+        stream?.stop();
+        stream = null;
         polling.stop();
       },
     };

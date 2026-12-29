@@ -147,13 +147,9 @@ const fail = (text) => {
 };
 
 async function open(scene) {
-  await driver.goto(`${base}/src/arrows/fixtures.html?scene=${scene}`);
+  const insets = process.env.INSETS ? `&insets=${process.env.INSETS}` : "";
+  await driver.goto(`${base}/src/arrows/fixtures.html?scene=${scene}${insets}`);
   if (!(await until('!!document.querySelector("[data-testid=main-button]")', 15000))) fail(`${scene}: no board`);
-  if (process.env.INSETS) {
-    const insets = process.env.INSETS.split(",").map((v) => `${v}px`).join(" ");
-    await run(`(() => { document.head.appendChild(document.createElement("style")).textContent = ".safe-probe { padding: ${insets} !important; }"; dispatchEvent(new Event("resize")); })()`);
-    await sleep(300);
-  }
   await until("[...document.images].every((i) => i.complete)", 30000);
 }
 
