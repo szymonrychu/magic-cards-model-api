@@ -1680,7 +1680,9 @@ class PostgresRepository:
         with self._engine.connect() as conn:
             return [UserDeck(**row._mapping) for row in conn.execute(stmt)]
 
-    def _change_user_deck(self, sub: str, deck_id: str, **values: Any) -> UserDeck | None:
+    def _change_user_deck(
+        self, sub: str, deck_id: str, expected_updated_at: datetime | None = None, **values: Any
+    ) -> UserDeck | None:
         if not _looks_like_id(deck_id):
             return None
         stmt = (
@@ -1693,16 +1695,26 @@ class PostgresRepository:
             .values(**values)
             .returning(*user_decks.c)
         )
+        if expected_updated_at is not None:
+            stmt = stmt.where(user_decks.c.updated_at == expected_updated_at)
         with self._engine.begin() as conn:
             row = conn.execute(stmt).first()
         return UserDeck(**row._mapping) if row is not None else None
 
     def update_user_deck(
-        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
+        self,
+        sub: str,
+        deck_id: str,
+        *,
+        name: str,
+        text: str,
+        fingerprint: str,
+        expected_updated_at: datetime | None = None,
     ) -> UserDeck | None:
         return self._change_user_deck(
             sub,
             deck_id,
+            expected_updated_at,
             name=name,
             text=text,
             fingerprint=fingerprint,
