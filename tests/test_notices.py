@@ -696,3 +696,26 @@ def test_redact_notices_never_touches_a_public_zone():
     notices = [_public_notice()]
     for viewer in ("alice", "bob", None, visibility.ADMIN):
         assert visibility.redact_notices(notices, viewer) == notices
+
+
+def test_a_notices_own_kind_does_not_replace_the_list_name(monkeypatch, client, game):
+    """`TargetingNotice` has a `kind` field: the list name stays `kind`, its own
+    is `notice_kind` (an engine gap, or nothing legal to point at)."""
+    live = store.get(game)
+
+    def _probe(g: Game, payload: dict) -> dict:
+        g.targeting_notices.append(
+            TargetingNotice(
+                kind=TargetingNoticeKind.NO_LEGAL_TARGET,
+                source_id=None,
+                source_name="Forest",
+                text="up to one target land",
+            )
+        )
+        return {}
+
+    monkeypatch.setitem(commands.COMMAND_HANDLERS, "test_targeting_kind_probe", _probe)
+    result = run_command(live, Command(kind="test_targeting_kind_probe", payload={}))
+
+    (notice,) = result.outcome["notices"]
+    assert (notice["kind"], notice["notice_kind"]) == ("targeting_notices", "no_legal_targets")
