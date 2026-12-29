@@ -34,28 +34,28 @@ export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slo
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
-/** Where the strip and the questions go: the side rail when lying. Upright,
- * the turn and phase row and the hand are never covered: while the board is
- * picked from, over the opponent's rows and short of the stack; for the other
- * choices over our own rows. */
-function dockStyle(box: BoardBox, onBoard: boolean, stacked: boolean) {
+/** Where the cast strip goes: the side rail when lying. Upright it lies over
+ * our own hand and may reach our lands row, so that the turn, both lands rows
+ * and the numbers stay in sight; it gives way to whatever has to be picked. */
+function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: boolean) {
   const layout = emptyLayout(box);
-  // with a stack, its head with the number keeps a place above the question
+  // with a stack, its head with the number keeps a place above the strip
   const head = stacked ? 48 : 0;
   if (layout.form.endsWith("landscape")) {
     const at = layout.slots.stack;
     return { rail: true, style: style({ ...at, y: at.y + head, h: at.h - head }) };
   }
-  const { zones, slots } = layout;
-  const left = box.safe.left + 4;
-  const right = box.safe.right + 4;
-  if (onBoard) {
-    const top = zones.oppLands!.y;
-    const beside = stacked ? box.width - slots.stack.x + 4 : right;
-    return { rail: false, style: { left, right: beside, top, maxHeight: zones.turn!.y - top } };
+  const zones = layout.zones as Record<"oppCreatures" | "myCreatures" | "myLands" | "myHand", Rect>;
+  const { oppCreatures, myCreatures, myLands, myHand } = zones;
+  const bottom = myHand.y + myHand.h;
+  let top = pickable(myLands) ? myHand.y : myLands.y;
+  let end = bottom;
+  if (pickable(myHand)) {
+    const free = pickable(myCreatures) ? oppCreatures : myCreatures;
+    [top, end] = [free.y, free.y + free.h];
   }
-  const bottom = zones.myLands!.y + zones.myLands!.h;
-  return { rail: false, style: { left, right, bottom: box.height - bottom, maxHeight: bottom - zones.myCreatures!.y } };
+  const side = { left: box.safe.left + 4, right: box.safe.right + 4 };
+  return { rail: false, style: { ...side, bottom: box.height - end, maxHeight: end - top } };
 }
 
 /** The places of the zones, which no card moves. */
@@ -74,6 +74,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const [peek, setPeek] = useState({ zoom: false, faceDown: false });
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [viewing, setViewing] = useState<ViewerRequest | null>(null);
+  /** The cast whose strip is folded away to show the board. */
+  const [foldedCast, setFoldedCast] = useState<string | null>(null);
   /** The cast whose every step the player opened or closed. */
   const [stripOpen, setStripOpen] = useState<{ id: string; open: boolean } | null>(null);
 
@@ -118,9 +120,17 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const answering = pregame
     ? pregame.awaiting_mulligan.includes(me) || pregame.opening_hand_actor === me
     : !!question && control.decisionIsMine(board, question);
-  const pickOnBoard = !!action && picking(action);
   const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
-  const dock = size && dockStyle(size, pickOnBoard && !opened, board.stack.length > 0);
+  // the zones that hold a card the next tap may choose
+  const candidates = Object.keys(marks).filter((id) => marks[id] === "candidate");
+  const holds: Partial<Record<keyof ReturnType<typeof emptyLayout>["zones"], boolean>> = {
+    myHand: hand.some((c) => candidates.includes(c.id!)),
+    myLands: board.battlefield.some((c) => c.controller === me && /\bLand\b/.test(c.type_line ?? "") && candidates.includes(c.id!)),
+    myCreatures: board.battlefield.some((c) => c.controller === me && !/\bLand\b/.test(c.type_line ?? "") && candidates.includes(c.id!)),
+  };
+  const zones = size && emptyLayout(size).zones;
+  const dock = size && dockStyle(size, (zone) => Object.entries(holds).some(([name, held]) => held && zones![name as "myHand"]?.y === zone.y), board.stack.length > 0);
+  const folded = !!action && foldedCast === action.cardId;
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
 
@@ -198,6 +208,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
               compact={(!dock.rail || size!.height < 500) && picking(action)}
               open={opened}
               onOpen={(open) => setStripOpen({ id: action.cardId, open })}
+              folded={folded}
+              onFold={dock.rail ? undefined : (on) => setFoldedCast(on ? action.cardId : null)}
             />
           ) : (
             <section className="question">

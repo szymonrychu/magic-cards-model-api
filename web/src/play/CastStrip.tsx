@@ -108,6 +108,10 @@ export interface CastStripProps {
   /** Every step is shown although the cast is compact. */
   open: boolean;
   onOpen(open: boolean): void;
+  /** Only the title and Cancel, to show what lies under an upright strip. */
+  folded?: boolean;
+  /** Absent where the strip covers nothing. */
+  onFold?(folded: boolean): void;
 }
 
 /** Whether the next thing to do is to pick on the board. */
@@ -118,7 +122,7 @@ export function picking(action: Action): boolean {
   return action.slots.length > 0;
 }
 
-export function CastStrip({ controller, board, state, compact, open, onOpen }: CastStripProps) {
+export function CastStrip({ controller, board, state, compact, open, onOpen, folded, onFold }: CastStripProps) {
   const action = state.action;
   // a division starts even, and again when its targets change
   const divided = action?.affordance?.division ? action.slots.flatMap((s) => s.targets) : [];
@@ -188,12 +192,17 @@ export function CastStrip({ controller, board, state, compact, open, onOpen }: C
               {openSlot && action.kind !== "cast" ? "Done" : actionVerb(action)}
             </button>
           )}
+          {onFold && (
+            <button type="button" className="quiet" data-testid="strip-fold" aria-expanded={!folded} onClick={() => onFold(!folded)}>
+              {folded ? "Show cast" : "Show board"}
+            </button>
+          )}
           <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
             Cancel
           </button>
         </span>
       </header>
-      <div className="strip-steps">
+      <div className="strip-steps" hidden={folded}>
         {!short && faces.length > 1 && (
           <Step name="face" label="Face">
             {faces.map((f) => (

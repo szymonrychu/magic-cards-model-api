@@ -232,7 +232,7 @@ function border(B: Box): Point[] {
 
 /** Whether the drawn curve leaves the board, or turns on itself instead of
  * running in one sweep. */
-function crooked(g: Curve, hl: number): boolean {
+function crooked(g: Curve): boolean {
   let last: Point = g.a;
   let way: number | null = null;
   for (let i = 1; i <= 24; i++) {
@@ -300,7 +300,7 @@ export function planArrow(q: Request, table: Table): Plan {
             if (q.edge && m.x > B.l && m.x < B.r && m.y > B.t && m.y < B.b) cost += 200;
           }
           if (best && cost >= best.cost) continue;
-          if (crooked(g, hl)) cost += CROOKED;
+          if (crooked(g)) cost += CROOKED;
           if (best && cost >= best.cost) continue;
           if (overText(g, kind, hl, q.thin ?? 1, never, phone)) cost += OVER_TEXT;
           if (!best || cost < best.cost) best = { cost, g: { ...g, b: [tip[0], tip[1]] }, hl, tip };

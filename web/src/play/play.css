@@ -395,3 +395,6 @@
     font-size: 20px;
   }
 }
+.strip-steps[hidden] {
+  display: none;
+}

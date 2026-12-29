@@ -35,8 +35,10 @@ export const isCreature = (card: CardView) => has(card, "creature");
 /** The counter shown where the card prints it, not as a chip. */
 export function cornerCounter(card: CardView): { kind: "loyalty" | "defense"; value: number } | null {
   const counters = card.counters ?? {};
-  if (has(card, "planeswalker")) return { kind: "loyalty", value: counters.loyalty ?? 0 };
-  if (has(card, "battle")) return { kind: "defense", value: counters.defense ?? 0 };
+  // the face it shows now: the back of a card that was not turned over says nothing
+  const shown = { ...card, type_line: card.type_line?.split("//")[0] };
+  if (has(shown, "planeswalker")) return { kind: "loyalty", value: counters.loyalty ?? 0 };
+  if (has(shown, "battle")) return { kind: "defense", value: counters.defense ?? 0 };
   return null;
 }
 
