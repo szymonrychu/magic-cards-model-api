@@ -2,6 +2,7 @@
 // the menu at a card, the cast strip, the keys and the slots others plug into.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
+import { arrowSpecs, pointedAt } from "../arrows/specs";
 import { Board } from "../board/Board";
 import { computeLayout, type Rect } from "../board/layout";
 import { useBoardBox } from "../board/useBoardBox";
@@ -131,7 +132,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         playable={state.playable}
         order={state.order}
         marks={marks}
-        opened={Object.keys(marks).filter((id) => marks[id] === "chosen")}
+        opened={[...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
         mainButton={{ label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}

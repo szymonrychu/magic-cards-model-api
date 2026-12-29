@@ -296,22 +296,6 @@
 .ghost .card {
   position: static;
 }
-.plain-stack {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  width: 100%;
-  overflow: auto;
-}
-.plain-stack button {
-  width: 100%;
-  min-height: 36px;
-  padding: 2px 4px;
-  border: 1px solid #888;
-  border-radius: 6px;
-  background: #2b2b2b;
-  color: #fff;
-}
 .toasts {
   position: fixed;
   z-index: 25;
