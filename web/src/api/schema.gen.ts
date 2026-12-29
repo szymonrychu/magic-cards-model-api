@@ -687,6 +687,7 @@ export type MatchTally = {
 export type MatchView = {
   "advisor_uid": string | null;
   "ai": boolean;
+  "ai_answer": "awaited" | "arrived" | "fallback" | null;
   "best_of": number;
   "chooser": string | null;
   "created_at": string;
