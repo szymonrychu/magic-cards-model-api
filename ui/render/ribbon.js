@@ -559,6 +559,10 @@ function renderXInput(card, action, handlers, rows, strip) {
     dataset: { field: "x" },
     onInput: (e) => {
       strip.__xDraft = e.target.value;
+      // No repaint follows while the box has the cursor, and a tap on a
+      // disabled button is lost: leaving the box by that tap confirms X.
+      const go = touch && modesReady(action) && strip.querySelector(".strip-actions .primary");
+      if (go) go.disabled = e.target.value === "";
       if (stored !== null && e.target.value !== String(stored)) {
         stored = null;
         handlers.onSetX(null);

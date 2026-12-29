@@ -4,7 +4,10 @@ and the decision window that fills a phone.
 
 from __future__ import annotations
 
+import json
+import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -281,3 +284,124 @@ def test_a_command_with_x_and_two_targets_is_cast_without_scrolling(
     body = touch_page.posts[0][1]
     assert (body["modes"], body["x_value"]) == ([2, 3], 2)
     assert body["targets"] == ["alice", "bob-c4"]
+
+
+def _serve_posts(monkeypatch: pytest.MonkeyPatch, answer: Callable[[str, Any], Any]) -> None:
+    """Answers each POST with what `answer(path, body)` returns."""
+
+    def do_POST(handler: Any) -> None:  # noqa: N802 - the http.server hook name
+        body = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])) or "null")
+        path = handler.path.split("?")[0]
+        handler.posts.append((handler.path, body))
+        reply = json.dumps(answer(path, body)).encode()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", str(len(reply)))
+        handler.end_headers()
+        handler.wfile.write(reply)
+
+    monkeypatch.setattr(harness._Handler, "do_POST", do_POST)
+
+
+def _announce(page: TouchPage, monkeypatch: pytest.MonkeyPatch, targets: bool = False) -> None:
+    """A spell with an X, announced from the hand, on a page that records its errors."""
+    state = _crowded_state()
+    spell = state["hands"]["alice"][0]
+    spell["cast"] = {"targeting": {"targets_anything": targets}, "needs_x": True}
+    affordance = {
+        "targets_anything": targets,
+        "understood": True,
+        "requirements": [{"phrase": "target creature", "count": 1, "minimum": 1}]
+        if targets
+        else [],
+        "candidates": [{"kind": "card", "id": "bob-c4", "requirements": [0]}] if targets else [],
+    }
+    monkeypatch.setitem(harness._READS, f"{GAME}/affordances/{spell['id']}", affordance)
+    _open(page, monkeypatch, hands=state["hands"])
+    page.js("window.__errors = []; addEventListener('error', (e) => __errors.push(e.message))")
+    page.tap(f"#my-hand .card[data-card-id='{spell['id']}']")
+    page.wait("!!document.querySelector('#popover.card-view:not([hidden])')")
+    page.tap("#popover.card-view button.option")
+    page.wait("!!document.querySelector('[data-field=x]')")
+
+
+_GO = "#casting-strip .strip-actions .primary"
+_RAISE = "#casting-strip [aria-label='Raise X']"
+_LOWER = "#casting-strip [aria-label='Lower X']"
+_X = "document.querySelector('[data-field=x]').value"
+_STRIP_ERROR = "document.querySelector('#casting-strip > .error')"
+
+
+@pytest.mark.parametrize("refusal", [None, "not now"])
+def test_a_second_tap_on_cast_survives_the_answer(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    refusal: str | None,
+) -> None:
+    answered = threading.Event()
+
+    def answer(path: str, body: Any) -> Any:
+        if body.get("dry_run"):
+            return {"allowed": True}
+        answered.wait(10)
+        return {"allowed": False, "reason": refusal} if refusal else {"allowed": True}
+
+    _serve_posts(monkeypatch, answer)
+    _announce(touch_page, monkeypatch)
+    touch_page.tap(_RAISE)
+    touch_page.wait(f"!!document.querySelector('{_GO}:not(:disabled)')")
+    touch_page.tap(_GO)
+    x, y = _box(touch_page, _GO)[:2]
+    point = [{"x": x + 10, "y": y + 10}]
+    touch_page.command("Input.dispatchTouchEvent", type="touchStart", touchPoints=point)
+    answered.set()
+    time.sleep(0.5)  # the answer arrives under the finger
+    touch_page.command("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    if refusal:
+        touch_page.wait(f"{_STRIP_ERROR}?.textContent.includes('{refusal}')")
+    else:
+        touch_page.wait("document.querySelector('#casting-strip').hidden")
+    assert touch_page.js("window.__errors") == []
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_late_refusal_leaves_a_changed_x_alone(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    dry_run: bool,
+) -> None:
+    answered, sent = threading.Event(), threading.Event()
+
+    def answer(path: str, body: Any) -> Any:
+        if body["x_value"] == 2 and bool(body.get("dry_run")) is dry_run:
+            sent.set()
+            answered.wait(10)
+            return {"allowed": False, "reason": "too late"}
+        return {"allowed": True}
+
+    _serve_posts(monkeypatch, answer)
+    _announce(touch_page, monkeypatch)
+    for x in ("1", "2"):
+        touch_page.tap(_RAISE)
+        touch_page.wait(f"{_X} === '{x}'")
+    if not dry_run:
+        touch_page.wait(f"!!document.querySelector('{_GO}:not(:disabled)')")
+        touch_page.tap(_GO)
+    assert sent.wait(10)
+    touch_page.tap(_LOWER)
+    touch_page.wait(f"{_X} === '1'")
+    answered.set()
+    time.sleep(0.5)
+    assert touch_page.js(f"[{_X}, !!{_STRIP_ERROR}]") == ["1", False]
+
+
+def test_a_typed_x_takes_one_tap_on_targets(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _serve_posts(monkeypatch, lambda path, body: {"allowed": True})
+    _announce(touch_page, monkeypatch, targets=True)
+    touch_page.tap("#casting-strip [data-field=x]")
+    touch_page.command("Input.insertText", text="3")
+    touch_page.tap(_GO)
+    touch_page.wait("!!document.querySelector('#casting-strip.picking .slot-chip')")

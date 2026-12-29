@@ -900,7 +900,11 @@ async function previewAndMaybeFire() {
   const probe = await send("POST", gamePath(A.endpointFor(action)), body);
   if (probe === null) return;
   if (probe.allowed === false) {
-    store.set({ action: { ...action, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
+    // A late refusal of an announcement since changed or cancelled is dropped:
+    // writing it would bring the old one back.
+    if (store.get().action === action) {
+      store.set({ action: { ...action, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
+    }
     return;
   }
   store.set({ preview: { tapped: probe.tapped || [] } });
@@ -909,8 +913,9 @@ async function previewAndMaybeFire() {
 }
 
 // `needsExplicitFire` lives in actions.js (Task 15 moved it there so the
-// ribbon's Cast button and this loop agree): pinned mana, a division, or an
-// "up to"/unbounded slot waits for the player's Cast or Done.
+// ribbon's Cast button and this loop agree): pinned mana, a division, an
+// "up to"/unbounded slot, or on a touch screen an X or a cast with modes waits
+// for the player's Cast or Done.
 
 // Exported for `tests/test_ui_app.py` only - same reason `store` is (its own
 // comment above): a real, awaited drive of the keep-priority default against
@@ -925,7 +930,7 @@ export async function fire() {
   const res = await send("POST", gamePath(A.endpointFor(action)), body);
   if (res === null) return;
   if (refused(res)) {
-    store.set({ action: { ...action, error: res.reason } });
+    if (store.get().action === action) store.set({ action: { ...action, error: res.reason } });
     toast(res.reason);
     return;
   }
@@ -2683,10 +2688,12 @@ async function main() {
       previewAndMaybeFire();
     },
     onFocusSlot,
-    onPicking: (picking) => store.set((s) => ({ action: { ...s.action, picking } })),
+    onPicking: (picking) => store.set((s) => ({ action: s.action && { ...s.action, picking } })),
     onSetShare: (id, n) => store.set((s) => ({ action: A.setShare(s.action, id, n) })),
     onDone: () => {
-      store.set((s) => ({ action: A.markDone(s.action) }));
+      // A second tap can land after the answer cleared the action. One already
+      // done stays the same object, so `fire()` still knows its own refusal.
+      store.set((s) => ({ action: s.action && !s.action.done ? A.markDone(s.action) : s.action }));
       fire();
     },
     onCast: () => fire(),
