@@ -1,0 +1,91 @@
+/** What the confirm button says, and why it cannot be pressed. */
+import type { Board, Question } from "../api/types";
+import type { Control, DecisionDraft, ViewModel } from "../logic/decisions";
+
+export function nameOf(board: Board, question: Question, id: string): string {
+  if (board.players.some((p) => p.username === id)) return id;
+  const cards = [...board.battlefield, ...board.exile, ...Object.values(board.hands).flat(), ...Object.values(board.graveyards).flat()];
+  const found = [...cards, ...board.stack].find((c) => c.id === id) ?? question.card_details?.find((c) => c.id === id);
+  const at = question.cards?.indexOf(id) ?? -1;
+  return found?.name ?? (at >= 0 ? question.card_labels?.[at] : undefined) ?? id;
+}
+
+const list = (board: Board, question: Question, ids: string[]) =>
+  ids.length === 1 ? nameOf(board, question, ids[0]) : `${ids.length} cards`;
+
+const ENERGY: Record<string, string> = { pay_energy_amount: "energy", pay_life_amount: "life" };
+
+export function confirmWords(board: Board, question: Question, view: ViewModel, draft: DecisionDraft): string {
+  const chosen = (draft.card_ids as string[] | undefined) ?? [];
+  const targets = (draft.targets as string[] | undefined) ?? [];
+  const value = (draft.amount as number | undefined) ?? 0;
+  switch (question.kind) {
+    case "pay_life":
+      return `Pay ${question.amount} life`;
+    case "pay_energy":
+      return `Pay ${question.amount} energy`;
+    case "choose_pile":
+      return "Take pile one";
+    case "pay_energy_amount":
+    case "pay_life_amount":
+      return `Pay ${value} ${ENERGY[question.kind]}`;
+    case "choose_an_amount":
+      return `Choose ${value}`;
+    case "choose_cards":
+      return chosen.length ? `Choose ${list(board, question, chosen)}` : (view.submit?.label ?? "Choose");
+    case "dredge":
+      return chosen.length ? `Dredge ${list(board, question, chosen)}` : "Draw normally";
+    case "choose_targets":
+      return targets.length ? `Target ${list(board, question, targets)}` : "Target nothing";
+    case "choose_players":
+      return chosen.length ? `Choose ${chosen.join(", ")}` : "Choose nobody";
+    case "choose_a_mode":
+    case "choose_a_quality":
+      return draft.choice ? `Choose ${optionText(question, draft.choice as string)}` : "Choose";
+    case "pay_mana": {
+      const pins = (draft.pinned as unknown[] | undefined) ?? [];
+      return pins.length ? `Pay with ${pins.length} source${pins.length > 1 ? "s" : ""}` : "Pay";
+    }
+    case "assign_combat_damage":
+      return "Assign damage";
+  }
+  if (view.kind === "scry" || view.kind === "surveil") {
+    const split = view.controls[0] as Extract<Control, { type: "split" }>;
+    const moved = split.cards.filter((c) => c.moved).length;
+    return `Keep ${split.cards.length - moved} on top, ${moved} to ${split.movedLabel}`;
+  }
+  return view.submit?.label ?? "Confirm";
+}
+
+/** Why the answer is not legal yet, or null. */
+export function whyNot(question: Question, view: ViewModel, draft: DecisionDraft): string | null {
+  if (!view.submit || view.submit.enabled) return null;
+  const n = ((draft[question.kind === "choose_targets" ? "targets" : "card_ids"] as string[] | undefined) ?? []).length;
+  const control = view.controls[0];
+  if (question.kind === "choose_cards" || question.kind === "choose_players") {
+    const want = question.amount ?? 0;
+    if (question.exact !== false) return n < want ? `Pick ${want - n} more` : `Pick ${n - want} fewer`;
+    return `Pick at most ${want}`;
+  }
+  if (question.kind === "choose_targets") {
+    const min = question.target_minimum ?? 0;
+    return n < min ? `Pick ${min - n} more target${min - n > 1 ? "s" : ""}` : "Too many targets";
+  }
+  if (control?.type === "damage") {
+    const total = control.rows.reduce((sum, row) => sum + row.amount, 0);
+    return `${total} of ${question.amount} damage assigned`;
+  }
+  if (control?.type === "split") {
+    const hint = (control as { countHint?: string | null }).countHint;
+    return `Move ${hint ?? "other cards"} to ${control.movedLabel}`;
+  }
+  if (control?.type === "order") return "Order every ability";
+  if (question.affirmative_is_legal === false) return "You cannot pay this";
+  if (control?.type === "number") return `Choose 0 to ${question.amount}`;
+  return "Choose an option";
+}
+
+const COLOURS: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" };
+
+export const optionText = (question: Question, option: string) =>
+  question.quality === "color" ? (COLOURS[option] ?? option) : option;

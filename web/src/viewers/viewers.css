@@ -1,0 +1,165 @@
+.viewer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: clamp(14px, 0.75vw, 26px);
+}
+.viewer {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  width: min(94vw, 90em);
+  max-height: 90dvh;
+  padding: 0.7em;
+  border: 1px solid #5a6780;
+  border-radius: 12px;
+  background: #171c26;
+  color: #e6e8ee;
+}
+.viewer > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.viewer h2,
+.viewer h3 {
+  margin: 0;
+  font-size: 1.05em;
+}
+.viewer button:not(.card),
+.viewer input,
+.viewer select,
+.grid-filter input,
+.grid-filter select {
+  font: inherit;
+  min-height: 2.6em;
+  border: 1px solid #5a6780;
+  border-radius: 8px;
+  background: #273043;
+  color: inherit;
+}
+.viewer > .grid-box,
+.viewer > .columns {
+  overflow: auto;
+}
+.columns {
+  display: flex;
+  gap: 0.8em;
+  align-items: flex-start;
+}
+.columns > section {
+  flex: none;
+}
+.columns .grid {
+  flex-direction: column;
+}
+.grid-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  min-height: 0;
+}
+.grid-filter {
+  display: flex;
+  gap: 0.5em;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.tile-card {
+  position: relative;
+  display: block;
+  flex: none;
+}
+.tile-card .card {
+  left: 0;
+  top: 0;
+}
+.tile-text {
+  display: block;
+  box-sizing: border-box;
+  padding: 0.5em;
+  border: 1px solid #5a6780;
+  border-radius: 8px;
+  background: #222a3a;
+  text-align: left;
+  font-size: 0.85em;
+}
+.tile-hit {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.question .tile button.tile-hit,
+button.tile-hit {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.question .tile button.tile-hit[aria-pressed="true"] {
+  background: rgba(99, 224, 138, 0.22);
+  box-shadow: 0 0 0 3px #63e08a;
+}
+.tile-order {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 1.8em;
+  padding: 0.2em 0.4em;
+  border-radius: 1em;
+  background: #63e08a;
+  color: #08210f;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lane-card .tile-order {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  transform: none;
+}
+.tile-count {
+  position: absolute;
+  z-index: 2;
+  top: 2px;
+  right: 2px;
+  padding: 0 0.3em;
+  border-radius: 6px;
+  background: #000c;
+  font-weight: 700;
+}
+.question .tile button.tile-less {
+  position: absolute;
+  z-index: 3;
+  bottom: 2px;
+  right: 2px;
+  min-height: 2.2em;
+}
+.tile-note {
+  font-size: 0.75em;
+  color: #aab3c5;
+}
+.grid-empty {
+  color: #aab3c5;
+}
