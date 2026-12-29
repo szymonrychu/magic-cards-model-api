@@ -6232,6 +6232,11 @@ if _ui_dir.is_dir():
         index = _ui_dir / "index.html"
         return ui_files.file_response(index, index.stat(), request.scope)
 
+    # The page links its manifest relatively, so this address asks for it here.
+    @app.get("/history/manifest.webmanifest", include_in_schema=False)
+    def history_manifest() -> RedirectResponse:
+        return RedirectResponse(url="/manifest.webmanifest", status_code=307)
+
     @app.get("/{game_id:game_id}/{rest:path}", include_in_schema=False)
     def bare_game_path(request: Request, game_id: str, rest: str = "") -> Response:
         safe_rest = _safe_ui_rest(rest)
