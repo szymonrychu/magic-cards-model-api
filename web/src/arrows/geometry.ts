@@ -173,7 +173,7 @@ const WIDE_BENDS = [4, -4, 6.5, -6.5, 10, -10, 15, -15];
 const OVER_TEXT = 100_000;
 const CROOKED = 5_000;
 /** The most a curve turns between two of the 24 pieces it is judged by. */
-const SHARPEST = 0.6;
+const SHARPEST = 0.8;
 
 /** Whether the segment from p to q passes through the box. */
 function crosses(p: Point, q: Point, l: number, t: number, r: number, b: number): boolean {
@@ -237,7 +237,7 @@ function crooked(g: Curve, hl: number): boolean {
   let way: number | null = null;
   for (let i = 1; i <= 24; i++) {
     const m = arc(g, i / 24);
-    if (m.x < hl / 2 || m.x > g.W - hl / 2 || m.y < 2 || m.y > g.H - 2) return true;
+    if (m.x < 0 || m.x > g.W || m.y > g.H) return true;
     const length = Math.hypot(m.x - last[0], m.y - last[1]);
     if (length < 1) continue;
     const heading = Math.atan2(m.y - last[1], m.x - last[0]);
