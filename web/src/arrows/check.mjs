@@ -246,6 +246,23 @@ try {
       for (const a of arrows) for (const text of a.fails) fail(`${size} ${scene} ${a.from} > ${a.to}: ${text}`);
       counts.push(`${scene} ${arrows.length}`);
       if (scene !== "big") await shot(`${size}-${scene}`);
+      if (scene === "blocks") {
+        // two blocks set, the pointer still on the last blocker
+        await run('window.scene.show({ pending_decision: { kind: "declare_blockers", player: "You", generation: 1 } })');
+        await sleep(400);
+        const card = (side, name) => run(`(() => { const r = [...document.querySelectorAll('[data-testid=${side}-creatures] .card')].find((c) => c.getAttribute('aria-label').startsWith('${name}')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        for (const [blocker, attacker] of [["Grizzly", "Air Elemental"], ["Serra", "Frost Titan"]]) {
+          for (const at of [await card("opp", attacker), await card("my", blocker)].reverse()) {
+            await (fingers ? driver.tap(...at) : driver.click(...at));
+            await sleep(600);
+          }
+        }
+        if (!fingers) await driver.move(...(await card("my", "Serra")));
+        await sleep(200);
+        const shown = await run('[document.querySelectorAll(".ar").length, document.querySelectorAll(".ar.dim").length]');
+        if (shown[0] < 2 || shown[1]) fail(`${size} blocks set: ${shown[0]} arrows, ${shown[1]} dimmed`);
+        await shot(`${size}-blocks-set`);
+      }
       if (scene === "crowded") {
         const at = await run('(() => { const r = document.querySelector("[data-testid=opp-life]").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
         await driver.move(at[0], at[1]);

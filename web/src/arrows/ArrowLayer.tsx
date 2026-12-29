@@ -191,8 +191,11 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   }
 
   function light() {
-    // while a target is chosen nothing dims, least of all the arrow being aimed
-    const key = input().aim?.legal.length ? null : (hover ?? focus);
+    // nothing dims while a target is chosen, or while attackers or blockers are
+    // being declared: who fights whom has to be read
+    const { aim, board } = input();
+    const choosing = !!aim?.legal.length || !!board.pending_decision?.kind.startsWith("declare_");
+    const key = choosing ? null : (hover ?? focus);
     const all = [...under.querySelectorAll<SVGGElement>("g.ar"), ...over.querySelectorAll<SVGGElement>("g.ar")];
     const any = !!key && all.some((g) => g.dataset.from === key || g.dataset.to === key);
     for (const g of all) {
@@ -247,7 +250,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     [
       "pointerover",
       (e) => {
-        if (e.pointerType !== "mouse") return;
+        // a finger hovers over nothing
+        if (e.pointerType === "touch") return;
         hover = keyAt(e.target);
         light();
       },
@@ -268,7 +272,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
         const id = handed?.dataset.cardId ?? handed?.dataset.stackRow ?? handed?.dataset.player;
         if (press && id && input().aim!.legal.includes(id)) return e.stopPropagation();
         const key = keyAt(e.target);
-        focus = key === focus ? null : key;
+        // only the keyboard leaves a card lit, never a click or a tap
+        const kept = (e.target as Element).closest("[data-card-id], [data-player]")?.matches(":focus-visible");
+        focus = kept && key !== focus ? key : null;
         hover = null;
         light();
       },
