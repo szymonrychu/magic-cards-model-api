@@ -7,7 +7,11 @@ export type Mark = "candidate" | "chosen" | "paying";
 
 const MARKS: Record<Mark, string> = { candidate: "can be chosen", chosen: "chosen", paying: "will pay" };
 
+export const SEEN_BY_OPPONENT = "Your opponent has seen this card";
+
 export interface CardFlags {
+  /** In our hand and known to the opponent. */
+  seenByOpponent?: boolean;
   mark?: Mark;
   attacking?: boolean;
   blocking?: boolean;
@@ -113,6 +117,7 @@ export function accessibleName(card: CardView, flags: CardFlags = {}): string {
     ...chips(card, flags).map((chip) => chip.text),
     flags.count && flags.count > 1 ? `${flags.count} of them` : "",
     flags.playable && "can be played now",
+    flags.seenByOpponent && SEEN_BY_OPPONENT,
     flags.mark && MARKS[flags.mark],
   ];
   return parts.filter(Boolean).join(", ");

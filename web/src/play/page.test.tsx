@@ -175,3 +175,20 @@ test("a game that is gone offers its replay and the lobby", async () => {
   expect([...element.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/g/replay", "/"]);
   expect(element.textContent).not.toContain("HTTP");
 });
+
+const held = (id: string, name: string, owner: string) => ({ id, name, card_name: name, owner, controller: owner, zone: "hand", face_up: true, tapped: false, type_line: "Instant" });
+
+test("their hand draws the cards we know first, and ours marks the ones they have seen", async () => {
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 3 }],
+    hands: { me: [held("m1", "Shock", "me"), held("m2", "Opt", "me")] },
+    known_cards: { me: { hand: [held("t2", "Duress", "them"), held("t1", "Bolt", "them")], library: [], sideboard: [] } },
+    hand_known_to_opponents: { me: ["m2"] },
+  });
+  const theirs = [...page.element.querySelector("[data-testid=opp-hand]")!.children];
+  expect(theirs.map((e) => e.getAttribute("data-card-id"))).toEqual(["t1", "t2", null]);
+  const seen = (id: string) => page.element.querySelector(`[data-testid=my-hand] [data-card-id=${id}]`)!;
+  expect(seen("m2").querySelector(".card-eye")).not.toBeNull();
+  expect(seen("m2").getAttribute("aria-label")).toContain("Your opponent has seen this card");
+  expect(seen("m1").querySelector(".card-eye")).toBeNull();
+});

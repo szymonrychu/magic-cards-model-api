@@ -58,7 +58,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
       const bounds = { x, y, w: innerWidth - inset("right") - 4 - x, h: innerHeight - inset("bottom") - 4 - y };
       const next = placeBubble(
         rectOf(cards[0] ?? main),
-        [rectOf(main), ...[...document.querySelectorAll('[data-testid="my-life"], [data-testid="opp-life"], [data-testid="pass-until"], .pass-status, .panel .pile, [data-testid="my-hand"] .card, [data-testid="opp-hand"] .card-back')].map(rectOf), ...cards.slice(1).map(rectOf)],
+        [rectOf(main), ...[...document.querySelectorAll('[data-testid="my-life"], [data-testid="opp-life"], [data-testid="pass-until"], .pass-status, .panel .pile, [data-testid="my-hand"] .card, [data-testid="opp-hand"] .card-back, [data-testid="opp-hand"] .known-card')].map(rectOf), ...cards.slice(1).map(rectOf)],
         { w: node.offsetWidth, h: node.offsetHeight },
         bounds,
       );

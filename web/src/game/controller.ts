@@ -173,6 +173,7 @@ export function createController(options: ControllerOptions) {
     if (!b) return null;
     const zones = [
       ...Object.values(b.hands),
+      b.known_cards?.[b.you ?? ""]?.hand ?? [],
       b.battlefield,
       b.stack as unknown as Card[],
     ];

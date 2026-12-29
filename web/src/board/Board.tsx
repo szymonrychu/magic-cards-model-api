@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { pressGuard } from "../game/press";
-import { Card, CardBack, type Face } from "../cards/Card";
+import { Card, CardBack, KnownCard, type Face } from "../cards/Card";
 import type { GameView } from "../cards/types";
 import { computeLayout, layoutForm, pileThreshold, type Insets, type Layout, type Placed, type Rect, type RowName } from "./layout";
 import { boardModel, slotOf, type Entry } from "./model";
@@ -98,6 +98,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
     openHand: props.openHand,
     hand: model.hand.length,
     oppHand: model.oppHand,
+    oppKnown: model.oppKnown.length,
     rows: {
       oppLands: model.rows.oppLands.map(slotOf),
       oppCreatures: model.rows.oppCreatures.map(slotOf),
@@ -156,7 +157,14 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
                 />
               ) : null;
             })
-          : layout.oppHand.map((r, i) => <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />)}
+          : layout.oppHand.map((r, i) => {
+              const card = i < layout.oppKnown ? model.oppKnown[i] : null;
+              return card ? (
+                <KnownCard key={card.id} card={card} flags={{ mark: props.marks?.[card.id] }} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} onActivate={props.onCard} />
+              ) : (
+                <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />
+              );
+            })}
       </div>
 
       <Row name="oppLands" testid="opp-lands" label="Their lands" layout={layout} entries={model.rows.oppLands} onCard={props.onCard} />

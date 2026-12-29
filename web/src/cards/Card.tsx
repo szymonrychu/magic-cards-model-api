@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { accessibleName, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
+import { accessibleName, SEEN_BY_OPPONENT, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
 import type { CardView } from "./types";
 import "./cards.css";
 
@@ -39,6 +39,46 @@ function Picture({ sources, className, onLoad }: { sources: (string | null)[]; c
 
 export function CardBack({ width, height, style }: { width: number; height: number; style?: CSSProperties }) {
   return <span className="card-back" aria-hidden="true" style={{ width, height, ...style }} />;
+}
+
+export function Eye() {
+  return (
+    <svg className="card-eye" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" />
+      <path d="M4 12c2-4 5-6 8-6s6 2 8 6c-2 4-5 6-8 6s-6-2-8-6z" />
+      <circle className="card-eye-pupil" cx="12" cy="12" r="2.8" />
+    </svg>
+  );
+}
+
+/** A card of their hand we have seen: its art and name in a low strip. */
+export function KnownCard({ card, width, height, style, flags = {}, onActivate }: Pick<CardProps, "card" | "width" | "height" | "style" | "flags" | "onActivate">) {
+  const letters = nameSize();
+  const line = nameLine();
+  const lines = fitName(card.name, width - 8, height >= line * 2 + 4 ? 2 : 1, measureName(letters));
+  return (
+    <button
+      type="button"
+      className={`card known-card${flags.mark ? ` is-${flags.mark}` : ""}`}
+      style={{ width, height, ...style }}
+      aria-label={accessibleName(card, flags)}
+      data-testid={`card-${card.id}`}
+      data-card-id={card.id}
+      onClick={() => onActivate?.(card.id)}
+    >
+      <span className="card-face">
+        <span className="card-drawn" />
+        <Picture key={card.id} className="card-picture" sources={[pictureUrl(card, "art_crop")]} onLoad={() => {}} />
+        <span className="known-name" style={{ fontSize: letters, lineHeight: `${line}px` }}>
+          {lines.map((text, i) => (
+            <span key={i} className="card-name-line">
+              {text}{text.endsWith("-") ? "" : " "}
+            </span>
+          ))}
+        </span>
+      </span>
+    </button>
+  );
 }
 
 /** How many letters of the lines show in `room` pixels. */
@@ -156,6 +196,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       style={{ width, height, fontSize: font, ...style }}
       aria-label={accessibleName(card, flags)}
       aria-disabled={flags.phased || undefined}
+      title={flags.seenByOpponent ? SEEN_BY_OPPONENT : undefined}
       data-testid={`card-${card.id}`}
       data-card-id={card.id}
       onClick={() => !flags.phased && onActivate?.(card.id)}
@@ -172,12 +213,13 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
           {!printed && strip}
         </span>
       )}
-      {marks.length > 0 && (
+      {(marks.length > 0 || flags.seenByOpponent) && (
         <span
           className={`card-chips${shared ? " is-shared" : ""}`}
           style={shared ? { bottom: foot } : { top: chipsTop, maxWidth: inSight, ...(lo && { left: lo + 1 }) }}
         >
-          {fitting(marks, chipRoom, (chip) => {
+          {flags.seenByOpponent && <Eye />}
+          {fitting(marks, flags.seenByOpponent ? Math.max(1, chipRoom - 1) : chipRoom, (chip) => {
             const words = small ? [chip.short] : [chip.text, chip.short];
             if (!narrow) return words[0];
             // a covered card: only what fits in the part in sight

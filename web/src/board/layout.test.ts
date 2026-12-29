@@ -53,6 +53,21 @@ describe("layout", () => {
     }
   });
 
+  it.each(SIZES)("gives their known cards apart and readable places, the rest after, at %ix%i", (width, height) => {
+    for (const known of [3, 7]) {
+      const layout = computeLayout({ ...crowded(width, height), oppHand: 7, oppKnown: known });
+      const zone = layout.zones.oppHand!;
+      const tiles = layout.oppHand.slice(0, known);
+      expect(layout.oppHand).toHaveLength(7);
+      expect(layout.oppKnown).toBe(known);
+      for (const r of layout.oppHand) expect(inside(r, zone.w, zone.h), `${JSON.stringify(r)} in ${zone.w}x${zone.h}`).toBe(true);
+      for (const [i, r] of tiles.entries()) {
+        expect(r.w).toBeGreaterThanOrEqual(46);
+        for (const other of layout.oppHand.slice(i + 1)) expect(overlap(r, other)).toBe(false);
+      }
+    }
+  });
+
   it("never moves a zone for the cards in it", () => {
     for (const [width, height] of SIZES) {
       const empty = computeLayout({ width, height, rows: { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] }, hand: 0, oppHand: 0 });

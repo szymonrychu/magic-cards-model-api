@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { openBrowser } from "./browser.mjs";
 
 const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 841x701 600x600 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
-const BOARDS = "early normal crowded states combat";
+const BOARDS = "early normal crowded states combat known3 known7";
 // Fonts differ by machine: small boxes are checked again in a wide one.
 const WIDE = `* { font-family: Verdana, "DejaVu Sans", monospace !important; letter-spacing: 0.08em !important; }`;
 const [url = "-", shots, sizes, boards] = process.argv.slice(2);
@@ -25,7 +25,7 @@ const MUST = [
 ];
 
 /** Runs in the page. */
-function inspect(must) {
+function inspect(must, plain) {
   const out = { fails: [], tapped: 0, small: null, cards: 0 };
   const fail = (text) => out.fails.push(text);
   const W = innerWidth;
@@ -203,6 +203,35 @@ function inspect(must) {
     }
   }
   seen.remove();
+  // a card of theirs we know is told by its whole name, in sight (the wide
+  // font only has to keep letters, as on every name strip)
+  for (const tile of document.querySelectorAll(plain ? ".known-card" : "nothing")) {
+    for (const line of tile.querySelectorAll(".card-name-line")) {
+      if (line.scrollWidth > line.clientWidth + 1) fail(`${name(tile)}: known name cut: "${line.textContent}"`);
+      const r = line.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 3, r.top + r.height / 2);
+      if (!hit || !tile.contains(hit)) fail(`${name(tile)}: known name covered`);
+    }
+  }
+  // the eye of a card of ours is in sight, and lies on neither name nor numbers
+  for (const eye of document.querySelectorAll("[data-testid=my-hand] .card-eye")) {
+    const card = eye.closest(".card");
+    const r = eye.getBoundingClientRect();
+    if (r.width < 13.5 || r.width > 18.5) fail(`${name(card)}: eye ${r.width} px`);
+    eye.style.pointerEvents = "auto";
+    for (const [x, y] of [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2], [r.left + r.width / 2, r.bottom - 2]]) {
+      const hit = document.elementFromPoint(x, y);
+      if (y < H && (!hit || !eye.contains(hit))) {
+        fail(`${name(card)}: eye covered`);
+        break;
+      }
+    }
+    for (const other of card.querySelectorAll(".card-name, .card-stats b")) {
+      const q = other.getBoundingClientRect();
+      if (r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5) fail(`${name(card)}: eye on ${other.className}`);
+    }
+    eye.style.pointerEvents = "";
+  }
   // no name or power/toughness of an upright card on the table lies under another card
   for (const e of document.querySelectorAll("[data-testid$=-creatures]:not([data-squeezed]) .card:not(.is-tapped):not(.is-phased) > .card-stats b")) {
     const r = e.getBoundingClientRect();
@@ -234,7 +263,7 @@ try {
           await run(`document.head.appendChild(document.createElement("style")).textContent = ${JSON.stringify(font)}`);
           await sleep(50);
         }
-        const result = await run(`(${inspect})(${JSON.stringify(MUST)})`);
+        const result = await run(`(${inspect})(${JSON.stringify(MUST)}, ${!font})`);
         smallest.push(result.small);
         failures += result.fails.length;
         for (const text of [...new Set(result.fails)]) console.log(`FAIL ${size} ${board}${font ? " wide font" : ""}: ${text}`);

@@ -1,7 +1,7 @@
 /** Saved boards for the development page and the browser check. */
 import type { CardView, GameView, PlayerView, PermanentStatus } from "../cards/types";
 
-export const BOARDS = ["early", "normal", "crowded", "states", "combat"] as const;
+export const BOARDS = ["early", "normal", "crowded", "states", "combat", "known3", "known7"] as const;
 export type BoardName = (typeof BOARDS)[number];
 
 let next = 0;
@@ -165,6 +165,24 @@ function states(): GameView {
   return view;
 }
 
+const SEEN: [string, string][] = [
+  ["Counterspell", "Instant"],
+  ["Sengir Vampire", "Creature"],
+  ["Thoughtseize", "Sorcery"],
+  ["Jace, the Mind Sculptor", "Legendary Planeswalker"],
+  ["Watery Grave", "Land"],
+  ["Lightning Strike", "Instant"],
+  ["Elder Gargaroth", "Creature"],
+];
+
+/** Their hand with `count` of its seven cards known, and two of ours known to them. */
+function known(view: GameView, count: number): GameView {
+  view.players[1].hand_count = 7;
+  view.known_cards = { [ME]: { hand: SEEN.slice(0, count).map(([name, type]) => card(name, type, THEM, { zone: "hand" })) } };
+  view.hand_known_to_opponents = { [ME]: view.hands[ME].slice(1, 3).map((c) => c.id) };
+  return view;
+}
+
 export function board(name: BoardName): { view: GameView; playable: Record<string, string[]> } {
   next = 0;
   let view: GameView;
@@ -182,6 +200,10 @@ export function board(name: BoardName): { view: GameView; playable: Record<strin
       [creature("Wind Drake", THEM, 2, 2), creature("Sengir Vampire", THEM, 4, 4), ...lands(THEM, [["Island", 3, 2], ["Swamp", 2, 0]])],
       HAND().slice(0, 4),
     );
+  } else if (name === "known3") {
+    view = known(board("normal").view, 3);
+  } else if (name === "known7") {
+    view = known(game(crowdedMine(), crowdedTheirs(), HAND()), 7);
   } else if (name === "crowded") {
     view = game(crowdedMine(), crowdedTheirs(), HAND());
   } else {

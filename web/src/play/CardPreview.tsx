@@ -1,14 +1,14 @@
 // The large card: what a long press or a resting mouse shows, with every state
 // in words, the rules of its abilities and both faces.
 import type { Card } from "../api/types";
-import { Card as CardPicture } from "../cards/Card";
-import { chips } from "../cards/describe";
+import { Card as CardPicture, Eye } from "../cards/Card";
+import { chips, SEEN_BY_OPPONENT } from "../cards/describe";
 import type { CardView } from "../cards/types";
 
 const faceArt = (name: string, face: string) =>
   `/api/card-art?name=${encodeURIComponent(name)}&size=large&face=${encodeURIComponent(face)}`;
 
-export function CardPreview({ card, width }: { card: Card; width: number }) {
+export function CardPreview({ card, width, seen }: { card: Card; width: number; seen?: boolean }) {
   const view = card as unknown as CardView;
   // a face-down card shows its front to whoever the server told its name
   const hidden = !card.face_up && !card.card_name;
@@ -43,6 +43,11 @@ export function CardPreview({ card, width }: { card: Card; width: number }) {
       </div>
       <div className="preview-words">
         <h2>{name}</h2>
+        {seen && (
+          <p className="preview-seen">
+            <Eye /> {SEEN_BY_OPPONENT}
+          </p>
+        )}
         {!hidden && (
           <p className="preview-type">
             {card.type_line} {card.mana_cost}

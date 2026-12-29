@@ -35,7 +35,7 @@ const boxOf = (e: Element): Box => {
   return { x: r.x, y: r.y, w: r.width, h: r.height };
 };
 
-const NEVER = ".panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button], [data-testid=opp-hand] .card-back";
+const NEVER = ".panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button], [data-testid=opp-hand] .card-back, [data-testid=opp-hand] .known-card";
 const BUTTONS = ["pass-until", "more", "undo", "keep-priority", "menu", "log-button", "decklist", "sideboard", "main-button"].map((id) => `[data-testid=${id}]`).join();
 
 /** Keeps the bar, or the room of a sheet, right after every render: the board

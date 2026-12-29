@@ -38,6 +38,8 @@ export function locations(board: Board): Map<string, Where> {
   add(board.exile, "exile");
   for (const [player, cards] of Object.entries(board.graveyards)) add(cards, "graveyard", player);
   for (const [player, cards] of Object.entries(board.hands)) add(cards, "hand", player);
+  // the cards of their hand we know are drawn there
+  add(board.known_cards?.[board.you ?? ""]?.hand ?? [], "hand");
   return out;
 }
 
