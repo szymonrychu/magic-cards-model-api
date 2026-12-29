@@ -33,7 +33,7 @@ from . import session_review, session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
-from .visibility import SIM_OWNER
+from .visibility import SCORED_GAMES, SIM_OWNER, takes_reflection
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
 #: Tools no session has: the seat pair and the play scripts.
@@ -138,27 +138,28 @@ async def _session_guard(
     return lambda: manager.call_ended(uid)
 
 
-def post_reflection_note(uid: str, text: str) -> str:
-    """The lobby seat's one note about its finished game, filed through the reflection route."""
+def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
+    """A session seat's one look back at its finished game."""
     from fastapi import HTTPException
 
-    from .app import declare_reflection, find_seat
-    from .schemas import ReflectionIn
+    from .app import find_seat, record_reflection
     from .store import store
 
     seat = find_seat(uid)
     game_id, player = seat["game_id"], seat["player"]
-    if game_id not in store.ui_games() or store.owner_user_id(game_id) == SIM_OWNER:
-        return "refused: only a lobby game takes a note"
+    owner = store.owner_user_id(game_id)
+    listed = game_id in store.ui_games() or game_id in SCORED_GAMES  # a match is not listed
+    if not listed or not takes_reflection(game_id, owner):
+        return "refused: only a lobby game or a match that counts for scores takes a note"
     if seat["role"] != "seat":
         return "refused: the note is the seat's own"
     if not session_seats.note_pending(game_id, player):
         return "refused: this seat already filed its note"
-    text = text.replace(uid, "<redacted>").strip()
-    if not text:
-        return "refused: the note is empty"
+    answers = {key: value.replace(uid, "<redacted>").strip() for key, value in answers.items()}
+    if not all(answers.values()):
+        return "refused: answer all four"
     try:
-        declare_reflection(game_id, ReflectionIn(player=player, uid=uid, text=text))
+        record_reflection(game_id, player, uid, **answers)
     except HTTPException as exc:
         return f"refused: {exc.detail}"
     return "filed"
@@ -166,9 +167,14 @@ def post_reflection_note(uid: str, text: str) -> str:
 
 def _add_note_tool(server: MCPServer) -> None:
     @server.tool()
-    def post_reflection(player_uid: str, text: str) -> str:
-        """Once, after the game is over: your own short account of what decided it."""
-        return post_reflection_note(player_uid, text)
+    def post_reflection(
+        player_uid: str, decided: str, worst_decision: str, surprised: str, differently: str
+    ) -> str:
+        """Once, after the game is over: your look back. What decided the game, your worst
+        decision, what surprised you, and what you would do differently."""
+        answers = {"decided": decided, "worst_decision": worst_decision}
+        answers |= {"surprised": surprised, "differently": differently}
+        return post_reflection_note(player_uid, answers)
 
 
 def build_seat_server(
@@ -325,7 +331,7 @@ class SeatMount(ToolMount):
             seats_client(),
             wait_seconds=wait_seconds(),
             removed=removed,
-            extra=_add_note_tool if lobby else None,
+            extra=_add_note_tool,
         )
         for tool in server._tool_manager.list_tools():
             tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}

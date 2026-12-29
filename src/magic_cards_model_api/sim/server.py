@@ -369,7 +369,8 @@ def build_sim_server(
             'opponent: {"model": ..., "effort": ...} the LLM you play against, a pair a seat pool'
             " plays (a refusal names them; default the first pool). on_the_play: 'me',"
             " 'opponent' or null (random). seed makes the shuffle repeatable; a seed the server"
-            " picks is told only after the match ended.\n"
+            " picks is told only after the match ended. counts_for_scores (default false) marks"
+            " the match as one that counts for scores: the opponent then files a look back.\n"
             "You do not play in this conversation: brief one subagent with match_id, player_uid"
             " and your analysis; it plays that seat over the mtg-sim-play tools (play_guide()"
             " says how). Then call sim_match_claude_wait(match_id) once.\n"
@@ -385,8 +386,13 @@ def build_sim_server(
         opponent: dict[str, str] | None = None,
         on_the_play: str | None = None,
         seed: int | None = None,
+        counts_for_scores: bool = False,
     ) -> dict[str, Any]:
-        return await _tool(lambda: claude.start(deck, opponent_deck, opponent, on_the_play, seed))
+        return await _tool(
+            lambda: claude.start(
+                deck, opponent_deck, opponent, on_the_play, seed, counts_for_scores
+            )
+        )
 
     @server.tool(
         description=(

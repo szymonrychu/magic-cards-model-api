@@ -139,6 +139,8 @@ class _ClaudeMatch:
     started: float
     opponent: tuple[str, str]  # (model, effort)
     first: str  # the seat that takes the first turn
+    counts_for_scores: bool = False
+    over_since: float | None = None  # clock time the reaper first saw the game over
     game_id: str | None = None  # set once the background boot has booted the game
     uids: dict[str, str] = field(default_factory=dict)  # seat -> uid; credentials
     status: str = "starting"
@@ -213,6 +215,7 @@ class ClaudeMatchManager:
         opponent: dict[str, str] | None = None,
         on_the_play: str | None = None,
         seed: int | None = None,
+        counts_for_scores: bool = False,
     ) -> dict[str, Any]:
         if missing := session_seats.missing_settings(os.environ):
             raise SimRefused(
@@ -241,6 +244,7 @@ class ClaudeMatchManager:
             self._clock(),
             settings,
             first,
+            counts_for_scores,
             uids={CALLER: uid},
         )
         with self._lock:
@@ -349,6 +353,8 @@ class ClaudeMatchManager:
             return f"The match could not be booted ({type(exc).__name__}). Try again."
         with match.lock:
             match.game_id, match.uids = game_id, by_name
+            if match.counts_for_scores:
+                visibility.SCORED_GAMES.add(game_id)
             if match.status != "starting":
                 return "abandoned"  # the start deadline passed; the caller cleans up
         # The opponent's pregame backstop: a seat that exits after its keep would otherwise
@@ -706,6 +712,7 @@ class ClaudeMatchManager:
                     "game_id": match.game_id,
                     "decks": dict(match.decks),
                     "seed": match.seed,
+                    "counts_for_scores": match.counts_for_scores,
                     "seats": {OPPONENT: _echo(match.opponent)},
                     "status": match.status,
                     "error": match.error,
@@ -1017,6 +1024,8 @@ class ClaudeMatchManager:
             status = "failed"
             error = "The game is gone (ended outside the sim), so the match stopped."
         elif game.is_over:
+            if self._awaits_look_back(match, game_id, state):
+                return  # the seat and the game stay until it is filed
             status = "done"
         elif self._clock() - match.started >= self._limits.claude_deadline_s:
             status = "deadline"
@@ -1146,6 +1155,13 @@ class ClaudeMatchManager:
             logger.warning("claude sim log read failed (%s)", type(exc).__name__)
             return []
         return [log_headline({**_relabel(row["payload"]), "seq": row["seq"]}) for row in rows]
+
+    def _awaits_look_back(self, match: _ClaudeMatch, game_id: str, state: str) -> bool:
+        if state in _DEAD_STATES or not session_seats.note_pending(game_id, RIVAL):
+            return False
+        if match.over_since is None:
+            match.over_since = self._clock()
+        return self._clock() - match.over_since < session_seats.NOTE_SECONDS
 
     @staticmethod
     def _cleanup(match: _ClaudeMatch) -> None:

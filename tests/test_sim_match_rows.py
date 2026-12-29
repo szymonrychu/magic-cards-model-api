@@ -28,6 +28,7 @@ _COLUMNS = {
     "game_id",
     "decks",
     "seed",
+    "counts_for_scores",
     "seats",
     "status",
     "error",
@@ -73,6 +74,7 @@ def _row(
         "game_id": None,
         "decks": {"me": ["Island"], "opponent": ["Mountain"]},
         "seed": 7,
+        "counts_for_scores": False,
         "seats": {
             "me": {"model": "sonnet", "effort": "low"},
             "opponent": {"model": "opus", "effort": "high"},
@@ -106,6 +108,7 @@ def test_put_then_get_round_trips_every_column(repo: GameRepository) -> None:
         _NOW + timedelta(minutes=5),
         game_id="g-1",
         seed=2**40,
+        counts_for_scores=True,
         error="boom",
         result={"winner": "me", "turns": 9},
         last_seq=42,
