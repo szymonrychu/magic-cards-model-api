@@ -1,0 +1,191 @@
+.card {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #0b0b0b;
+  border-radius: 6% / 4.5%;
+  background: #3a3f4b;
+  color: #111;
+  font-family: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.card.is-tapped {
+  transform: rotate(90deg);
+}
+.card-face,
+.card-picture,
+.card-drawn {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.card-picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card-drawn {
+  display: flex;
+  padding: 6%;
+  background: linear-gradient(160deg, #d9d2bd, #9d9580);
+}
+/* Left aligned: the start of a name is what an overlapping card leaves in sight. */
+.card-drawn-name,
+.card-name {
+  text-align: left;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.card-name {
+  position: absolute;
+  left: 3%;
+  top: 3%;
+  width: 94%;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.86);
+}
+.card-tile.is-tucked .card-name {
+  top: 0;
+}
+.card-face-down {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.card-face-down,
+.card-back {
+  background: repeating-linear-gradient(45deg, #5a4634 0 4px, #4a3a2c 4px 8px);
+  color: #f0e6d8;
+}
+.card-back {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  border: 1px solid #1a1410;
+  border-radius: 6% / 4.5%;
+}
+.card-chips {
+  position: absolute;
+  left: 3%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 94%;
+  pointer-events: none;
+}
+.card-chips.is-below {
+  flex-direction: column-reverse;
+  align-items: center;
+  left: 3%;
+  width: 94%;
+}
+.card-chips.is-shared {
+  align-items: flex-start;
+}
+.chip {
+  padding: 0 0.35em;
+  border: 1px solid #ccc;
+  border-radius: 0.8em;
+  background: #151515;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.chip-warn {
+  background: #8a2f14;
+}
+.chip-counter {
+  background: #1d5b34;
+}
+.chip-info {
+  background: #3b2a5c;
+}
+/* Above the bottom line of a whole card, where the artist is printed. */
+.card-stats {
+  position: absolute;
+  right: 4%;
+  bottom: 8%;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 2px;
+  font-size: max(10px, 1.2em);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.card-tile .card-stats {
+  bottom: 4%;
+}
+.card-stats b {
+  padding: 0 0.25em;
+  border: 1px solid #222;
+  border-radius: 4px;
+  background: #fff;
+}
+.card-stats .card-damage {
+  color: #c0170c;
+}
+.card-stats .card-corner {
+  background: #3b2a5c;
+  color: #fff;
+}
+.card-stats .is-up {
+  color: #0d7a2c;
+}
+.card-stats .is-down {
+  color: #c0170c;
+}
+/* The next card lies over the right side of an upright one. */
+.card.is-covered:not(.is-tapped) .card-stats {
+  right: auto;
+  left: 2px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.card.is-covered:not(.is-tapped) .card-stats b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.card-count {
+  position: absolute;
+  left: 0;
+  bottom: 9%;
+  padding: 0 0.35em;
+  border-radius: 1em;
+  background: #f2b33d;
+  color: #111;
+  font-weight: 800;
+  pointer-events: none;
+}
+.card.is-playable {
+  box-shadow: 0 0 0 3px #63e08a;
+}
+.card.is-attacking {
+  box-shadow: 0 0 0 3px #ff5a45;
+}
+.card.is-blocking {
+  box-shadow: 0 0 0 3px #5fd0ff;
+}
+.card.is-phased {
+  border: 2px dashed #dfe;
+  opacity: 0.45;
+  filter: grayscale(0.7);
+  cursor: default;
+}

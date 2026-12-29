@@ -1,0 +1,292 @@
+import { useRef, type CSSProperties, type ReactNode } from "react";
+import { Card, CardBack, type Face } from "../cards/Card";
+import type { GameView } from "../cards/types";
+import { computeLayout, layoutForm, pileThreshold, type Insets, type Layout, type Placed, type Rect, type RowName } from "./layout";
+import { boardModel, slotOf, type Entry } from "./model";
+import { PhaseStrip, stepName, type Stops } from "./PhaseStrip";
+import { PlayerPanel, type Zone } from "./PlayerPanel";
+import { useBoardBox } from "./useBoardBox";
+import "./board.css";
+
+export interface BoardProps {
+  view: GameView;
+  /** Card id to the kinds of action it offers right now. */
+  playable?: Record<string, string[]>;
+  /** Cards that must not be piled, such as targets. */
+  opened?: string[];
+  face?: Face | "auto";
+  /** Card ids in the order last seen, so that phasing moves nothing. */
+  order?: string[];
+  stops?: Stops;
+  /** The main button always says what it does. */
+  mainButton: { label: string; disabled?: boolean };
+  slots?: { stack?: ReactNode; preview?: ReactNode; log?: ReactNode; buddy?: ReactNode; menu?: ReactNode };
+  onCard?: (id: string) => void;
+  onZone?: (username: string, zone: Zone) => void;
+  onPhase?: (step: string) => void;
+  onMain?: () => void;
+  onPassUntil?: () => void;
+  onMore?: () => void;
+  onMenu?: () => void;
+  onLog?: () => void;
+}
+
+const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
+const NO_STOPS: Stops = { mine: [], theirs: [] };
+
+/** The board fills its parent and lays itself out from that box alone. */
+export function Board(props: BoardProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLDivElement>(null);
+  const box = useBoardBox(ref, probe);
+  return (
+    <div className="board" ref={ref}>
+      <div className="safe-probe" ref={probe} aria-hidden="true" />
+      {box && box.width > 0 && box.height > 0 && <Table {...props} {...box} />}
+    </div>
+  );
+}
+
+function Table(props: BoardProps & { width: number; height: number; safe: Insets }) {
+  const { view, width, height, safe } = props;
+  const model = boardModel(view, {
+    playable: props.playable,
+    opened: props.opened,
+    order: props.order,
+    threshold: pileThreshold(layoutForm(width, height)),
+  });
+  const layout = computeLayout({
+    width,
+    height,
+    safe,
+    face: props.face,
+    hand: model.hand.length,
+    oppHand: model.oppHand,
+    rows: {
+      oppLands: model.rows.oppLands.map(slotOf),
+      oppCreatures: model.rows.oppCreatures.map(slotOf),
+      myCreatures: model.rows.myCreatures.map(slotOf),
+      myLands: model.rows.myLands.map(slotOf),
+    },
+  });
+  const { zones, font } = layout;
+  const stops = props.stops ?? NO_STOPS;
+  const mine = view.active_player === model.me.username;
+  const step = view.first_strike_damage_step ? "combat_damage" : view.step;
+  const exiled = (name: string) => view.exile.filter((c) => (c.owner ?? c.controller) === name).length;
+  const phone = layout.form.startsWith("phone");
+  return (
+    <div className={`table form-${layout.form}`} data-form={layout.form} style={{ fontSize: font }}>
+      {(["opp", "my"] as const).map((side) => {
+        const area = zones[`${side}Panel`]!;
+        const player = side === "my" ? model.me : model.opp;
+        return (
+          <PlayerPanel
+            key={side}
+            side={side}
+            player={player}
+            area={area}
+            font={font}
+            exiled={exiled(player.username)}
+            dayNight={side === "my" ? view.marks?.day_night : undefined}
+            onZone={props.onZone}
+          />
+        );
+      })}
+
+      <div className="zone zone-opp" role="group" data-testid="opp-hand" aria-label={`${model.opp.username} hand, ${model.oppHand} cards`} style={place(zones.oppHand!)}>
+        {layout.oppHand.map((r, i) => (
+          <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />
+        ))}
+      </div>
+
+      <Row name="oppLands" testid="opp-lands" label="Their lands" layout={layout} entries={model.rows.oppLands} onCard={props.onCard} />
+      <Row name="oppCreatures" testid="opp-creatures" label="Their creatures and permanents" layout={layout} entries={model.rows.oppCreatures} onCard={props.onCard} />
+      <Row name="myCreatures" testid="my-creatures" label="Your creatures and permanents" layout={layout} entries={model.rows.myCreatures} onCard={props.onCard} />
+      <Row name="myLands" testid="my-lands" label="Your lands" layout={layout} entries={model.rows.myLands} onCard={props.onCard} />
+
+      <div className={`label turn ${mine ? "mine" : "theirs"}`} data-testid="turn" style={labelStyle(zones.turn!, font, "Their turn")}>
+        {zones.turn!.w < font * 7 ? (mine ? "Yours" : "Theirs") : mine ? "Your turn" : "Their turn"}
+      </div>
+      <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, stepName(step))}>
+        {stepName(step)}
+      </div>
+      <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} />
+
+      <div
+        className={`zone zone-my hand${layout.form === "phone-landscape" ? " hand-half" : ""}`}
+        role="group"
+        data-testid="my-hand"
+        aria-label={`Your hand, ${model.hand.length} cards`}
+        style={place(zones.myHand!)}
+      >
+        {model.hand.map((entry, i) => {
+          const r = layout.hand[i];
+          return (
+            <Card
+              key={entry.card.id}
+              card={entry.card}
+              flags={entry.flags}
+              face={layout.face}
+              width={r.w}
+              height={r.h}
+              style={{ left: r.x, top: r.y, zIndex: i }}
+              visible={layout.hand[i + 1] && layout.hand[i + 1].x < r.x + r.w - 2 ? layout.hand[i + 1].x - r.x : undefined}
+              onActivate={props.onCard}
+            />
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        className="button main-button"
+        data-testid="main-button"
+        disabled={props.mainButton.disabled}
+        style={{ ...place(zones.main!), fontSize: fitText(props.mainButton.label, zones.main!, font * 1.5) }}
+        onClick={props.onMain}
+      >
+        {props.mainButton.label}
+      </button>
+      <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
+      <SideButton area={zones.more} font={font} testid="more" text="More" onClick={props.onMore} />
+      <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />
+      {zones.menu && props.slots?.menu ? (
+        <div className="slot" data-slot="menu" style={place(zones.menu)}>
+          {props.slots.menu}
+        </div>
+      ) : (
+        <SideButton area={phone ? null : zones.menu} font={font} testid="menu" text="Menu" onClick={props.onMenu} />
+      )}
+
+      <Slot name="preview" area={layout.slots.preview} content={props.slots?.stack ? null : props.slots?.preview} />
+      <Slot name="stack" area={layout.slots.stack} content={props.slots?.stack} />
+      <Slot name="buddy" area={layout.slots.buddy} content={props.slots?.buddy} />
+      <Slot name="log" area={layout.slots.log} content={props.slots?.log} />
+    </div>
+  );
+}
+
+/** The largest size at which the words, wrapped, fit the button. */
+function fitText(text: string, area: Rect, max: number): number {
+  const longest = Math.max(...text.split(" ").map((word) => word.length));
+  // a wide font and the border included
+  let size = Math.floor(Math.min(max, (area.w - 12) / (longest * 0.88)));
+  while (size > 8 && Math.ceil((text.length * size * 0.6) / (area.w - 8)) * size * 1.15 > area.h - 4) size--;
+  return Math.max(8, size);
+}
+
+function labelStyle(area: Rect, font: number, text: string): CSSProperties {
+  return { ...place(area), fontSize: Math.max(10, Math.min(font * 1.2, area.h * 0.7, (area.w - 6) / (text.length * 0.6))) };
+}
+
+function SideButton({ area, font, testid, text, onClick }: { area: Rect | null; font: number; testid: string; text: string; onClick?: () => void }) {
+  return area ? (
+    <button
+      type="button"
+      className="button side-button"
+      data-testid={testid}
+      style={{ ...place(area), fontSize: fitText(text, area, Math.min(font, 24)) }}
+      onClick={onClick}
+    >
+      {text}
+    </button>
+  ) : null;
+}
+
+function Slot({ name, area, content }: { name: string; area: Rect | null; content: ReactNode }) {
+  return area && content ? (
+    <div className="slot" data-slot={name} style={place(area)}>
+      {content}
+    </div>
+  ) : null;
+}
+
+interface RowProps {
+  name: RowName;
+  testid: string;
+  label: string;
+  layout: Layout;
+  entries: Entry[];
+  onCard?: (id: string) => void;
+}
+
+function Row({ name, testid, label, layout, entries, onCard }: RowProps) {
+  const zone = layout.zones[name]!;
+  const toMiddle = name.startsWith("opp") ? layout.lift : -layout.lift;
+  return (
+    <div className={`zone zone-${name.startsWith("opp") ? "opp" : "my"}`} role="group" aria-label={label} data-testid={testid} data-squeezed={layout.squeezed[name] || undefined} style={place(zone)}>
+      {entries.map((entry, i) => (
+        <Stacked
+          key={entry.card.id}
+          entry={entry}
+          at={layout.rows[name][i]}
+          face={layout.face}
+          squeezed={layout.squeezed[name]}
+          lift={entry.flags.attacking || entry.flags.blocking ? toMiddle : 0}
+          onCard={onCard}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A card with what is tucked behind it, or a pile. */
+function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at: Placed; face: Face; lift: number; squeezed: boolean; onCard?: (id: string) => void }) {
+  const turned = entry.card.tapped ? " is-tapped" : "";
+  return (
+    <div
+      className="stacked"
+      style={{ left: at.x, top: at.y, width: at.w, height: at.h, // a squeezed row stacks in order, so that every card keeps its left side
+        zIndex: entry.card.tapped || squeezed ? 1 : 2, transform: lift ? `translateY(${lift}px)` : undefined }}
+    >
+      {[...at.backs].reverse().map((p, i) => (
+        <span key={i} className={`pile-back${turned}`} aria-hidden="true" style={{ left: p.x, top: p.y, width: at.cardW, height: at.cardH }} />
+      ))}
+      {entry.under
+        .map((under, i) => ({ ...under, p: at.under[i] }))
+        .reverse()
+        .map(({ card, flags, p }) => (
+          <Card
+            key={card.id}
+            card={card}
+            flags={flags}
+            face={face}
+            width={at.cardW}
+            height={at.cardH}
+            style={{ left: p.x, top: p.y }}
+            onActivate={onCard}
+            tucked
+          />
+        ))}
+      <Card
+        card={entry.card}
+        flags={entry.flags}
+        face={face}
+        width={at.cardW}
+        height={at.cardH}
+        style={{ left: at.host.x, top: at.host.y }}
+        onActivate={onCard}
+        visible={at.visible}
+      />
+      {entry.ids.length > 1 && (
+        <span
+          className="card-count"
+          aria-hidden="true"
+          style={{
+            fontSize: Math.max(10, Math.round(at.cardW * 0.14)),
+            // a tapped card's own name runs down its left side
+            ...(entry.card.tapped &&
+              (face === "tile" || at.visible !== undefined) && {
+                left: Math.round(at.cardW * 0.2) + 4 + (face === "tile" ? 0 : Math.round(at.cardH * 0.08)),
+                bottom: "auto",
+                top: 0,
+              }),
+          }}
+        >
+          x{entry.ids.length}
+        </span>
+      )}
+    </div>
+  );
+}
