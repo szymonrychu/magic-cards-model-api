@@ -83,7 +83,7 @@ function inspect(must) {
   }
   out.small = smallest === Infinity ? null : smallest;
   // text: whole, or at least three letters of a name that ends in dots
-  const texts = ".card-name, .chip, .card-stats b, .card-count, .label, .button, .pile span, .mark, .mana, .panel-name, .life";
+  const texts = ".card-name-line, .chip, .card-stats b, .card-count, .label, .button, .pile span, .mark, .mana, .panel-name, .life";
   for (const e of document.querySelectorAll(texts)) {
     if (!e.textContent.trim()) continue;
     const r = e.getBoundingClientRect();
@@ -99,6 +99,30 @@ function inspect(must) {
       if (r.left < q.left - 1 || r.right > q.right + 1 || r.top < q.top - 1 || r.bottom > q.bottom + 1) {
         fail(`text outside its box: "${e.textContent.trim()}" ${e.className}`);
       }
+    }
+  }
+  // one letter size on every name strip of the table
+  const strips = [...document.querySelectorAll(".zone .card-name")];
+  const sizes = new Set(strips.map((e) => getComputedStyle(e).fontSize));
+  if (sizes.size > 1) fail(`name strips in ${[...sizes].join(" and ")}`);
+  // and no strip lies on its own card's power, toughness or chips
+  for (const strip of strips) {
+    const card = strip.closest(".card");
+    const p = strip.getBoundingClientRect();
+    for (const mark of card.querySelectorAll(".card-stats b, .chip")) {
+      const r = mark.getBoundingClientRect();
+      if (r.left < p.right - 0.5 && p.left < r.right - 0.5 && r.top < p.bottom - 0.5 && p.top < r.bottom - 0.5) {
+        fail(`${name(card)}: ${mark.className} on the name`);
+      }
+    }
+  }
+  // power, toughness and damage stay on their own card
+  for (const mark of document.querySelectorAll(".zone .card-stats b")) {
+    const card = mark.closest(".card");
+    const q = card.getBoundingClientRect();
+    const r = mark.getBoundingClientRect();
+    if (r.left < q.left - 0.5 || r.right > q.right + 0.5 || r.top < q.top - 0.5 || r.bottom > q.bottom + 0.5) {
+      fail(`${name(card)}: ${mark.textContent} leaves the card`);
     }
   }
   // every art tile keeps the start of its name in sight: marks take clicks here so that they count as cover
@@ -163,15 +187,10 @@ function inspect(must) {
     ].some(([x, y]) => y < H && document.elementFromPoint(x, y)?.closest(".card") !== card);
     if (out) fail(`${name(card)}: chip "${chip.textContent}" covered`);
   }
-  // and its power/toughness is in sight and clear of the name
+  // and its power/toughness is in sight
   for (const stats of document.querySelectorAll("[data-testid] .card-tile .card-stats b")) {
     const card = stats.closest(".card");
-    const plate = card.querySelector(".card-name");
     const r = stats.getBoundingClientRect();
-    const p = plate?.getBoundingClientRect();
-    if (p && r.left < p.right - 0.5 && p.left < r.right - 0.5 && r.top < p.bottom - 0.5 && p.top < r.bottom - 0.5) {
-      fail(`${name(card)}: power/toughness on the name`);
-    }
     if (card.classList.contains("is-tapped") && !card.closest("[data-squeezed]")) {
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (!hit || hit.closest(".card") !== card) fail(`${name(card)}: power/toughness covered`);
