@@ -1,7 +1,9 @@
 /** Shows the right widget for the question standing. Mount it once beside the
  * board: <QuestionHost controller={controller} />. The page passes
- * `questionMarks` to the board, so that pickable cards are marked. */
-import { useSyncExternalStore } from "react";
+ * `questionMarks` to the board, so that pickable cards are marked, and
+ * `mainGives`: its main button then gives the answer, and the window has no
+ * confirm button of its own. */
+import { useState, useSyncExternalStore } from "react";
 import type { Board, Card, Question } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
@@ -12,23 +14,23 @@ import { asItem } from "../viewers/CardViewers";
 import { CardGrid } from "../viewers/CardGrid";
 import type { Item } from "../viewers/model";
 import { Frame } from "./Frame";
-import { ordersAll, widgetFor, zoneOf, type Widget } from "./kinds";
+import { widgetFor, zoneOf, type Widget } from "./kinds";
 import { LaneSorter, type Lane } from "./LaneSorter";
 import { pickableIds } from "./marks";
 import { sourceCard, useSourceText } from "./source";
 import { DivideBody, NameBody, NumberBody, OptionsBody } from "./widgets";
-import { confirmWords, nameOf, promptLine, whyNot } from "./words";
+import { confirmWords, nameOf, orderAnswer, promptLine, whyNot } from "./words";
 import "./questions.css";
 
-export function QuestionHost({ controller }: { controller: Controller }) {
+export function QuestionHost({ controller, mainGives = false }: { controller: Controller; mainGives?: boolean }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const board = controller.board();
   if (!board?.you || board.winner || board.drawn) return null;
   const question = board.pending_decision;
   if (question && seats.decisionIsMine(board, question)) {
-    return <Asked key={question.generation ?? question.kind} controller={controller} state={state} board={board} question={question} />;
+    return <Asked key={question.generation ?? question.kind} controller={controller} state={state} board={board} question={question} mainGives={mainGives} />;
   }
-  return board.pregame ? <Pregame controller={controller} state={state} board={board} /> : null;
+  return board.pregame ? <Pregame controller={controller} state={state} board={board} mainGives={mainGives} /> : null;
 }
 
 interface AskedProps {
@@ -36,6 +38,7 @@ interface AskedProps {
   state: State;
   board: Board;
   question: Question;
+  mainGives: boolean;
 }
 
 const TITLES: Record<string, string> = {
@@ -58,7 +61,7 @@ function itemOf(board: Board, question: Question, id: string): Item {
   return { id, name: name || question.card_labels?.[at] || id };
 }
 
-function Asked({ controller, state, board, question }: AskedProps) {
+function Asked({ controller, state, board, question, mainGives }: AskedProps) {
   const widget = widgetFor(board, question);
   const source = useSourceText(board, question);
   const view = controller.asked();
@@ -77,7 +80,7 @@ function Asked({ controller, state, board, question }: AskedProps) {
     keep: question.kind === "mulligan" || question.kind === "opening_hand_action" ? (board.hands[board.you!] ?? []).map((c) => c.id!) : pickableIds(board),
   };
 
-  if (widget === "combat") return <Combat controller={controller} state={state} board={board} question={question} frame={frame} />;
+  if (widget === "combat") return <Combat controller={controller} state={state} board={board} question={question} mainGives={mainGives} frame={frame} />;
   if (!widget || !view) {
     return (
       <Frame {...frame} mode="bar" footer={null}>
@@ -87,19 +90,22 @@ function Asked({ controller, state, board, question }: AskedProps) {
   }
 
   const why = whyNot(question, view, draft);
-  const confirm = (answer?: Record<string, unknown>, words = confirmWords(board, question, view, draft), disabled = why !== null, primary = true) => (
+  // a mulligan is not what a press should drift to
+  const keeps = question.kind === "mulligan";
+  const confirm = (answer?: Record<string, unknown>, words = confirmWords(board, question, view, draft), disabled = why !== null) => (
     <>
       {why && disabled && <span className="question-why">{why}</span>}
-      <button type="button" className={primary ? "primary" : undefined} data-testid="decision-confirm" disabled={disabled} onClick={() => controller.decide(answer)}>
-        {words}
-      </button>
+      {/* the main button gives the answer, except the one it must not drift to */}
+      {(!mainGives || keeps) && (
+        <button type="button" className={keeps ? undefined : "primary"} data-testid="decision-confirm" disabled={disabled} onClick={() => controller.decide(answer)}>
+          {words}
+        </button>
+      )}
     </>
   );
   // "find nothing" and "choose none" are the confirm button while nothing is picked
   const none = !(draft.card_ids as string[] | undefined)?.length && ["choose_cards", "choose_players"].includes(question.kind);
-  // a mulligan is not what a press should drift to
-  const keeps = question.kind === "mulligan";
-  const second = view.secondary && !none && (
+  const second = view.secondary && !none && !(keeps && mainGives) && (
     <button type="button" className={keeps ? "primary" : undefined} data-testid="decision-secondary" onClick={() => controller.decide(view.secondary!.answer)}>
       {view.secondary.label}
     </button>
@@ -107,7 +113,7 @@ function Asked({ controller, state, board, question }: AskedProps) {
   const footer = (
     <>
       {second}
-      {confirm(undefined, none && view.secondary ? view.secondary.label : undefined, undefined, !keeps)}
+      {confirm(undefined, none && view.secondary ? view.secondary.label : undefined)}
     </>
   );
   const control = view.controls[0];
@@ -157,8 +163,9 @@ function Asked({ controller, state, board, question }: AskedProps) {
  * that answer: no card has to be moved first. */
 function sorter(controller: Controller, board: Board, question: Question, view: ViewModel, draft: DecisionDraft) {
   const items = new Map((question.cards ?? []).map((id) => [id, itemOf(board, question, id)]));
+  const given = orderAnswer(question, draft);
   if (question.kind === "order_triggers") {
-    const order = decisions.shownTriggerOrder(question, draft);
+    const { order, answer, words } = given!;
     for (const [id, item] of items) {
       const detail = question.card_details?.find((c) => c.id === id) as { source_card_id?: string; text?: string } | undefined;
       const source = sourceCard(board, { ...question, source_card_id: detail?.source_card_id, source: item.name });
@@ -168,20 +175,18 @@ function sorter(controller: Controller, board: Board, question: Question, view: 
       items,
       lanes: [{ key: "order", label: "Resolves first to last", ids: order }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ order: decisions.placeInList(order, id, at) }),
-      answer: decisions.viewModel(question, { order }).submit!.answer,
-      words: "Put on the stack",
+      answer,
+      words,
     };
   }
-  if (ordersAll(question)) {
-    const offered = question.cards ?? [];
-    const drafted = (draft.card_ids as string[] | undefined) ?? [];
-    const order = drafted.length === offered.length ? drafted : offered;
+  if (given) {
+    const { order, answer, words } = given;
     return {
       items,
       lanes: [{ key: "order", label: "First to last", ids: order }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ card_ids: decisions.placeInList(order, id, at) }),
-      answer: { card_ids: order },
-      words: "Confirm this order",
+      answer,
+      words,
     };
   }
   const split = view.controls[0] as Extract<Control, { type: "split" }>;
@@ -257,13 +262,21 @@ function BoardPick({ controller, board, question, draft }: { controller: Control
 
 type FrameBase = Omit<Parameters<typeof Frame>[0], "mode" | "footer" | "children">;
 
-function Combat({ controller, state, board, question, frame }: AskedProps & { frame: FrameBase }) {
+/** One low strip: the count, which opens the list of who fights whom, All
+ * attack and Show board. The arrows and frames show the rest. */
+function Combat({ controller, state, board, question, frame, mainGives }: AskedProps & { frame: FrameBase }) {
+  const [listed, setListed] = useState(false);
   const attacking = question.kind === "declare_attackers";
   const draft = Object.entries(state.combatDraft);
   const name = (id: string) => nameOf(board, question, id);
   const words = attacking
     ? draft.length ? `Attack with ${draft.length}` : "No attack"
     : draft.length ? `Block with ${draft.length}` : "No block";
+  const count = state.pendingBlocker
+    ? "Tap an attacker"
+    : draft.length
+      ? `${draft.length} ${attacking ? "attacking" : "blocking"}`
+      : `Tap ${attacking ? "attackers" : "a blocker"}`;
   const remove = (from: string, to: string) => {
     if (attacking) void controller.tapCard(from);
     else {
@@ -276,27 +289,26 @@ function Combat({ controller, state, board, question, frame }: AskedProps & { fr
     <Frame
       {...frame}
       mode="bar"
+      low
       footer={
         <>
+          <button type="button" className="combat-count" aria-expanded={listed} disabled={!draft.length} onClick={() => setListed(!listed)}>
+            {count}
+          </button>
           {attacking && (
             <button type="button" data-testid="attack-all" disabled={!candidates.length} onClick={controller.attackAll}>
               All attack
             </button>
           )}
-          <button type="button" className="primary" data-testid="decision-confirm" onClick={() => (attacking ? controller.attack() : controller.block())}>
-            {words}
-          </button>
+          {!mainGives && (
+            <button type="button" className="primary" data-testid="decision-confirm" onClick={() => (attacking ? controller.attack() : controller.block())}>
+              {words}
+            </button>
+          )}
         </>
       }
     >
-      <p className="question-hint">
-        {attacking
-          ? "Tap your creatures to attack with them."
-          : state.pendingBlocker
-            ? `Now tap the attacker ${name(state.pendingBlocker)} blocks.`
-            : "Tap your creature, then the attacker it blocks."}
-      </p>
-      {draft.length > 0 && (
+      {listed && draft.length > 0 && (
         <ul className="picked">
           {draft.map(([from, to]) => (
             <li key={from}>
@@ -312,7 +324,7 @@ function Combat({ controller, state, board, question, frame }: AskedProps & { fr
 }
 
 /** Keeping or mulligan, and the actions a hand allows before the first turn. */
-function Pregame({ controller, state, board }: { controller: Controller; state: State; board: Board }) {
+function Pregame({ controller, state, board, mainGives }: { controller: Controller; state: State; board: Board; mainGives: boolean }) {
   const you = board.you!;
   const pregame = board.pregame!;
   const hand = board.hands[you] ?? [];
@@ -329,9 +341,11 @@ function Pregame({ controller, state, board }: { controller: Controller; state: 
         title="Before the game"
         prompt="Cards in your hand that act before the first turn."
         footer={
-          <button type="button" className="primary" data-testid="decision-secondary" onClick={() => controller.pregame.openingHandFinish()}>
-            Done
-          </button>
+          !mainGives && (
+            <button type="button" className="primary" data-testid="decision-secondary" onClick={() => controller.pregame.openingHandFinish()}>
+              Done
+            </button>
+          )
         }
       >
         <div className="options">
@@ -356,9 +370,11 @@ function Pregame({ controller, state, board }: { controller: Controller; state: 
             Mulligan
           </button>
           {short > 0 && <span className="question-why">Pick {short} for the bottom</span>}
-          <button type="button" className="primary" data-testid="decision-confirm" disabled={short !== 0} onClick={() => controller.pregame.mulligan(false, bottom)}>
-            {owed ? `Keep, ${owed} to the bottom` : `Keep ${hand.length} cards`}
-          </button>
+          {!mainGives && (
+            <button type="button" className="primary" data-testid="decision-confirm" disabled={short !== 0} onClick={() => controller.pregame.mulligan(false, bottom)}>
+              {owed ? `Keep, ${owed} to the bottom` : `Keep ${hand.length} cards`}
+            </button>
+          )}
         </>
       }
     >

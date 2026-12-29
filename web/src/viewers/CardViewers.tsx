@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board, Card } from "../api/types";
 import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
+import { costsOf, paying } from "../game/costs";
 import { config, http } from "../logic/api";
 import { CardGrid } from "./CardGrid";
 import { front, mainboard, type Item } from "./model";
@@ -34,6 +35,11 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
   if (!request || !board) return null;
   const { zone, player } = request;
   const mine = player === board.you;
+  const graveyard = zone === "graveyard" ? (board.graveyards[player] ?? []).map((c) => asItem(c)).reverse() : [];
+  // what can pay the cost being announced is picked here
+  const action = controller.getState().action;
+  const offers = new Set(action ? costsOf(action).flatMap((cost) => cost.candidates.map((c) => c.id)) : []);
+  const payable = graveyard.filter((item) => offers.has(item.id));
   return (
     <div className="viewer-layer">
       <section
@@ -49,7 +55,13 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
             Close
           </button>
         </header>
-        {zone === "graveyard" && <CardGrid items={(board.graveyards[player] ?? []).map((c) => asItem(c)).reverse()} />}
+        {payable.length > 0 && (
+          <div className="paying">
+            <h3>Can pay the cost</h3>
+            <CardGrid items={payable} picked={paying(action!)} onToggle={(id) => void controller.tapCard(id)} plain />
+          </div>
+        )}
+        {zone === "graveyard" && <CardGrid items={graveyard.filter((item) => !offers.has(item.id))} />}
         {zone === "exile" && <CardGrid items={board.exile.filter((c) => (c.owner ?? c.controller) === player).map((c) => asItem(c))} />}
         {(zone === "sideboard" || zone === "decklist") &&
           (mine ? <OwnDeck controller={controller} zone={zone} player={player} /> : <p>Hidden</p>)}

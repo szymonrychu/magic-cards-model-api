@@ -1,6 +1,7 @@
 /** What the confirm button says, and why it cannot be pressed. */
 import type { Board, Question } from "../api/types";
-import type { Control, DecisionDraft, ViewModel } from "../logic/decisions";
+import { decisions, type Control, type DecisionDraft, type ViewModel } from "../logic/decisions";
+import { ordersAll } from "./kinds";
 
 /** The engine's words, left out where the title says them already. */
 export function promptLine(question: Question): string {
@@ -59,9 +60,22 @@ export function confirmWords(board: Board, question: Question, view: ViewModel, 
   if (view.kind === "scry" || view.kind === "surveil") {
     const split = view.controls[0] as Extract<Control, { type: "split" }>;
     const moved = split.cards.filter((c) => c.moved).length;
-    return `Keep ${split.cards.length - moved} on top, ${moved} to ${split.movedLabel}`;
+    return `Keep ${split.cards.length - moved} on top, ${moved} to ${split.movedLabel.replace(" of your library", "")}`;
   }
   return view.submit?.label ?? "Confirm";
+}
+
+/** Where the shown order is itself the answer: it, with the words for it. */
+export function orderAnswer(question: Question, draft: DecisionDraft) {
+  if (question.kind === "order_triggers") {
+    const order = decisions.shownTriggerOrder(question, draft);
+    return { order, answer: decisions.viewModel(question, { order }).submit!.answer, words: "Put on the stack" };
+  }
+  if (!ordersAll(question)) return null;
+  const offered = question.cards ?? [];
+  const drafted = (draft.card_ids as string[] | undefined) ?? [];
+  const order = drafted.length === offered.length ? drafted : offered;
+  return { order, answer: { card_ids: order } as Record<string, unknown>, words: "Confirm this order" };
 }
 
 /** Why the answer is not legal yet, or null. */

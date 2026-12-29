@@ -176,7 +176,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       }
       // nothing to draw while the pointer still rests on the source
       if (hit || x < A.l || x > A.r || y < A.t || y > A.b) {
-        const to = hit && visibleBox(hit.player ? (hit.element.closest(".panel") ?? hit.element) : hit.element, root);
+        const to = hit && visibleBox(hit.element, root);
         const plan = hit ? planArrow({ kind: "mine", from: A, to: to!, i: 0, n: 1, j: 0, m: 1, edge: hit.player }, ctx) : planFree(A, pointer, ctx);
         aimed = { id: "aim", kind: "mine", from: keyOf(aim.from), to: hit?.id ?? "", plan, big: false };
         snapped = hit?.element ?? null;

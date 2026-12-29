@@ -174,3 +174,9 @@ button.tile-hit {
 .grid-empty {
   color: #aab3c5;
 }
+
+.paying button {
+  border-radius: 8px;
+  outline: 3px dashed #ffd34d;
+  outline-offset: 1px;
+}

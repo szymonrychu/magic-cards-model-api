@@ -1,10 +1,12 @@
 // The main button: what it says and what it does. Pure, so that a key, a
 // finger and an agent all get the same thing.
 import type { Board, Question } from "../api/types";
-import { actions, type Action } from "../logic/actions";
+import type { Action } from "../logic/actions";
 import { control } from "../logic/control";
 import type { ViewModel } from "../logic/decisions";
 import { priority } from "../logic/priority";
+import { confirmWords, orderAnswer } from "../questions/words";
+import { paid, ready } from "./costs";
 import type { State } from "./store";
 
 export type MainRun = "stop" | "keep" | "opening" | "attack" | "block" | "decide" | "fire" | "advance" | "pass";
@@ -15,6 +17,8 @@ export interface MainAction {
   disabled: boolean;
   /** Changes whenever a press would do something else. */
   meaning: string;
+  /** For "decide", where it is not what the draft says by itself. */
+  answer?: Record<string, unknown>;
 }
 
 /** What passing priority on an empty stack leads to, on our own turn. */
@@ -42,7 +46,7 @@ const VERBS: Record<Action["kind"], string> = {
 
 export const actionVerb = (action: Action) => (action.kind === "special" ? (action.keyword ?? VERBS.special) : VERBS[action.kind]);
 
-function choose(board: Board, state: State, question: Question | null, view: ViewModel | null): [string, MainRun | null, boolean?] {
+function choose(board: Board, state: State, question: Question | null, view: ViewModel | null): [string, MainRun | null, boolean?, Record<string, unknown>?] {
   const you = board.you ?? "";
   if (board.winner || board.drawn) return ["Game over", null];
   const pregame = board.pregame;
@@ -58,16 +62,24 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
     const count = Object.keys(state.combatDraft).length;
     if (question.kind === "declare_attackers") return [count ? `Attack with ${count}` : "No attack", "attack"];
     if (question.kind === "declare_blockers") return [count ? `Block with ${count}` : "No block", "block"];
-    if (view?.submit) return [view.submit.label, "decide", !view.submit.enabled];
+    const order = orderAnswer(question, state.decisionDraft);
+    if (order) return [order.words, "decide", false, order.answer];
+    // a mulligan is not what a press should drift to: the button keeps
+    if (question.kind === "mulligan" && view?.secondary) return [view.secondary.label, "decide", false, view.secondary.answer];
+    if (view?.submit) {
+      const none = !(state.decisionDraft.card_ids as string[] | undefined)?.length && ["choose_cards", "choose_players"].includes(question.kind);
+      const words = none && view.secondary ? view.secondary.label : confirmWords(board, question, view, state.decisionDraft);
+      return [words, "decide", !view.submit.enabled];
+    }
     return [view?.title ?? "Choose", null];
   }
   const action = state.action;
   if (action) {
-    if (actions.readyToFire({ ...action, done: true })) {
+    if (ready({ ...action, done: true })) {
       return [`${actionVerb(action)} ${action.kind === "cast" ? action.card.name : ""}`.trim(), "fire"];
     }
     const open = action.slots.some((slot) => slot.targets.length < slot.minimum);
-    return [open ? "Choose a target" : `${actionVerb(action)}: choose`, null];
+    return [open ? "Choose a target" : paid(action) ? `${actionVerb(action)}: choose` : "Pay the cost", null];
   }
   if (state.ask) return ["Choose X", null];
   if (question) return ["Opponent decides", null];
@@ -86,12 +98,13 @@ export function mainAction(
   view: ViewModel | null,
 ): MainAction {
   const question = board.pending_decision ?? null;
-  const [label, run, disabled] = running ? (["Stop", "stop"] as const) : choose(board, state, question, view);
+  const [label, run, disabled, answer] = running ? (["Stop", "stop"] as const) : choose(board, state, question, view);
   const top = board.stack[0];
   return {
     label,
     run,
     disabled: run === null || !!disabled,
+    answer,
     meaning: [run, label, board.turn_number, board.step, top?.id, question?.generation, state.action?.cardId].join("|"),
   };
 }

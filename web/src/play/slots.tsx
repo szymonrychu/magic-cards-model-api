@@ -35,7 +35,7 @@ export type GameSlots = {
 };
 
 export const defaultSlots: GameSlots = {
-  questions: ({ controller }) => <QuestionHost controller={controller} />,
+  questions: ({ controller }) => <QuestionHost controller={controller} mainGives />,
   viewers: ({ controller, open, close }) => <CardViewers controller={controller} request={open} onClose={close} />,
   stack: (props) => (props.board.stack.length ? <StackPanel {...props} /> : null),
   arrows: ({ board, state }) => (

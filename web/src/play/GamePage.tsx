@@ -1,6 +1,6 @@
 // The game page: the controller wired to the board, with the hand's gestures,
 // the menu at a card, the cast strip, the keys and the slots others plug into.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
 import type { CardView, GameView } from "../cards/types";
 import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
@@ -17,6 +17,7 @@ import { CastStrip, picking, stripNeeded } from "./CastStrip";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
 import { questionMarks } from "../questions/marks";
+import { place } from "../questions/place";
 import type { ViewerRequest } from "../viewers/CardViewers";
 import { control } from "../logic/control";
 import { Sheets, type SheetName } from "./Sheets";
@@ -119,10 +120,11 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const action = stripNeeded(state.action) ? state.action : null;
   const question = controller.question();
   const pregame = board.pregame;
-  // while a question is ours its answer is the only green button
   const answering = pregame
     ? pregame.awaiting_mulligan.includes(me) || pregame.opening_hand_actor === me
     : !!question && control.decisionIsMine(board, question);
+  // a folded window comes back with the main button, before the game too
+  const back = asked?.main ?? (pregame && answering && state.folded ? { label: "Answer the question", onMain: () => controller.fold(false) } : null);
   const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
   // the zones that hold a card the next tap may choose
   const candidates = Object.keys(marks).filter((id) => marks[id] === "candidate");
@@ -172,8 +174,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         opened={[...(asked?.opened ?? []), ...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
-        mainButton={asked?.main ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 || (answering && !state.folded) }}
-        onMain={asked?.main?.onMain ?? (() => void controller.pressMain())}
+        mainButton={back ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}
+        onMain={back?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}
         onZone={(player, zone) => (zone === "graveyard" || zone === "exile") && setViewing({ zone, player })}
@@ -213,6 +215,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
               onOpen={(open) => setStripOpen({ id: action.cardId, open })}
               folded={folded}
               onFold={dock.rail ? undefined : (on) => setFoldedCast(on ? action.cardId : null)}
+              onView={(player) => setViewing({ zone: "graveyard", player })}
             />
           ) : (
             <section className="strip">
@@ -245,7 +248,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         </div>
       )}
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
-      <Toasts notices={state.notices} connection={state.connection} top={size ? emptyLayout(size).zones.oppLands!.y : 4} />
+      <Toasts notices={state.notices} connection={state.connection} />
     </div>
   );
 }
@@ -259,23 +262,40 @@ function Ghost({ card, x, y }: { card: Card; x: number; y: number }) {
   );
 }
 
-/** What was refused or done, for a few seconds. */
-function Toasts({ notices, connection, top }: { notices: { id: number; text: string }[]; connection: string; top: number }) {
+/** What was refused or done, one message for a few seconds, where it covers
+ * neither a card nor the stack. */
+function Toasts({ notices, connection }: { notices: { id: number; text: string }[]; connection: string }) {
   const [gone, setGone] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
   const last = notices.at(-1)?.id ?? 0;
   useEffect(() => {
     const timer = setTimeout(() => setGone(last), 4000);
     return () => clearTimeout(timer);
   }, [last]);
+  const broken = connection !== "ok" && connection !== "idle";
+  const text = broken ? connection : last > gone ? notices.at(-1)!.text : null;
+  useLayoutEffect(() => placeToast(list.current));
   return (
-    <ul className="toasts" data-testid="toast" style={{ top }}>
-      {connection !== "ok" && connection !== "idle" && <li data-testid="connection">{connection}</li>}
-      {notices
-        .filter((notice) => notice.id > gone)
-        .slice(-3)
-        .map((notice) => (
-          <li key={notice.id}>{notice.text}</li>
-        ))}
+    <ul className="toasts" data-testid="toast" ref={list}>
+      {text && <li data-testid={broken ? "connection" : undefined}>{text}</li>}
     </ul>
   );
+}
+
+function placeToast(element: HTMLUListElement | null) {
+  if (!element?.firstElementChild) return;
+  const boxes = (selector: string) =>
+    [...document.querySelectorAll(selector)].flatMap((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height ? [{ x: r.x, y: r.y, w: r.width, h: r.height }] : [];
+    });
+  const at = place(
+    { w: innerWidth, h: innerHeight },
+    { w: element.offsetWidth, h: element.offsetHeight },
+    boxes(".zone .card, .zone .card-back"),
+    boxes(".table > button"),
+    boxes("[data-testid=phase-strip]")[0],
+    boxes("[data-testid=stack-panel], .panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button], .question, .strip"),
+  );
+  Object.assign(element.style, { left: `${at.x}px`, top: `${at.y}px` });
 }

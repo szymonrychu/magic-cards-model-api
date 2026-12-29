@@ -18,8 +18,8 @@ export function endElement(root: HTMLElement, end: End, you: string, source: boo
     );
   }
   const side = end.player === you ? "my" : "opp";
-  // an arrow at a player lands on the border of their panel
-  return find("pile" in end ? `[data-testid="${side}-${end.pile}"]` : `.panel-${side}`);
+  // an arrow at a player ends at their life
+  return find(`[data-testid="${side}-${"pile" in end ? end.pile : "life"}"]`);
 }
 
 /** What a scrolled or half shown row leaves in sight, or a sliver at its edge. */

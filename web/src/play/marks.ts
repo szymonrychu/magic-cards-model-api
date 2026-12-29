@@ -2,6 +2,7 @@
 import type { Board } from "../api/types";
 import type { Mark } from "../cards/describe";
 import type { GameView } from "../cards/types";
+import { payers, paying } from "../game/costs";
 import type { State } from "../game/store";
 import { actions } from "../logic/actions";
 import { control } from "../logic/control";
@@ -17,12 +18,16 @@ export function marksOf(board: Board, state: State): Record<string, Mark> {
     for (const tapped of (state.preview?.tapped ?? []) as Array<{ card_id: string }>) marks[tapped.card_id] = "paying";
     light(action.pinned.map((p) => p.card_id), "paying");
     const slot = action.slots[actions.targetSlotIndex(action)];
-    if (slot && action.affordance) light(targeting.candidateIds(action.affordance, slot), "candidate");
+    // targets first, then what pays
+    const aiming = slot && action.affordance && (slot.count === null || slot.targets.length < slot.count);
+    if (aiming) light(targeting.candidateIds(action.affordance!, slot), "candidate");
+    if (!aiming || action.costFocus != null || action.slots.every((s) => s.targets.length >= s.minimum)) light(payers(action), "candidate");
     const costs = action.affordance?.object_costs;
     for (const offer of [costs?.crew, costs?.station]) light((offer?.candidates ?? []).map((c) => c.id), "candidate");
     light(action.slots.flatMap((s) => s.targets), "chosen");
     light([...action.crewing, ...action.convoke, ...action.improvise, ...(action.tapping ? [action.tapping] : [])], "chosen");
     light(action.freeTargets, "chosen");
+    light(paying(action), "chosen");
   }
   const pending = board.pending_decision;
   if (pending && control.decisionIsMine(board, pending)) {

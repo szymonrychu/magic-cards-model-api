@@ -278,9 +278,12 @@
   .question-layer.is-sheet {
     justify-content: flex-end;
   }
+  /* as tall as what it holds: the rows below stay in sight */
+  .question-layer.is-sheet {
+    align-items: flex-start;
+  }
   .question-sheet {
     width: min(100%, 40em);
-    height: 100%;
   }
   .question button:not(.card),
   .question input,
@@ -362,4 +365,11 @@
   .question-sheet {
     gap: 0.25em;
   }
+}
+
+.question.is-low {
+  padding: 0.3em;
+}
+.question.is-low footer {
+  justify-content: space-between;
 }

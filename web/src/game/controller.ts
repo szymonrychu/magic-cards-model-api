@@ -4,6 +4,7 @@
 // one, an answer about a changed announcement is dropped, the same request is
 // not sent twice, and a paused question is remembered. Nothing here passes on
 // its own: the server does that (task B4, `rules.ts`).
+import * as costs from "./costs";
 import { legalSplit } from "./damage";
 import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question, StackEntry } from "../api/types";
 import { actions, type Action, type BeginExtra } from "../logic/actions";
@@ -134,6 +135,9 @@ export function createController(options: ControllerOptions) {
       set({ board: read, order: keepOrder(state().order, read) });
       settle(ticket.seq);
       onQuestion();
+      // what could pay may have left
+      const action = state().action;
+      if (action && costs.costsOf(action).length) void readAffordance();
       return true;
     },
     unchanged(ticket: Ticket) {
@@ -313,6 +317,8 @@ export function createController(options: ControllerOptions) {
     // while a question takes cards, a tap picks an offered one and does nothing else
     const asking = question();
     if (!state().action && mine(asking) && PICKING.includes(asking.kind)) return void pickForQuestion(id);
+    const announced = state().action;
+    if (announced && costs.takes(announced, id)) return change(costs.toggle(announced, id));
     const b = board();
     const found = findCard(id);
     if (!b || !found) return;
@@ -482,7 +488,7 @@ export function createController(options: ControllerOptions) {
 
   function beginCast(card: Card, extra: BeginExtra) {
     begin("cast", card, extra);
-    if (!actions.needsChoices(card, null, extra.spellFace)) return previewAndMaybeFire();
+    if (!actions.needsChoices(card, null, extra.spellFace) && !costs.printsCost(card, null)) return previewAndMaybeFire();
     return readAffordance();
   }
 
@@ -509,7 +515,7 @@ export function createController(options: ControllerOptions) {
     const own = card.abilities![index];
     const nothingToAsk =
       (colors.length <= 1 || chosen !== undefined) && !(own.targeting as { targets_anything?: boolean })?.targets_anything && !own.needs_x;
-    if (!actions.needsChoices(card, index) || nothingToAsk) return previewAndMaybeFire();
+    if ((!actions.needsChoices(card, index) || nothingToAsk) && !costs.printsCost(card, index)) return previewAndMaybeFire();
     return readAffordance();
   }
 
@@ -530,12 +536,13 @@ export function createController(options: ControllerOptions) {
     if (!now || now.cardId !== action.cardId || JSON.stringify(actions.affordanceQuery(now)) !== JSON.stringify(asked)) {
       return;
     }
-    set({ action: actions.withAffordance(now, affordance) });
+    set({ action: costs.prune(actions.withAffordance(now, affordance)) });
     await previewAndMaybeFire();
   }
 
   function bodyOf(action: Action, b: Board) {
-    return actions.bodyFor(action, you(), mana.untappedSources(b, control.actionPlayer(b, action.card)));
+    const body = actions.bodyFor(action, you(), mana.untappedSources(b, control.actionPlayer(b, action.card)));
+    return costs.withCosts(body, action);
   }
 
   /** The current action, if it still asks what `body` asked. `b` is the board
@@ -552,7 +559,7 @@ export function createController(options: ControllerOptions) {
   async function previewAndMaybeFire() {
     const action = state().action;
     if (!action) return;
-    if (!actions.readyToFire(action)) return set({ preview: null });
+    if (!costs.ready(action)) return set({ preview: null });
     const b = state().board!;
     const body = bodyOf(action, b);
     const probe = await send<Outcome>("POST", gamePath(actions.endpointFor(action)), { ...body, dry_run: true });
@@ -561,14 +568,15 @@ export function createController(options: ControllerOptions) {
     const preview = { tapped: probe.tapped || [] };
     if (probe.allowed === false) return set({ action: { ...now, error: probe.reason ?? null }, preview });
     set({ preview });
-    if (now.kind !== "special" && actions.needsExplicitFire(now, finger())) return;
+    // what is given up is confirmed, never sent by the last tap
+    if (now.kind !== "special" && (actions.needsExplicitFire(now, finger()) || costs.costsOf(now).length)) return;
     await fire();
   }
 
   /** The Cast (or Done) button. */
   async function fire() {
     const action = state().action;
-    if (!action || !actions.readyToFire(action)) return;
+    if (!action || !costs.ready(action)) return;
     const b = state().board!;
     const body = bodyOf(action, b);
     const number = castNumber;
@@ -620,6 +628,8 @@ export function createController(options: ControllerOptions) {
     focusSlot: (slot: number) =>
       withAction((a) => set({ action: { ...a, focusSlot: a.focusSlot === slot ? null : slot } })),
     setShare: (id: string, n: number) => withAction((a) => set({ action: actions.setShare(a, id, n) })),
+    payInstead: (group: number) => withAction((a) => change(costs.payInstead(a, group))),
+    focusCost: (i: number) => withAction((a) => set({ action: { ...a, costFocus: a.costFocus === i ? null : i } })),
     holdPriority: (hold: boolean) => withAction((a) => set({ action: { ...a, holdPriority: hold } })),
     done: () => withAction((a) => (set({ action: actions.markDone(a) }), fire())),
     /** Another half or face of the card being cast. */
@@ -884,7 +894,7 @@ export function createController(options: ControllerOptions) {
       case "block":
         return block();
       case "decide":
-        return decide();
+        return decide(button.answer);
       case "fire":
         return cast.done();
       case "advance":

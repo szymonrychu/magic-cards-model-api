@@ -7,4 +7,5 @@ export const targeting = raw as unknown as {
   fill(slots: Slot[], slotIndex: number, id: string): Slot[];
   activeSlotIndex(slots: Slot[]): number;
   candidateIds(affordance: Affordance | null, slot: Slot): string[];
+  divisionTotal(division: NonNullable<Affordance["division"]>, xValue: number | null): number | null;
 };

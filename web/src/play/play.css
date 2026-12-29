@@ -327,8 +327,9 @@
   position: fixed;
   z-index: 25;
   top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 4px;
+  width: max-content;
+  max-width: min(22em, 90vw);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -337,7 +338,6 @@
   pointer-events: none;
 }
 .toasts li {
-  margin-bottom: 2px;
   padding: 3px 10px;
   border-radius: 1em;
   background: rgba(0, 0, 0, 0.8);
@@ -389,4 +389,10 @@
   .dock:not(.dock-rail) .strip-title {
     flex-basis: 100%;
   }
+}
+
+.strip-cost-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

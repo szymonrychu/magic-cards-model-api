@@ -30,6 +30,7 @@ export interface Where {
 const KEYS: Record<string, KeyCommand> = {
   "1": "main",
   Space: "main",
+  Enter: "main",
   F2: "main",
   "2": "passSomething",
   F4: "passSomething",
@@ -56,8 +57,8 @@ export function command(press: KeyPress, where: Where): KeyCommand | null {
   // Shift keeps priority, so a digit is read by its key and not by its sign
   const digit = /^Digit([1-8])$/.exec(press.code)?.[1];
   const name = press.code === "Space" ? "Space" : (digit ?? press.key);
-  // Space on a button presses that button, once
-  if (name === "Space" && where.onButton) return null;
+  // Space or Enter on a button presses that button, once
+  if ((name === "Space" || name === "Enter") && where.onButton) return null;
   return KEYS[name] ?? null;
 }
 
@@ -69,7 +70,7 @@ export function isTextField(target: EventTarget | null): boolean {
 }
 
 export const HELP: [string, string][] = [
-  ["1, Space, F2", "the main button"],
+  ["1, Space, Enter, F2", "the main button"],
   ["2, F4", "pass until something happens this turn"],
   ["3 / 4", "yes / no"],
   ["5, F3", "cancel all yields and runs"],

@@ -251,8 +251,10 @@ function crooked(g: Curve): boolean {
 /** Choose where to land: inside the target (or on its border), the head clear of
  * names and numbers, fanned beside its siblings, and nothing over life or counts. */
 export function planArrow(q: Request, table: Table): Plan {
-  const { W, H, keep, never, taken, phone } = table;
+  const { W, H, never, taken, phone } = table;
   const { from: A, to: B, kind, i, n } = q;
+  // what is aimed at may be written on: its own box is no obstacle to the tip
+  const keep = q.edge ? table.keep.filter((b) => b.r <= B.l || b.l >= B.r || b.b <= B.t || b.t >= B.b) : table.keep;
   const small = Math.min(B.w, B.h);
   const base = clamp(small * 0.27, phone ? 10.5 : 12, Math.max(phone ? 13.5 : 15, Math.min(W, H) * 0.024));
   const centre: Point = [B.l + B.w / 2, B.t + B.h / 2];

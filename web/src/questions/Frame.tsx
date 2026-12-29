@@ -18,6 +18,9 @@ export interface FrameProps {
   keep?: string[];
   /** A sheet with no cards in it, which a narrow column can hold. */
   narrow?: boolean;
+  /** A low strip with no heading: above our numbers on an upright phone, so
+   * that every card stays in sight. */
+  low?: boolean;
   /** The bar goes beside this card when it can. */
   beside?: string | null;
   children?: ReactNode;
@@ -34,7 +37,7 @@ const BUTTONS = ["pass-until", "more", "undo", "keep-priority", "menu", "log-but
 
 /** Keeps the bar, or the room of a sheet, right after every render: the board
  * or the question's own words may have moved. */
-function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string | null | undefined) {
+function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], beside: string | null | undefined) {
   const ref = useRef<HTMLElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; width?: number; height?: number } | null>(null);
   const measure = useCallback(() => {
@@ -48,6 +51,14 @@ function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string 
     const inset = (side: string) => parseFloat(pad.getPropertyValue(`padding-${side}`)) || 0;
     const safe = { x: inset("left"), y: inset("top"), w: view.w - inset("left") - inset("right"), h: view.h - inset("top") - inset("bottom") };
     const within = (b: Box): Box => ({ ...b, x: b.x - safe.x, y: b.y - safe.y });
+    const ours = boxes(".panel-my")[0];
+    if (low && ours && view.w < 500 && view.h > view.w) {
+      const width = Math.round(safe.w - 8);
+      element.style.width = `${width}px`;
+      const above = { left: Math.round(safe.x + 4), top: Math.round(ours.y - element.offsetHeight - 4), width };
+      setAt((now) => (JSON.stringify(now) === JSON.stringify(above) ? now : above));
+      return;
+    }
     const column = rail(view, boxes("[data-testid=my-lands]")[0], boxes(BUTTONS));
     const stacked = boxes("[data-testid=stack-panel]").length > 0;
     let next: NonNullable<typeof at> | null = null;
@@ -101,7 +112,7 @@ function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string 
       };
     }
     setAt((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
-  }, [bar, narrow, keep, beside]);
+  }, [bar, narrow, low, keep, beside]);
   useLayoutEffect(measure);
   useEffect(() => {
     addEventListener("resize", measure);
@@ -117,9 +128,14 @@ function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string 
   return { ref, at };
 }
 
-export function Frame({ mode, title, text, named, narrow, prompt, folded, onFold, keep = [], beside, children, footer }: FrameProps) {
+export function Frame({ mode, title, text, named, narrow, low, prompt, folded, onFold, keep = [], beside, children, footer }: FrameProps) {
   const bar = mode === "bar" || folded;
-  const { ref, at } = usePlace(bar, !!narrow, keep, beside);
+  const { ref, at } = usePlace(bar, !!narrow, !!low, keep, beside);
+  const showBoard = (
+    <button type="button" data-testid="decision-fold" onClick={() => onFold(true)}>
+      Show board
+    </button>
+  );
   // a bar placed in the side column keeps its width
   const style = bar ? (at ? { left: at.left, top: at.top, width: at.width } : { visibility: "hidden" as const }) : undefined;
   useEffect(() => {
@@ -142,7 +158,7 @@ export function Frame({ mode, title, text, named, narrow, prompt, folded, onFold
       <div className="safe-insets" aria-hidden="true" />
       <section
         ref={ref}
-        className={`question question-${mode}`}
+        className={`question question-${mode}${low ? " is-low" : ""}`}
         style={style}
         role="dialog"
         aria-label={title}
@@ -150,20 +166,23 @@ export function Frame({ mode, title, text, named, narrow, prompt, folded, onFold
         data-testid="decision-window"
         onKeyDown={(e) => e.key === "Escape" && onFold(true)}
       >
-        <header>
-          <h2>{title}</h2>
-          <button type="button" data-testid="decision-fold" onClick={() => onFold(true)}>
-            Show board
-          </button>
-        </header>
-        {text && (
+        {!low && (
+          <header>
+            <h2>{title}</h2>
+            {showBoard}
+          </header>
+        )}
+        {!low && text && (
           <p className={`question-text${named ? " is-named" : ""}`} tabIndex={0}>
             {text}
           </p>
         )}
-        {prompt && <p className="question-prompt">{prompt}</p>}
+        {!low && prompt && <p className="question-prompt">{prompt}</p>}
         {children && <div className="question-body">{children}</div>}
-        <footer>{footer}</footer>
+        <footer>
+          {footer}
+          {low && showBoard}
+        </footer>
       </section>
     </div>
   );

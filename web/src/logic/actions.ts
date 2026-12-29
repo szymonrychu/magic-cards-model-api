@@ -41,6 +41,11 @@ export type Action = {
   holdPriority: boolean | null;
   done: boolean;
   picking: boolean | null;
+  /** Ids chosen for each mandatory cost, in the affordance's order. */
+  costs?: string[][];
+  /** Cost groups paid with their "or pay" instead. */
+  orPay?: number[];
+  costFocus?: number | null;
 };
 export type BeginExtra = Partial<Pick<Action, "abilityIndex" | "keyword" | "fromZone" | "spellFace">> & {
   altName?: string;

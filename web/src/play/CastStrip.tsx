@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Affordance, Board } from "../api/types";
 import type { Controller } from "../game/controller";
+import { chosen, costsOf, groups, paid, printsCost } from "../game/costs";
 import { actionVerb } from "../game/main";
 import type { State } from "../game/store";
 import { actions, type Action } from "../logic/actions";
@@ -19,6 +20,8 @@ export function stripNeeded(action: Action | null): action is Action {
   return (
     actions.needsChoices(action.card, action.abilityIndex, action.spellFace) ||
     action.pinned.length > 0 ||
+    costsOf(action).length > 0 ||
+    (printsCost(action.card, action.abilityIndex) && !action.affordance) ||
     !!action.error
   );
 }
@@ -57,7 +60,12 @@ function Step({ name, label, children }: { name: string; label: string; children
 }
 
 function XStep({ controller, action, rows }: { controller: Controller; action: Action; rows: unknown[] }) {
-  const range = actions.xRange(action, rows);
+  const offered = actions.xRange(action, rows);
+  // "-X" takes no more loyalty than there is
+  const loyalty = action.abilityIndex === null ? null : action.card.abilities?.[action.abilityIndex]?.loyalty;
+  const most = loyalty && loyalty.amount == null ? Number(action.card.counters?.loyalty ?? 0) : null;
+  const range: [number, number | null] | null =
+    most === null ? offered : [Math.min(offered?.[0] ?? 0, most), Math.min(offered?.[1] ?? most, most)];
   const low = range?.[0] ?? 0;
   const [draft, setDraft] = useState(String(action.xValue ?? low));
   const set = () => controller.cast.setX(actions.clampX(Number(draft) || 0, range));
@@ -99,6 +107,65 @@ function ObjectStep({ name, label, ids, chosen, names, toggle }: { name: string;
   );
 }
 
+/** How much is divided now: X and the source's power follow the announcement.
+ * Null where only the server can tell. */
+export function divided(action: Action): number | null {
+  const division = action.affordance?.division;
+  if (!division) return null;
+  if (division.amount == null && division.amount_from === "source_power") return Number(action.card.power ?? 0);
+  return targeting.divisionTotal(division, action.xValue);
+}
+
+function CostSteps({ controller, board, action, names, short, onView }: { controller: Controller; board: Board; action: Action; names(id: string): string; short: boolean; onView?(player: string): void }) {
+  const costs = costsOf(action);
+  const me = board.you ?? "";
+  const buried = new Set((board.graveyards[me] ?? []).map((c) => c.id!));
+  const reachable = (id: string) => onBoard(board, id) || (board.hands[me] ?? []).some((c) => c.id === id);
+  return (
+    <>
+      {groups(action).map(({ group, entries, orPay }) => (
+        <div key={group} className="strip-cost-group">
+          {entries.map((i, at) => {
+            const cost = costs[i];
+            const picked = chosen(action, i);
+            const offered = cost.candidates.map((c) => c.id).filter((id) => !picked.includes(id) && !buried.has(id) && (!short || !reachable(id)));
+            const count =
+              cost.minimum === cost.maximum ? `${picked.length} of ${cost.maximum}` : `${picked.length}, ${cost.minimum} to ${cost.maximum}`;
+            const words = cost.description.charAt(0).toUpperCase() + cost.description.slice(1);
+            return (
+              <div key={i} className={`strip-step${action.costFocus === i ? " is-active" : ""}`} data-step="cost" data-kind={cost.kind} role="group" aria-label={cost.description}>
+                <button type="button" className="strip-label" aria-pressed={action.costFocus === i} onClick={() => controller.cast.focusCost(i)}>
+                  {at ? "or " : ""}
+                  {words} ({count})
+                </button>
+                {picked.map((id) => (
+                  <Chip key={id} id={id} on onClick={() => controller.tapCard(id)}>
+                    {names(id)} x
+                  </Chip>
+                ))}
+                {cost.candidates.some((c) => buried.has(c.id)) && <Chip onClick={() => onView?.(me)}>Open graveyard</Chip>}
+                {offered.map((id) => (
+                  <Chip key={id} id={id} onClick={() => controller.tapCard(id)}>
+                    {names(id)}
+                  </Chip>
+                ))}
+                {!cost.candidates.length && <span className="strip-note">nothing can pay it</span>}
+              </div>
+            );
+          })}
+          {orPay && (
+            <div className="strip-step" data-step="or-pay">
+              <Chip on={action.orPay?.includes(group)} onClick={() => controller.cast.payInstead(group)}>
+                or pay {orPay}
+              </Chip>
+            </div>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export interface CastStripProps {
   controller: Controller;
   board: Board;
@@ -112,6 +179,8 @@ export interface CastStripProps {
   folded?: boolean;
   /** Absent where the strip covers nothing. */
   onFold?(folded: boolean): void;
+  /** Opens a graveyard, where a cost may be paid from. */
+  onView?(player: string): void;
 }
 
 /** Whether the next thing to do is to pick on the board. */
@@ -119,18 +188,18 @@ export function picking(action: Action): boolean {
   if (action.kind === "crew" || action.kind === "station") return true;
   if (actions.needsX(action) && action.xValue === null) return false;
   if (!actions.modesReady(action)) return false;
-  return action.slots.length > 0;
+  return action.slots.length > 0 || !paid(action);
 }
 
-export function CastStrip({ controller, board, state, compact, open, onOpen, folded, onFold }: CastStripProps) {
+export function CastStrip({ controller, board, state, compact, open, onOpen, folded, onFold, onView }: CastStripProps) {
   const action = state.action;
   // a division starts even, and again when its targets change
-  const divided = action?.affordance?.division ? action.slots.flatMap((s) => s.targets) : [];
-  const amount = action?.affordance?.division?.amount ?? 0;
-  const split = `${amount}:${divided.join(" ")}`;
+  const shared = action?.affordance?.division ? action.slots.flatMap((s) => s.targets) : [];
+  const amount = action ? divided(action) : null;
+  const split = `${amount}:${shared.join(" ")}`;
   useEffect(() => {
-    divided.forEach((id, i) => {
-      const share = Math.floor(amount / divided.length) + (i < amount % divided.length ? 1 : 0);
+    shared.forEach((id, i) => {
+      const share = Math.floor((amount ?? 0) / shared.length) + (i < (amount ?? 0) % shared.length ? 1 : 0);
       void controller.cast.setShare(id, Math.max(1, share));
     });
     // only when the split itself changes, so that the player's own numbers stay
@@ -154,9 +223,6 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   const division = affordance?.division;
   const targets = action.slots.flatMap((s) => s.targets);
   const active = actions.targetSlotIndex(action);
-  const ready = actions.readyToFire({ ...action, done: true });
-  const openSlot = !action.done && action.slots.some((s) => s.count === null || s.targets.length < s.count);
-  const confirm = ready && (actions.needsExplicitFire(action, matchMedia("(pointer: coarse)").matches) || !!action.error || openSlot);
   const tapped = state.preview?.tapped as Array<{ card_id: string; name?: string }> | undefined;
   const short = compact && !open;
   // a mana ability is not kept priority over: it uses no stack
@@ -185,11 +251,6 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
           {compact && (
             <button type="button" className="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
               {open ? "Board" : "More"}
-            </button>
-          )}
-          {confirm && (
-            <button type="button" className="primary" data-testid="strip-confirm" onClick={() => cast.done()}>
-              {openSlot && action.kind !== "cast" ? "Done" : actionVerb(action)}
             </button>
           )}
           {onFold && (
@@ -293,7 +354,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
           <span className="strip-note">The targets cannot be read: tap them on the board. {action.freeTargets.map(names).join(", ")}</span>
         )}
         {division && targets.length > 0 && (
-          <Step name="division" label={`Divide ${division.amount} ${division.what}`}>
+          <Step name="division" label={amount === null ? `Divide ${division.what}` : `Divide ${amount} ${division.what}`}>
             {targets.map((id) => (
               <span key={id} className="stepper">
                 {names(id)}
@@ -304,6 +365,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             ))}
           </Step>
         )}
+        <CostSteps controller={controller} board={board} action={action} names={names} short={short} onView={onView} />
         {!short && additional.length > 0 && (
           <Step name="additional" label="Additional cost, optional">
             {additional.map((option) => {

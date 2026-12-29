@@ -18,14 +18,17 @@ function place(root: HTMLElement, stack: DOMRect, targets: string[]) {
   const probe = root.querySelector(":scope > .safe-probe");
   const edge = probe ? getComputedStyle(probe) : null;
   const inset = (side: "paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft") => (edge ? parseFloat(edge[side]) || 0 : 0);
-  const [minX, minY] = [inset("paddingLeft") + 4, inset("paddingTop") + 4];
+  // on a phone the card starts below the opponent's counts, which stay in sight
+  const phone = Math.min(innerWidth, innerHeight) < 500 && innerHeight > innerWidth;
+  const counts = phone ? rects("[data-testid^=opp-][data-zone]") : [];
+  const [minX, minY] = [inset("paddingLeft") + 4, Math.max(inset("paddingTop"), ...counts.map((r) => r.bottom)) + 4];
   const [W, H] = [innerWidth - inset("paddingRight") - 4, innerHeight - inset("paddingBottom") - 4];
   const most = Math.min(Math.max(stack.width * 1.4, 160), innerWidth * 0.5, 420, (innerHeight * 0.55) / ASPECT);
   const over = (l: number, t: number, w: number, r: DOMRect) => l < r.right && l + w > r.left && t < r.bottom && t + w * ASPECT > r.top;
   // left of the stack, or right of it when the stack lies on the left
   const sides = (w: number) => [stack.left - 6 - w, stack.right + 6].filter((x) => x >= minX && x + w <= W);
   let best = null as { score: number; w: number; x: number; y: number } | null;
-  for (let w = Math.floor(most); w >= Math.min(most, 90); w -= 6) {
+  for (let w = Math.floor(most); w >= Math.min(most, 72); w -= 6) {
     for (const x of sides(w)) {
       for (let y = minY; y + w * ASPECT <= H; y += 6) {
         if (hard.some((r) => over(x, y, w, r))) continue;
