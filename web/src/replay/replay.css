@@ -1,0 +1,340 @@
+/* The replay around the board. Insets come through variables a check can set. */
+.replay-page {
+  display: flex;
+  --top: var(--safe-top, env(safe-area-inset-top));
+  --right: var(--safe-right, env(safe-area-inset-right));
+  --bottom: var(--safe-bottom, env(safe-area-inset-bottom));
+  --left: var(--safe-left, env(safe-area-inset-left));
+  background: #161c19;
+}
+.replay-page.is-bottom {
+  flex-direction: column;
+}
+.replay-page.is-message {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+}
+.replay-board {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.replay-board > .board,
+.replay-text {
+  position: absolute;
+  inset: 0;
+}
+/* the dock and the side panel take those insets themselves */
+.replay-page.is-bottom .board > .safe-probe {
+  padding-bottom: 0 !important;
+}
+.replay-page.is-side .board > .safe-probe {
+  padding-right: 0 !important;
+}
+.replay-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.replay-dock,
+.replay-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  background: #10141a;
+  font-size: 14px;
+}
+.replay-dock {
+  padding: 2px max(6px, var(--right)) max(4px, var(--bottom)) max(6px, var(--left));
+}
+.replay-side {
+  width: clamp(280px, 22%, 520px);
+  padding: max(6px, var(--top)) max(6px, var(--right)) max(6px, var(--bottom)) 6px;
+  font-size: clamp(14px, 0.7vw, 22px);
+}
+.control-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.replay-page .replay-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 4px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+  text-decoration: none;
+}
+.replay-page .replay-button.play {
+  flex: 1.4;
+  background: #2f9c56;
+  border-color: #8ef0ac;
+  font-weight: 700;
+}
+.replay-page .replay-button:disabled {
+  opacity: 0.4;
+}
+.replay-side .replay-button.lobby {
+  flex: none;
+  padding: 2px 10px;
+}
+.result {
+  flex: 1;
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.position {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* two lines, always as high, so that nothing moves while stepping */
+.caption {
+  display: -webkit-box;
+  flex: none;
+  height: 2.4em;
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.2;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.timeline {
+  flex: 1;
+  min-width: 0;
+}
+.replay-side .timeline {
+  flex: none;
+}
+.timeline input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  font-size: 16px;
+}
+.timeline-marks {
+  position: relative;
+  height: 16px;
+  margin: 0 8px;
+  font-size: 10px;
+  line-height: 16px;
+}
+.turn-mark {
+  position: absolute;
+  top: 0;
+  height: 16px;
+  padding-left: 2px;
+  border-left: 1px solid #889;
+  color: #aab;
+}
+.turn-mark.is-plain {
+  top: 9px;
+  height: 7px;
+}
+.replay-page .moment-mark {
+  position: absolute;
+  top: 1px;
+  width: 13px;
+  height: 13px;
+  margin-left: -7px;
+  padding: 0;
+  border: 1px solid #000;
+  border-radius: 2px;
+  background: #ffd34d;
+  transform: rotate(45deg);
+}
+/* a finger hits more than the diamond */
+.replay-page .moment-mark::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.board .slot[data-slot="controls"] {
+  overflow: hidden;
+}
+.rail-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  font-size: 13px;
+}
+.rail-controls .control-row {
+  flex: 1;
+  min-height: 0;
+  gap: 3px;
+}
+.replay-page .rail-controls .replay-button {
+  height: 100%;
+  min-height: 0;
+}
+.rail-controls .position {
+  font-size: 11px;
+}
+.rail-controls .timeline input {
+  height: 26px;
+}
+
+.events {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.events ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.events h2,
+.text-board h2,
+.replay-sheet h2 {
+  margin: 6px 0 2px;
+  font-size: 1.05em;
+}
+.replay-page .event {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 3px;
+  padding: 4px 8px;
+  border: 1px solid #333;
+  border-left: 3px solid #888;
+  border-radius: 6px;
+  background: #1b2029;
+  color: #eee;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.replay-page .event.mine {
+  border-left-color: #4f8fc0;
+}
+.replay-page .event.theirs {
+  border-left-color: #c06a4f;
+}
+.replay-page .event.moment {
+  border-left-color: #ffd34d;
+}
+.replay-page .event[aria-current="step"] {
+  border-color: #8ef0ac;
+  background: #23362b;
+}
+.text-note {
+  flex: none;
+  margin: 2px 0;
+  color: #ffd34d;
+}
+
+.replay-text {
+  box-sizing: border-box;
+  padding: max(8px, var(--top)) max(8px, var(--right)) 8px max(8px, var(--left));
+  display: flex;
+  gap: 8px;
+}
+.text-board {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  font-size: 14px;
+}
+.text-board p {
+  margin: 2px 0;
+}
+.replay-text.has-rail {
+  padding-bottom: max(6px, var(--bottom));
+}
+.replay-text .rail-controls {
+  flex: none;
+  width: 150px;
+  align-self: flex-end;
+  height: 150px;
+}
+
+.replay-sheet {
+  position: fixed;
+  z-index: 31;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 70dvh;
+  padding: 8px max(8px, var(--right)) max(8px, var(--bottom)) max(8px, var(--left));
+  border-top: 1px solid #888;
+  border-radius: 12px 12px 0 0;
+  background: #141820;
+  font-size: 14px;
+}
+.replay-page.is-rail .replay-sheet {
+  top: 0;
+  left: auto;
+  width: min(440px, 75%);
+  height: auto;
+  padding-top: max(8px, var(--top));
+  border-radius: 12px 0 0 12px;
+}
+.replay-page .sheet-close {
+  flex: none;
+  align-self: flex-end;
+  min-width: 80px;
+  min-height: 44px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+}
+.zone-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.zone-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.replay-page .zone-card {
+  position: relative;
+  width: 90px;
+  height: 126px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.zone-card .card {
+  top: 0;
+  left: 0;
+}
+.replay-page .backdrop.over-sheet {
+  z-index: 31;
+}
