@@ -74,6 +74,15 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
         "there is no agent seat whose reasoning could be required."
     ),
     ("POST", "/api/decks/validate"): "reads a decklist and answers; mutates nothing.",
+    ("POST", "/api/matches"): (
+        "a best of three of the human player: the login or the human's seat uid only. "
+        "An AI seat is refused, so there is no agent to hold to a reason."
+    ),
+    ("PUT", "/api/matches/{match_id}/sideboarding"): "see `POST /api/matches`.",
+    ("PUT", "/api/matches/{match_id}/play-or-draw"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/next"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/leave"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/rematch"): "see `POST /api/matches`.",
     ("POST", "/api/lobby/games"): "the lobby boots a game. Same reason as `POST /api/games`.",
     ("DELETE", "/api/lobby/games/{game_id}"): (
         "the lobby ends a game. Same reason as `DELETE /api/games/{game_id}`."

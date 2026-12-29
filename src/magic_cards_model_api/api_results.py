@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
-from . import oidc, results
+from . import matches, oidc, results
 from .play_records import GameResult, SeatDeck
 from .store import store
 
@@ -21,6 +21,13 @@ class ResultDeck(BaseModel):
     deck: str | None
     """The list's fingerprint, what the deck filters take."""
     name: str | None
+
+
+class PastMatch(BaseModel):
+    best_of: int
+    status: Literal["running", "finished", "abandoned"]
+    wins: int
+    losses: int
 
 
 class PastGame(BaseModel):
@@ -38,6 +45,9 @@ class PastGame(BaseModel):
     on_the_play: bool | None
     match_id: str | None
     game_number: int | None
+    match: PastMatch | None
+    """The match as a whole, so that one still running does not read as won or lost;
+    `None` for a single game."""
 
 
 class PastGamesResponse(BaseModel):
@@ -82,8 +92,15 @@ class Average(BaseModel):
     average: float | None
 
 
+class MatchTally(BaseModel):
+    matches: int
+    wins: int
+
+
 class StatisticsResponse(BaseModel):
     overall: Overall
+    matches: MatchTally
+    """Matches that were won or lost; one that was left counts nowhere."""
     over_time: list[Bucket]
     by_deck: list[DeckTally]
     by_opponent_deck: list[DeckTally]
@@ -140,8 +157,10 @@ def past_games(
     found = results.select(rows, deck=deck, opponent_deck=opponent_deck, days=days)
     if outcome is not None:
         found = [r for r in found if results.outcome(r) == outcome]
+    page = found[offset : offset + limit]
+    standings = {m: matches.standing(m) for m in {r.match_id for r in page} if m}
     return {
-        "results": [_past_game(r) for r in found[offset : offset + limit]],
+        "results": [{**_past_game(r), "match": standings.get(r.match_id)} for r in page],
         "total": len(found),
         "decks": _options([r.deck for r in rows]),
         "opponent_decks": _options([r.opponent_deck for r in rows]),
@@ -155,6 +174,10 @@ def statistics(
     opponent_deck: str | None = None,
     days: int | None = Days,
 ) -> dict[str, Any]:
-    rows = store.list_game_results(oidc.require_sub(request))
+    sub = oidc.require_sub(request)
+    rows = store.list_game_results(sub)
     found = results.select(rows, deck=deck, opponent_deck=opponent_deck, days=days)
-    return results.statistics(found, days)
+    return {
+        **results.statistics(found, days),
+        "matches": matches.tally(sub, deck=deck, opponent_deck=opponent_deck, days=days),
+    }

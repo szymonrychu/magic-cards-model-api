@@ -16,7 +16,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from magic_cards_model.machines import Step  # noqa: E402
 
-from magic_cards_model_api import ai_seat, lobby  # noqa: E402
+from magic_cards_model_api import ai_seat, decks_api, lobby  # noqa: E402
 from magic_cards_model_api.main import app  # noqa: E402
 from magic_cards_model_api.store import store  # noqa: E402
 
@@ -349,6 +349,13 @@ def _no_real_claude_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         ai_seat, "command_for", lambda prompt, agent: ["python3", "-c", "print('DONE')"]
     )
+
+
+@pytest.fixture(autouse=True)
+def _lobby_games_start_in_seat_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lobby draws the first player; tests script their games by seat order.
+    `test_matches.py` turns the draw back on."""
+    monkeypatch.setattr(decks_api, "RANDOM_FIRST_PLAYER", False)
 
 
 @pytest.fixture

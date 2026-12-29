@@ -638,6 +638,64 @@ export type ManualManaStepView = {
   "name": string;
 };
 
+export type MatchGameView = {
+  "game_id": string;
+  "game_number": number;
+  "outcome": "won" | "lost" | "drawn" | "abandoned" | null;
+  "turns": number | null;
+};
+
+export type MatchSummary = {
+  "ai": boolean;
+  "best_of": number;
+  "created_at": string;
+  "deck": ResultDeck;
+  "draws": number;
+  "finished_at": string | null;
+  "games": Array<MatchGameView>;
+  "losses": number;
+  "match_id": string;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "player": string;
+  "status": "playing" | "between" | "won" | "lost" | "abandoned";
+  "wins": number;
+};
+
+export type MatchTally = {
+  "matches": number;
+  "wins": number;
+};
+
+export type MatchView = {
+  "advisor_uid": string | null;
+  "ai": boolean;
+  "best_of": number;
+  "chooser": string | null;
+  "created_at": string;
+  "deck": ResultDeck;
+  "decklist": string | null;
+  "draws": number;
+  "finished_at": string | null;
+  "game_id": string | null;
+  "games": Array<MatchGameView>;
+  "losses": number;
+  "match_id": string;
+  "next_game_number": number | null;
+  "on_the_play": boolean | null;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "opponent_on_the_play": boolean | null;
+  "player": string;
+  "seat_uid": string | null;
+  "status": "playing" | "between" | "won" | "lost" | "abandoned";
+  "wins": number;
+};
+
+export type MatchesResponse = {
+  "matches": Array<MatchSummary>;
+};
+
 export type Matchup = {
   "deck": string | null;
   "games": number;
@@ -761,6 +819,7 @@ export type PastGame = {
   "finished_at": string;
   "game_id": string;
   "game_number": number | null;
+  "match": PastMatch | null;
   "match_id": string | null;
   "minutes": number | null;
   "on_the_play": boolean | null;
@@ -776,6 +835,13 @@ export type PastGamesResponse = {
   "opponent_decks": Array<ResultDeck>;
   "results": Array<PastGame>;
   "total": number;
+};
+
+export type PastMatch = {
+  "best_of": number;
+  "losses": number;
+  "status": "running" | "finished" | "abandoned";
+  "wins": number;
 };
 
 export type PendingDecisionView = {
@@ -1021,6 +1087,7 @@ export type StatisticsResponse = {
   "by_deck": Array<DeckTally>;
   "by_model": Array<ModelTally>;
   "by_opponent_deck": Array<DeckTally>;
+  "matches": MatchTally;
   "matchups": Array<Matchup>;
   "minutes": Average;
   "on_the_draw": Tally;
