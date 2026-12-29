@@ -1,0 +1,197 @@
+/* The board in a real browser: every always-visible item present, inside the box
+ * and uncovered, tapped at 90 degrees, no text cut, over sizes and saved boards.
+ *
+ *   npm run dev -- --port 5247 &
+ *   node src/board/check.mjs http://127.0.0.1:5247 [shot-dir] [WxH,...] [board,...]
+ *
+ * Needs a Chromium already on the machine (CHROME_BIN, or Playwright's cache). */
+/* global process, console, fetch, WebSocket, setTimeout, Buffer */
+/* global document, innerWidth, innerHeight, getComputedStyle, DOMMatrix */
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+
+const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
+const BOARDS = "early normal crowded states combat";
+const [base = "http://127.0.0.1:5173", shots, sizes, boards] = process.argv.slice(2);
+
+function chromium() {
+  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+  for (const root of [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")]) {
+    if (!existsSync(root)) continue;
+    for (const dir of readdirSync(root).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse()) {
+      for (const platform of readdirSync(join(root, dir))) {
+        for (const name of ["chrome-headless-shell", "headless_shell"]) {
+          const path = join(root, dir, platform, name);
+          if (existsSync(path)) return path;
+        }
+      }
+    }
+  }
+  throw new Error("no Chromium found, set CHROME_BIN");
+}
+
+const profile = mkdtempSync(join(tmpdir(), "board-check-"));
+const port = 9400 + (process.pid % 500);
+const browser = spawn(chromium(), [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function connect() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+      if (target) {
+        const socket = new WebSocket(target.webSocketDebuggerUrl);
+        await new Promise((done, fail) => {
+          socket.onopen = done;
+          socket.onerror = fail;
+        });
+        return socket;
+      }
+    } catch {
+      /* not up yet */
+    }
+    await sleep(100);
+  }
+  throw new Error("Chromium did not answer");
+}
+
+const MUST = [
+  ...["my", "opp"].flatMap((s) => ["life", "library", "graveyard", "exile", "hand-count", "lands", "creatures", "hand"].map((n) => `${s}-${n}`)),
+  "phase", "phase-strip", "turn", "main-button",
+];
+
+/** Runs in the page. */
+function inspect(must) {
+  const out = { fails: [], tapped: 0, small: null, cards: 0 };
+  const fail = (text) => out.fails.push(text);
+  const W = innerWidth;
+  const H = innerHeight;
+  const name = (e) => (e.closest("[data-card-id]")?.getAttribute("aria-label") ?? e.className).slice(0, 50);
+  for (const id of must) {
+    const found = document.querySelectorAll(`[data-testid="${id}"]`);
+    if (found.length !== 1) {
+      fail(`${id}: ${found.length} of it`);
+      continue;
+    }
+    const e = found[0];
+    const r = e.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) fail(`${id}: ${r.width}x${r.height}`);
+    if (r.left < 0 || r.top < 0 || r.right > W + 0.5 || r.bottom > H + 0.5) fail(`${id}: outside the box`);
+    for (const fx of [0.12, 0.5, 0.88]) {
+      for (const fy of [0.18, 0.5, 0.82]) {
+        const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        if (hit && !e.contains(hit)) fail(`${id}: covered by ${name(hit)}`);
+      }
+    }
+  }
+  for (const zone of document.querySelectorAll('[data-testid$="-lands"], [data-testid$="-creatures"]')) {
+    const q = zone.getBoundingClientRect();
+    for (const card of zone.querySelectorAll(".card")) {
+      const r = card.getBoundingClientRect();
+      if (r.left < q.left - 1 || r.right > q.right + 1 || r.top < q.top - 1 || r.bottom > q.bottom + 1) {
+        fail(`${name(card)}: leaves ${zone.dataset.testid}`);
+      }
+    }
+  }
+  let smallest = Infinity;
+  for (const card of document.querySelectorAll("[data-testid$=-lands] .card, [data-testid$=-creatures] .card, [data-testid=my-hand] .card")) {
+    out.cards++;
+    const transform = getComputedStyle(card).transform;
+    if (card.classList.contains("is-tapped")) {
+      out.tapped++;
+      const m = new DOMMatrix(transform);
+      const degrees = (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      if (Math.abs(degrees - 90) > 0.001) fail(`${name(card)}: turned ${degrees}`);
+    } else if (transform !== "none") fail(`${name(card)}: turned though untapped`);
+    smallest = Math.min(smallest, card.offsetWidth);
+    // the artist line of a whole card stays clear
+    if (card.classList.contains("card-whole") && !card.classList.contains("is-tapped")) {
+      const r = card.getBoundingClientRect();
+      const line = r.bottom - r.height * 0.07;
+      for (const mark of card.querySelectorAll(".chip, .card-stats b")) {
+        if (mark.getBoundingClientRect().bottom > line) fail(`${name(card)}: ${mark.className} on the artist line`);
+      }
+    }
+  }
+  out.small = smallest === Infinity ? null : smallest;
+  // text: whole, or at least three letters of a name that ends in dots
+  const texts = ".card-name, .chip, .card-stats b, .card-count, .label, .button, .pile span, .mark, .mana, .panel-name, .life";
+  for (const e of document.querySelectorAll(texts)) {
+    if (!e.textContent.trim()) continue;
+    const r = e.getBoundingClientRect();
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (getComputedStyle(e).textOverflow === "ellipsis") {
+      if (e.clientWidth < Math.min(size * 1.5, e.scrollWidth)) fail(`text cut to nothing: "${e.textContent}" in ${name(e)}`);
+    } else if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0) {
+      fail(`text clipped: "${e.textContent}" ${e.scrollWidth}/${e.clientWidth} ${e.className}`);
+    }
+    const holder = e.closest(".panel, [data-testid=phase], [data-testid=turn], button.button");
+    if (holder && !e.closest(".card")) {
+      const q = holder.getBoundingClientRect();
+      if (r.left < q.left - 1 || r.right > q.right + 1 || r.top < q.top - 1 || r.bottom > q.bottom + 1) {
+        fail(`text outside its box: "${e.textContent.trim()}" ${e.className}`);
+      }
+    }
+  }
+  // no name or power/toughness of an upright card on the table lies under another card
+  for (const e of document.querySelectorAll("[data-testid$=-creatures]:not([data-squeezed]) .card:not(.is-tapped):not(.is-phased) > .card-stats b")) {
+    const r = e.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (hit && hit.closest(".card") !== e.closest(".card")) fail(`${name(e)}: power/toughness covered`);
+  }
+  return out;
+}
+
+const socket = await connect();
+let sent = 0;
+const waiting = new Map();
+const errors = [];
+socket.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description);
+  waiting.get(message.id)?.(message);
+};
+const send = (method, params = {}) =>
+  new Promise((done, fail) => {
+    const id = ++sent;
+    waiting.set(id, (m) => (m.error ? fail(new Error(m.error.message)) : done(m.result)));
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
+
+let failures = 0;
+try {
+  await send("Runtime.enable");
+  if (shots) mkdirSync(shots, { recursive: true });
+  for (const size of (sizes || SIZES).split(/[ ,]+/)) {
+    const [width, height] = size.split("x").map(Number);
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: Math.min(width, height) < 500 });
+    const smallest = [];
+    for (const board of (boards || BOARDS).split(/[ ,]+/)) {
+      await send("Page.navigate", { url: `${base}/src/board/fixtures.html?board=${board}` });
+      for (let i = 0; i < 100 && !(await run('!!document.querySelector("[data-testid=main-button]")')); i++) await sleep(100);
+      // pictures are fetched one by one behind the API's rate limit
+      for (let i = 0; i < 300 && !(await run("[...document.images].every((i) => i.complete)")); i++) await sleep(100);
+      await sleep(150);
+      const result = await run(`(${inspect})(${JSON.stringify(MUST)})`);
+      smallest.push(result.small);
+      failures += result.fails.length;
+      for (const text of [...new Set(result.fails)]) console.log(`FAIL ${size} ${board}: ${text}`);
+      if (shots) {
+        const { data } = await send("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(shots, `${size}-${board}.png`), Buffer.from(data, "base64"));
+      }
+    }
+    console.log(`${size}: smallest card ${Math.min(...smallest.filter(Boolean))} px wide`);
+  }
+  for (const error of errors) console.log(`page error: ${error}`);
+  console.log(failures || errors.length ? `${failures} failures, ${errors.length} page errors` : "OK");
+} finally {
+  socket.close();
+  browser.kill();
+  await sleep(500);
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+}
+process.exitCode = failures || errors.length ? 1 : 0;
