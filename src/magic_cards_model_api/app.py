@@ -72,6 +72,7 @@ from . import (
     seat_mcp,
     seat_runs,
     seat_runs_api,
+    seat_stops_api,
     serialize,
     symbology,
     undo,
@@ -234,6 +235,7 @@ app.include_router(playable.router)
 app.include_router(events_api.router)
 app.include_router(undo_api.router)
 app.include_router(seat_runs_api.router)
+app.include_router(seat_stops_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.

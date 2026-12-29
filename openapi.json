@@ -17326,6 +17326,59 @@
         "title": "SeatResponse",
         "type": "object"
       },
+      "SeatStops": {
+        "properties": {
+          "stops": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Stops",
+            "type": "object"
+          }
+        },
+        "required": [
+          "stops"
+        ],
+        "title": "SeatStops",
+        "type": "object"
+      },
+      "SeatStopsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "stops": {
+            "additionalProperties": {
+              "enum": [
+                "mine",
+                "theirs",
+                "both"
+              ],
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "upkeep",
+                "draw",
+                "precombat_main",
+                "beginning_of_combat",
+                "declare_attackers",
+                "declare_blockers",
+                "first_strike_damage",
+                "combat_damage",
+                "end_of_combat",
+                "postcombat_main",
+                "end_step"
+              ]
+            },
+            "title": "Stops",
+            "type": "object"
+          }
+        },
+        "required": [
+          "stops"
+        ],
+        "title": "SeatStopsUpdate",
+        "type": "object"
+      },
       "SetStepResponse": {
         "description": "`PUT .../step`'s response - the harness teleport, always just the\nboard: it moves the raw turn marker (`engine_api.set_step`,\n`Game.advance_to`) rather than running `Game.advance`'s own\nbeginning-of-step turn-based actions and triggers, so there is nothing\nbeyond `GameStateView` for it to carry.",
         "properties": {
@@ -24962,6 +25015,130 @@
           }
         },
         "summary": "Set Step"
+      }
+    },
+    "/api/games/{game_id}/stops": {
+      "get": {
+        "operationId": "get_stops_api_games__game_id__stops_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatStops"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stops",
+        "tags": [
+          "passing"
+        ]
+      },
+      "put": {
+        "operationId": "put_stops_api_games__game_id__stops_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeatStopsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatStops"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Stops",
+        "tags": [
+          "passing"
+        ]
       }
     },
     "/api/health": {

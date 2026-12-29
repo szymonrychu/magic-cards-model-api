@@ -154,10 +154,14 @@ def _view(game_id: str, player: str) -> dict[str, Any]:
     }
 
 
-def _open(game_id: str, player: str) -> tuple[dict[str, Any], dict[str, Any], list[Any]]:
-    """The seat's columns, passing state and one-time stops, created from the account."""
+def _refuse_ai(game_id: str, player: str) -> None:
     if player in store.ai_players(game_id):
         raise HTTPException(status_code=422, detail="an AI seat passes for itself")
+
+
+def _open(game_id: str, player: str) -> tuple[dict[str, Any], dict[str, Any], list[Any]]:
+    """The seat's columns, passing state and one-time stops, created from the account."""
+    _refuse_ai(game_id, player)
     game = store.get(game_id)
     if game.is_over:
         raise HTTPException(status_code=409, detail="the game is over")
@@ -177,7 +181,9 @@ def _save(
 
 @router.get("", response_model=PassingView)
 def get_passing(game_id: str, uid: str | None = None) -> dict[str, Any]:
-    return _view(game_id, _seat(game_id, uid))
+    player = _seat(game_id, uid)
+    _refuse_ai(game_id, player)
+    return _view(game_id, player)
 
 
 @router.put("", response_model=PassingView)

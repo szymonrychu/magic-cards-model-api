@@ -50,6 +50,9 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ),
     ("POST", "/api/games/{game_id}/passing/run"): "as above: refuses an AI seat.",
     ("DELETE", "/api/games/{game_id}/passing/run"): "as above, and takes no body.",
+    ("PUT", "/api/games/{game_id}/stops"): (
+        "one seat's ticked steps: a setting only that seat reads, no move and no ledger row."
+    ),
     ("POST", "/api/games"): (
         "creates the game. No seat exists yet, so there is no agent seat to "
         "hold to a reason - `is_agent` is what this call *records*."
@@ -202,6 +205,7 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
 
 #: MCP tools that read and never mutate, each with the reason.
 EXEMPT_TOOLS: dict[str, str] = {
+    "set_stops": "this seat's ticked steps; a setting, no move and no ledger row.",
     "wait_for_priority": "one poll for whether it is this seat's moment; reads only.",
     "battlefield_state": "the board as this seat may see it; reads only.",
     "game_log": "this game's log, seat-filtered; reads only.",

@@ -1120,8 +1120,8 @@
           "type_error": null
         },
         {
-          "default": null,
-          "has_default": false,
+          "default": "",
+          "has_default": true,
           "name": "step",
           "type": "str",
           "type_error": null
@@ -1207,6 +1207,13 @@
           "default": "",
           "has_default": true,
           "name": "baton",
+          "type": "str",
+          "type_error": null
+        },
+        {
+          "default": "",
+          "has_default": true,
+          "name": "until",
           "type": "str",
           "type_error": null
         }
@@ -1469,6 +1476,33 @@
           "has_default": true,
           "name": "body",
           "type": "dict[str, Any] | None",
+          "type_error": null
+        },
+        {
+          "default": "",
+          "has_default": true,
+          "name": "baton",
+          "type": "str",
+          "type_error": null
+        }
+      ]
+    },
+    {
+      "docstring_first_line": "Read this seat's stops, or replace them.",
+      "name": "set_stops",
+      "parameters": [
+        {
+          "default": null,
+          "has_default": false,
+          "name": "player_uid",
+          "type": "str",
+          "type_error": null
+        },
+        {
+          "default": null,
+          "has_default": true,
+          "name": "stops",
+          "type": "dict[str, str] | None",
           "type_error": null
         },
         {

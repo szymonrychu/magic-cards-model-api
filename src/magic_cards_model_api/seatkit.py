@@ -194,7 +194,10 @@ def scripts_enabled_here(env: Mapping[str, str] | None = None) -> bool:
 #: 2026-09-08). `tests/test_protocol_boundary.py` pins the two together.
 #:
 #: Bump this alongside any change to a tool's request/response shape.
-PROTOCOL_VERSION = "seatkit-28"
+PROTOCOL_VERSION = "seatkit-29"
+#: `seatkit-29`: `pass_until` takes the player's destinations (`until`), with
+#: `step` now optional, and a `set_stops` tool over `/api/games/{id}/stops`.
+#: An older process neither sends nor reads either.
 #: `seatkit-28`: two new action tools over two new routes, both keyword
 #: activations of a permanent the engine builds the way it builds equip -
 #: `level_up` (CR 702.87a, `actions/level-up`: put a level counter on a
@@ -1894,9 +1897,9 @@ class Seat:
 
     def _with_expected_seq(self, method: str, body: dict[str, Any] | None) -> Any:
         """`body` with the armed `expected_seq` folded in, and the arming
-        spent. A GET spends nothing: there is no mutating action on one to
-        name a board for."""
-        if method.upper() == "GET":
+        spent. Only a POST spends it: a read or a change of the seat's stops
+        is no action to name a board for."""
+        if method.upper() != "POST":
             return body
         seq = self._expect_seq_once
         self._expect_seq_once = None
@@ -1945,6 +1948,14 @@ class Seat:
             return f"HTTP TIMEOUT\n{UNKNOWN_OUTCOME} ({exc})"
         except httpx.HTTPError as exc:
             return f"could not reach the API: {exc}"
+
+    def stops(self) -> dict[str, Any]:
+        """The steps this seat has ticked, `{"stops": {step: side}}`."""
+        return self.call_json("GET", f"/api/games/{self.game_id()}/stops")
+
+    def set_stops(self, stops: dict[str, str]) -> dict[str, Any]:
+        """Replace them all; a step left out is off."""
+        return self.call_json("PUT", f"/api/games/{self.game_id()}/stops", {"stops": stops})
 
     def call_json(
         self,
@@ -4573,6 +4584,80 @@ def autopass_target_error(until_step: str, whose_turn: str) -> str | None:
     return None
 
 
+#: Where a `pass_until` run goes, by the names and meaning of the player's own.
+AUTOPASS_UNTIL = ("something", "my_turn", "end_of_turn", "stack_empty", "step")
+
+
+def autopass_destination(
+    until: str, step: str, whose_turn: str, resume: dict[str, Any] | None
+) -> tuple[str, str | None]:
+    """`(until, problem)` for one call's arguments. Neither `until` nor `step`
+    given continues the run `resume` names."""
+    until = until or ("step" if step else str((resume or {}).get("until") or ""))
+    if not until:
+        return "", (
+            f"say where to stop: `until` ({', '.join(AUTOPASS_UNTIL[:-1])}) or a `step` to run to"
+        )
+    if until not in AUTOPASS_UNTIL:
+        return until, (
+            f"'{until}' is not a destination. Legal values: {', '.join(AUTOPASS_UNTIL)}."
+        )
+    if until == "step":
+        if not step:
+            return until, "until='step' needs a `step`"
+        return until, autopass_target_error(step, whose_turn)
+    if step:
+        return until, f"until='{until}' takes no `step`: drop one of the two"
+    if whose_turn != "mine":
+        return until, f"until='{until}' takes no `whose_turn`: that names whose `step`"
+    return until, None
+
+
+def start_destination(
+    resume: dict[str, Any] | None, state: dict[str, Any], until: str
+) -> dict[str, Any]:
+    """The `resume` token of a run that is not to a step: the one handed back
+    for this destination, or a fresh one stamped from the board."""
+    if resume and resume.get("until") == until:
+        return dict(resume)
+    from . import seat_rules
+
+    return {
+        "until": until,
+        **seat_rules.origin(state),
+        "known_stack_ids": [obj.get("id") for obj in (state.get("stack") or [])],
+    }
+
+
+def destination_stop_reason(
+    state: dict[str, Any], run: dict[str, Any], player: str, stops: dict[str, Any]
+) -> str | None:
+    """`seat_rules.stop_reason`, asked when the player's own run asks it: with
+    priority or a decision in this seat's hands. The stack is judged by the
+    caller (`stack_stop_needs_you`). `stops` are the `seat_runs` column."""
+    from . import seat_rules
+
+    run.update(seat_rules.mark_left(run, state))
+    if isinstance(state.get("pregame"), dict):
+        return "the game has not started yet: the pregame (CR 103.5, CR 103.6) is still open"
+    pending = state.get("pending_decision")
+    mine = decision_is_mine(pending, state, player)
+    over = state.get("winner") or state.get("drawn")
+    if not (over or mine or holds_priority(state, player)):
+        return None
+    settings = {"stops": {**stops, "on_stack": False}}
+    reason = seat_rules.stop_reason(state, run, settings, [])
+    if reason is not None and mine and not over:
+        return f"{reason}: {pending.get('prompt')}"
+    return reason
+
+
+def _until_of(until: str, until_step: str, whose_turn: str) -> dict[str, str]:
+    if until == "step":
+        return {"step": until_step, "whose_turn": whose_turn}
+    return {"until": until}
+
+
 def start_autopass(state: dict[str, Any], until_step: str, whose_turn: str) -> dict[str, Any]:
     """The bookkeeping one auto-pass run carries, stamped from the board it
     starts on. Mirrors `ui/priority.js`'s `startRun` (the buildless-UI port
@@ -5661,7 +5746,8 @@ def _wait_for_own_priority_at_destination(
 def pass_until(
     seat: Seat,
     *,
-    until_step: str,
+    until: str = "step",
+    until_step: str = "",
     whose_turn: str = "mine",
     stop_on_stack: bool = True,
     stop_when_attacked: bool = False,
@@ -5763,7 +5849,7 @@ def pass_until(
             "stopped_because": ADVISE_NO_PASS_UNTIL,
             "passes": 0,
             "finished": True,
-            "until": {"step": until_step, "whose_turn": whose_turn},
+            "until": _until_of(until, until_step, whose_turn),
             "state": state,
         }
         if include_actions:
@@ -5785,7 +5871,7 @@ def pass_until(
                 "stopped_because": f"arm was refused before any pass: {problem}",
                 "passes": 0,
                 "finished": True,
-                "until": {"step": until_step, "whose_turn": whose_turn},
+                "until": _until_of(until, until_step, whose_turn),
                 "state": state,
                 "armed_refusal": problem,
             }
@@ -5798,6 +5884,7 @@ def pass_until(
     def attempt(seconds: float, previous: dict[str, Any] | None) -> dict[str, Any]:
         return _pass_until_bounded(
             seat,
+            until=until,
             until_step=until_step,
             whose_turn=whose_turn,
             stop_on_stack=stop_on_stack,
@@ -5844,6 +5931,7 @@ def pass_until(
 def _pass_until_bounded(
     seat: Seat,
     *,
+    until: str,
     until_step: str,
     whose_turn: str,
     stop_on_stack: bool,
@@ -5875,6 +5963,7 @@ def _pass_until_bounded(
     max_seconds = max(0.0, min(max_seconds, MAX_WAIT_SECONDS))
     deadline = time.monotonic() + max_seconds
     kwargs: dict[str, Any] = {
+        "until": until,
         "until_step": until_step,
         "whose_turn": whose_turn,
         "stop_on_stack": stop_on_stack,
@@ -5993,7 +6082,8 @@ def _pass_until_bounded(
 def _pass_until_once(
     seat: Seat,
     *,
-    until_step: str,
+    until: str = "step",
+    until_step: str = "",
     whose_turn: str = "mine",
     stop_on_stack: bool = True,
     stop_when_attacked: bool = False,
@@ -6116,11 +6206,15 @@ def _pass_until_once(
             "stopped_because": GAME_GONE,
             "passes": 0,
             "finished": True,
-            "until": {"step": until_step, "whose_turn": whose_turn},
+            "until": _until_of(until, until_step, whose_turn),
             "state": before,
             "recent_log": seat.recent_log(),
         }
-    run = resume_autopass(resume, before, until_step, whose_turn)
+    run = (
+        resume_autopass(resume, before, until_step, whose_turn)
+        if until == "step"
+        else start_destination(resume, before, until)
+    )
     passes = 0
 
     def answer(
@@ -6135,7 +6229,7 @@ def _pass_until_once(
             "stopped_because": reason,
             "passes": passes,
             "finished": finished,
-            "until": {"step": until_step, "whose_turn": whose_turn},
+            "until": _until_of(until, until_step, whose_turn),
             "state": state,
         }
         if run.get("auto_passed"):
@@ -6222,22 +6316,39 @@ def _pass_until_once(
         # A combat declaration the caller asked to be stopped at is a look at
         # combat, not only a question: it is answered (when forced) at that
         # stop below, never passed through here.
-        combat_stop = (standing_kind == "declare_attackers" and stop_when_you_can_attack) or (
-            standing_kind == "declare_blockers" and stop_when_attacked
+        combat_stop = until == "step" and (
+            (standing_kind == "declare_attackers" and stop_when_you_can_attack)
+            or (standing_kind == "declare_blockers" and stop_when_attacked)
         )
         if not combat_stop and answered_forced(state):
             continue
         # Condition 6 (the stack) is judged here rather than inside
         # `autopass_stop_reason`: it is the one stop that also asks what this
         # seat could do about it (L1).
-        reason = autopass_stop_reason(
-            state,
-            run,
-            seat.player,
-            stop_on_stack=False,
-            stop_when_attacked=stop_when_attacked,
-            stop_when_you_can_attack=stop_when_you_can_attack,
-        )
+        if until == "step":
+            reason = autopass_stop_reason(
+                state,
+                run,
+                seat.player,
+                stop_on_stack=False,
+                stop_when_attacked=stop_when_attacked,
+                stop_when_you_can_attack=stop_when_you_can_attack,
+            )
+        else:
+            # Read on every lap: a change counts from the next window.
+            stops: dict[str, Any] = {"mine": [], "theirs": []}
+            if until == "something":
+                from . import seat_rules
+
+                ticked = seat.stops()
+                if not isinstance(ticked.get("stops"), dict):
+                    return answer(
+                        state,
+                        f"your stops could not be read: {ticked.get('reason')}",
+                        arm_eligible=False,
+                    )
+                stops = seat_rules.columns_from_settings(ticked)["stops"]
+            reason = destination_stop_reason(state, run, seat.player, stops)
         if reason is not None:
             if combat_stop and decision_is_mine(standing, state, seat.player):
                 fresh, entries = auto_answer_forced(seat, state)

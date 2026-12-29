@@ -782,6 +782,7 @@ def test_the_cli_refuses_a_decline_that_also_names_cards(client, game, monkeypat
 
 #: `seat_cli` command -> the MCP tool (in `contract/tools.json`) it fronts.
 CLI_COMMAND_TOOLS = {
+    "stops": "set_stops",
     "state": "battlefield_state",
     "wait": "wait_for_priority",
     "cast": "cast",

@@ -1447,102 +1447,36 @@ priority once - in response to something, with your next action already
 decided for the very next window - not for a stretch where you have nothing
 to do until some later point.
 
-`pass` gives up one priority. `pass_until` is the same verb run to a
-destination: a step name, and it keeps passing every priority you currently
-hold until it gets there, instead of handing you back one priority at a time.
+`pass_until` is the same verb run to a destination:
 
-  pass_until(player_uid=..., step="upkeep")
-  pass_until(player_uid=..., step="precombat_main", whose_turn="opponent")
+- `until="something"` - the default for "nothing to do". It ends at your next
+  ticked stop, something new on the stack, an attack on you or a decision, and
+  never plays your own turn away. `set_stops` once for windows you always want,
+  e.g. {{"declare_attackers": "both", "end_step": "theirs"}}; they stay for the
+  game.
+- `until="my_turn"` to sit out their turn, stops ignored; `"end_of_turn"` for
+  this turn's end step; `"stack_empty"` to let a stack resolve.
+- `step="precombat_main"` (with `whose_turn`) for one exact step, the NEXT
+  occurrence if you are in it; `first_strike_damage` is the first of two damage
+  steps (CR 510.4, `state.first_strike_damage_step`).
 
-Naming the step you are standing in means its NEXT occurrence, never this one -
-`step="upkeep"` asked during your upkeep is a whole turn of passing, which is
-what "until my upkeep" means when you say it out loud.
+`finished: true` is a real stop, named in `stopped_because`. `finished: false`
+means your opponent holds priority or must answer: **call again, passing the
+answer's `resume` back verbatim as `resume`** and `max_seconds` again (never a
+`Bash: sleep`). Without `resume` the new run counts the step you stand in as
+seen and would pass it. On their turn `background.now_running: true` means the
+server keeps that run going while you write your plan, up to your own turn.
 
-Combat has two damage steps, not one, whenever a first or double striker is in
-it (CR 510.4/506.1): the engine keeps one internal step for both, so
-`state.step` reads `"combat_damage"` in each - `step="first_strike_damage"`
-names the first one as a `pass_until` destination, and once you are there,
-`state.first_strike_damage_step` (`true`/`false`) is what tells the two
-occurrences apart. A combat with nothing that first- or double-strikes never
-reaches it at all - naming it as a destination there is simply passed through
-like any other step that combat never has.
+`stop_on_stack=False` runs through their spells and triggers: no response to
+any of them. Left on, what you could not answer anyway is passed for you and
+listed in `auto_passed` - read it. A `step` run alone also needs telling about
+combat, both off by default:
 
-This can take several calls for a long run, but it does not block your turn
-budget doing it: pass `max_seconds` the same way you would to
-`wait_for_priority`, and it waits out its own bound on the server rather than
-you spending a `Bash: sleep` and a whole separate call on the same thing.
-Read `finished`:
-
-- `finished: true` - a real stop, and `stopped_because` names it: the
-  destination, something new on the stack you could answer, a decision
-  addressed to you (its `pending_decision` names you), your own
-  declare-attackers step, being attacked in your own declare-blockers step, a
-  refused pass, the game ending.
-- `finished: false` - it got as far as it could within `max_seconds` and
-  handed the board back because your opponent holds priority or the game is
-  frozen on a question only they can answer. The server already re-issued the
-  wait itself, with the same `resume`, for about two minutes before handing
-  it back, so this is a long quiet stretch, not one bound. **Call again with
-  `max_seconds`
-  again, passing the answer's `resume` object back verbatim as `resume`:**
-
-      pass_until(player_uid=..., step="upkeep", max_seconds=20, resume=<the resume object>)
-
-  Dropping `resume` does not merely lose your place: the next call re-stamps
-  the "do not stop in the step this run started in" exemption onto wherever
-  you are standing right now, so a run resumed from inside your own
-  declare-attackers step would pass straight through your attack without
-  stopping - silently, which is exactly what that stop exists to prevent.
-
-  On your opponent's turn a `finished: false` answer also says
-  `background.now_running: true`: the server keeps running that same run
-  for you in the background - the same passes, the same stops - while you
-  do something else, so your opponent is never kept waiting on you while
-  you write your plan. It never passes on your own turn and never makes the
-  pass that could end your opponent's turn; those wait for your next call.
-  Your next `pass_until` with the same `resume` takes it back and carries on
-  from wherever it got to (its `background` field says how many priorities
-  it passed); any other action tool stops it first.
-
-A combat stop never fires on the step you were standing in when you started
-the run - asking to pass past combat from inside it is you having already
-looked at combat.
-
-Three of those stops exist, none of them is a destination, and none of them
-replaces `step` - they are extra reasons to stop on the way there, and they
-combine with it. They do not all default the same way (T2):
-
-- `stop_on_stack=False` runs through the opponent's spells and every trigger.
-  You will not get to respond to any of it. This is the stop that gives you
-  your answer to a spell cast in a window you were passing through - their
-  instant in your upkeep while you were running to your own precombat main -
-  and CR 117.4 resolves that spell the moment all players have passed in
-  succession, so the pass you have not yet made is the whole of your chance.
-  Left on (the default - the only one of the three that is), the run hands the
-  board back with their spell still on the stack and priority still yours -
-  but only when you could answer it. If nothing but pass, concede or a mana
-  ability is legal for you over their spell or ability (and no armed play
-  applies), the run passes it for you and keeps going; your own objects
-  always stop it. Whatever it passed over is listed in `auto_passed` on the
-  answer - read it first, those objects have resolved or are resolving.
-- `stop_when_attacked=True` (off by default - opt in) stops the run at your
-  own declare-blockers step. Without it you will block nothing and take the
-  whole attack: declaring blockers is a turn-based action that "doesn't use
-  the stack" (CR 509.1), so the stack stop cannot catch it for you either way.
-  Pass this when you are running through the opponent's turn with creatures
-  that could actually block; leave it off for a board that cannot block
-  anyway, or a life total the attack cannot reach.
-- `stop_when_you_can_attack=True` (off by default - opt in) stops the run at
-  your own declare-attackers step. Without it you will attack with nothing
-  that turn: declaring attackers is a turn-based action too (CR 508.1), so
-  again the stack stop cannot see it, and skipping it is silent - the engine
-  treats a player who never declares as declaring nobody, which is always
-  legal, so the turn produces no attack and nothing says why. Turning it on
-  will stop you every turn on a run aimed past combat -
-  `step="postcombat_main"`, `step="end_step"` - which is the point when you
-  have a creature that could attack: it asks you before that attack goes by.
-  Leaving it off is the deliberate "I am not attacking this turn", not a way
-  to make the call quieter.
+- `stop_when_attacked=True`, or you block nothing and take the whole attack
+  (CR 509.1: blocking uses no stack).
+- `stop_when_you_can_attack=True`, or you attack with nothing that turn (CR
+  508.1: no stack either). It will stop you every turn on a run past combat;
+  off means "I am not attacking this turn".
 
 **Do not reach for this every time.** How you pass is information your opponent
 is reading. Sitting on your priority with mana up represents a trick whether or
@@ -1671,7 +1605,7 @@ you can do something in response, how a matchup card interacts with yours:
 - {WHOLE_GAME_TURN}
 - In a main phase use `play_land` / `cast` / `activate`, then `pass` for that
   one priority. The moment there is nothing left to do until some later point
-  in the turn, reach for `pass_until` to get there in one call - never `pass`
+  in the turn, reach for `pass_until` (usually `until="something"`) - never `pass`
   called again and again through every window in between. There is nothing
   else to reach for beyond these: no step needs stepping on by hand, and the
   untap and cleanup steps (CR 502.4, CR 514.3) grant nobody priority and end
