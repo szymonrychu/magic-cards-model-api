@@ -356,11 +356,10 @@ def test_seatkit_21_names_the_pre_bump_behaviour() -> None:
         assert term in paragraph, f"the seatkit-21 paragraph does not name {term}"
 
 
-def test_seatkit_28_is_the_current_version() -> None:
-    """Two new keyword-activation tools, `level_up` (CR 702.87a) and
-    `reconfigure` (CR 702.151a)."""
-    assert protocol.PROTOCOL_VERSION == "seatkit-28"
-    assert seatkit.PROTOCOL_VERSION == "seatkit-28"
+def test_seatkit_29_is_the_current_version() -> None:
+    """`pass_until` destinations and the `set_stops` tool."""
+    assert protocol.PROTOCOL_VERSION == "seatkit-29"
+    assert seatkit.PROTOCOL_VERSION == "seatkit-29"
 
 
 def test_seatkit_28_names_the_level_up_and_reconfigure_additions() -> None:

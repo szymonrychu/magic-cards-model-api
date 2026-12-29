@@ -26,6 +26,8 @@ export interface BoardModel {
   rows: Record<RowName, Entry[]>;
   hand: Entry[];
   oppHand: number;
+  /** The cards of their hand we know, in an order that does not move. */
+  oppKnown: CardView[];
 }
 
 export interface ModelOptions {
@@ -74,6 +76,19 @@ function piles(entries: Entry[], threshold: number, opened: Set<string>): Entry[
   });
 }
 
+/** The cards of their hand to draw face up: all of it while we control them
+ * (the server then sends the hand), else those we know. */
+export function knownInHand(view: GameView): CardView[] {
+  const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
+  const opp = view.players.find((p) => p !== me);
+  if (!opp) return [];
+  const sent = view.hands[opp.username] ?? [];
+  const known = sent.length ? sent : (view.known_cards?.[me.username]?.hand ?? []).filter((card) => card.owner === opp.username);
+  return [...known]
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .slice(0, opp.hand_count);
+}
+
 export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
   const opp = view.players.find((p) => p !== me) ?? me;
@@ -116,6 +131,7 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
     );
     return piles(found, options.threshold, opened);
   };
+  const shownToThem = new Set(view.hand_known_to_opponents?.[me.username]);
   return {
     me,
     opp,
@@ -125,8 +141,13 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
       myCreatures: row(me, "main"),
       myLands: row(me, "lands"),
     },
-    hand: (view.hands[me.username] ?? []).map((card) => entry(card, [])),
+    hand: (view.hands[me.username] ?? []).map((card) => {
+      const found = entry(card, []);
+      found.flags.seenByOpponent = shownToThem.has(card.id);
+      return found;
+    }),
     oppHand: opp.hand_count,
+    oppKnown: knownInHand(view),
   };
 }
 

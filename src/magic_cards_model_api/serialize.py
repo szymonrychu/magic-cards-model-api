@@ -1428,8 +1428,13 @@ def _known_entries(game: Game, paused: Game | None, player: str) -> list[KnownCa
     return list(entries.values())
 
 
+def _known_by_seat(game: Game, paused: Game | None) -> dict[str, list[KnownCard]]:
+    """`_known_entries` of every seat: `known_to` is costly, so one read serves a view."""
+    return {p.username: _known_entries(game, paused, p.username) for p in game.players}
+
+
 def _known_cards_view(
-    game: Game, images: dict[str, dict[str, str]], paused: Game | None = None
+    game: Game, images: dict[str, dict[str, str]], seats: dict[str, list[KnownCard]]
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """What each player knows about hidden cards, keyed by the player who knows.
 
@@ -1447,13 +1452,13 @@ def _known_cards_view(
     a Lightning Bolt" is information nothing else carries.
 
     Every player's entry is built here; `visibility.redact_view` hands each
-    viewer only its own. While a command is paused, `paused` is its
-    half-applied game and what it already showed counts too (`_known_entries`).
+    viewer only its own. `seats` is `_known_by_seat`, so what a paused command
+    already showed counts too.
     """
     known: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for player in game.players:
         block: dict[str, list[dict[str, Any]]] = {"hand": [], "library": [], "sideboard": []}
-        for entry in _known_entries(game, paused, player.username):
+        for entry in seats[player.username]:
             if entry.zone not in (Zone.HAND, Zone.LIBRARY, Zone.SIDEBOARD):
                 continue
             if entry.zone is not Zone.LIBRARY and entry.owner == player.username:
@@ -1703,6 +1708,17 @@ def frame_view(game: Game, game_id: str, *, you: str | None) -> dict[str, Any]:
     return view
 
 
+def _hand_known_to_opponents(seats: dict[str, list[KnownCard]]) -> dict[str, list[str]]:
+    """Per player, the ids of its own hand cards that another player knows.
+    `visibility.redact_view` hands each list to the hand's owner."""
+    known: dict[str, set[str]] = {}
+    for knower, entries in seats.items():
+        for entry in entries:
+            if entry.zone is Zone.HAND and entry.owner != knower:
+                known.setdefault(entry.owner, set()).add(str(entry.card_id))
+    return {owner: sorted(ids) for owner, ids in known.items()}
+
+
 def _state_view_on(
     game_id: str,
     game: Game,
@@ -1765,6 +1781,7 @@ def _state_view_on(
     # `PHASE_OF`. `phase` is therefore nullable, and a client that assumes a
     # string here must handle `null` (see `ui/app.js`'s phase track).
     phase = PHASE_OF.get(step)
+    seats = _known_by_seat(board, known_paused)
     view = {
         "game_id": game_id,
         "pending_decision": pending.to_view() if pending is not None else None,
@@ -1817,7 +1834,7 @@ def _state_view_on(
         "libraries": {player.username: views(player.library) for player in board.players},
         "sideboards": {player.username: views(player.sideboard) for player in board.players},
         # A sibling of `hands`, never inside it - see `_known_cards_view`.
-        "known_cards": _known_cards_view(board, images, known_paused),
+        "known_cards": _known_cards_view(board, images, seats),
         "winner": game.winner,
         "drawn": game.drawn,
         "losers": list(game.losers),
@@ -1834,6 +1851,8 @@ def _state_view_on(
             "attack_states": [_attack_state(board, attack) for attack in game.combat.attacks],
         },
     }
+    if marked := _hand_known_to_opponents(seats):
+        view["hand_known_to_opponents"] = marked
     if board.phased_out:
         view["phased_out"] = _phased_out_views(board, images)
     if game.day_night is not None:

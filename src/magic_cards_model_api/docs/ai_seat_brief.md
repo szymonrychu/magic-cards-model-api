@@ -714,79 +714,34 @@ priority once - in response to something, with your next action already
 decided for the very next window - not for a stretch where you have nothing
 to do until some later point.
 
-`pass` gives up one priority. `pass-until <step>` is the same verb run to a
-destination: it keeps passing every priority you currently hold until a named
-point in the turn, instead of handing you back one priority at a time:
+`pass-until` is the same verb run to a destination:
 
-    ... pass-until upkeep                          # round to your next upkeep
-    ... pass-until precombat_main --whose-turn opponent
+- `--until something` - the default for "nothing to do". It ends at your next
+  ticked stop, something new on the stack, an attack on you or a decision; on a
+  new turn of yours with nothing ticked in it, at its start. `stops STEP=SIDE
+  ...` replaces the whole set, which stays for the game, so keep your main
+  phases in it: `stops precombat_main=mine postcombat_main=mine
+  declare_attackers=both end_step=theirs` (`stops` alone reads them).
+- `--until my_turn` to sit out their turn, stops ignored; `end_of_turn` for
+  this turn's end step; `stack_empty` to let a stack resolve.
+- `pass-until precombat_main --whose-turn opponent` for one exact step, the NEXT
+  occurrence if you are in it.
 
-Naming the step you are standing in means its NEXT occurrence, never this one -
-`pass-until upkeep` asked during your upkeep is a whole turn of passing, which is
-what "until my upkeep" means when you say it out loud. `untap` and `cleanup`
-are not offered: nobody receives priority in either (CR 502.4, CR 514.3).
+`finished: true` is a real stop, named in `stopped_because`. `finished: false`
+means your opponent holds priority or must answer: run it again with
+`--max-seconds 20` and `--resume '<the resume object>'`, handed back verbatim
+(never `sleep`). Without `--resume` the new run counts the step you stand in as
+seen and would pass it.
 
-This can take several commands for a long run, but it does not spend your own
-turn budget waiting for one: pass `--max-seconds 20` the same way you would to
-`wait`, and it waits out that bound on the server instead of you sleeping and
-calling again by hand. Read `finished` in the JSON it prints:
+`--no-stop-on-stack` runs through their spells and triggers: no response to
+any of them. A run to a step alone also needs telling about combat, both off by
+default:
 
-- `finished: true` - a real stop, and `stopped_because` names it: the
-  destination is reached, something new landed on the stack, a decision is
-  addressed to you, it is your own declare-attackers step, you are being
-  attacked in your own declare-blockers step, a pass was refused, the game
-  ended.
-- `finished: false` - it got as far as it could and handed the board back,
-  because your opponent holds priority or the game is frozen on a question
-  only they can answer. The command already re-issued the wait itself, with
-  the same `resume`, for about 90 seconds before handing it back, so this is
-  a long quiet stretch, not one bound. **Run it again with
-  `--max-seconds` again, and the answer's `resume` object handed back
-  verbatim:**
-
-      ... pass-until upkeep --max-seconds 20 --resume '<the resume object>'
-
-  Dropping `--resume` does not merely lose your place: the next command
-  re-stamps the "do not stop in the step this run started in" exemption onto
-  wherever you are standing right now, so a run resumed from inside your own
-  declare-attackers step would pass straight through your attack without
-  stopping - silently, which is exactly what that stop exists to prevent.
-
-A combat stop never fires on the step you were standing in when you started
-the run - asking to pass past combat from inside it is you having already
-looked at combat.
-
-Three of those stops exist, none of them is a destination, and none of them
-replaces the step you named - they are extra reasons to stop on the way there,
-and they combine with it. They do not all default the same way (T2):
-
-- `--no-stop-on-stack` runs through the opponent's spells and every trigger.
-  You will not get to respond to any of it. This is the stop that gives you
-  your answer to a spell cast in a window you were passing through - their
-  instant in your upkeep while you were running to your own precombat main -
-  and CR 117.4 resolves that spell the moment all players have passed in
-  succession, so the pass you have not yet made is the whole of your chance.
-  Left on (the default - the only one of the three that is), the run hands the
-  board back with their spell still on the stack and priority still yours. In
-  the tool form of this seat the same switch is called `stop_on_stack`.
-- `--stop-when-attacked` (off by default - opt in) stops the run at your own
-  declare-blockers step. Without it you will block nothing and take the whole
-  attack: declaring blockers is a turn-based action that "doesn't use the
-  stack" (CR 509.1), so the stack stop cannot catch it for you either way.
-  Pass this when you are running through the opponent's turn with creatures
-  that could actually block; leave it off for a board that cannot block
-  anyway, or a life total the attack cannot reach.
-- `--stop-when-you-can-attack` (off by default - opt in) stops the run at your
-  own declare-attackers step. Without it you will attack with nothing that
-  turn: declaring attackers is a turn-based action too (CR 508.1), so again
-  the stack stop cannot see it, and skipping it is silent - the engine treats
-  a player who never declares as declaring nobody, which is always legal, so
-  the turn produces no attack and nothing says why. Turning it on will stop
-  you every turn on a run aimed past combat - `pass-until postcombat_main`,
-  `pass-until end_step` - which is the point when you have a creature that
-  could attack: it asks you before that attack goes by. Leaving it off is the
-  deliberate "I am not attacking this turn", not a way to make the command
-  quieter.
+- `--stop-when-attacked`, or you block nothing and take the whole attack
+  (CR 509.1: blocking uses no stack).
+- `--stop-when-you-can-attack`, or you attack with nothing that turn (CR 508.1:
+  no stack either). It will stop you every turn on a run past combat; off means
+  "I am not attacking this turn".
 
 **Do not reach for this every time.** How you pass is information your opponent
 is reading. Sitting on your priority with mana up represents a trick whether or

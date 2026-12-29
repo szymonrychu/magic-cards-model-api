@@ -9,23 +9,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from .seatkit import decides_for, decision_is_mine, holds_priority
-from .serialize import FIRST_STRIKE_DAMAGE
-
-#: Untap and cleanup give nobody priority (CR 502.4, 514.3), so neither can be a stop.
-STOP_STEPS = (
-    "upkeep",
-    "draw",
-    "precombat_main",
-    "beginning_of_combat",
-    "declare_attackers",
-    "declare_blockers",
+from .seatkit import (
+    AUTOPASS_STEPS,
     FIRST_STRIKE_DAMAGE,
-    "combat_damage",
-    "end_of_combat",
-    "postcombat_main",
-    "end_step",
+    decides_for,
+    decision_is_mine,
+    holds_priority,
 )
+
+STOP_STEPS = AUTOPASS_STEPS
 
 _ORDER = ("untap", *STOP_STEPS, "cleanup")
 

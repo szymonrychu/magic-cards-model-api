@@ -5,6 +5,7 @@ export function findCard(board: Board, id: string): Card | null {
   const stack = board.stack.filter((object) => object.kind === "spell") as unknown as Card[];
   const zones = [
     ...Object.values(board.hands),
+    board.known_cards?.[board.you ?? ""]?.hand ?? [],
     board.battlefield,
     board.phased_out ?? [],
     stack,

@@ -13,6 +13,7 @@ import { useConnection } from "../status/useConnection";
 import { seenZones, withOtherZones } from "../status/zones";
 import { Board } from "../board/Board";
 import { computeLayout, layoutForm, type Rect } from "../board/layout";
+import { knownInHand } from "../board/model";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { Controller } from "../game/controller";
@@ -62,8 +63,8 @@ const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 /** Where the cast strip goes: the side rail when lying. Upright it lies over
  * our own hand and may reach our lands row, so that the turn, both lands rows
  * and the numbers stay in sight; it gives way to whatever has to be picked. */
-function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: boolean, picks: boolean) {
-  const layout = emptyLayout(box);
+function dockStyle(box: BoardBox, known: number, pickable: (zone: Rect) => boolean, stacked: boolean, picks: boolean) {
+  const layout = emptyLayout(box, known);
   // with a stack, its head with the number keeps a place above the strip
   const head = stacked ? 48 : 0;
   if (layout.form.endsWith("landscape")) {
@@ -92,9 +93,9 @@ function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: bo
 }
 
 /** The places of the zones, which no card moves. */
-function emptyLayout(box: BoardBox) {
+function emptyLayout(box: BoardBox, known: number) {
   const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
-  return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0 });
+  return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0, oppKnown: known });
 }
 
 function Table({ gameId, controller, settings, slots, held }: { gameId: string; controller: Controller; settings: Settings; slots: GameSlots; held: Held }) {
@@ -199,8 +200,9 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
     myLands: board.battlefield.some((c) => c.controller === me && /\bLand\b/.test(c.type_line ?? "") && candidates.includes(c.id!)),
     myCreatures: board.battlefield.some((c) => c.controller === me && !/\bLand\b/.test(c.type_line ?? "") && candidates.includes(c.id!)),
   };
-  const zones = size && emptyLayout(size).zones;
-  const dock = size && dockStyle(size, (zone) => Object.entries(holds).some(([name, held]) => held && zones![name as "myHand"]?.y === zone.y), board.stack.length > 0, !!action && picking(action));
+  const known = knownInHand(board as unknown as GameView).length;
+  const zones = size && emptyLayout(size, known).zones;
+  const dock = size && dockStyle(size, known, (zone) => Object.entries(holds).some(([name, held]) => held && zones![name as "myHand"]?.y === zone.y), board.stack.length > 0, !!action && picking(action));
   const folded = !!action && foldedCast === action.cardId;
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
@@ -221,6 +223,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
   // nothing lies over the board while a target is aimed at
   const hovered = !shown && !state.menu && gestures.hover && !aimOf(board, state)?.follow ? findCard(board, gestures.hover.id) : null;
   const large = shown ? findCard(board, shown) : null;
+  const shownToThem = new Set(board.hand_known_to_opponents?.[me]);
   const dragged = gestures.drag && findCard(board, gestures.drag.id);
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;
   const hidden = [...board.battlefield, ...board.exile].filter((c) => !c.face_up && c.card_name && c.owner === me);
@@ -252,7 +255,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
         onPlayer={(username) => void controller.tapTarget(username)}
         onZone={(player, zone) => {
           // a zone with cards we have seen shows them
-          if (seenZones(board)[player]?.includes(zone as "hand")) uiOf(controller).set({ dialog: "seen", seen: { username: player, zone } });
+          if (seenZones(board)[player]?.includes(zone as "library")) uiOf(controller).set({ dialog: "seen", seen: { username: player, zone } });
           else if (zone === "graveyard" || zone === "exile") setViewing({ zone, player });
         }}
         onDecklist={() => setViewing({ zone: "decklist", player: me })}
@@ -277,18 +280,18 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
         seen={seenZones(board)}
         slots={{
           stack,
-          preview: hovered && wide ? <CardPreview card={hovered} width={Math.min(300, size!.width * 0.18)} /> : null,
+          preview: hovered && wide ? <CardPreview card={hovered} seen={shownToThem.has(hovered.id!)} width={Math.min(300, size!.width * 0.18)} /> : null,
           buddy: slots.buddy(props),
           log: slots.log(props),
           menu: toolbar ? <Toolbar controller={controller} state={state} more={() => setSheet("more")} /> : null,
         }}
       />
       {slots.arrows(props)}
-      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size).slots.message} notices={state.notices} />}
+      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size, known).slots.message} notices={state.notices} />}
       <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
-          <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
+          <CardPreview card={hovered} seen={shownToThem.has(hovered.id!)} width={Math.min(240, size.width * 0.3)} />
         </div>
       )}
 
@@ -331,7 +334,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
             settings,
             close: () => setSheet(null),
             logInList: phone,
-            decks: size && !emptyLayout(size).zones.decklist ? (zone) => setViewing({ zone, player: me }) : undefined,
+            decks: size && !emptyLayout(size, known).zones.decklist ? (zone) => setViewing({ zone, player: me }) : undefined,
             report: !toolbar,
           })}
         />
@@ -340,7 +343,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
       {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (
         <HeldPreview key={large.id} onClose={() => setPreview(null)}>
-          <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
+          <CardPreview card={large} seen={shownToThem.has(large.id!)} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
           {preview && <button type="button">Close</button>}
         </HeldPreview>
       )}

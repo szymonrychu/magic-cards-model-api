@@ -11,28 +11,21 @@ export function withOtherZones(board: Board): Board {
   return extra.length ? { ...board, hands: { ...board.hands, [you]: [...hand, ...extra] } } : board;
 }
 
-export type Seen = { username: string; zone: "hand" | "library"; label: string; card: Card };
+export type Seen = { username: string; zone: "library"; label: string; card: Card };
 
-/** What the player knows of hidden cards, by the zone it is in. */
+/** What the player knows of cards the board does not draw: those in a library.
+ * Cards in hands lie face up on the board. */
 export function knownOf(board: Board): Seen[] {
   const you = board.you;
   const known = you ? board.known_cards?.[you] : undefined;
-  if (!known) return [];
-  const hand: Seen[] = known.hand.filter((card) => card.owner !== you).map((card) => ({ username: card.owner!, zone: "hand", label: "In hand", card }));
-  const library: Seen[] = known.library.map((record) => ({
+  return (known?.library ?? []).map((record) => ({
     username: record.card.owner!,
     zone: "library",
     label: record.index_from_top === 0 ? "On top" : `${record.index_from_top + 1} from the top`,
     card: record.card,
   }));
-  return [...hand, ...library];
 }
 
-export function seenZones(board: Board): Record<string, ("hand" | "library")[]> {
-  const out: Record<string, ("hand" | "library")[]> = {};
-  for (const { username, zone } of knownOf(board)) {
-    out[username] ??= [];
-    if (!out[username].includes(zone)) out[username].push(zone);
-  }
-  return out;
+export function seenZones(board: Board): Record<string, "library"[]> {
+  return Object.fromEntries(knownOf(board).map(({ username }) => [username, ["library"]]));
 }

@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { openDriver } from "./driver.mjs";
 
 const SIZES = "390x844 844x390 768x1024 1024x768 1280x720 2560x1440 5120x2880";
-const SCENES = { targets: 2, graveyard: 1, counter: 2, blocks: 3, crowded: 10, players: 6, aim: 1, aimhand: 1, asked: 2, big: 2 };
+const SCENES = { targets: 2, graveyard: 1, counter: 2, blocks: 3, crowded: 10, players: 6, walker: 1, aim: 1, aimhand: 1, asked: 2, big: 2 };
 const [url = "-", shots, sizes] = process.argv.slice(2);
 
 /** Stand-ins for card pictures; the large ones can be held back. */
@@ -66,6 +66,30 @@ function measure() {
     const top = Math.min(Math.max(r.top, clip.top), clip.bottom - 2);
     return { left: r.left, right: r.right, top, bottom: Math.max(Math.min(r.bottom, clip.bottom), top + 2) };
   };
+  // the shaft ends at the notch of the head and runs the way the head points
+  const join = (g, tip) => {
+    const points = (shape) => shape.getAttribute("points").split(" ").map((p) => p.split(",").map(Number));
+    const spine = [...g.querySelectorAll('polygon[fill^="url("]')].flatMap((shape) => {
+      const q = points(shape);
+      return q.slice(0, q.length / 2).map((l, i) => [(l[0] + q[q.length - 1 - i][0]) / 2, (l[1] + q[q.length - 1 - i][1]) / 2]);
+    });
+    const end = spine.at(-1);
+    if (!end) return [];
+    const rest = points(g.querySelector('polygon[fill="none"]')).slice(1);
+    const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const mid = [0, 1].map((k) => rest.reduce((sum, q) => sum + q[k] / rest.length, 0));
+    const dir = [0, 1].map((k) => (tip[k] - mid[k]) / apart(tip, mid));
+    const off = (q) => Math.abs((q[0] - tip[0]) * dir[1] - (q[1] - tip[1]) * dir[0]);
+    const notch = rest.reduce((a, b) => (off(b) < off(a) ? b : a));
+    const hl = Math.max(...rest.map((q) => (tip[0] - q[0]) * dir[0] + (tip[1] - q[1]) * dir[1]));
+    const before = [...spine].reverse().find((q) => apart(q, end) >= 0.25 * hl) ?? spine[0];
+    const along = ((end[0] - before[0]) * dir[0] + (end[1] - before[1]) * dir[1]) / (apart(end, before) || 1);
+    const turn = (Math.acos(Math.min(1, along)) * 180) / Math.PI;
+    const out = [];
+    if (apart(end, notch) > 0.25 * hl) out.push(`head off its shaft by ${(apart(end, notch) / hl).toFixed(2)} head lengths`);
+    if (apart(end, before) > 0 && turn > 20) out.push(`head turned ${turn.toFixed(0)} degrees from its shaft`);
+    return out;
+  };
   const inside = ([x, y], r) => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2;
   const onBorder = ([x, y], r) => inside([x, y], r) && Math.min(x - r.left, r.right - x, y - r.top, r.bottom - y) <= 3;
   const texts = [...document.querySelectorAll(".panel .life, .panel .pile > span")].map((e) => ({ name: e.closest("[data-testid]").dataset.testid, r: e.getBoundingClientRect() }));
@@ -96,9 +120,37 @@ function measure() {
       }
       if (over) fails.push(`lies over the text of ${name}`);
     }
+    fails.push(...join(g, tip));
     out.push({ from, to, kind: g.getAttribute("class"), fails });
   }
   return out;
+}
+
+/** Runs in the page: a point of an arrow's body over a step of the phase bar. */
+function crossedStep() {
+  const steps = [...document.querySelectorAll('[data-testid^="step-"]')];
+  for (const shape of document.querySelectorAll('.arrow-layer g.ar > polygon[fill^="url("]')) {
+    const q = shape.getAttribute("points").split(" ").map((p) => p.split(",").map(Number));
+    for (let i = 0; i < q.length / 2; i++) {
+      const at = [(q[i][0] + q[q.length - 1 - i][0]) / 2, (q[i][1] + q[q.length - 1 - i][1]) / 2];
+      for (const step of steps) {
+        const r = step.getBoundingClientRect();
+        if (at[0] > r.left + 2 && at[0] < r.right - 2 && at[1] > r.top + 2 && at[1] < r.bottom - 2) return { step: step.dataset.testid.slice(5), at };
+      }
+    }
+  }
+  return null;
+}
+
+/** Runs in the page: what is painted at the point, and what a tap there gets. */
+function onTop({ step, at }) {
+  const tapped = document.elementFromPoint(...at);
+  // the layer takes no input: hit testing sees its paint order only when told to
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = ".arrow-layer g.ar *, .arrow-layer > div > * { pointer-events: auto !important; }";
+  const painted = document.elementFromPoint(...at);
+  style.remove();
+  return { arrow: !!painted?.closest("g.ar"), step: !!tapped?.closest(`[data-testid=step-${step}]`), hit: tapped?.className };
 }
 
 /** Runs in the page: what the stack panel lies on that it must not. */
@@ -210,6 +262,7 @@ async function castAndAim(size, width, height, finger) {
   let snapped;
   await settled(async () => ((snapped = await aimedAt())?.to === goal.id ? [] : [1]));
   if (snapped?.to !== goal.id) fail(`${how}: did not snap: ${JSON.stringify(snapped)}`);
+  for (const text of await settled(arrowFaults)) fail(`${how}: ${text}`);
   await shot(`${size}-cast-${finger ? "finger" : "mouse"}`);
   if (finger) {
     await driver.lift();
@@ -230,8 +283,9 @@ try {
     const counts = [];
     for (const [scene, expected] of Object.entries(SCENES)) {
       await open(scene);
-      if (scene.startsWith("aim")) {
-        const at = await run(`(() => { const r = [...document.querySelectorAll('[data-testid=opp-creatures] .card')].find((c) => c.getAttribute('aria-label').startsWith('Typhoid')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      if (scene === "walker" || scene.startsWith("aim")) {
+        const goal = scene === "walker" ? "c.dataset.cardId === window.scene.board().pending_decision.targets[0].id" : "c.getAttribute('aria-label').startsWith('Typhoid')";
+        const at = await run(`(() => { const r = [...document.querySelectorAll('.zone [data-card-id]')].find((c) => ${goal}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         await driver.move(at[0], at[1]);
         if (!(await until('!!document.querySelector(".is-snapped")'))) fail(`${size} ${scene}: did not snap`);
       }
@@ -271,6 +325,27 @@ try {
       for (const text of faults) fail(`${size} ${scene}${text}`);
       counts.push(`${scene} ${arrows.length}`);
       if (scene !== "big") await shot(`${size}-${scene}`);
+      // the step under the arrow lit: the arrow lies over it, and a tap still reaches it
+      if (scene === "blocks") {
+        const crossing = await run(`(${crossedStep})()`);
+        // upright and on a desktop the bar is a row between the two sides; lying down it is a column beside them
+        const row = await run('(() => { const r = document.querySelector("[data-testid=phase-strip]").getBoundingClientRect(); return r.width > r.height * 3; })()');
+        if (!crossing) {
+          if (row) fail(`${size} blocks: the arrow does not cross the phase bar`);
+        } else {
+          await run(`window.scene.show({ step: ${JSON.stringify(crossing.step)} })`);
+          if (!(await until(`!!document.querySelector('[data-testid=step-${crossing.step}].is-current')`))) fail(`${size} blocks: ${crossing.step} did not light`);
+          await sleep(100);
+          const top = await run(`(${onTop})(${JSON.stringify(crossing)})`);
+          if (!top.arrow) fail(`${size} blocks: the lit ${crossing.step} is drawn over the arrow`);
+          if (!top.step) fail(`${size} blocks: a tap under the arrow does not reach ${crossing.step}: ${top.hit}`);
+          await shot(`${size}-phase`);
+          await run(`document.querySelector('[data-testid=step-${crossing.step}]').addEventListener("click", () => (window.tapped = true))`);
+          await (fingers ? driver.tap(...crossing.at) : driver.click(...crossing.at));
+          if (!(await until("window.tapped === true"))) fail(`${size} blocks: the tap on ${crossing.step} did not arrive`);
+        }
+        await open(scene);
+      }
       if (scene === "blocks") {
         // two blocks set, the pointer still on the last blocker
         await run('window.scene.show({ pending_decision: { kind: "declare_blockers", player: "You", generation: 1 } })');

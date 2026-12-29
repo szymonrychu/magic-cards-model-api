@@ -514,3 +514,12 @@
   min-width: 0;
   white-space: normal;
 }
+.preview-seen {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.preview-seen .card-eye {
+  flex: none;
+}

@@ -175,3 +175,46 @@ test("a game that is gone offers its replay and the lobby", async () => {
   expect([...element.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/g/replay", "/"]);
   expect(element.textContent).not.toContain("HTTP");
 });
+
+const held = (id: string, name: string, owner: string) => ({ id, name, card_name: name, owner, controller: owner, zone: "hand", face_up: true, tapped: false, type_line: "Instant" });
+
+test("their hand draws the cards we know first, and ours marks the ones they have seen", async () => {
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 3 }],
+    hands: { me: [held("m1", "Shock", "me"), held("m2", "Opt", "me")] },
+    known_cards: { me: { hand: [held("t2", "Duress", "them"), held("t1", "Bolt", "them")], library: [], sideboard: [] } },
+    hand_known_to_opponents: { me: ["m2"] },
+  });
+  const theirs = [...page.element.querySelector("[data-testid=opp-hand]")!.children];
+  expect(theirs.map((e) => e.getAttribute("data-card-id"))).toEqual(["t1", "t2", null]);
+  const seen = (id: string) => page.element.querySelector(`[data-testid=my-hand] [data-card-id=${id}]`)!;
+  expect(seen("m2").querySelector(".card-eye")).not.toBeNull();
+  expect(seen("m2").getAttribute("aria-label")).toContain("Your opponent has seen this card");
+  expect(seen("m1").querySelector(".card-eye")).toBeNull();
+});
+
+test("a known card shows large under the mouse, within their count, and a known library card marks the pile", async () => {
+  const theirs = held("t1", "Duress", "them");
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 1 }],
+    hands: { me: [] },
+    known_cards: { me: { hand: [theirs, held("t2", "Bolt", "them")], library: [{ index_from_top: 0, card: held("l1", "Opt", "them") }], sideboard: [] } },
+  });
+  const tiles = page.element.querySelectorAll<HTMLElement>("[data-testid=opp-hand] [data-card-id]");
+  expect(tiles).toHaveLength(1);
+  expect(page.element.querySelector("[data-testid=opp-library]")!.getAttribute("aria-label")).toContain("some seen");
+  const over = new MouseEvent("pointerover", { bubbles: true });
+  Object.defineProperty(over, "pointerType", { value: "mouse" });
+  await act(async () => void tiles[0].dispatchEvent(over));
+  expect(page.element.querySelector("[data-testid=card-preview] h2")?.textContent).toBe(tiles[0].getAttribute("data-card-id") === "t1" ? "Duress" : "Bolt");
+});
+
+test("the hand of an opponent we control lies face up", async () => {
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 2 }],
+    hands: { me: [], them: [held("t1", "Duress", "them"), held("t2", "Bolt", "them")] },
+    player_control: { them: "me" },
+  });
+  const tiles = [...page.element.querySelector("[data-testid=opp-hand]")!.children];
+  expect(tiles.map((e) => e.getAttribute("data-card-id"))).toEqual(["t2", "t1"]);
+});

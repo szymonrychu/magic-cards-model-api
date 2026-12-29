@@ -556,6 +556,7 @@ export type GameStateView = {
   "first_strike_damage_step"?: boolean;
   "game_id": string;
   "graveyards": Record<string, Array<CardView>>;
+  "hand_known_to_opponents"?: Record<string, Array<string>> | null;
   "hands": Record<string, Array<CardView>>;
   "known_cards"?: Record<string, KnownCardsView> | null;
   "last_event"?: number | null;

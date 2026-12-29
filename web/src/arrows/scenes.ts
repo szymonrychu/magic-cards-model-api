@@ -2,7 +2,7 @@
  * crowded board of the board check. */
 import type { CardView, GameView } from "../cards/types";
 
-export type SceneName = "targets" | "graveyard" | "counter" | "blocks" | "crowded" | "aim" | "aimhand" | "big" | "players" | "asked" | "cast";
+export type SceneName = "targets" | "graveyard" | "counter" | "blocks" | "crowded" | "walker" | "aim" | "aimhand" | "big" | "players" | "asked" | "cast";
 
 const ME = "You";
 const THEM = "Them";
@@ -135,6 +135,23 @@ export function scenes(view: GameView) {
           ]),
           { attacker: find("Llanowar Elves", ME).id, defender: find("Jace Beleren", THEM).id, blockers: [] },
         ],
+      },
+    },
+    // our planeswalker aims steeply up at a tapped land of theirs
+    walker: {
+      ...base,
+      // fourth of ours, so that it stands under the phase bar
+      battlefield: [...view.battlefield.slice(0, 3), { ...find("Jace Beleren", THEM), id: "karn", name: "Karn, the Great Creator", card_name: "Karn, the Great Creator", controller: ME, owner: ME }, ...view.battlefield.slice(3)],
+      pending_decision: {
+        kind: "choose_targets",
+        player: ME,
+        generation: 10,
+        source: "Karn, the Great Creator",
+        prompt: "a land",
+        target_minimum: 1,
+        target_maximum: 1,
+        source_card_id: "karn",
+        targets: [find("Island", THEM, 0)].map((c) => ({ id: c.id, name: c.name, kind: "card" })),
       },
     },
     aim: {

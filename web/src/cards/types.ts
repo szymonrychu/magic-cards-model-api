@@ -74,6 +74,10 @@ export interface GameView {
   phased_out?: CardView[] | null;
   exile: CardView[];
   hands: Record<string, CardView[]>;
+  /** By who knows: the hidden cards that player has been shown. */
+  known_cards?: Record<string, { hand: CardView[] }> | null;
+  /** By owner: its hand cards another player knows. */
+  hand_known_to_opponents?: Record<string, string[]> | null;
   combat?: { attacks: { attacker: string; defender: string; blockers: string[] }[] } | null;
   step: string;
   first_strike_damage_step?: boolean;

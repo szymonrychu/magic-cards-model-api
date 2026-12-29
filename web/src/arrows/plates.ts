@@ -1,9 +1,6 @@
-/** Life, turn, phase, power and toughness and the chips stay above the arrow
+/** Life, power and toughness, the chips and the counts stay above the arrow
  * bodies: a copy of each one that is in sight lies over them. */
 const SOURCES = [
-  "[data-testid=turn]",
-  "[data-testid=phase]",
-  ".step.is-current",
   ".life",
   ".zone .card-stats b",
   ".zone .chip",
@@ -31,10 +28,8 @@ export function drawPlates(layer: HTMLElement, sources: HTMLElement[], crossed: 
     if (!hit || (card ? hit.closest(".card") !== card : !source.contains(hit) && !hit.contains(source))) continue;
     const style = getComputedStyle(source);
     const copy = document.createElement("div");
-    copy.innerHTML = source.matches(".step") ? source.innerHTML : "";
-    if (!source.matches(".step")) copy.textContent = source.textContent;
+    copy.textContent = source.textContent;
     for (const name of STYLES) copy.style.setProperty(name, style.getPropertyValue(name));
-    if (source.matches("[data-testid=turn], [data-testid=phase]")) copy.style.backgroundColor = "#121715";
     const turned = card?.classList.contains("is-tapped");
     const w = source.offsetWidth;
     const h = source.offsetHeight;

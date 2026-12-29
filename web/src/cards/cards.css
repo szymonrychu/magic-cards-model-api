@@ -204,3 +204,32 @@
   outline: 3px solid #b58cff;
   outline-offset: 1px;
 }
+/* the opponent has seen this card of ours; first of the chips, at the left */
+.card-eye {
+  display: block;
+  flex: none;
+  width: clamp(14px, 1.5em, 18px);
+  height: clamp(14px, 1.5em, 18px);
+}
+.card-eye circle {
+  fill: #101010;
+  stroke: #ffd34d;
+  stroke-width: 2;
+}
+.card-eye path {
+  fill: #fff;
+}
+.card-eye .card-eye-pupil {
+  fill: #101010;
+  stroke: none;
+}
+.known-card .known-name {
+  position: absolute;
+  inset: 1px 1px auto;
+  padding: 0 2px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.88);
+  text-align: left;
+  font-weight: 600;
+}

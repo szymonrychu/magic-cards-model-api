@@ -109,7 +109,7 @@ from .seatkit import (
     _parse_ids,
     _parse_pairs,
     api_trouble,
-    autopass_target_error,
+    autopass_destination,
     card_reference,
     parse_convoke,
     parse_mana_sources,
@@ -1252,8 +1252,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="keep passing automatically until a stop condition fires",
     )
     until.add_argument(
+        "--until",
+        default="",
+        metavar="DESTINATION",
+        help=(
+            "where to go instead of a STEP, under the rules of the player's own "
+            "buttons: something (the next of your `stops`, something new on the "
+            "stack, an attack, a decision; a new own turn with none ticked, at its start), "
+            "my_turn, end_of_turn or stack_empty"
+        ),
+    )
+    until.add_argument(
         "step",
         metavar="STEP",
+        nargs="?",
+        default="",
         help=(
             f"one of: {', '.join(AUTOPASS_STEPS)}. "
             "Keep passing every priority you currently hold until this step, "
@@ -1272,6 +1285,17 @@ def build_parser() -> argparse.ArgumentParser:
             "you are there"
         ),
     )
+    stops_cmd = sub.add_parser(
+        "stops",
+        help="read, or replace, the steps 'pass-until --until something' ends at",
+    )
+    stops_cmd.add_argument(
+        "pairs",
+        nargs="*",
+        metavar="STEP=SIDE",
+        help="SIDE is mine, theirs or both; a step left out is off. None: read them",
+    )
+    stops_cmd.add_argument("--clear", action="store_true", help="no stops at all")
     until.add_argument(
         "--whose-turn",
         default="mine",
@@ -1295,10 +1319,12 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     until.add_argument(
-        "--no-stop-on-stack",
-        action="store_true",
+        "--stop-on-stack",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
-            "run straight through anything that lands on the stack instead of "
+            "on unless --no-stop-on-stack, which runs straight through "
+            "anything that lands on the stack instead of "
             "stopping to respond to it. This is the stop that gives you your "
             "chance to answer a spell cast in a window you were passing "
             "through, and CR 117.4 resolves that spell the moment everyone has "
@@ -1312,7 +1338,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     until.add_argument(
         "--stop-when-attacked",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "T2: opt in to stopping at your own declare-blockers step (off by "
             "default). Declaring blockers is a turn-based action that does not "
@@ -1340,7 +1367,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     until.add_argument(
         "--stop-when-you-can-attack",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "T2: opt in to stopping at your own declare-attackers step (off by "
             "default). Declaring attackers does not use the stack either (CR "
@@ -2290,12 +2318,25 @@ def run(argv: list[str] | None = None) -> int:
                         "POST", f"/api/games/{gid}/actions/declare-blockers", body
                     )
                 )
+        elif args.command == "stops":
+            if args.pairs or args.clear:
+                ticked = dict(pair.partition("=")[::2] for pair in args.pairs)
+                emit(seat.set_stops(ticked))
+            else:
+                emit(seat.stops())
         elif args.command == "pass-until":
             # The shared loop and the shared validator, not a second copy of
             # either: `mcp.pass_until` calls the same two functions with the same
             # defaults, so the two front ends cannot stop in different places or
             # disagree about what a legal destination is. See `seatkit.pass_until`.
-            problem = autopass_target_error(args.step, args.whose_turn)
+            try:
+                resumed = json.loads(args.resume) if args.resume else None
+            except ValueError as exc:
+                print(f"--resume is not JSON: {exc}")
+                return 1
+            until, step, whose_turn, problem = autopass_destination(
+                args.until, args.step, args.whose_turn, resumed
+            )
             if problem:
                 print(problem)
                 return 1
@@ -2306,12 +2347,13 @@ def run(argv: list[str] | None = None) -> int:
                 return 1
             result = pass_until(
                 seat,
-                until_step=args.step,
-                whose_turn=args.whose_turn,
-                stop_on_stack=not args.no_stop_on_stack,
+                until=until,
+                until_step=step,
+                whose_turn=whose_turn,
+                stop_on_stack=args.stop_on_stack,
                 stop_when_attacked=args.stop_when_attacked,
                 stop_when_you_can_attack=args.stop_when_you_can_attack,
-                resume=json.loads(args.resume) if args.resume else None,
+                resume=resumed,
                 reasoning=args.reasoning,
                 max_seconds=args.max_seconds,
                 corpora=seats.script_corpora,

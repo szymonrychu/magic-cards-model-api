@@ -3006,6 +3006,9 @@ class GameStateView(BaseModel):
     """Keyed by the player who knows. `visibility.redact_view` keeps only the
     viewer's own entry (the admin sees all, a viewer who is nobody gets
     `{}`)."""
+    hand_known_to_opponents: dict[str, list[str]] | None = None
+    """Per player, the ids of its hand cards another player knows. Only the
+    hand's owner (and, CR 723.4, its controller) is told. Absent when none."""
     library_contents: dict[str, list[ContentsEntryView]] | None = None
     """Only with `?include=contents`: each player's own library as an
     unordered multiset, cut to the viewer's own entry by redaction."""

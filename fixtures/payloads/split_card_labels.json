@@ -18,6 +18,11 @@
     "alice": [],
     "bob": []
   },
+  "hand_known_to_opponents": {
+    "alice": [
+      "00000000-0000-0000-0000-000000000002"
+    ]
+  },
   "hands": {
     "alice": [
       {

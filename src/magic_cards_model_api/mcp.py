@@ -220,7 +220,9 @@ MAX_RESULT_SIZE_CHARS = 200_000
 #: (`background_autopass`) keeps going while the seat calls them - above all
 #: `declare_plan`, which is what the seat writes while the run passes for it.
 #: Every other tool stops the run before it does anything.
-BACKGROUND_SAFE_TOOLS = frozenset({"declare_plan", "list_scripts"}) | BATON_EXEMPT_TOOLS
+BACKGROUND_SAFE_TOOLS = (
+    frozenset({"declare_plan", "list_scripts", "set_stops"}) | BATON_EXEMPT_TOOLS
+)
 
 #: Per-call scratch shared by `_guarded` and `_tool_result` on the worker
 #: thread a sync tool runs on: the background run the call stopped (to be
@@ -3452,12 +3454,12 @@ def build_server(
     @_guarded(seats)
     def pass_until(
         player_uid: str,
-        step: str,
+        step: str = "",
         whose_turn: str = "mine",
         resume: str = "",
-        stop_on_stack: bool = True,
-        stop_when_attacked: bool = False,
-        stop_when_you_can_attack: bool = False,
+        stop_on_stack: bool | None = None,
+        stop_when_attacked: bool | None = None,
+        stop_when_you_can_attack: bool | None = None,
         reasoning: str = "",
         max_seconds: float = 0.0,
         arm: str | list[str] = "",
@@ -3466,12 +3468,20 @@ def build_server(
         inputs: dict[str, Any] | None = None,
         ctx: Context | None = None,
         baton: str = "",
+        until: str = "",
     ) -> str | InputRequiredResult:
         """Keep passing priority - one `pass` after another, automatically -
         until something worth looking at happens. The same verb, run to a
         destination instead of one window at a time.
 
-        ## Where it is going: `step` and `whose_turn`
+        ## Where it is going: `until`, or `step` and `whose_turn`
+
+        `until` takes the player's own destinations, under the same rules
+        (`seat_rules.stop_reason`): "something" (the next stop set with
+        `set_stops`, something new on the stack, an attack, a decision; a new
+        own turn with none ticked, at its start), "my_turn", "end_of_turn", "stack_empty",
+        or "step" (`step` alone means the same). The rest of this section and
+        the two combat switches below are about a run to a `step`.
 
         `step` is the point in the turn to run to, and `whose_turn` says whose
         turn that step has to be in: "mine" (default), "opponent", or "any" for
@@ -3552,7 +3562,9 @@ def build_server(
         ## The three stop conditions, and which way each one defaults
 
         These are not destinations and they do not replace `step` - they are
-        extra reasons to stop *on the way there*. They check the same three
+        extra reasons to stop *on the way there* (the two combat ones only for
+        a run to a `step`: the other destinations always stop for an attack
+        and for an attack of your own). They check the same three
         conditions the human play UI's own stops panel checks, but T2 means
         they are no longer symmetric with it, on two counts: the human UI
         treats being attacked as an unconditional rule with no tick at all -
@@ -3664,9 +3676,6 @@ def build_server(
         seat = resolve(player_uid)
         if seat is None:
             return NO_SUCH_SEAT
-        problem = seatkit.autopass_target_error(step, whose_turn)
-        if problem:
-            return problem
         try:
             resumed = json.loads(resume) if resume else None
         except ValueError as exc:
@@ -3679,6 +3688,11 @@ def build_server(
                 "`resume` must be the object a previous `pass_until` answer "
                 "carried under `resume`, handed back unchanged."
             )
+        until, step, whose_turn, problem = seatkit.autopass_destination(
+            until, step, whose_turn, resumed
+        )
+        if problem:
+            return problem
         # Through `_tool_result`, not `json.dumps`: a run stops *on* a decision
         # addressed to this seat (`seatkit.pass_until` returns the moment
         # `autopass_stop_reason` sees one, with the whole state under
@@ -3694,6 +3708,7 @@ def build_server(
         if taken is not None:
             resumed = taken
         run_kwargs: dict[str, Any] = {
+            "until": until,
             "until_step": step,
             "whose_turn": whose_turn,
             "stop_on_stack": stop_on_stack,
@@ -3743,6 +3758,15 @@ def build_server(
             # Passed nothing yet: the window closes at the run's first pass.
             _CALL.deferred = True
         return _tool_result(seat, result, ctx.protocol_version if ctx is not None else None)
+
+    @server.tool()
+    @_guarded(seats)
+    def set_stops(player_uid: str, stops: dict[str, str] | None = None, baton: str = "") -> str:
+        """Read this seat's stops, or replace them."""
+        seat = resolve(player_uid)
+        if seat is None:
+            return NO_SUCH_SEAT
+        return _dump(seat.stops() if stops is None else seat.set_stops(stops))
 
     @server.tool()
     @_guarded(seats)
