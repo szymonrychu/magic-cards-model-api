@@ -68,7 +68,7 @@ export function usePlacement(ref: RefObject<HTMLElement | null>, clear: string[]
       frame = requestAnimationFrame(place);
     };
     const observer = new MutationObserver((records) => {
-      const own = (node: Node) => ref.current?.contains(node) || !!(node as Element).closest?.(".arrow-layer, .toasts");
+      const own = (node: Node) => ref.current?.contains(node) || !!(node as Element).closest?.(".arrow-layer, .pass-status");
       if (records.some((r) => !own(r.target))) schedule();
     });
     run.current = () => {

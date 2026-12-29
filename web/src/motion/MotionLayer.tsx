@@ -73,7 +73,7 @@ export function MotionLayer({ board, feed = gameFeed }: { board: Board; feed?: F
     }
 
     const observer = new MutationObserver((records) => {
-      const own = (node: Node) => !!(node as Element).closest?.(".arrow-layer, .toasts");
+      const own = (node: Node) => !!(node as Element).closest?.(".arrow-layer, .pass-status");
       if (records.some((r) => !own(r.target))) check();
     });
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });

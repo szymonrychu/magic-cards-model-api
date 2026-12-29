@@ -335,25 +335,6 @@
 .ghost .card {
   position: static;
 }
-.toasts {
-  position: fixed;
-  z-index: 25;
-  top: 4px;
-  left: 4px;
-  width: max-content;
-  max-width: min(22em, 90vw);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  text-align: center;
-  font-size: 13px;
-  pointer-events: none;
-}
-.toasts li {
-  padding: 3px 10px;
-  border-radius: 1em;
-  background: rgba(0, 0, 0, 0.8);
-}
 .strip input[type="checkbox"],
 .sheet input[type="checkbox"] {
   width: 18px;
@@ -388,8 +369,7 @@
 @media (min-width: 2200px) and (min-height: 1100px) {
   .strip,
   .card-menu,
-  .sheet,
-  .toasts {
+  .sheet {
     font-size: 20px;
   }
 }

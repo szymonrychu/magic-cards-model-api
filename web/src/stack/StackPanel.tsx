@@ -34,8 +34,6 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
   // the server sends it top first
   const objects = board.stack;
   const marks = marksOf(board, state);
-  const passes = controller.main()?.run === "pass";
-  const keep = controller.passing.keepPriority();
   const aim = aimOf(board, state);
   const clear = [
     ...pointedAt(arrowSpecs(board, state)),
@@ -104,14 +102,6 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
         })}
       </ol>
       <footer>
-        {passes && (
-          <button type="button" data-testid="resolve-next" onClick={() => void controller.pass()}>
-            Resolve next
-          </button>
-        )}
-        <button type="button" data-testid="stack-keep" aria-pressed={keep} onClick={() => controller.passing.setKeepPriority(!keep)}>
-          Keep priority: {keep ? "on" : "off"}
-        </button>
         {footerActions}
       </footer>
     </section>

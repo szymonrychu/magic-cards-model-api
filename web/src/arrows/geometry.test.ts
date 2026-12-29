@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { box, drawArrow, planArrow, type Table } from "./geometry";
+import { box, drawArrow, planArrow, type Table, aimedAt, SNAP } from "./geometry";
 
 describe("an arrow's landing", () => {
   it("leaves its source's edge and lands on its target, apart from its sibling", () => {
@@ -32,5 +32,19 @@ describe("an arrow's landing", () => {
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
       expect(Math.max(...xs)).toBeLessThanOrEqual(1280);
     }
+  });
+});
+
+describe("aiming", () => {
+  const legal = [
+    { id: "a", box: box(0, 0, 50, 70) },
+    { id: "b", box: box(30, 0, 50, 70) },
+  ];
+  it("lights the legal card under the pointer, the nearest only over a gap", () => {
+    // on the strip of b that shows, though the middle of a is nearer
+    expect(aimedAt(legal, "b", [31, 35], 18)?.id).toBe("b");
+    expect(aimedAt(legal, null, [-5, 35], SNAP)?.id).toBe("a");
+    expect(aimedAt(legal, null, [-15, 35], SNAP)).toBeNull();
+    expect(aimedAt(legal, "other", [31, 35], 18)).toBeNull();
   });
 });

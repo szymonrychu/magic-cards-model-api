@@ -1,6 +1,6 @@
 // The game page: the controller wired to the board, with the hand's gestures,
 // the menu at a card, the cast strip, the keys and the slots others plug into.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
 import type { CardView, GameView } from "../cards/types";
 import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
@@ -9,6 +9,12 @@ import { computeLayout, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { Controller } from "../game/controller";
+import { PassStatus } from "../passing/PassStatus";
+import { PhaseMenu } from "../passing/PhaseMenu";
+import { SettingsPage } from "../passing/SettingsPage";
+import type { Settings } from "../passing/settings";
+import { useHaptics, usePassing } from "../passing/usePassing";
+import "../passing/passing.css";
 import { CardMenu } from "./CardMenu";
 import { AskX } from "./AskX";
 import { CardPreview } from "./CardPreview";
@@ -17,7 +23,7 @@ import { CastStrip, picking, stripNeeded } from "./CastStrip";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
 import { questionMarks } from "../questions/marks";
-import { place } from "../questions/place";
+import { HeldPreview } from "../viewers/Zoom";
 import type { ViewerRequest } from "../viewers/CardViewers";
 import { control } from "../logic/control";
 import { Sheets, type SheetName } from "./Sheets";
@@ -29,9 +35,11 @@ import "./play.css";
 
 export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slots?: GameSlots }) {
   const [held] = useState<Held>(() => ({ w: false, keep: false }));
-  const controller = useGame(gameId, { heldKeep: () => held.keep });
-  return controller ? <Table controller={controller} slots={slots} held={held} /> : <p>Opening...</p>;
+  const game = useGame(gameId, { heldKeep: () => held.keep });
+  return game ? <Table controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
 }
+
+const WINDOWS = ".viewer-layer, .zoom-layer, .big-preview, [data-testid=sheet], [data-testid=phase-menu], [data-testid=card-menu], [data-settings]";
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
@@ -65,14 +73,25 @@ function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: bo
   return { rail: false, style: { ...side, bottom: box.height - end, maxHeight: end - top } };
 }
 
+/** The opponent's card backs, which give their place to a message; on a phone
+ * upright that row is a sliver, so as tall as their panel beside it. */
+function statusArea(box: BoardBox): Rect {
+  const { form, zones } = emptyLayout(box);
+  const backs = zones.oppHand!;
+  return form === "phone-portrait" ? { ...backs, y: zones.oppPanel!.y, h: zones.oppPanel!.h } : backs;
+}
+
 /** The places of the zones, which no card moves. */
 function emptyLayout(box: BoardBox) {
   const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
   return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0 });
 }
 
-function Table({ controller, slots, held }: { controller: Controller; slots: GameSlots; held: Held }) {
+function Table({ controller, settings, slots, held }: { controller: Controller; settings: Settings; slots: GameSlots; held: Held }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const passing = usePassing(controller, settings);
+  useHaptics(controller, settings);
+  const [stepMenu, setStepMenu] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const size = useBoardBox(page, probe);
@@ -95,16 +114,17 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
     void controller.tapCard(id, { direct: true });
   };
   const gestures = useCardGestures({ onHold: setPreview, onPlay: play });
+  useEffect(() => controller.windows(() => !!document.querySelector(WINDOWS)), [controller]);
 
   useKeys(controller, {
     held,
     peek: (what, on) => setPeek((now) => (now[what] === on ? now : { ...now, [what]: on })),
-    covered: () => !!(controller.getState().menu || sheet || viewing || preview),
     // only the topmost thing closes
     escape: () => {
       const { menu, folded } = controller.getState();
       if (preview) setPreview(null);
       else if (menu) controller.closeMenu();
+      else if (stepMenu) setStepMenu(null);
       else if (sheet) closeSheet(null);
       else if (viewing) setViewing(null);
       else if (controller.asked() && !folded) controller.fold(true);
@@ -172,9 +192,10 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;
   const hidden = [...board.battlefield, ...board.exile].filter((c) => !c.face_up && c.card_name && c.owner === me);
   const stack = slots.stack(props);
+  const phase = slots.phase({ ...props, menu: setStepMenu });
 
   return (
-    <div className="game-page" ref={page} {...gestures.bind}>
+    <div className="game-page" ref={page} data-playmat={settings.account().playmat} {...gestures.bind}>
       <div className="safe-probe" ref={probe} aria-hidden="true" />
       <span hidden data-testid="game-id">
         {board.game_id}
@@ -187,6 +208,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         opened={[...(asked?.opened ?? []), ...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
+        face={settings.device().face}
         mainButton={back ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}
         onMain={back?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
@@ -194,11 +216,14 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         onZone={(player, zone) => (zone === "graveyard" || zone === "exile") && setViewing({ zone, player })}
         onDecklist={() => setViewing({ zone: "decklist", player: me })}
         onSideboard={() => setViewing({ zone: "sideboard", player: me })}
-        onPhase={slots.phase(props)}
+        onPhase={phase?.tap}
+        onPhaseHold={phase?.hold}
+        onPhaseMenu={phase?.menu}
         onPassUntil={() => setSheet("until")}
         onUndo={canUndo ? () => void (undoable.cancel ? controller.cancelCast() : controller.undo()) : undefined}
         keepPriority={controller.passing.keepPriority()}
-        onKeepPriority={controller.passing.setKeepPriority}
+        // while a cast is open its strip has the switch for that cast
+        onKeepPriority={action ? undefined : controller.passing.setKeepPriority}
         onMore={() => setSheet("more")}
         onMenu={() => setSheet("more")}
         slots={{
@@ -209,6 +234,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         }}
       />
       {slots.arrows(props)}
+      {size && <PassStatus passing={passing} board={board} area={statusArea(size)} notices={state.notices} connection={state.connection} />}
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
@@ -242,19 +268,14 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
       {slots.viewers({ ...props, open: viewing, close: () => setViewing(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && <Sheets name={sheet} open={closeSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
+      {sheet && sheet !== "settings" && <Sheets name={sheet} open={closeSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
+      {sheet === "settings" && <SettingsPage controller={controller} settings={settings} close={() => setSheet(null)} />}
+      {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (
-        <>
-          <div className="backdrop" onClick={() => setPreview(null)} />
-          <div className="big-preview">
-            <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
-            {preview && (
-              <button type="button" onClick={() => setPreview(null)}>
-                Close
-              </button>
-            )}
-          </div>
-        </>
+        <HeldPreview key={large.id} onClose={() => setPreview(null)}>
+          <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
+          {preview && <button type="button">Close</button>}
+        </HeldPreview>
       )}
       {peek.faceDown && (
         <div className="big-preview" data-testid="face-down">
@@ -262,7 +283,6 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         </div>
       )}
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
-      <Toasts notices={state.notices} connection={state.connection} />
     </div>
   );
 }
@@ -274,42 +294,4 @@ function Ghost({ card, x, y }: { card: Card; x: number; y: number }) {
       <CardPicture card={{ ...(card as unknown as CardView), id: `ghost-${card.id}` }} width={90} height={126} face="whole" />
     </span>
   );
-}
-
-/** What was refused or done, one message for a few seconds, where it covers
- * neither a card nor the stack. */
-function Toasts({ notices, connection }: { notices: { id: number; text: string }[]; connection: string }) {
-  const [gone, setGone] = useState(0);
-  const list = useRef<HTMLUListElement>(null);
-  const last = notices.at(-1)?.id ?? 0;
-  useEffect(() => {
-    const timer = setTimeout(() => setGone(last), 4000);
-    return () => clearTimeout(timer);
-  }, [last]);
-  const broken = connection !== "ok" && connection !== "idle";
-  const text = broken ? connection : last > gone ? notices.at(-1)!.text : null;
-  useLayoutEffect(() => placeToast(list.current));
-  return (
-    <ul className="toasts" data-testid="toast" ref={list}>
-      {text && <li data-testid={broken ? "connection" : undefined}>{text}</li>}
-    </ul>
-  );
-}
-
-function placeToast(element: HTMLUListElement | null) {
-  if (!element?.firstElementChild) return;
-  const boxes = (selector: string) =>
-    [...document.querySelectorAll(selector)].flatMap((e) => {
-      const r = e.getBoundingClientRect();
-      return r.width && r.height ? [{ x: r.x, y: r.y, w: r.width, h: r.height }] : [];
-    });
-  const at = place(
-    { w: innerWidth, h: innerHeight },
-    { w: element.offsetWidth, h: element.offsetHeight },
-    boxes(".zone .card, .zone .card-back"),
-    boxes(".table > button"),
-    boxes("[data-testid=phase-strip]")[0],
-    boxes("[data-testid=stack-panel], .panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button], .question, .strip"),
-  );
-  Object.assign(element.style, { left: `${at.x}px`, top: `${at.y}px` });
 }

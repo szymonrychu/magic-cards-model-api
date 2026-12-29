@@ -190,3 +190,18 @@ button.tile-hit {
 .viewer .tile button.tile-hit[aria-pressed="true"] {
   box-shadow: 0 0 0 3px #63e08a;
 }
+
+/* the whole card of a tile, above the question (40) and the viewer (45) */
+.zoom-layer .backdrop {
+  z-index: 50;
+}
+.zoom-layer :is(.big-preview, .hover-preview) {
+  z-index: 51;
+  color: #e6e8ee;
+}
+.tile,
+.lane li {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

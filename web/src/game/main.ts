@@ -51,6 +51,7 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   if (board.winner || board.drawn) return ["Game over", null];
   const pregame = board.pregame;
   if (pregame) {
+    if (state.folded) return ["Answer the question", "decide"];
     if (pregame.step === "mulligan" && pregame.awaiting_mulligan.includes(you)) {
       const owed = pregame.cards_to_bottom?.[you] ?? 0;
       const bottom = ((state.decisionDraft.bottom as string[] | undefined) ?? []).length;
@@ -85,6 +86,7 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   if (question) return ["Opponent decides", null];
   if (priority.advanceOffered(board)) return ["Next step", "advance"];
   if (!priority.passButtonsFor(board).includes("pass")) return ["Opponent's move", null];
+  // the stack is sent top first
   const top = board.stack[0];
   if (top) return [`Resolve ${top.name}`, "pass"];
   const mine = control.decidesFor(board).has(board.active_player ?? "");

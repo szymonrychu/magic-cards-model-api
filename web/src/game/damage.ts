@@ -7,8 +7,9 @@ import { decisions } from "../logic/decisions";
 export function legalSplit(question: Question): Record<string, number> {
   const targets = question.targets ?? [];
   const lethal = question.lethal_damage ?? [];
+  // the cards of the question are the attacker and its blockers: a blocker may need nothing too
+  const past = question.trample ? targets.find((t) => !question.cards?.includes(t.id)) : undefined;
   const blockers = targets.map((t, i) => ({ key: decisions.damageTargetKey(t), lethal: lethal[i] ?? 0 })).filter((t) => t.lethal > 0);
-  const past = question.trample ? targets.find((t, i) => !lethal[i]) : undefined;
   const split: Record<string, number> = {};
   let left = question.amount ?? 0;
   for (const { key, lethal } of blockers) {

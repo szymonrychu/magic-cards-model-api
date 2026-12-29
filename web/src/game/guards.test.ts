@@ -24,7 +24,7 @@ const board = (extra: object = {}) => ({
   ...extra,
 });
 
-function game(first: object, answer: (url: string) => object = () => ({ allowed: true }), finger = false) {
+function game(first: object, answer: (url: string) => object = () => ({ allowed: true }), finger = false, seq?: number) {
   const posts: { path: string; body: Record<string, unknown> }[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method === "POST") posts.push({ path: url.split("/g/")[1].split("?")[0], body: JSON.parse(init.body as string) });
@@ -35,7 +35,7 @@ function game(first: object, answer: (url: string) => object = () => ({ allowed:
     gameId: "g",
     uid: "u",
     finger: () => finger,
-    rules: localRules(null),
+    rules: { ...localRules(null), seq: () => seq },
     source: (s) => {
       sink = s;
       return { refresh: async () => {}, start() {}, stop() {} };
@@ -71,9 +71,7 @@ test("'one or both' waits for Cast while a second mode can be chosen", async () 
 });
 
 test("no key passes while our own action is under way, and a pass names the board it was pressed on", async () => {
-  const g = game(board());
-  g.sink.log(g.sink.ticket(), 0, { log: [], last_seq: 7 });
-  g.sink.board(g.sink.ticket(), board() as never);
+  const g = game(board(), undefined, false, 7);
   void g.controller.pressMain();
   void g.controller.pressMain();
   await g.settle();

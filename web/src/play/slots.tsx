@@ -11,12 +11,23 @@ import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
 import { QuestionHost } from "../questions/QuestionHost";
 import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
+import { StackFooterActions, StackRowActions } from "../passing/StackActions";
+import { serverOf } from "../passing/server";
 
 export interface SlotProps {
   controller: Controller;
   board: Board;
   state: State;
 }
+
+export interface PhaseActions {
+  tap(step: string): void;
+  hold(step: string): void;
+  menu(step: string): void;
+}
+
+/** The steps nobody gets priority in. */
+const NO_STOP = ["untap", "cleanup"];
 
 export type GameSlots = {
   /** The window of the question standing (F6). */
@@ -27,7 +38,7 @@ export type GameSlots = {
   stack: (props: SlotProps) => ReactNode;
   arrows: (props: SlotProps) => ReactNode;
   /** What a tap on the phase strip does (F7). */
-  phase: (props: SlotProps) => ((step: string) => void) | undefined;
+  phase: (props: SlotProps & { menu(step: string): void }) => PhaseActions | undefined;
   /** Buddy, log and game menu (F8). */
   buddy: (props: SlotProps) => ReactNode;
   log: (props: SlotProps) => ReactNode;
@@ -37,7 +48,10 @@ export type GameSlots = {
 export const defaultSlots: GameSlots = {
   questions: ({ controller }) => <QuestionHost controller={controller} mainGives />,
   viewers: ({ controller, open, close }) => <CardViewers controller={controller} request={open} onClose={close} />,
-  stack: (props) => (props.board.stack.length ? <StackPanel {...props} /> : null),
+  stack: (props) =>
+    props.board.stack.length ? (
+      <StackPanel {...props} rowActions={(object) => <StackRowActions {...props} object={object} />} footerActions={<StackFooterActions {...props} />} />
+    ) : null,
   arrows: ({ board, state }) => (
     <>
       <BigSpell board={board} />
@@ -45,7 +59,20 @@ export const defaultSlots: GameSlots = {
       <MotionLayer board={board} />
     </>
   ),
-  phase: () => undefined,
+  phase: ({ controller, menu }) => {
+    const passing = serverOf(controller.rules);
+    if (!passing) return undefined;
+    const allowed = (step: string) => {
+      if (!NO_STOP.includes(step)) return true;
+      controller.notify("no stop there: nobody gets priority in it");
+      return false;
+    };
+    return {
+      tap: (step) => void (allowed(step) && passing.cycle(step)),
+      hold: (step) => void (allowed(step) && passing.passUntilStep(step)),
+      menu: (step) => void (allowed(step) && menu(step)),
+    };
+  },
   buddy: () => null,
   log: () => null,
   menu: () => null,

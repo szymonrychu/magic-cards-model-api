@@ -1,10 +1,13 @@
 // Small windows the player opens: pass until, more, and the keys.
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { Controller } from "../game/controller";
 import type { PassUntil } from "../game/rules";
+import { serverOf } from "../passing/server";
+import { StoredAnswers } from "../passing/StoredAnswers";
 import { HELP } from "./keys";
 
-export type SheetName = "until" | "more" | "keys";
+export type SheetName = "until" | "more" | "keys" | "settings";
 
 function Sheet({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
   return (
@@ -24,17 +27,19 @@ function Sheet({ title, close, children }: { title: string; close(): void; child
 const UNTIL: [PassUntil, string][] = [
   ["something", "Until something happens"],
   ["end_of_turn", "Until end of turn"],
-  ["my_next_turn", "Until my next turn"],
+  ["my_turn", "Until my next turn"],
   ["stack_empty", "Until the stack is empty"],
 ];
 
 export function Sheets({ name, open, controller, menu, view }: { name: SheetName; open(name: SheetName | null): void; controller: Controller; menu: ReactNode; view(zone: "decklist" | "sideboard"): void }) {
   const close = () => open(null);
   const then = (run: () => unknown) => () => {
-    close();
+    // the window is gone before what it asked for is checked
+    flushSync(close);
     run();
   };
   if (name === "until") {
+    const passing = serverOf(controller.rules);
     return (
       <Sheet title="Pass until" close={close}>
         {UNTIL.map(([until, label]) => (
@@ -42,6 +47,7 @@ export function Sheets({ name, open, controller, menu, view }: { name: SheetName
             {label}
           </button>
         ))}
+        {passing && <StoredAnswers passing={passing} />}
       </Sheet>
     );
   }
@@ -69,10 +75,9 @@ export function Sheets({ name, open, controller, menu, view }: { name: SheetName
       <button type="button" data-testid="more-sideboard" onClick={then(() => view("sideboard"))}>
         Our sideboard
       </button>
-      <label>
-        <input type="checkbox" checked={controller.passing.keepPriority()} onChange={(e) => controller.passing.setKeepPriority(e.target.checked)} />
-        Keep priority: {controller.passing.keepPriority() ? "on" : "off"}
-      </label>
+      <button type="button" data-testid="open-settings" onClick={() => open("settings")}>
+        Settings
+      </button>
       <button type="button" onClick={() => open("keys")}>
         Keys
       </button>

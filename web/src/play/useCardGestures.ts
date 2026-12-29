@@ -14,7 +14,11 @@ interface Options {
   onPlay(id: string): void;
 }
 
-const cardAt = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>("[data-card-id]");
+const cardAt = (target: EventTarget) => {
+  const card = (target as HTMLElement).closest<HTMLElement>("[data-card-id]");
+  // questions and viewers show their own cards
+  return card?.closest(".question-layer, .viewer-layer, .zoom-layer") ? null : card;
+};
 
 export function useCardGestures(options: Options) {
   const live = useRef(options);

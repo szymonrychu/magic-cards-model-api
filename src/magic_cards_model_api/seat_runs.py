@@ -159,6 +159,10 @@ class Driver:
             _, last, seen = self._seen.get(key, (None, set(), set()))
             self._seen[key] = (None, last, seen)
 
+    def retry(self, key: tuple[str, str]) -> None:
+        """Answer the standing question again: the seat's stored answers changed."""
+        self._tried.pop(key, None)
+
     def load(self) -> None:
         for row in store.running_seat_runs():
             self.watch(row.game_id, row.player)
