@@ -55,3 +55,35 @@ test("an affordance that answers late lands neither on a cancelled cast nor on t
   await tick();
   expect(controller.getState().action).toMatchObject({ cardId: "bolt", affordance: null, slots: [] });
 });
+
+test("a tapped source takes its own tap back, and a cast paused on a question is cancelled", async () => {
+  const calls = server();
+  const land = { id: "m", name: "Mountain", controller: "me", tapped: true, zone: "battlefield", type_line: "Land" };
+  const board = (undo: object, pending_decision: object | null = null) => ({
+    you: "me",
+    players: [{ username: "me" }, { username: "them" }],
+    battlefield: [land],
+    hands: { me: [] },
+    play_permissions: {},
+    pending_decision,
+    undo: { me: { player: "me", ...undo } },
+  });
+  let read!: (next: object) => void;
+  const controller = createController({
+    gameId: "g",
+    uid: "u",
+    rules: localRules(null),
+    source: (sink) => {
+      read = (next) => void sink.board(sink.ticket(), next as never);
+      return { refresh: async () => {}, start() {}, stop() {} };
+    },
+  });
+
+  read(board({ permanents: ["m"], cancel: false }));
+  void controller.tapCard("m", { direct: true });
+  expect(calls.at(-1)!.path).toContain("actions/undo");
+
+  read(board({ permanents: [], cancel: true }, { kind: "may", player: "me", prompt: "?", generation: 1 }));
+  void controller.escape();
+  expect(calls.at(-1)!.path).toContain("actions/cancel-cast");
+});
