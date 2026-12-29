@@ -205,11 +205,18 @@ from pydantic import BaseModel
 from magic_cards_model_api import schemas
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
+_WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
 
 
 def _ui_files() -> list[Path]:
-    """Every browser module the served UI actually loads, in a stable order."""
-    return sorted(_UI_DIR.glob("*.js")) + sorted((_UI_DIR / "render").glob("*.js"))
+    """Every browser module of the old UI (`ui/`) and the new one (`web/src/`),
+    in a stable order. Generated types and tests read no field."""
+    web = (
+        path
+        for path in _WEB_DIR.rglob("*.ts*")
+        if not path.name.endswith((".gen.ts", ".d.ts", ".test.ts", ".test.tsx"))
+    )
+    return sorted(_UI_DIR.glob("*.js")) + sorted((_UI_DIR / "render").glob("*.js")) + sorted(web)
 
 
 def strip_js_comments(text: str) -> str:
