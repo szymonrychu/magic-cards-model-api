@@ -7,8 +7,9 @@
  *
  * With no url (or "-") it starts its own dev server. ENGINE=webkit runs it in
  * Playwright's WebKit with touch (see driver.mjs). INSETS=top,right,bottom,left
- * puts in test values for the safe areas of a phone. Frame times of the burst
- * are printed, not judged: machines differ. */
+ * puts in test values for the safe areas of a phone. CPU=6 slows Chromium's
+ * page six times. Frame times of the burst are printed, not judged: machines
+ * differ. */
 /* global process, console */
 /* global document, innerWidth, innerHeight, getComputedStyle */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -135,6 +136,18 @@ const until = async (expression, ms = 5000) => {
   }
   return false;
 };
+/** What `read` still finds wrong once it has had 5 s to come right. */
+const settled = async (read) => {
+  const end = Date.now() + 5000;
+  let faults = await read();
+  while (faults.length && Date.now() < end) {
+    await sleep(50);
+    faults = await read();
+  }
+  return faults;
+};
+const arrowFaults = async () => (await run(`(${measure})()`)).flatMap((a) => a.fails.map((text) => `${a.from} > ${a.to}: ${text}`));
+const panel = () => run(`(${panelFaults})()`);
 const shot = async (name) => {
   if (!shots) return;
   writeFileSync(join(shots, `${fingers ? "webkit-" : ""}${name}.png`), await driver.shot());
@@ -167,32 +180,30 @@ async function castAndAim(size, width, height, finger) {
   await press(card);
   // a finger's first tap raises the card, the second plays it
   if (finger) {
-    await sleep(500);
+    if (!(await until('!!document.querySelector("[data-testid=my-hand].has-raised")'))) fail(`${how}: the first tap did not raise the card`);
     await press(await middle(`[data-testid=my-hand] [data-card-id="${cardId}"]`));
   }
   if (!(await until('!!document.querySelector(".game-page.is-aiming")'))) return fail(`${how}: no target was asked for`);
-  await sleep(150);
-  for (const text of await run(`(${panelFaults})()`)) fail(`${how}: the stack panel ${text}`);
+  for (const text of await settled(panel)) fail(`${how}: the stack panel ${text}`);
   // somewhere between the card and the target, then on the target
   const half = { x: (card.x + goal.x) / 2, y: (card.y + goal.y) / 2 };
   const aimedAt = () =>
     run(`(() => { const g = [...document.querySelectorAll(".arrow-layer g.ar")].find((e) => e.dataset.from === ${JSON.stringify(cardId)}); return g ? { to: g.dataset.to } : null; })()`);
-  if (finger) await driver.drag(half, { x: half.x + 6, y: half.y });
+  // further than a tap's slop: a finger resting after less is a long press on a slow machine
+  if (finger) await driver.drag(half, { x: half.x + 40, y: half.y });
   else await driver.move(half.x, half.y);
-  await sleep(150);
-  if (!(await aimedAt())) fail(`${how}: no arrow follows`);
+  if ((await settled(async () => ((await aimedAt()) ? [] : [1]))).length) fail(`${how}: no arrow follows`);
   if (finger) {
     await driver.lift();
     await driver.drag(half, goal);
   } else await driver.move(goal.x, goal.y);
-  await sleep(150);
-  const snapped = await aimedAt();
+  let snapped;
+  await settled(async () => ((snapped = await aimedAt())?.to === goal.id ? [] : [1]));
   if (snapped?.to !== goal.id) fail(`${how}: did not snap: ${JSON.stringify(snapped)}`);
   await shot(`${size}-cast-${finger ? "finger" : "mouse"}`);
   if (finger) {
     await driver.lift();
-    await sleep(150);
-    if (await aimedAt()) fail(`${how}: the arrow stayed after the finger left`);
+    if ((await settled(async () => ((await aimedAt()) ? [1] : []))).length) fail(`${how}: the arrow stayed after the finger left`);
   }
   await press(goal);
   if (!(await until(`window.scene.posts.some((p) => p.path.endsWith("actions/cast") && !p.body.dry_run && p.body.targets?.includes(${JSON.stringify(goal.id)}))`))) {
@@ -226,8 +237,7 @@ try {
         letGo();
         if (!(await until('!!document.querySelector(".big-picture.is-ready")'))) fail(`${size} big: the large picture did not take over`);
         await shot(`${size}-big`);
-        const arrows = await run(`(${measure})()`);
-        for (const a of arrows) for (const text of a.fails) fail(`${size} big ${a.from} > ${a.to}: ${text}`);
+        for (const text of await settled(arrowFaults)) fail(`${size} big ${text}`);
         if (!(await until('!document.querySelector("[data-testid=big-spell]")', 3000))) fail(`${size} big: stayed`);
         // tapped, it stays
         await open(scene);
@@ -237,29 +247,39 @@ try {
         await sleep(2000);
         if (!(await run('!!document.querySelector("[data-testid=big-spell]")'))) fail(`${size} big: left after a tap`);
         await run('document.querySelector("[data-testid=big-spell]").click()');
-        await sleep(100);
       }
-      await sleep(150);
-      const arrows = await run(`(${measure})()`);
-      for (const text of await run(`(${panelFaults})()`)) fail(`${size} ${scene}: the stack panel ${text}`);
-      if (arrows.length !== expected) fail(`${size} ${scene}: ${arrows.length} arrows, not ${expected}`);
-      for (const a of arrows) for (const text of a.fails) fail(`${size} ${scene} ${a.from} > ${a.to}: ${text}`);
+      let arrows = [];
+      const faults = await settled(async () => {
+        arrows = await run(`(${measure})()`);
+        return [
+          ...(await panel()).map((text) => `: the stack panel ${text}`),
+          ...(arrows.length === expected ? [] : [`: ${arrows.length} arrows, not ${expected}`]),
+          ...arrows.flatMap((a) => a.fails.map((text) => ` ${a.from} > ${a.to}: ${text}`)),
+        ];
+      });
+      for (const text of faults) fail(`${size} ${scene}${text}`);
       counts.push(`${scene} ${arrows.length}`);
       if (scene !== "big") await shot(`${size}-${scene}`);
       if (scene === "blocks") {
         // two blocks set, the pointer still on the last blocker
         await run('window.scene.show({ pending_decision: { kind: "declare_blockers", player: "You", generation: 1 } })');
-        await sleep(400);
+        if (!(await until('document.querySelector("[data-testid=main-button]").textContent === "No block"'))) fail(`${size} blocks: blocks were not asked for`);
         const card = (side, name) => run(`(() => { const r = [...document.querySelectorAll('[data-testid=${side}-creatures] .card')].find((c) => c.getAttribute('aria-label').startsWith('${name}')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         for (const [blocker, attacker] of [["Grizzly", "Air Elemental"], ["Serra", "Frost Titan"]]) {
-          for (const at of [await card("opp", attacker), await card("my", blocker)].reverse()) {
+          // the blocker first, and each tap has shown before the next
+          for (const [side, name, shows] of [["my", blocker, "is-chosen"], ["opp", attacker, "is-blocking"]]) {
+            const at = await card(side, name);
             await (fingers ? driver.tap(...at) : driver.click(...at));
-            await sleep(600);
+            const marked = `[...document.querySelectorAll('[data-testid=my-creatures] .card')].some((c) => c.getAttribute('aria-label').startsWith('${blocker}') && c.classList.contains('${shows}'))`;
+            if (!(await until(marked))) fail(`${size} blocks: the tap on ${name} did not show`);
           }
         }
         if (!fingers) await driver.move(...(await card("my", "Serra")));
-        await sleep(200);
-        const shown = await run('[document.querySelectorAll(".ar").length, document.querySelectorAll(".ar.dim").length]');
+        let shown;
+        await settled(async () => {
+          shown = await run('[document.querySelectorAll(".ar").length, document.querySelectorAll(".ar.dim").length]');
+          return shown[0] < 2 || shown[1] ? [1] : [];
+        });
         if (shown[0] < 2 || shown[1]) fail(`${size} blocks set: ${shown[0]} arrows, ${shown[1]} dimmed`);
         await shot(`${size}-blocks-set`);
       }
@@ -271,9 +291,12 @@ try {
         await driver.move(1, 1);
         // turned on its side, the arrows follow their cards; test insets are of one side only
         if (!process.env.INSETS) {
+          const place = 'JSON.stringify(document.querySelector(".zone [data-card-id]").getBoundingClientRect())';
+          const before = await run(place);
           await driver.resize(height, width, fingers, true);
-          await sleep(400);
-          for (const a of await run(`(${measure})()`)) for (const text of a.fails) fail(`${size} turned ${a.from} > ${a.to}: ${text}`);
+          // until the cards have moved, the old arrows would still fit them
+          if (!(await until(`${place} !== ${JSON.stringify(before)}`))) fail(`${size} turned: the board did not lay itself out again within 5 s`);
+          for (const text of await settled(arrowFaults)) fail(`${size} turned, 5 s on: ${text}`);
           await driver.resize(width, height, fingers, true);
         }
       }
@@ -300,6 +323,8 @@ try {
       await wait(900);
       window.scene.show({ battlefield: [], graveyards: { You: board.battlefield.filter((c) => c.controller === "You").concat(tokens), Them: board.battlefield.filter((c) => c.controller === "Them") } });
       await wait(1500);
+      const busy = () => document.querySelector(".motion-flight").childElementCount || document.getAnimations().length || document.querySelector("[data-testid$=-creatures] .card, [data-testid$=-lands] .card, .arrow-layer g.ar");
+      for (const end = performance.now() + 5000; busy() && performance.now() < end; ) await wait(50);
       on = false;
       frames.sort((a, b) => a - b);
       return {
@@ -317,11 +342,14 @@ try {
     // a press ends what is running; with no setting an automated browser has no motion
     const pressed = await run(`(async () => {
       const board = window.scene.board();
+      const cards = () => !!document.querySelector("[data-testid$=-creatures] .card, [data-testid$=-lands] .card");
+      const until = async (done) => { for (const end = performance.now() + 5000; !done() && performance.now() < end; ) await new Promise((next) => setTimeout(next, 20)); };
       const wipe = async () => {
         window.scene.show({ battlefield: window.scene.cards, graveyards: {} });
-        await new Promise((done) => setTimeout(done, 700));
+        await until(cards);
         window.scene.show({ battlefield: [], graveyards: { You: window.scene.cards } });
-        await new Promise((done) => setTimeout(done, 80));
+        // what flies, flies from the moment the cards are gone
+        await until(() => !cards());
         return document.querySelector(".motion-flight").childElementCount;
       };
       const before = await wipe();

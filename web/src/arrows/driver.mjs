@@ -18,6 +18,8 @@ async function chromium(url, art) {
     await send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: type }], body: Buffer.from(body).toString("base64") }).catch(() => {});
   });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/card-art*" }] });
+  // CPU=6 runs the page six times slower, to find checks that only pass on a fast machine
+  if (process.env.CPU) await send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU) });
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   const touch = (type, points) => send("Input.dispatchTouchEvent", { type, touchPoints: points });
   return {
