@@ -153,7 +153,9 @@ def alice_baubles_bob(client, game_id: str, bob_library: list[str]) -> None:
     assert resolved.status_code == 200, resolved.text
 
 
-def alice_thoughtseizes_bob(client, game_id: str, bob_hand: list[str], take: str) -> None:
+def alice_thoughtseizes_bob(
+    client, game_id: str, bob_hand: list[str], take: str, asked: list[dict] | None = None
+) -> None:
     """Thoughtseize: "Target player reveals their hand. You choose a nonland
     card from it" - a CR 701.20a reveal of the whole hand, to everyone."""
     add_card(client, game_id, "Swamp", "alice", "battlefield")
@@ -177,6 +179,8 @@ def alice_thoughtseizes_bob(client, game_id: str, bob_hand: list[str], take: str
     resolved = client.post(f"/api/games/{game_id}/resolve-top").json()
     uids = seats_for(game_id)
     while resolved.get("paused"):
+        if asked is not None:
+            asked.append(view(client, game_id, uids["bob"]))
         pending = resolved["pending_decision"]
         if pending["kind"] == "choose_cards":
             chosen = [card_in(game_id, take, "bob", Zone.HAND)]
@@ -883,10 +887,12 @@ def two_turns_pass(client, game_id: str) -> None:
 
 
 def test_the_owner_is_told_which_hand_cards_the_opponent_knows(client, game):
+    asked: list[dict] = []
     alice_thoughtseizes_bob(
-        client, game, ["Lightning Bolt", "Forest", "Mountain"], "Lightning Bolt"
+        client, game, ["Lightning Bolt", "Forest", "Mountain"], "Lightning Bolt", asked
     )
     uids = seats_for(game)
+    assert len(marked(asked[0])["bob"]) == 3, "while the question is open"
     alices = view(client, game, uids["alice"])
     bobs = view(client, game, uids["bob"])
     rest = {card["id"] for card in bobs["hands"]["bob"]}
