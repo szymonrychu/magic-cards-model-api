@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
-import { bundledDecks, createDeck, deckRecords, ownDecks } from "./api";
+import { bundledDecks, createDeck, deckRecords, lastDeck, ownDecks } from "./api";
 import { DeckDetail } from "./DeckDetail";
 import { DeckPicker } from "./DeckPicker";
 import { Resume } from "../games/GameItem";
@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, DRAFTS_KEY, FORM_KEY, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
+import { AGAIN, deckList, DRAFTS_KEY, FORM_KEY, hasPick, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, rematchPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
 import { Cover, Modal, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -56,7 +56,9 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
   const [again] = useState(() => loadAgain(localStorage));
-  const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
+  const [kept, setKept] = useState<Picks>(() => loadPicks(localStorage));
+  const [chosen, setChosen] = useState(() => hasPick(localStorage));
+  const [last, setLast] = useState<string | null>(null);
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
   const [drafts, setDrafts] = useState(loadDrafts);
@@ -84,9 +86,13 @@ export function Lobby({ buildId }: { buildId: string }) {
     deckRecords().then(setWon, (e: Error) => setError(e.message));
   }, [loadOwn]);
   useEffect(load, [load]);
+  // only picks the deck and its caption: nothing waits for it
+  useEffect(() => void lastDeck().then(setLast, () => {}), []);
 
   const decks = deckList(bundled ?? [], own ?? [], pasted, again);
   const local = localTexts(pasted, again);
+  const played = last ? rematchPick(decks, last, "me") : AGAIN.me;
+  const picks = !chosen && played !== AGAIN.me ? { ...kept, me: played } : kept;
   const me = presentPick(decks, picks.me, "me", bundled !== null);
   const opp = presentPick(decks, picks.opp, "opp", bundled !== null);
   const ownState: OwnState = own ? "loaded" : own === null ? "anonymous" : failed.own ? "failed" : "loading";
@@ -106,9 +112,11 @@ export function Lobby({ buildId }: { buildId: string }) {
   const match = useMatch(me, opp, waiting, retry, local, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
 
   const pick = (to: Side, ref: string) => {
-    const next = { ...picks, [to]: ref };
-    setPicks(next);
-    keep(PICKS_KEY, JSON.stringify(next));
+    const next = { ...kept, [to]: ref };
+    setKept(next);
+    if (to === "me") setChosen(true);
+    // a deck only shown is not a pick
+    keep(PICKS_KEY, JSON.stringify(chosen || to === "me" ? next : { opp: next.opp }));
   };
   const changeForm = (next: Form) => {
     setForm(next);
@@ -249,7 +257,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       <section className="lb-hero lb-panel" data-testid="hero">
         {me && <Cover deck={me} />}
         <div className="lb-grow">
-          <p className="lb-mute lb-small">Last played deck</p>
+          <p className="lb-mute lb-small">{last && me?.fingerprint === last ? "Last played deck" : "Your deck"}</p>
           <h2>{me?.name ?? "..."}</h2>
           {!me && <p className="lb-small">{missingDeck(picks.me, ownState, failed.bundled)}</p>}
           {me && (

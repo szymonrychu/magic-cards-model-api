@@ -8,7 +8,7 @@ import type {
   OwnDeck,
   Places,
   SeatPairsResponse,
-  StatisticsResponse,
+  PastGamesResponse, StatisticsResponse,
 } from "../api/schema.gen";
 import type { LobbyGame } from "../api/types";
 import { rememberSeat } from "../game/seats";
@@ -57,6 +57,17 @@ export const bundledText = (file: string) => call<{ text: string }>("GET", `${ap
 export const checkDeck = (text: string) => call<DeckValidation>("POST", `${api()}/decks/validate`, { text });
 
 export const coverUrl = (name: string) => `${api()}/card-art?name=${q(name)}&size=art_crop`;
+
+/** The deck of the newest result; null without one or without a login. */
+export async function lastDeck(): Promise<string | null> {
+  try {
+    const { results } = await call<PastGamesResponse>("GET", `${api()}/me/results?limit=1`);
+    return results[0]?.deck.deck ?? null;
+  } catch (e) {
+    if ((e as ApiError).status === 404) return null;
+    throw e;
+  }
+}
 
 const facts = new Map<string, Promise<Facts | null>>();
 

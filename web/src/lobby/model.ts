@@ -78,7 +78,12 @@ export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: Pa
   ];
 }
 
-export function loadPicks(storage: Storage | null): Picks {
+/** Whether this device holds a pick of the player's own deck. */
+export function hasPick(storage: Storage | null): boolean {
+  return loadPicks(storage, { me: "", opp: "" }).me !== "";
+}
+
+export function loadPicks(storage: Storage | null, fallback: Picks = DEFAULTS): Picks {
   const read = (key: string): Record<string, string> => {
     try {
       return JSON.parse(storage?.getItem(key) || "{}") ?? {};
@@ -87,7 +92,7 @@ export function loadPicks(storage: Storage | null): Picks {
     }
   };
   const old = read(OLD_PICKS_KEY);
-  const fromOld = (side: Side, field: string) => (old[field] ? `bundled:${old[field]}` : DEFAULTS[side]);
+  const fromOld = (side: Side, field: string) => (old[field] ? `bundled:${old[field]}` : fallback[side]);
   const now = read(PICKS_KEY);
   return {
     me: now.me ?? (storage?.getItem(PASTED_KEYS.me) ? PASTED.me : fromOld("me", "#you-bundled")),
