@@ -75,6 +75,7 @@ from magic_cards_model.models import Game
 
 from .agent_settings import AgentSettings
 from .commands import Command
+from .events import Recorder
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
@@ -84,6 +85,7 @@ from .play_records import (
     Match,
     MatchSeat,
     MatchSideboarding,
+    ResultFacts,
     SeatDeck,
     SeatRun,
     UserDeck,
@@ -341,6 +343,10 @@ def decode_record_state(game_id: str, blob: bytes) -> Game:
         raise GameUnloadable(game_id, str(exc)) from exc
 
 
+def _when(stamp: str | None) -> datetime | None:
+    return datetime.fromisoformat(stamp) if stamp else None
+
+
 @runtime_checkable
 class GameRepository(Protocol):
     """Everything the API needs from wherever games are held.
@@ -349,6 +355,9 @@ class GameRepository(Protocol):
     these signatures, not by inheriting from it. `InMemoryRepository` is
     today's implementation; a postgres-backed one (T9) is another.
     """
+
+    #: Set on the app's store only (`events.Recorder`).
+    derives_events: bool
 
     def create(self, game: Game, *, owner_user_id: str | None = None) -> str:
         """Store `game` under a fresh id and return it.
@@ -1123,8 +1132,9 @@ class GameRepository(Protocol):
     # -- game results -------------------------------------------------------
 
     def add_game_result(self, result: GameResult) -> bool:
-        """Store the game's one row; `False`, changing nothing, if it has one. The first
-        row stays for good, so write it only for a finished or abandoned game."""
+        """Store the game's one row; `False`, changing nothing, if it has one, unless that
+        one is abandoned and this one is finished (End game raced the last command). Write
+        it only for a finished or abandoned game."""
         ...
 
     def list_game_results(
@@ -1139,6 +1149,10 @@ class GameRepository(Protocol):
 
     def game_ids_without_result(self) -> list[str]:
         """Every lobby game, live or ended, that has no result row."""
+        ...
+
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        """Of a live or an ended game, without decoding its board; `None` for an unknown id."""
         ...
 
     # -- game events --------------------------------------------------------
@@ -1162,7 +1176,7 @@ class GameRepository(Protocol):
         ...
 
 
-class InMemoryRepository:
+class InMemoryRepository(Recorder):
     """The in-memory `GameRepository`: game id -> engine `Game`. Nothing
     persists, and a restart wipes it.
 
@@ -1269,6 +1283,7 @@ class InMemoryRepository:
         # this one dict instead. See `ArchivedGame` and `archived()`.
         self._archived: dict[str, ArchivedGame] = {}
         self._archived_ui: set[str] = set()  # which of them the lobby had booted
+        self._ended_agent_settings: dict[str, dict[str, AgentSettings]] = {}
         # OIDC `sub` -> `{"preferences": <opaque dict>, "updated_at": <UTC
         # ISO 8601>}`. Not keyed by game id or uid at all, unlike everything
         # else in this store - see `get_user_preferences`'s own docstring.
@@ -1284,6 +1299,7 @@ class InMemoryRepository:
         self._game_matches: dict[str, tuple[str, int]] = {}
         self._seat_decks: dict[str, dict[str, SeatDeck]] = {}
         self._events: dict[str, list[GameEvent]] = {}
+        Recorder.__init__(self)
         self._user_decks: dict[str, UserDeck] = {}
         self._game_results: dict[str, GameResult] = {}
         self._seat_runs: dict[tuple[str, str], SeatRun] = {}
@@ -1519,7 +1535,13 @@ class InMemoryRepository:
         if game is None or lock is None:
             raise KeyError(f"no game {game_id}")
         with lock:
-            yield game
+            try:
+                with self._tracked(game_id, game) as edited:
+                    yield game
+            finally:
+                if edited:
+                    with self._lock:
+                        self._append_events_locked(game_id, edited, None)
 
     @changes_game
     def store_paused_command(
@@ -1531,6 +1553,7 @@ class InMemoryRepository:
         *,
         events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
+        events = self._asked(pending, events)
         with self._lock:
             if game_id in self._games:
                 self._append_events_locked(game_id, events, None)
@@ -1717,6 +1740,7 @@ class InMemoryRepository:
         record: dict[str, Any] | None = None,
         events: Sequence[Mapping[str, Any]] = (),
     ) -> int:
+        events = self._committed(game_id, game, events)
         with self._lock:
             if game_id not in self._games:
                 raise KeyError(f"no game {game_id}")
@@ -1777,7 +1801,9 @@ class InMemoryRepository:
             self._paused_commands.pop(game_id, None)
             self._pause_generations.pop(game_id, None)
             self._decklists.pop(game_id, None)
-            self._agent_settings.pop(game_id, None)
+            settings = self._agent_settings.pop(game_id, None)
+            if settings:
+                self._ended_agent_settings[game_id] = settings
             self._ai_players.pop(game_id, None)
             self._automatic_pregame.pop(game_id, None)
             self._pregame_stalls.pop(game_id, None)
@@ -2125,7 +2151,8 @@ class InMemoryRepository:
 
     def add_game_result(self, result: GameResult) -> bool:
         with self._lock:
-            if result.game_id in self._game_results:
+            kept = self._game_results.get(result.game_id)
+            if kept is not None and (result.abandoned or not kept.abandoned):
                 return False
             self._game_results[result.game_id] = result
             return True
@@ -2146,6 +2173,45 @@ class InMemoryRepository:
         with self._lock:
             lobby = set(self._ui_games) | self._archived_ui
             return sorted(lobby - set(self._game_results))
+
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        with self._lock:
+            ended = self._archived.get(game_id)
+            game = ended.game if ended else self._games.get(game_id)
+            if game is None:
+                return None
+            rows = self._records.get(game_id, [])
+            details = {
+                row["payload"].get("action"): (row["payload"].get("detail") or {}, row)
+                for row in rows
+            }
+            over = details.get("game_over")
+            match_id, number = self._game_matches.get(game_id, (None, None))
+            created = ended.created_at if ended else self._created_at.get(game_id)
+            return ResultFacts(
+                owner_user_id=ended.owner_user_id if ended else self._owner_user_id.get(game_id),
+                lobby=game_id in self._ui_games or game_id in self._archived_ui,
+                players=[player.username for player in game.players],
+                ai_players=frozenset(
+                    ended.ai_players if ended else self._ai_players.get(game_id, ())
+                ),
+                decklists=dict(ended.decklists if ended else self._decklists.get(game_id, {})),
+                seat_decks=dict(self._seat_decks.get(game_id, {})),
+                agent_settings=dict(
+                    (self._ended_agent_settings if ended else self._agent_settings).get(game_id, {})
+                ),
+                created_at=_when(created),
+                archived_at=_when(ended.deleted_at) if ended else None,
+                winner=game.winner,
+                drawn=game.drawn,
+                turns=game.turn.turn_number if game.turn else 0,
+                ended_at=_when(over[1]["created_at"]) if over else None,
+                first_player=details.get("create_game", ({}, None))[0].get("first_player"),
+                login_player=details.get("create_game", ({}, None))[0].get("login_player"),
+                last_row_at=_when(rows[-1]["created_at"]) if rows else None,
+                match_id=match_id,
+                game_number=number,
+            )
 
     # -- game events --------------------------------------------------------
 

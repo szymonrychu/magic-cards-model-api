@@ -65,6 +65,7 @@ spec:
     {{- toYaml (concat (list $pool.server) ($pool.documents | default list)) | nindent 4 }}
   selfCompaction:
     enabled: false
+  nudges: []
   idleTimeout: {{ $pool.idle }}
   turnMax: {{ $pool.turn }}
 ---

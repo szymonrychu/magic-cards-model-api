@@ -27,11 +27,12 @@ REPORT_TEXT_MAX = 4000
 
 def _finished(game_id: str) -> ArchivedGame | None:
     """The game, if it is a finished (or ended) one that is not a simulator match."""
+    from magic_cards_model_api import matches
     from magic_cards_model_api.app import _gate_entries, _post_game
     from magic_cards_model_api.store import store
 
     archived = store.archived(game_id, skip_owner=visibility.SIM_OWNER)
-    if archived is None:
+    if archived is None or matches.closed_opponent(game_id) is not None:
         return None
     return archived if _post_game(archived, _gate_entries(archived)) else None
 

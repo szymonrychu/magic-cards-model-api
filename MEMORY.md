@@ -7,6 +7,11 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 (S-820) game events are derived in the repository (`events.Recorder`), so every
+  writer of the board is covered; only the app's store has `derives_events`, a bare repository
+  stores what it is handed. Each card reference stores who saw it then; a stream is cut per
+  viewer and no event is ever dropped, so numbers and counts say nothing. A look (a `Reveal`
+  with `viewers`) makes no event.
 - 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
   before the key-shape check. Its log takes the blind redaction in every game, and a card id is
   named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:
@@ -3743,3 +3748,12 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 Passing on the server (`seat_runs.py`, rules in `seat_rules.py`): every `_run_command`/`_resume`, undo, cancel-cast and server pass hold `seat_runs.driver.lock(game_id)` before the game lock, so no command lands between a decision and its pass (`test_no_command_lands_between_the_decision_and_the_pass`). A refused command never leads to a pass. One replica only: the lock and the passer thread are per process. A seat with a `seat_runs.run` needs `expected_seq` on its own passes, so the old UI can never double one.
 - 2026-12-29 (S-820 B6) `user_decks` holds no problems or facts: both are worked out on read and cached for an hour. A lobby game records `SeatDeck` for both seats; a pasted text equal to a bundled list (same fingerprint) takes that deck's name.
 - 2026-12-29 (S-820 F7): passing settings are kept per game on the server; the web page sends the player's own once per opened game when they differ (`web/src/passing/server.ts`). A pass names the ledger position read before the shown board, so it can be refused as stale but never pass a newer board.
+- 2026-12-29 (S-820 B7) a lobby game gets its `game_results` row in `_record_game_over`, or in `reset_game` as
+  abandoned; `results.fill` adds the missed ones at start. Play/draw counts only games whose `create_game`
+  ledger row carries `first_player`: whatever picks the starter at random or by choice must write it.
+- 2026-12-29 (S-820 B8) a lobby game draws its first player at random and writes `first_player`; the human is found
+  by `login_player` (`ResultFacts.players` stays in board order). A match (`matches.py`) keeps no score: its games
+  do, and `matches.refresh` stores the end lazily. While it runs, `matches.closed_opponent` gates review, frames,
+  log, seats list and the simulator's game tools, and `matches.withheld_seat` keeps an AI opponent's seat id out of
+  the lobby row and the mint (that id would open everything; not under `MCM_TEST_USER`, for scripts/play/lan.py).
+  The event stream needs no rule of its own. The AI's swaps and choice (B9) are its `match_sideboardings` row.
