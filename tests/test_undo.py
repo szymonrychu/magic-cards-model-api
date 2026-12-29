@@ -249,6 +249,21 @@ def test_a_cast_that_is_not_finished_is_cancelled(client, game) -> None:
     assert row["action"] == "cancel_cast" and row["detail"]["takes_back"], row
 
 
+def test_a_cancelled_cast_adds_no_events(client, game) -> None:
+    put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    activate(client, game, put(client, game)["Swamp"])
+    body = {"player": "alice", "card": "Test Rites"}
+    body["sacrificing"] = [put(client, game)["Test Phoenix"]]
+    assert client.post(f"/api/games/{game}/actions/cast", json=body).json()["paused"] is True
+    asked = store.events_since(game, 0, 100)[-1]
+    assert asked.payload["type"] == "question"
+
+    assert cancel(client, game)["allowed"] is True
+
+    assert store.max_event_number(game) == asked.number
+
+
 def test_an_answer_that_loses_to_a_cancel_casts_nothing(client, game, monkeypatch) -> None:
     ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
     add_card(client, game, "Test Rites", "alice", "hand")
@@ -285,3 +300,42 @@ def test_a_cast_spell_is_not_cancelled(client, game) -> None:
     refused = cancel(client, game)
     assert refused["allowed"] is False and "already cast" in refused["reason"], refused
     assert state(client, game)["pending_decision"] is not None
+
+
+@pytest.mark.parametrize("ending", ["win", "concede", "deletion"])
+def test_nothing_is_taken_back_once_the_game_is_over(client, game, ending) -> None:
+    ids = put(client, game, "Swamp")
+    activate(client, game, ids["Swamp"])
+    assert offer(client, game)["permanents"] == [ids["Swamp"]]
+    alice = uid(game, "alice")
+    if ending == "win":
+        client.patch(f"/api/games/{game}/players/bob", json={"life": 0})
+        assert client.post(f"/api/games/{game}/state-based-actions").json()["winner"] == "alice"
+    elif ending == "concede":
+        body = {"player": "bob"}
+        assert client.post(f"/api/games/{game}/actions/concede", json=body).status_code == 200
+    else:
+        assert client.delete(f"/api/games/{game}", params={"uid": alice}).status_code == 200
+    for action in ("undo", "cancel-cast"):
+        answer = client.post(
+            f"/api/games/{game}/actions/{action}", params={"uid": alice}, json={"player": "alice"}
+        )
+        assert answer.status_code == (404 if ending == "deletion" else 409), answer.text
+
+
+def test_a_cancelled_cast_takes_its_keep_next_with_it(client, game) -> None:
+    ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    client.put(
+        f"/api/games/{game}/passing",
+        params={"uid": uid(game, "alice")},
+        json={"keep_next": False},
+    )
+    activate(client, game, ids["Swamp"])
+    paused = client.post(
+        f"/api/games/{game}/actions/cast",
+        json={"player": "alice", "card": "Test Rites", "sacrificing": [ids["Test Phoenix"]]},
+    ).json()
+    assert paused["paused"] is True, paused
+    assert cancel(client, game)["allowed"] is True
+    assert store.get_seat_run(game, "alice").run["keep_next"] is None

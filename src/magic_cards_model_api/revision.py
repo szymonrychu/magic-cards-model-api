@@ -27,6 +27,11 @@ def bump(game_id: str) -> None:
         _revisions[game_id] = _revisions.get(game_id, 0) + 1
 
 
+def current(game_id: str) -> int:
+    with _lock:
+        return _revisions.get(game_id, 0)
+
+
 def changes_game(method: Callable[..., Any]) -> Callable[..., Any]:
     """For a repository method taking the game id first."""
 
