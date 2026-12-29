@@ -120,7 +120,7 @@ function Row({ row, mine, theirs, onChanged }: { row: MatchRow; mine: Namer; the
                 ? plural(last.turns, "turn")
                 : "no turns played",
             // a row of one game of a match, as a result filter leaves it
-            row.match && row.games.length === 1 && row.result !== "Running" && last.game_number
+            row.match && !row.score && last.game_number
               ? `game ${last.game_number} of the match (${row.match.status} ${row.match.wins}-${row.match.losses})`
               : "",
             row.games.length > 1 && abandoned ? `${abandoned} abandoned` : "",
