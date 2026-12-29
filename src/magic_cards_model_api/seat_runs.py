@@ -229,7 +229,10 @@ class Driver:
     ) -> None:
         """A command changed the board. A stack action of a seat that does not keep
         priority owes one pass."""
-        self._commits[game_id] = self._commits.get(game_id, 0) + 1
+        # Not for an ability: a mistaken mana tap must not get the board passed away
+        # before it is undone, and any other ability shows on the stack.
+        if kind != "activate_ability":
+            self._commits[game_id] = self._commits.get(game_id, 0) + 1
         if kind in _STACK_ACTIONS and player is not None and before is not None:
             seat = player_control.decider(after, player)
             row = self.active_row(game_id, seat)

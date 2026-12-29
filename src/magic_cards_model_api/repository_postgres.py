@@ -120,6 +120,7 @@ from .db import (
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
+    SIDEBOARDING_FIELDS,
     GameEvent,
     GameResult,
     Match,
@@ -1028,6 +1029,9 @@ class PostgresRepository:
         booted this game, which stays true; `ui_games()`/`live_ui_games()`
         filter on `archived_at` instead.
         """
+        from . import undo  # lazy: it imports the engine's commands, which import this
+
+        undo.forget(game_id)
         if not _looks_like_id(game_id):
             return False
         with self._engine.begin() as conn:
@@ -1570,28 +1574,19 @@ class PostgresRepository:
         return self._select_matches(select(matches).where(matches.c.held_pool.is_not(None)))
 
     def put_match_sideboarding(
-        self,
-        match_id: str,
-        game_number: int,
-        player: str,
-        *,
-        decklist: str | None = None,
-        on_the_play: bool | None = None,
+        self, match_id: str, game_number: int, player: str, **changes: Any
     ) -> None:
+        check_fields(changes, SIDEBOARDING_FIELDS)
         stmt = pg_insert(match_sideboardings).values(
             match_id=match_id,
             game_number=game_number,
             player=player,
-            decklist=decklist,
-            on_the_play=on_the_play,
             updated_at=datetime.now(UTC),
+            **changes,
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=list(match_sideboardings.primary_key.columns),
-            set_={
-                key: getattr(stmt.excluded, key)
-                for key in ("decklist", "on_the_play", "updated_at")
-            },
+            set_={key: getattr(stmt.excluded, key) for key in (*changes, "updated_at")},
         )
         with self._engine.begin() as conn:
             conn.execute(stmt)
