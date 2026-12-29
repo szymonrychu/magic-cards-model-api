@@ -215,7 +215,9 @@ def _next_list(match: Match, played: list[matches.MatchGame], seat: MatchSeat) -
     row = _row(match, played[-1].number + 1, seat.player)
     if row is not None and row.decklist is not None:
         return row.decklist
-    return store.decklists(played[-1].game_id).get(seat.player) or seat.decklist
+    # Not `store.decklists`: the game may have been ended from the lobby since.
+    facts = store.result_facts(played[-1].game_id)
+    return (facts.decklists.get(seat.player) if facts else None) or seat.decklist
 
 
 def _view(match: Match) -> dict[str, Any]:
