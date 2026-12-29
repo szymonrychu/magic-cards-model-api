@@ -92,7 +92,8 @@ function words(row: LedgerRow, before: Snapshot, later: Snapshot[], viewer: stri
   const who = you ? "You" : person(player);
   const whose = you ? "your" : `${person(player)}'s`;
   const does = (verb: string, third = `${verb}s`) => `${who} ${you ? verb : third}`;
-  const card = (name: string | undefined, otherwise: string): Part => (name ? { card: name } : otherwise);
+  // the live log hides the names in the opponent's hand
+  const card = (name: string | undefined, otherwise: string): Part => (name && name !== "<hidden>" ? { card: name } : otherwise);
   const seen = [after, ...later];
   const left = () => seen.map((s) => gone(before.hands?.[player], s.hands?.[player])[0]).find((name) => name);
   /** What this command put on the stack. */

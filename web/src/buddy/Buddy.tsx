@@ -37,7 +37,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
       const bounds = { x, y, w: innerWidth - inset("right") - 4 - x, h: innerHeight - inset("bottom") - 4 - y };
       const next = placeBubble(
         rectOf(cards[0] ?? main),
-        [rectOf(main), ...cards.slice(1).map(rectOf)],
+        [rectOf(main), ...[...document.querySelectorAll('[data-testid="my-life"], [data-testid="opp-life"]')].map(rectOf), ...cards.slice(1).map(rectOf)],
         { w: node.offsetWidth, h: node.offsetHeight },
         bounds,
       );

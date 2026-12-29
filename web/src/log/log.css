@@ -49,8 +49,8 @@
   background: #333;
   color: #fff;
 }
-.board button.card-name,
-.game-page button.card-name {
+.board button.log-card,
+.game-page button.log-card {
   display: inline;
   padding: 0;
   border: 0;
@@ -100,8 +100,17 @@
     min-height: 44px;
   }
   /* a name in a sentence takes a finger without spreading the lines */
-  .game-page button.card-name {
+  .game-page button.log-card {
     padding: 10px 2px;
     margin: -10px -2px;
   }
+}
+/* sideways on a phone the rail is too short to read in: beside it, full height */
+.form-phone-landscape > .slot[data-slot="log"] {
+  position: fixed;
+  left: auto !important;
+  top: calc(4px + var(--safe-top)) !important;
+  right: calc(var(--safe-right) + clamp(126px, 20vw, 220px) + 10px);
+  width: min(360px, 48vw) !important;
+  height: calc(100dvh - 8px - var(--safe-top) - var(--safe-bottom)) !important;
 }

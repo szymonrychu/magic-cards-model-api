@@ -76,7 +76,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
     );
   }
   const { title, reason } = resultOf(board);
-  const running = match?.status === "playing";
+  const running = match?.status === "playing" || match?.status === "between";
   const known = match !== undefined;
   const again = () => {
     setBusy(true);

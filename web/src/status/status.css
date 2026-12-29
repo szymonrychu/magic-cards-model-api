@@ -105,3 +105,9 @@
     line-height: 36px;
   }
 }
+@media (max-height: 500px), (max-width: 500px) {
+  .status {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+}

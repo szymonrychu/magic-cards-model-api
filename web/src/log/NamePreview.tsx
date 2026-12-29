@@ -3,7 +3,8 @@ import { CardPreview } from "../play/CardPreview";
 
 /** A card a sentence or a list names, large: the picture carries its words. */
 export function NamePreview({ name, close }: { name: string; close(): void }) {
-  const card = { id: `named-${name}`, name, face_up: true, zone: "" } as unknown as Card;
+  const image = `/api/card-art?name=${encodeURIComponent(name)}&size=large`;
+  const card = { id: `named-${name}`, name, face_up: true, zone: "", image } as unknown as Card;
   return (
     <>
       <div className="backdrop backdrop-top" onClick={close} />

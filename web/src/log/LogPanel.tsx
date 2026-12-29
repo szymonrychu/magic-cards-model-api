@@ -10,7 +10,7 @@ export function Sentence({ line, show }: { line: LogLine; show(card: string): vo
         typeof part === "string" ? (
           <span key={i}>{part}</span>
         ) : (
-          <button key={i} type="button" className="card-name" onClick={() => show(part.card)}>
+          <button key={i} type="button" className="log-card" onClick={() => show(part.card)}>
             {shortName(part.card)}
           </button>
         ),
@@ -21,7 +21,9 @@ export function Sentence({ line, show }: { line: LogLine; show(card: string): vo
 
 export function LogPanel({ lines, show, close }: { lines: LogLine[]; show(card: string): void; close(): void }) {
   const list = useRef<HTMLOListElement>(null);
-  const last = lines.at(-1)?.seq;
+  // bare passes are not worth a line each
+  const read = lines.filter((line) => !line.quiet);
+  const last = read.at(-1)?.seq;
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [last]);
@@ -33,9 +35,9 @@ export function LogPanel({ lines, show, close }: { lines: LogLine[]; show(card: 
           Close
         </button>
       </header>
-      {lines.length === 0 && <p>Nothing to read yet.</p>}
+      {read.length === 0 && <p>Nothing to read yet.</p>}
       <ol ref={list}>
-        {lines.map((line) => (
+        {read.map((line) => (
           <li key={line.seq}>
             <Sentence line={line} show={show} />
             {line.reason && <small>{line.reason}</small>}
