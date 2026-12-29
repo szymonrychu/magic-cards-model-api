@@ -41,23 +41,29 @@
 .card-name {
   text-align: left;
   font-weight: 700;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   width: 100%;
 }
 .card-name {
   position: absolute;
-  left: 3%;
+  left: 2%;
   top: 3%;
-  width: 94%;
-  padding: 0 2px;
+  width: 96%;
+  padding: 1px;
+  font-weight: 600;
   box-sizing: border-box;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.86);
 }
-.card-tile.is-tucked .card-name {
+.card-name-line {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card.is-tucked .card-name {
   top: 0;
+  padding-block: 0;
 }
 .card-face-down {
   display: flex;

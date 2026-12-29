@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { pressGuard } from "../game/press";
-import { Card, CardBack, type Face } from "../cards/Card";
+import { Card, CardBack, nameLine, type Face } from "../cards/Card";
 import type { GameView } from "../cards/types";
 import { computeLayout, layoutForm, pileThreshold, type Insets, type Layout, type Placed, type Rect, type RowName } from "./layout";
 import { boardModel, slotOf, type Entry } from "./model";
@@ -379,7 +379,7 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
             // a tapped card's own name runs down its left side
             ...(entry.card.tapped &&
               (face === "tile" || at.visible !== undefined) && {
-                left: Math.round(at.cardW * 0.2) + 4 + (face === "tile" ? 0 : Math.round(at.cardH * 0.08)),
+                left: Math.max(Math.round(at.cardW * 0.2), 2 * nameLine() + 2) + 4 + (face === "tile" ? 0 : Math.round(at.cardH * 0.08)),
                 bottom: "auto",
                 top: 0,
               }),
