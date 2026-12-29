@@ -461,6 +461,9 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
   return s + "</g>";
 }
 
+/** How far beside a target's edge a pointer still means it. */
+export const SNAP = 12;
+
 /** What the aiming arrow lights: the legal thing under the pointer, which is
  * what a tap there chooses. Only over a gap (`under` is null) the nearest one
  * within `near`; over anything else that takes a tap, nothing. */

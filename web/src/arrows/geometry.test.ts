@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { box, drawArrow, planArrow, type Table, aimedAt } from "./geometry";
+import { box, drawArrow, planArrow, type Table, aimedAt, SNAP } from "./geometry";
 
 describe("an arrow's landing", () => {
   it("leaves its source's edge and lands on its target, apart from its sibling", () => {
@@ -43,7 +43,8 @@ describe("aiming", () => {
   it("lights the legal card under the pointer, the nearest only over a gap", () => {
     // on the strip of b that shows, though the middle of a is nearer
     expect(aimedAt(legal, "b", [31, 35], 18)?.id).toBe("b");
-    expect(aimedAt(legal, null, [-5, 35], 18)?.id).toBe("a");
+    expect(aimedAt(legal, null, [-5, 35], SNAP)?.id).toBe("a");
+    expect(aimedAt(legal, null, [-15, 35], SNAP)).toBeNull();
     expect(aimedAt(legal, "other", [31, 35], 18)).toBeNull();
   });
 });

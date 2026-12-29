@@ -220,11 +220,13 @@ test("a cost that can not be paid has its Yes off", async () => {
   expect(game.element.textContent).toContain("You cannot pay this");
 });
 
-test("the main button and Space bring a folded question back and never answer it", async () => {
+test("the main button, Space, yes and no bring a folded question back and never answer it", async () => {
   const game = await open("may");
-  await game.click("[data-testid=decision-fold]");
-  await act(async () => void game.controller.pressMain());
-  expect(game.controller.getState().folded).toBe(false);
+  for (const press of [game.controller.pressMain, () => game.controller.answer(true), () => game.controller.answer(false)]) {
+    await game.click("[data-testid=decision-fold]");
+    await act(async () => void press());
+    expect(game.controller.getState().folded).toBe(false);
+  }
   expect(() => game.sent().body).toThrow();
 });
 

@@ -8,7 +8,7 @@ import type { Board } from "../api/types";
 import { motionSetting } from "../motion/setting";
 import { SLOP } from "../play/gesture";
 import { endElement, visibleBox } from "./dom";
-import { aimedAt, box, drawArrow, planArrow, planFree, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
+import { aimedAt, box, drawArrow, planArrow, planFree, SNAP, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
 import { drawPlates, plateSources } from "./plates";
 import { keyOf, type Aim, type End, type Spec } from "./specs";
 import "./arrows.css";
@@ -156,10 +156,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       return element ? [{ id, element, box: visibleBox(element, root) }] : [];
     });
     const top = document.elementFromPoint(...at);
-    const taker = top?.closest<HTMLElement>(`${TARGETS}, [data-card-id], button, input, select, a, .question`) ?? null;
+    const taker = top?.closest<HTMLElement>(`${TARGETS}, [data-card-id], button, input, select, a, .question, .backdrop, .big-preview, .dock, .card-menu, .sheet, .viewer-layer, .zoom-layer, [data-stack-head]`) ?? null;
     const under = !taker ? null : taker.matches(TARGETS) ? (taker.dataset.cardId ?? taker.dataset.stackRow ?? taker.dataset.player ?? "") : "";
-    const near = Math.min(innerWidth, innerHeight) < 500 ? 18 : 30;
-    return { hit: aimedAt(legal, under, at, near), gap: !taker };
+    return { hit: aimedAt(legal, under, at, SNAP), gap: !taker };
   }
 
   /** The arrow from the source to the pointer, snapping to what may be chosen. */
@@ -215,8 +214,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     const element = (target as Element | null)?.closest?.("[data-card-id], [data-player]") as HTMLElement | null;
     return element ? (element.dataset.cardId ?? element.dataset.player ?? null) : null;
   };
-  /** A press on a gap beside a lit target: its tap chooses that target. */
-  let pressed: { at: [number, number]; lit: HTMLElement } | null = null;
+  /** A press on a gap: its tap chooses the lit target, or none. */
+  let pressed: { at: [number, number]; lit: HTMLElement | null } | null = null;
 
   const listeners: [string, (event: PointerEvent) => void][] = [
     [
@@ -231,7 +230,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       (e) => {
         pointer = [e.clientX, e.clientY];
         const found = input().aim ? pick(pointer) : null;
-        pressed = found?.gap && found.hit ? { at: pointer, lit: found.hit.element } : null;
+        pressed = found?.gap ? { at: pointer, lit: found.hit?.element ?? null } : null;
         if (input().aim) schedule();
       },
     ],
@@ -257,13 +256,17 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     [
       "click",
       (e) => {
-        // A phone hands a tap on a gap to whatever button is near; the lit one wins.
-        if (pressed && e.detail && input().aim) {
-          const { lit } = pressed;
-          pressed = null;
+        // A phone hands a tap on a gap to whatever button is near: the lit target
+        // wins, and with none lit no target is chosen.
+        const press = e.detail && input().aim ? pressed : null;
+        pressed = null;
+        if (press?.lit) {
           e.stopPropagation();
-          return lit.click();
+          return press.lit.click();
         }
+        const handed = (e.target as Element).closest<HTMLElement>(TARGETS);
+        const id = handed?.dataset.cardId ?? handed?.dataset.stackRow ?? handed?.dataset.player;
+        if (press && id && input().aim!.legal.includes(id)) return e.stopPropagation();
         const key = keyAt(e.target);
         focus = key === focus ? null : key;
         hover = null;

@@ -868,9 +868,11 @@ export function createController(options: ControllerOptions) {
     return b ? mainAction(b, state(), rules.running() !== null, asked()) : null;
   }
 
+  /** A folded question comes back; the press that finds it does not answer it. */
+  const foldedAway = () => state().folded && Boolean(mine(question()) || state().board?.pregame);
+
   function pressMain() {
-    // a folded question comes back; the press does not answer it
-    if (state().folded && (mine(question()) || state().board?.pregame)) return fold(false);
+    if (foldedAway()) return fold(false);
     const button = main();
     if (!button || button.disabled) return;
     const you_ = you();
@@ -919,6 +921,7 @@ export function createController(options: ControllerOptions) {
 
   /** Yes or no to the question standing. */
   function answer(yes: boolean) {
+    if (foldedAway()) return fold(false);
     const view = asked();
     if (!view) return;
     if (yes) return decide();
