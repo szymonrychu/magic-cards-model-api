@@ -3749,3 +3749,7 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   no score: its games do, and `matches.refresh` stores the end lazily. While it runs, `matches.closed_opponent` gates
   review, frames, log, seats list, mint and the lobby's seat uids: a new route that can show the opponent's cards
   (B3 events) must ask it too. The AI's swaps and choice (B9) are its `match_sideboardings` row.
+- 2026-12-29 (S-820 B9) the AI between games (`match_ai.py`): the seat monitor sends one followup to the Session that
+  played (message id `sideboard-<game>`, never a new Session) and lets it linger until `post_sideboarding` or 180 s.
+  A match holds its places in `matches.held_pool` (comma list: seat pool, buddy pool), freed lazily by
+  `matches.holding`; `places` counts a held one only while the match has no seat in that pool.
