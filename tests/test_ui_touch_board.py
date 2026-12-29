@@ -226,7 +226,7 @@ def test_the_stack_stands_on_a_panel_with_its_whole_caption(
         " const scrolls = getComputedStyle(c).overflowY === 'auto';"
         " return [style.backgroundColor, parseFloat(style.borderTopWidth),"
         " unreached > 1 || (over > 1 && !scrolls) || c.getBoundingClientRect().bottom > r.bottom"
-        " ? 'unreachable' : over > 1 ? 'scrolls' : 'whole',"
+        " ? 'unreachable' : over > 0 ? 'scrolls' : 'whole',"
         " r.top >= row.top && r.bottom <= row.bottom + 1"
         " && r.left >= row.left && r.right <= row.right]; })()"
     )
