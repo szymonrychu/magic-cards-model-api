@@ -44,6 +44,7 @@ Now the server is the only place the rule lives.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -942,6 +943,24 @@ def hides_script_run(entry: dict[str, Any], viewer: Viewer) -> bool:
 _REFUSED_PUBLIC = ("player", "allowed", "kind", "stale", "offered")
 
 
+def _asks_about_public(entry: dict[str, Any]) -> bool:
+    """Whether a `decide` row asks for targets of something everybody sees: its
+    snapshot's stack or battlefield names it, and no face-down object bears that name."""
+    detail = entry.get("detail") or {}
+    asked = re.fullmatch(r"choose targets for (.+)", str(detail.get("prompt")))
+    if detail.get("kind") != "choose_targets" or asked is None:
+        return False
+    name = asked[1]
+    board = entry.get("snapshot") or {}
+    if any(face.get("name") == name for face in board.get("face_down", [])):
+        return False
+    if any(item.get("name") == name for item in board.get("stack", [])):
+        return True
+    suffixes = (f"{name} (", f"{name} [", f"{name} dmg:")
+    lines = (line.partition(": ")[2] for line in board.get("battlefield", []))
+    return any(line == name or line.startswith(suffixes) for line in lines)
+
+
 def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | None:
     """One log entry, as `viewer` may read it - or `None` when `viewer` may
     not read that the row exists at all.
@@ -981,7 +1000,8 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
 
     **Another seat's refused attempts and questions.** For a real seat, another's
     refused row keeps only what says that something was refused (`_REFUSED_PUBLIC`)
-    and a blank reason, and another's `decide` row loses the words of its question.
+    and a blank reason, and another's `decide` row loses the words of its question
+    unless they are targets for something public (`_asks_about_public`).
 
     **A seat's own words are its own.** Two more guards, on the same "every
     non-admin viewer, `uid`-less included" footing as `legal_actions_before`:
@@ -1053,7 +1073,12 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
             kept = {k: detail[k] for k in _REFUSED_PUBLIC if k in detail}
             entry["detail"] = {**kept, "reason": ""}
         # A question's words may name what only its own seat may see.
-        elif not own and entry.get("action") == "decide" and "prompt" in detail:
+        elif (
+            not own
+            and entry.get("action") == "decide"
+            and "prompt" in detail
+            and not _asks_about_public(entry)
+        ):
             entry["detail"] = {**detail, "prompt": ""}
         if entry.get("snapshot"):
             entry["snapshot"] = redact_snapshot(entry["snapshot"], viewer)

@@ -1,5 +1,8 @@
 /** What the stack and a yes-or-no question offer for the server's passing: `rowActions` and
  * `footerActions` of the stack panel, `AlwaysAnswer` in the question's window. */
+import { useRef, useState } from "react";
+import { DOUBLE_CLICK_MS } from "../game/controller";
+import { pressGuard } from "../game/press";
 import type { SlotProps } from "../play/slots";
 import type { StackEntry } from "../api/types";
 import { control } from "../logic/control";
@@ -27,6 +30,8 @@ export function AlwaysAnswer({ controller, board }: Pick<SlotProps, "controller"
 
 export function StackRowActions({ controller, board, object }: SlotProps & { object: StackEntry }) {
   const passing = serverOf(controller.rules);
+  const [press] = useState(pressGuard);
+  const pressed = useRef(0);
   if (!passing || !board.you) return null;
   const stopped = passing.view()?.one_time_stops.some((s) => s.object_id === object.id) ?? false;
   const yielded = passing.yielded(object);
@@ -37,7 +42,19 @@ export function StackRowActions({ controller, board, object }: SlotProps & { obj
   return (
     <div className="stack-actions">
       {!pointless && (
-        <button type="button" data-testid="stop-before" aria-pressed={stopped} onClick={() => void passing.stopBefore(object.id!, !stopped)}>
+        <button
+          type="button"
+          data-testid="stop-before"
+          aria-pressed={stopped}
+          onPointerDown={() => press.press(String(stopped))}
+          onPointerCancel={() => press.drop()}
+          onClick={() => {
+            // the second tap of a double tap takes nothing back
+            if (!press.accept(String(stopped)) || Date.now() - pressed.current < DOUBLE_CLICK_MS) return;
+            pressed.current = Date.now();
+            void passing.stopBefore(object.id!, !stopped);
+          }}
+        >
           {stopped ? "Stops before this: take off" : "Stop before this"}
         </button>
       )}

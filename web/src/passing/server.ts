@@ -178,9 +178,14 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   async function stop(): Promise<Answer> {
     stops += 1;
     const sent = starting.flatMap((s) => s.sent ?? []);
-    const answer = write("DELETE", "/run");
-    // a start still on its way may reach the server after the stop
-    if (sent.length) void Promise.all(sent).then(() => write("DELETE", "/run"));
+    let answer = write("DELETE", "/run");
+    // a start still on its way may reach the server after the stop: one more goes
+    // after it, and a run asked for from now on waits for that one
+    if (uid && sent.length) {
+      const mine = (writes += 1);
+      answer = Promise.all([answer, ...sent]).then(() => send("DELETE", "/run", undefined, mine));
+      queue = answer;
+    }
     return said(answer, "Not stopped");
   }
 

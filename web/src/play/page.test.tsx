@@ -101,8 +101,20 @@ test("a card playable from exile takes two taps of a finger", async () => {
     await page.settle();
   };
   await tap();
-  expect(page.element.querySelector("[data-testid=card-menu]")).toBeNull();
+  expect(page.element.querySelector("[data-testid=menu-popup]")).toBeNull();
   expect(page.posts).toEqual([]);
   await tap();
-  expect(page.posts.length + page.element.querySelectorAll("[data-testid=card-menu]").length).toBeGreaterThan(0);
+  expect(page.posts.length + page.element.querySelectorAll("[data-testid=menu-popup]").length).toBeGreaterThan(0);
+});
+
+test("Space with a card's menu open sends nothing", async () => {
+  const ability = (text: string) => ({ text, cost: "{1}", is_mana_ability: false });
+  const card = { id: "c", name: "Golem", type_line: "Artifact Creature - Golem", zone: "battlefield", controller: "me", owner: "me", face_up: true, abilities: [ability("a"), ability("b")] };
+  const page = await open({ battlefield: [card] });
+  await act(async () => page.element.querySelector<HTMLElement>('[data-card-id="c"]')!.click());
+  await page.settle();
+  expect(page.element.querySelector("[data-testid=menu-popup]")).not.toBeNull();
+  await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space" })));
+  await page.settle();
+  expect(page.posts).toEqual([]);
 });

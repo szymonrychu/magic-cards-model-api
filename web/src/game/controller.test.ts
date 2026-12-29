@@ -4,17 +4,18 @@ import { createController, SEND_MS } from "./controller";
 import { localRules } from "./rules";
 import { pollingSource, type BoardSink } from "./source";
 
-type Call = { method: string; path: string; body: Record<string, unknown>; answer(json: unknown, etag?: string): void };
+type Call = { method: string; path: string; body: Record<string, unknown>; answer(json: unknown, etag?: string): void; fail(): void };
 
 /** Every request waits for the test to answer it. */
 function server() {
   const calls: Call[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       calls.push({
         method: init.method ?? "GET",
         path: url,
         body: init.body ? JSON.parse(init.body as string) : (init.headers as Record<string, unknown>),
+        fail: () => reject(new TypeError("Failed to fetch")),
         answer: (json, etag) =>
           resolve(new Response(json === 304 ? null : JSON.stringify(json), { status: json === 304 ? 304 : 200, headers: etag ? { ETag: etag } : {} })),
       });
@@ -228,4 +229,62 @@ test("an action that gets no answer is given up and not sent again", async () =>
   expect(controller.getState().notices).toHaveLength(1);
   expect(api.sent("pass-priority")).toHaveLength(1);
   vi.useRealTimers();
+});
+
+test("an unanswered cast leaves no strip behind, and can be made again by hand", async () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller } = game();
+  const casts = () => api.sent("actions/cast").filter((c) => !c.body.dry_run);
+  const cast = async () => {
+    void controller.tapCard("bolt", { direct: true });
+    api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    void controller.cast.setX(2);
+    api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    api.last("actions/cast").answer({ allowed: true });
+    await vi.advanceTimersByTimeAsync(0);
+    void controller.cast.fire();
+  };
+  await cast();
+  await vi.advanceTimersByTimeAsync(SEND_MS);
+  expect(controller.getState().action).toBeNull();
+  await cast();
+  api.last("actions/cast").fail();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(controller.getState().action).toBeNull();
+  expect(casts()).toHaveLength(2);
+  vi.useRealTimers();
+});
+
+test("a cast cancelled while keep priority is being set is not sent", async () => {
+  const api = server();
+  let kept!: (answer: { ok: boolean }) => void;
+  let sink!: BoardSink;
+  const controller = createController({
+    gameId: "g",
+    uid: "u",
+    rules: { ...localRules(null), keepNext: () => new Promise((resolve) => (kept = resolve)) },
+    source: (s) => {
+      sink = s;
+      return { refresh: async () => {}, start() {}, stop() {} };
+    },
+  });
+  sink.board(sink.ticket(), board() as never);
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  void controller.cast.setX(2);
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  api.last("actions/cast").answer({ allowed: true });
+  await tick();
+  controller.cast.holdPriority(false);
+  void controller.cast.fire();
+  expect(controller.getState().busy).toBe(1);
+  controller.cancel();
+  kept({ ok: true });
+  await tick();
+  expect(api.sent("actions/cast").filter((c) => !c.body.dry_run)).toEqual([]);
 });

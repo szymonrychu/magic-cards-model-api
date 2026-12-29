@@ -351,10 +351,8 @@ export function sentences(rows: LedgerRow[], viewer: string): Map<number, Line> 
     const passing = (row.action === "pass_priority" || row.action === "advance") && !detail.resolved && detail.allowed !== false;
     const boilerplate = !row.reasoning || SIGNATURE.test(row.reasoning);
     const why = detail.allowed === false && detail.reason ? `Refused: ${String(detail.reason)}` : "";
-    // what another seat tried and was refused did not happen
-    const theirRefusal = detail.allowed === false && detail.player !== viewer;
     out.set(row.seq, {
-      parts: theirRefusal ? [] : words(row, before, later, viewer).filter((part) => part !== ""),
+      parts: words(row, before, later, viewer).filter((part) => part !== ""),
       reason: noRules([said, why].filter(Boolean).join("\n")),
       quiet: passing && boilerplate,
     });

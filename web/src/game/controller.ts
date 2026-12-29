@@ -40,7 +40,7 @@ export type ControllerOptions = {
 
 /** The questions answered by picking offered cards or targets. */
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
-const DOUBLE_CLICK_MS = 500;
+export const DOUBLE_CLICK_MS = 500;
 /** An action that has not answered by now is given up, never sent again. */
 export const SEND_MS = 15_000;
 /** "2 Plains, Forest": equal names are counted. */
@@ -314,12 +314,12 @@ export function createController(options: ControllerOptions) {
     await refresh();
   }
 
-  function act(route: string, body: Record<string, unknown>, then: (res: Outcome) => unknown = settled) {
+  function act(route: string, body: Record<string, unknown>, then: (res: Outcome) => unknown = settled, unanswered?: () => void) {
     // what was said before goes with the next action
     set({ concedeArmed: false, notices: [] });
     // Nothing is acted on before there is a seat on a board.
     if (!you()) return;
-    return send("POST", gamePath(route), body, then);
+    return send("POST", gamePath(route), body, then, unanswered);
   }
 
   // ---- menus -------------------------------------------------------------
@@ -669,15 +669,26 @@ export function createController(options: ControllerOptions) {
     );
   }
 
+  /** The cast that waits for keep priority to be set. */
+  let keeping: number | null = null;
+
   /** The Cast (or Done) button. */
   async function fire() {
     const action = state().action;
-    if (!action || !costs.ready(action)) return;
+    if (!action || !costs.ready(action) || keeping === castNumber) return;
     const b = state().board!;
     const body = bodyOf(action, b);
     const number = castNumber;
     const keep = action.holdPriority ?? (options.heldKeep?.() ? true : null);
-    if (keep !== null && !(await keepOnce(keep))) return;
+    if (keep !== null) {
+      keeping = number;
+      set({ busy: state().busy + 1 });
+      const kept = await keepOnce(keep);
+      set({ busy: state().busy - 1 });
+      keeping = null;
+      // cancelled while it waited
+      if (!kept || number !== castNumber) return;
+    }
     await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
       if (refused(res)) {
         const now = stillAsking(action, body, b);
@@ -686,6 +697,9 @@ export function createController(options: ControllerOptions) {
       }
       if (number === castNumber) set({ action: null, preview: null });
       await settled(res);
+    }, () => {
+      // it may have been done: the same press must not send it again
+      if (number === castNumber) cancel();
     });
   }
 

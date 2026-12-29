@@ -3965,6 +3965,8 @@ def _answer_declaration(
     game = game_or_404(game_id)
     paused = store.paused_command(game_id)
     if paused is None:
+        # So that the caller reads its own refusal as its own in the log.
+        audit_keys.setdefault("player", game_access.seat_for_uid(game_id, uid))
         return refuse(f"no pending {expected_kind.value} decision - call POST .../advance first")
     command, tape, pending = paused
     engine_decision = pending.decision

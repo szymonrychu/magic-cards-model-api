@@ -49,7 +49,7 @@ export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slo
 /** What counts as a window open over the game: no key and no press acts on what
  * lies under one. On a phone the log is one; the buddy bubble never is. */
 const WINDOWS = [
-  ".viewer-layer, .zoom-layer, .big-preview, [data-testid=card-menu], [data-testid=phase-menu], [data-settings]",
+  ".viewer-layer, .zoom-layer, .big-preview, .card-menu, [data-testid=phase-menu], [data-settings]",
   // F8's panels and the AI status are sheets too
   ".sheet, .f8-panel, .since-left, .game-over",
   ".form-phone-portrait .log-panel, .form-phone-landscape .log-panel",

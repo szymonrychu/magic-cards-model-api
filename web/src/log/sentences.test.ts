@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { logLines } from "./lines";
 import { plain, sentences, type LedgerRow, type Snapshot } from "./sentences";
 
 const board = (patch: Snapshot = {}): Snapshot => ({
@@ -120,7 +121,8 @@ test("another seat's discard is told by its graveyard, and its refused tries not
     },
     { seq: 3, action: "cast", detail: { player: "practice", allowed: false, reason: "" } },
   ];
-  const lines = sentences(rows, "you");
-  expect(plain(lines.get(2)!.parts)).toBe("Practice discards Plains and Opt.");
-  expect(lines.get(3)!.parts).toEqual([]);
+  expect(plain(sentences(rows, "you").get(2)!.parts)).toBe("Practice discards Plains and Opt.");
+  // the live log leaves the refused try out, the replay keeps its sentence
+  expect(logLines(rows as never, "you").map((line) => line.seq)).toEqual([1, 2]);
+  expect(plain(sentences(rows, "you").get(3)!.parts)).toBe("Practice tries to cast a spell.");
 });

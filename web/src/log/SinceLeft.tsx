@@ -27,20 +27,32 @@ export function SinceLeft({ gameId, lines, lastSeq, show, openLog }: { gameId: s
   useEffect(() => {
     let left: { at: number; from: number } | null = null;
     let tooLate: ReturnType<typeof setTimeout> | undefined;
+    // the first log ends the waiting by itself; so do time and a press of our own
+    const settle = () => {
+      stopWaiting();
+      setSince((now) => ({ ...now, after: Infinity }));
+    };
+    const stopWaiting = () => {
+      clearTimeout(tooLate);
+      removeEventListener("pointerdown", settle, true);
+      removeEventListener("keydown", settle, true);
+    };
     const changed = () => {
       if (document.visibilityState !== "visible") {
         left = { at: Date.now(), from: seenBefore(gameId) };
       } else if (left && Date.now() - left.at > AWAY_MS) {
         setSince({ from: left.from, after: left.from });
-        clearTimeout(tooLate);
-        tooLate = setTimeout(() => setSince((now) => ({ ...now, after: Infinity })), BACK_MS);
+        stopWaiting();
+        tooLate = setTimeout(settle, BACK_MS);
+        addEventListener("pointerdown", settle, true);
+        addEventListener("keydown", settle, true);
         setUpTo(null);
         setClosed(false);
       }
     };
     document.addEventListener("visibilitychange", changed);
     return () => {
-      clearTimeout(tooLate);
+      stopWaiting();
       document.removeEventListener("visibilitychange", changed);
     };
   }, [gameId]);
@@ -54,7 +66,19 @@ export function SinceLeft({ gameId, lines, lastSeq, show, openLog }: { gameId: s
     }
   }
   const missed = from && upTo ? lines.filter((l) => l.seq > from && l.seq <= upTo && !l.quiet && l.parts.length) : [];
-  if (closed || !missed.length) return null;
+  const open = !closed && missed.length > 0;
+  // Esc closes this and nothing under it, unless a card lies over it
+  useEffect(() => {
+    if (!open) return;
+    const down = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector(".big-preview")) return;
+      event.stopImmediatePropagation();
+      setClosed(true);
+    };
+    addEventListener("keydown", down, true);
+    return () => removeEventListener("keydown", down, true);
+  }, [open]);
+  if (!open) return null;
   return (
     <div className="since-left" role="dialog" aria-label="Since you left" data-testid="since-left">
       <h2>Since you left</h2>
