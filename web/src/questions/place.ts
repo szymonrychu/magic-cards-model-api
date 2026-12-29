@@ -17,7 +17,8 @@ export interface Seen {
   strip?: Box;
   stack?: Box;
   /** The cards do not fit beside the strip: the window may lie over it and
-   * over our rows. */
+   * over our rows, on an upright phone over the whole board between the two
+   * players' numbers. */
   grow?: boolean;
 }
 
@@ -26,9 +27,11 @@ const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** The part of the screen a window may take: never the life totals, the counts
- * or the main button. On an upright phone it is our own lands and hand. */
+ * or the main button. On an upright phone it is our own lands and hand, until
+ * it grows. */
 export function room({ view, panels, main, lands, hand, strip, stack, grow }: Seen): Box {
-  if (view.w < 500 && view.h > view.w && lands && hand) {
+  const upright = view.w < 500 && view.h > view.w;
+  if (upright && !grow && lands && hand) {
     const y = strip ? strip.y + strip.h : lands.y;
     return { x: 0, y, w: view.w, h: hand.y + hand.h - y };
   }
@@ -40,7 +43,7 @@ export function room({ view, panels, main, lands, hand, strip, stack, grow }: Se
     else bottom = Math.min(bottom, panel.y);
   }
   if (main && main.x >= left) {
-    if (main.x > view.w * 0.6) right = Math.min(right, main.x);
+    if (main.x > view.w * 0.6 && !upright) right = Math.min(right, main.x);
     else bottom = Math.min(bottom, main.y);
   }
   // the stack stays whole beside it where enough is left
