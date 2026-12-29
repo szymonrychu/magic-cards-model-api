@@ -3,13 +3,15 @@
 The routes of one match take the login that owns it, or `uid`, the human's seat uid of any
 of its games. The opponent's list is in none of their answers.
 
-The AI's side (B9) is the opponent's own `match_sideboardings` row for the coming game:
-`decklist` (checked with `sideboarding_problems`) and, when it chooses, `on_the_play`.
-Without the row it keeps the list of its last game and plays first.
+The AI's side (`match_ai`) is the opponent's own `match_sideboardings` row for the coming
+game: `decklist` (checked with `sideboarding_problems`) and, when it chooses, `on_the_play`.
+Without the row it keeps the list of its last game and plays first. A match holds the places
+of its AI and buddy from its first game on (`matches.holding`).
 """
 
 from __future__ import annotations
 
+import os
 import threading
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
@@ -18,7 +20,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from . import audit, lobby, matches, oidc, scryfall
+from . import ai_seat, audit, lobby, match_ai, matches, oidc, scryfall, session_seats
 from .agent_settings import AgentSettings
 from .api_results import ResultDeck
 from .decks import parse_decklist
@@ -84,6 +86,9 @@ class MatchView(MatchSummary):
     """The opponent's choice, once it has one."""
     decklist: str | None
     """The human's 60 and 15 for the next game."""
+    ai_answer: match_ai.Answer | None
+    """Between games against an AI: whether its swaps and choice are still awaited, here, or
+    given up (it keeps its deck and plays first)."""
 
 
 class MatchesResponse(BaseModel):
@@ -135,6 +140,23 @@ def _uids(game_id: str) -> dict[str, str]:
 
 def _seat_uid(game_id: str, player: str) -> str | None:
     return next((uid for uid, name in _uids(game_id).items() if name == player), None)
+
+
+def _held(agents: dict[str, AgentSettings], buddy: bool) -> str | None:
+    """The pools a match holds once a game of it has started."""
+    if ai_seat.ai_seat_mode() != session_seats.MECHANISM:
+        return None
+    pools = session_seats.pools_from_env(os.environ)
+    wanted = [pools[(agent.model, agent.effort)] for agent in agents.values()]
+    if buddy:
+        wanted.append(session_seats.manager().buddy_pool)
+    return ",".join(wanted) or None
+
+
+def _sign_of_life(match: Match) -> None:
+    """The player did something (reading does not count). A place already freed stays freed."""
+    matches.holding(match)
+    store.update_match(match.id, seen_at=datetime.now(UTC))
 
 
 def _match_for(request: Request, match_id: str, uid: str | None) -> Match:
@@ -243,6 +265,7 @@ def _view(match: Match) -> dict[str, Any]:
         "on_the_play": None,
         "opponent_on_the_play": None,
         "decklist": None,
+        "ai_answer": None,
     }
     if view["status"] == "between":
         number = played[-1].number + 1
@@ -256,6 +279,7 @@ def _view(match: Match) -> dict[str, Any]:
                 other.on_the_play if other and chooser == theirs.player else None
             ),
             "decklist": _next_list(match, played, mine),
+            "ai_answer": match_ai.state(match, played),
         }
     return view
 
@@ -295,7 +319,14 @@ def _new_match(
             },
         )
         created.append(match)
-        return store.set_game_match(game_id, match.id, 1)
+        if not store.set_game_match(game_id, match.id, 1):
+            return False
+        store.update_match(
+            match.id,
+            held_pool=_held(agents, match.options["buddy"]),
+            seen_at=datetime.now(UTC),
+        )
+        return True
 
     start_lobby_game(req, owner_user_id, decks, claim=claim)
     return _view(created[0])
@@ -330,6 +361,7 @@ def put_sideboarding(
     if problems := sideboarding_problems(mine.decklist, req.decklist):
         raise HTTPException(status_code=422, detail=problems)
     store.put_match_sideboarding(match.id, req.game_number, mine.player, decklist=req.decklist)
+    _sign_of_life(match)
     return _view(match)
 
 
@@ -343,6 +375,7 @@ def put_play_or_draw(
     if matches.chooser(match, played) != player:
         raise HTTPException(status_code=409, detail="the choice is not yours")
     store.put_match_sideboarding(match.id, req.game_number, player, on_the_play=req.on_the_play)
+    _sign_of_life(match)
     return _view(match)
 
 
@@ -367,13 +400,21 @@ def _start_next(match: Match, number: int, played: list[matches.MatchGame]) -> N
                 effort=effort,
             )
         )
+
+    def claim(game_id: str, agents: dict[str, AgentSettings]) -> bool:
+        if not store.set_game_match(game_id, match.id, number):
+            return False
+        store.update_match(match.id, held_pool=_held(agents, match.options["buddy"]))
+        return True
+
     try:
         start_lobby_game(
             NewUiGame(players=players),
             match.owner_user_id,
             {seat.player: seat.deck for seat in match.seats},
             on_the_play=on_the_play,
-            claim=lambda game_id, _: store.set_game_match(game_id, match.id, number),
+            claim=claim,
+            own_places=matches.holding(match),
         )
     except SlotTaken:
         pass
@@ -390,9 +431,17 @@ def next_game(
     """Start game `game_number`; asked again, it answers with the game already there."""
     match = _match_for(request, match_id, uid)
     with _locks[match.id]:
+        _sign_of_life(match)
         match = matches.refresh(store.get_match(match.id))
         if req.game_number not in dict(store.match_games(match.id)):
-            _start_next(match, req.game_number, _between(match, req.game_number))
+            played = _between(match, req.game_number)
+            if match_ai.state(match, played) == "awaited":
+                detail = {
+                    "reason": "ai_answer_awaited",
+                    "message": "The AI is still sideboarding. Try again in a moment.",
+                }
+                raise HTTPException(status_code=409, detail=detail)
+            _start_next(match, req.game_number, played)
     return _view(match)
 
 
@@ -404,7 +453,9 @@ def leave_match(match_id: str, request: Request, uid: str | None = None) -> dict
         match = matches.refresh(store.get_match(match.id))
         if match.status == "playing":
             played = matches.games(match.id)
-            match = store.update_match(match.id, status="abandoned", finished_at=datetime.now(UTC))
+            match = store.update_match(
+                match.id, status="abandoned", finished_at=datetime.now(UTC), held_pool=None
+            )
             if played and not played[-1].finished:
                 lobby.reset_game(played[-1].game_id, reason="the match was left")
     return _view(match)

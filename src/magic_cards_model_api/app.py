@@ -53,6 +53,7 @@ from . import (
     game_access,
     handoff,
     lobby,
+    mandatory_costs,
     match_metrics,
     matches,
     matches_api,
@@ -1870,10 +1871,10 @@ def game_log(
             if store.owner_user_id(game_id) == visibility.SIM_OWNER
             else visibility.redact_log_entry
         )
-        opponent = matches.closed_opponent(game_id)
-        if opponent is not None and viewer != opponent:
+        closed = matches.words_closed_to(game_id, viewer)
+        if closed is not None:
             viewer = viewer or ""  # nobody, not the debugger's eye: no hand in the snapshots
-            redact = matches.without_words_of(opponent, redact)
+            redact = matches.without_words_of(closed, redact)
     log: list[dict[str, Any]] = []
     answer: dict[str, Any] = {}
     if limit is not None:
@@ -2848,6 +2849,8 @@ def action_cast(game_id: str, req: CastRequest, uid: str | None = None) -> dict[
         discarding=[str(card_id) for card_id in req.discarding or []],
         exiling=[str(card_id) for card_id in req.exiling or []],
         tapping=[str(card_id) for card_id in req.tapping or []],
+        beholding=[str(card_id) for card_id in req.beholding or []],
+        revealing=[str(card_id) for card_id in req.revealing or []],
         mana_sources=[str(source) for source in req.mana_sources or []],
         reasoning=req.reasoning,
         legal_actions_before=legal_before,
@@ -3052,6 +3055,7 @@ def get_affordances(
     modes: str | None = None,
     x_value: int | None = None,
     spell_face: str | None = None,
+    uid: str | None = None,
 ) -> dict[str, Any]:
     """Which objects this announcement could legally target right now.
 
@@ -3082,9 +3086,16 @@ def get_affordances(
     except ValueError as exc:
         raise KeyError(str(exc)) from exc
     mode_numbers = [int(part) for part in modes.split(",") if part.strip()] if modes else None
+    # The cost candidates name `player`'s hidden cards.
+    viewer = visibility.resolve_viewer(game_id, uid)
+    may_act = (
+        viewer is visibility.ADMIN
+        or viewer == player
+        or (isinstance(viewer, str) and player_control.may_decide_for(game, viewer, player))
+    )
     return read_on_one_board(
         lambda: _affordances_of(
-            game, state, player, ability_index, mode_numbers, x_value, spell_face
+            game, state, player, ability_index, mode_numbers, x_value, spell_face, may_act
         ),
         game,
     )
@@ -3098,6 +3109,7 @@ def _affordances_of(
     mode_numbers: list[int] | None,
     x_value: int | None,
     spell_face: str | None = None,
+    may_act: bool = False,
 ) -> dict[str, Any]:
     """`get_affordances`' answer, on one layered board."""
     result = affordances.candidates(
@@ -3120,6 +3132,17 @@ def _affordances_of(
     object_costs = affordances.object_costs(game, state, player)
     if object_costs:
         result["object_costs"] = object_costs
+    if may_act:
+        costs = mandatory_costs.mandatory_costs(
+            game,
+            state,
+            player,
+            ability_index=ability_index,
+            x_value=x_value,
+            spell_face=spell_face,
+        )
+        if costs:
+            result["mandatory_costs"] = costs
     return result
 
 
@@ -3531,6 +3554,8 @@ def action_activate(game_id: str, req: ActivateRequest, uid: str | None = None) 
         sacrificing=[str(card_id) for card_id in req.sacrificing or []],
         discarding=[str(card_id) for card_id in req.discarding or []],
         exiling=[str(card_id) for card_id in req.exiling or []],
+        tapping=[str(card_id) for card_id in req.tapping or []],
+        revealing=[str(card_id) for card_id in req.revealing or []],
         x_value=req.x_value,
         color=req.color,
         mana_sources=[str(source) for source in req.mana_sources or []],

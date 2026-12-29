@@ -1461,6 +1461,8 @@ _COST_KEYS = (
     ("exiling", "exiling"),
     ("choosing", "choosing"),
     ("tapping", "tapping"),
+    ("beholding", "beholding"),
+    ("revealing", "revealing"),
 )
 
 

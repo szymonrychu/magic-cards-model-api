@@ -301,6 +301,7 @@ def start_lobby_game(
     *,
     on_the_play: str | None = None,
     claim: Claim | None = None,
+    own_places: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Check the decks and the places, then boot and start one lobby game. Without
     `on_the_play` the first player is random. `claim` gets the booted game before anything
@@ -365,7 +366,7 @@ def start_lobby_game(
         wanted = [pools[(agent.model, agent.effort)] for agent in agents.values()]
         buddies = len(advisors)
     # The claimed places are held until the seats below have their own, or the start failed.
-    with places.hold(wanted, buddies) as answer:
+    with places.hold(wanted, buddies, own=own_places) as answer:
         if answer.reason:
             raise HTTPException(status_code=409, detail=answer.model_dump())
         return _boot_and_start(

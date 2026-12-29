@@ -91,6 +91,7 @@ def world(tmp_path, monkeypatch):
         self_url="http://driver:8090",
         agent_boot_wait=1.0,
         agent_retry_interval=0.01,
+        redispatch_ready_wait=1.0,
     )
 
     def client_factory(base_url: str) -> httpx.Client:

@@ -6,6 +6,7 @@ import {
   flatten,
   isSatisfied,
   sharesValid,
+  divisionTotal,
   slotsFromAffordance,
   unfill,
 } from "./targeting.js";
@@ -639,8 +640,8 @@ export function readyToFire(action) {
     if (open && !action.done) return false;
     if (action.affordance.division) {
       const targets = flatten(action.slots);
-      if (!sharesValid(targets.map((id) => action.shares[id]), action.affordance.division.amount))
-        return false;
+      const total = divisionTotal(action.affordance.division, action.xValue);
+      if (!sharesValid(targets.map((id) => action.shares[id]), total)) return false;
     }
   }
   return true;

@@ -9,7 +9,8 @@ seat that owes a move while nothing has moved the game for `SEAT_STALL_ABORT_SEC
 it calls.
 
 A finished game gets one Session per `AfterGame` kind, keyed `<kind>/<game>`. Before that, a
-lobby seat has `NOTE_SECONDS` to file its own note about the game.
+lobby seat has `NOTE_SECONDS` to file its own note about the game, and the AI seat of a match
+that goes on is asked once how it sideboards (`match_ai`).
 """
 
 from __future__ import annotations
@@ -172,6 +173,8 @@ class SessionSeats:
         note_pending: Callable[[str, str], bool] | None = None,
         read_pool: Callable[[str], Mapping[str, Any]] | None = None,
         game_left: Callable[[str, str], None] | None = None,
+        question: Callable[[str, str], str | None] | None = None,
+        unasked: Callable[[str, str], None] | None = None,
     ) -> None:
         self.client = client
         self.pools = dict(pools)
@@ -203,6 +206,11 @@ class SessionSeats:
         self._note_pending = note_pending
         #: Told of each AI seat whose Session is about to stop, its thinking already kept.
         self._game_left = game_left
+        #: What to ask the seat of a finished game while its answer is awaited, and what is
+        #: told when no Session is left to ask.
+        self._question = question
+        self._unasked = unasked
+        self._asked: set[tuple[str, str]] = set()
         #: `(game_id, player)` it failed for, told again on the next tick.
         self._left_untold: set[tuple[str, str]] = set()
         #: Reads a pool's `SessionPool` object; without one every pool is unreadable.
@@ -252,11 +260,14 @@ class SessionSeats:
         with self._lock:
             return [s.game_id for s in self._seats.values() if s.pool == pool and not s.stalled]
 
-    def claim(self, pool: str, limit: int, reported: int, *, keep: bool) -> tuple[int, bool]:
+    def claim(
+        self, pool: str, limit: int, reported: int, *, keep: bool, held: int = 0
+    ) -> tuple[int, bool]:
         """`(places taken, whether one is free)`; with `keep`, a free one is claimed until
-        `release`. `reported` is what the pool's status counts, which lags a start."""
+        `release`. `reported` is what the pool's status counts, which lags a start; `held` is
+        the places matches hold while their seat is not there."""
         with self._lock:
-            taken = max(reported, len(self.games_in(pool))) + self._claims[pool]
+            taken = max(reported, len(self.games_in(pool)) + held) + self._claims[pool]
             free = taken < limit
             if free and keep:
                 self._claims[pool] += 1
@@ -476,6 +487,8 @@ class SessionSeats:
 
     def _watch(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
         state = self._probe(seat.game_id, seat.player)
+        if state == OVER and seat.role == "seat":
+            self._ask(seat, session)
         if state in (OVER, GONE_GAME):
             lingers = state == OVER and session is not None
             if not (lingers and self._lingers(seat.role, seat.game_id, seat.player)):
@@ -537,11 +550,47 @@ class SessionSeats:
         if not self.has(seat.uid):  # released while the nudge was on its way
             self._halt_session(seat)
 
+    def _ask(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
+        """Send a match's question to the Session that played. Never to a new one: a Session
+        the operator queued for it is taken back."""
+        if self._question is None:
+            return
+        try:
+            text = self._question(seat.game_id, seat.player)
+            if text is None:
+                return
+            if session is None or session.get("phase") in _ENDED:
+                if self._unasked is not None:
+                    self._unasked(seat.game_id, seat.player)
+                return
+            if (seat.game_id, seat.player) in self._asked:
+                return
+            answer = self.client.send(
+                pool=seat.pool,
+                # The operator takes a message id once, also after a restart here.
+                message_id=f"sideboard-{seat.game_id}",
+                key=seat.key,
+                text=text,
+                followup=text,
+                labels={"game": seat.game_id},
+            )
+            self._asked.add((seat.game_id, seat.player))
+            if answer.get("item"):  # its Session ended since the list was read
+                seat.item = answer["item"]
+                if self._unasked is not None:
+                    self._unasked(seat.game_id, seat.player)
+                self._halt_session(seat)
+        except Exception as exc:  # noqa: BLE001 - tried again on the next tick
+            logger.warning("match question not sent (%s)", type(exc).__name__)
+
     def _lingers(self, role: str, game_id: str, player: str) -> bool:
-        """Whether a finished game's seat is still left alone to file its note."""
-        if self._note_pending is None or role != "seat":
+        """Whether a finished game's seat is still left alone: to answer its match's question
+        or to file its note."""
+        if role != "seat":
             return False
-        if not self._note_pending(game_id, player):
+        if self._question is not None and self._question(game_id, player) is not None:
+            return True
+        if self._note_pending is None or not self._note_pending(game_id, player):
             return False
         since = self._over.setdefault((game_id, player), self._wall())
         return self._wall() - since < NOTE_SECONDS
@@ -817,7 +866,7 @@ _manager_lock = threading.Lock()
 
 
 def from_env(env: Mapping[str, str]) -> SessionSeats:
-    from . import player_upload, seat_brief, session_review
+    from . import match_ai, player_upload, seat_brief, session_review
 
     rag = player_upload.Settings.from_env(env)
     url = (env.get("SESSION_OPERATOR_URL") or "").strip()
@@ -844,6 +893,8 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         note_pending=note_pending,
         read_pool=pool_reader(namespace),
         game_left=partial(_document_due, rag.since) if rag else None,
+        question=match_ai.question,
+        unasked=match_ai.give_up,
     )
 
 

@@ -57,7 +57,7 @@ import { touchUi } from "../touch.js";
 import { promptKey } from "../drawer.js";
 import { attackCandidates, blockCandidates } from "../combat.js";
 import { clear, h, setText } from "../dom.js";
-import { flatten } from "../targeting.js";
+import { divisionTotal, flatten } from "../targeting.js";
 import { colorChoices } from "../mana.js";
 import { anchoredPosition } from "../menus.js";
 import { withSymbols, restrictedManaRows } from "../symbols.js";
@@ -873,7 +873,11 @@ function renderShareSteppers(action, handlers) {
   return h(
     "div",
     { class: "tray-step pick-step" },
-    h("div", { class: "label" }, `Divide ${division.amount}${division.what ? ` ${division.what}` : ""}`),
+    h(
+      "div",
+      { class: "label" },
+      ["Divide", divisionTotal(division, action.xValue), division.what].filter(Boolean).join(" ")
+    ),
     h(
       "div",
       { class: "chip-row" },
