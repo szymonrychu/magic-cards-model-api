@@ -1,10 +1,13 @@
 import { DebugGame } from "./debug/DebugGame";
 import { DebugLobby } from "./debug/DebugLobby";
+import PastPages from "./history/PastPages";
 import { lobby } from "./logic/lobby";
-import { gameIdFromPath } from "./route";
+import { gameIdFromPath, pastPageFromSearch } from "./route";
 
 export function App({ path, buildId }: { path: string; buildId: string }) {
   const gameId = gameIdFromPath(path);
+  const past = gameId ? null : pastPageFromSearch(location.search);
+  if (past) return <PastPages page={past} />;
   return (
     <main>
       {gameId ? (
