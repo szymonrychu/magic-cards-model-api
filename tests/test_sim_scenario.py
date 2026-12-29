@@ -21,8 +21,12 @@ def _state(bob_life=20, bears_zone="battlefield", tapped=False, counters=None, e
     bob = {"life": bob_life, "hand": [], "battlefield": [], "graveyard": [], "exile": []}
     alice = {"life": 20, **zones}
     alice["battlefield"] = alice["battlefield"] + (extra or [])
-    return {"step": "precombat_main", "winner": None, "players": {"alice": alice, "bob": bob},
-            "stack": []}
+    return {
+        "step": "precombat_main",
+        "winner": None,
+        "players": {"alice": alice, "bob": bob},
+        "stack": [],
+    }
 
 
 def test_scenario_accepts_all_step_kinds():
@@ -120,8 +124,13 @@ def test_check_expect_reports_each_mismatch():
 
 def test_check_expect_player_name_with_dot_and_bad_zone():
     state = _state()
-    state["players"]["a.b"] = {"life": 5, "hand": [], "battlefield": [_card("z", "Elf")],
-                               "graveyard": [], "exile": []}
+    state["players"]["a.b"] = {
+        "life": 5,
+        "hand": [],
+        "battlefield": [_card("z", "Elf")],
+        "graveyard": [],
+        "exile": [],
+    }
     assert check_expect({"zones": {"a.b.battlefield": ["Elf"]}}, state, {}) == []
     assert check_expect({"zones": {"a.b.nowhere": ["Elf"]}}, state, {})
     assert check_expect({"zones": {"ghost.hand": []}}, state, {})
@@ -154,8 +163,13 @@ CYCLER_SETUP = {
     ],
 }
 CYCLE = [
-    {"act": {"action": "activate", "player": "alice",
-             "body": {"card_id": "@cycler", "ability_index": 0, "mana_sources": ["@forest"]}}},
+    {
+        "act": {
+            "action": "activate",
+            "player": "alice",
+            "body": {"card_id": "@cycler", "ability_index": 0, "mana_sources": ["@forest"]},
+        }
+    },
     {"act": {"action": "resolve_top"}},
 ]
 
@@ -269,8 +283,11 @@ class _StuckGame:
         time.sleep(0.05)
         if action == "decide":
             self.decides += 1
-        return {"state": {"pending_decision": self.pending}, "labels": {},
-                "result": {"accepted": True}}
+        return {
+            "state": {"pending_decision": self.pending},
+            "labels": {},
+            "result": {"accepted": True},
+        }
 
     def state(self, full=False):
         return {"state": {"pending_decision": self.pending}, "labels": {}}
