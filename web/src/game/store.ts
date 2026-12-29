@@ -33,6 +33,8 @@ export type State = {
   playable: Record<string, string[]>;
   /** Battlefield card ids in the order last seen. */
   order: string[];
+  /** The open question is folded away to show the board. */
+  folded: boolean;
 };
 
 export const emptyState = (): State => ({
@@ -53,6 +55,7 @@ export const emptyState = (): State => ({
   notices: [],
   playable: {},
   order: [],
+  folded: false,
 });
 
 export type Store = {

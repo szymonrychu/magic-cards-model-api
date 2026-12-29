@@ -1,0 +1,332 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "{X}, {T}",
+          "index": 0,
+          "is_mana_ability": false,
+          "mana": false,
+          "mana_amount": null,
+          "mana_choice_count": null,
+          "mana_cost_value": null,
+          "needs_x": true,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Clockwork%20Steed&size=art_crop",
+      "card_name": "Clockwork Steed",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Clockwork%20Steed&size=normal",
+      "keywords": [],
+      "mana_cost": "{4}",
+      "mana_value": 4.0,
+      "name": "Clockwork Steed",
+      "oracle_text": "This creature enters with four +1/+0 counters on it.\nThis creature can't be blocked by artifact creatures.\nAt end of combat, if this creature attacked or blocked this combat, remove a +1/+0 counter from it.\n{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep.",
+      "owner": "alice",
+      "power": 0,
+      "small_image": "/api/card-art?name=Clockwork%20Steed&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 3,
+      "type_line": "Artifact Creature \u2014 Horse",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 3,
+    "answer_field": "amount",
+    "answer_with": "decide(amount=<an integer from 0 to 3>, generation=1)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "choose_an_amount",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "choose how many +1/+0 counters to put on Clockwork Steed",
+    "source": "Clockwork Steed",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "beginning",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "activation": "activated",
+      "controller": "alice",
+      "id": "00000000-0000-0000-0000-000000000006",
+      "kind": "ability",
+      "name": "Clockwork Steed",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Clockwork Steed",
+        "zone": "battlefield"
+      },
+      "target_refs": [],
+      "target_states": [],
+      "targets": [],
+      "text": "{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep.",
+      "x_value": 3,
+      "zone": "stack"
+    }
+  ],
+  "step": "upkeep",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

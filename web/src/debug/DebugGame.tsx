@@ -1,12 +1,15 @@
 // The board as text, driven through the controller. For tests and debugging;
 // the real view replaces it.
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { Card } from "../api/types";
 import type { Controller } from "../game/controller";
 import { advice } from "../logic/api";
-import { Ask, Pregame, Question } from "../play/PlainQuestions";
+import { Ask } from "../play/PlainQuestions";
 import { useGame } from "../play/useGame";
+import { QuestionHost } from "../questions/QuestionHost";
+import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
 import type { State } from "../game/store";
+import { control } from "../logic/control";
 
 export function DebugGame({ gameId }: { gameId: string }) {
   const controller = useGame(gameId);
@@ -32,6 +35,7 @@ function cardName(card: Card, state: State): string {
 function Board({ controller }: { controller: Controller }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const board = controller.board();
+  const [viewing, setViewing] = useState<ViewerRequest | null>(null);
   if (!board) return <p data-testid="connection">{state.connection}</p>;
 
   const zone = (title: string, testid: string, cards: Card[]) => (
@@ -44,10 +48,7 @@ function Board({ controller }: { controller: Controller }) {
       ))}
     </p>
   );
-  const view = controller.asked();
   const question = controller.question();
-  const declaring = question?.kind === "declare_attackers" || question?.kind === "declare_blockers";
-  const mineDeclaring = declaring && question?.player === board.you;
   const proposal = board.you ? advice.currentAdvice(state.log.entries, board.you) : null;
   const winner = board.winner ? `${board.winner} wins` : board.drawn ? "draw" : "";
 
@@ -100,27 +101,18 @@ function Board({ controller }: { controller: Controller }) {
       <CastStrip controller={controller} state={state} />
       {state.ask && <Ask key={state.ask.cardId} controller={controller} ask={state.ask} />}
 
-      {board.pregame && <Pregame controller={controller} state={state} />}
-      {!board.pregame && view && <Question controller={controller} view={view} state={state} />}
-      {!board.pregame && !view && question && !mineDeclaring && <p>Waiting for {question.player} to decide.</p>}
-
-      {mineDeclaring && question.kind === "declare_attackers" && (
-        <p>
-          <button data-testid="attack-all" onClick={controller.attackAll}>
-            All attack
-          </button>
-          <button data-testid="decision-confirm" onClick={() => controller.attack()}>
-            {Object.keys(state.combatDraft).length ? "Attack" : "No attack"}
-          </button>
-        </p>
-      )}
-      {mineDeclaring && question.kind === "declare_blockers" && (
-        <p>
-          <button data-testid="decision-confirm" onClick={() => controller.block()}>
-            {Object.keys(state.combatDraft).length ? "Block" : "No block"}
-          </button>
-        </p>
-      )}
+      {board.pregame ? null : question && !control.decisionIsMine(board, question) && <p>Waiting for {question.player} to decide.</p>}
+      <p data-testid="viewers">
+        {board.players.flatMap((player) =>
+          (["graveyard", "exile", ...(player.username === board.you ? (["sideboard", "decklist"] as const) : [])] as const).map((zone) => (
+            <button key={player.username + zone} onClick={() => setViewing({ zone, player: player.username })}>
+              View {player.username} {zone}
+            </button>
+          )),
+        )}
+      </p>
+      <CardViewers controller={controller} request={viewing} onClose={() => setViewing(null)} />
+      <QuestionHost controller={controller} />
 
       <p>
         <button data-testid="pass" onClick={() => controller.pass()}>

@@ -1,0 +1,155 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Elder%20Gargaroth&size=art_crop",
+      "card_name": "Elder Gargaroth",
+      "colors": [
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Elder%20Gargaroth&size=normal",
+      "keywords": [
+        "reach",
+        "trample",
+        "vigilance"
+      ],
+      "mana_cost": "{3}{G}{G}",
+      "mana_value": 5.0,
+      "name": "Elder Gargaroth",
+      "oracle_text": "Reach, vigilance, trample\nWhenever this creature attacks or blocks, choose one \u2014\n\u2022 Create a 3/3 green Beast creature token.\n\u2022 You gain 3 life.\n\u2022 Draw a card.",
+      "owner": "alice",
+      "power": 6,
+      "small_image": "/api/card-art?name=Elder%20Gargaroth&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 6,
+      "type_line": "Creature \u2014 Beast",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "choice",
+    "answer_with": "decide(choice=\"<one of pending_decision.options>\", generation=2)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 2,
+    "kept_label": "",
+    "kind": "choose_a_mode",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [
+      "Create a 3/3 green Beast creature token.",
+      "You gain 3 life.",
+      "Draw a card."
+    ],
+    "player": "alice",
+    "players": [],
+    "prompt": "choose a mode",
+    "source": "Elder Gargaroth",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "combat",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [],
+  "step": "declare_attackers",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

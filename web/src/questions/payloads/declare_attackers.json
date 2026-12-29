@@ -1,0 +1,198 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+      "card_name": "Grizzly Bears",
+      "colors": [
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+      "keywords": [],
+      "mana_cost": "{1}{G}",
+      "mana_value": 2.0,
+      "name": "Grizzly Bears",
+      "oracle_text": "",
+      "owner": "alice",
+      "power": 2,
+      "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 2,
+      "type_line": "Creature \u2014 Bear",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 1,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Elvish%20Mystic&size=art_crop",
+      "card_name": "Elvish Mystic",
+      "colors": [
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Elvish%20Mystic&size=normal",
+      "keywords": [],
+      "mana_cost": "{G}",
+      "mana_value": 1.0,
+      "name": "Elvish Mystic",
+      "oracle_text": "{T}: Add {G}.",
+      "owner": "alice",
+      "power": 1,
+      "small_image": "/api/card-art?name=Elvish%20Mystic&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 1,
+      "type_line": "Creature \u2014 Elf Druid",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "attackers",
+    "answer_with": "declare_attackers(attackers='[{\"card\": \"<your creature id>\", \"defender\": \"<a defending player or planeswalker id>\"}]')",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "declare_attackers",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "declare attackers",
+    "source": null,
+    "source_card_id": null,
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "combat",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [],
+  "step": "declare_attackers",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

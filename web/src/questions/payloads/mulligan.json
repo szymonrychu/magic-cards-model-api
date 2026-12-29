@@ -1,0 +1,428 @@
+{
+  "active_player": "alice",
+  "battlefield": [],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000003",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000004",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000005",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000006",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Leyline%20of%20the%20Void&size=art_crop",
+        "card_name": "Leyline of the Void",
+        "cast": {
+          "mana_cost": "{2}{B}{B}",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [
+          "B"
+        ],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000002",
+        "image": "/api/card-art?name=Leyline%20of%20the%20Void&size=normal",
+        "keywords": [],
+        "mana_cost": "{2}{B}{B}",
+        "mana_value": 4.0,
+        "name": "Leyline of the Void",
+        "oracle_text": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nIf a card would be put into an opponent's graveyard from anywhere, exile it instead.",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Leyline%20of%20the%20Void&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Enchantment",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000007",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+        "card_name": "Swamp",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000008",
+        "image": "/api/card-art?name=Swamp&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Swamp",
+        "oracle_text": "({T}: Add {B}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Swamp&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Swamp",
+        "zone": "hand"
+      }
+    ],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "accept",
+    "answer_with": "decide(accept=<true to take a mulligan, false to keep this hand>, generation=1)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "mulligan",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "take a mulligan",
+    "source": null,
+    "source_card_id": null,
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": null,
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 7,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 53,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 7,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 53,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": {
+    "awaiting_mulligan": [
+      "alice",
+      "bob"
+    ],
+    "can_mulligan": {
+      "alice": true,
+      "bob": true
+    },
+    "cards_to_bottom": {
+      "alice": 0,
+      "bob": 0
+    },
+    "hand_kept": {
+      "alice": false,
+      "bob": false
+    },
+    "mulligans_taken": {
+      "alice": 0,
+      "bob": 0
+    },
+    "opening_hand_actor": null,
+    "opening_hand_notices": [],
+    "opening_hand_options": {
+      "alice": [
+        {
+          "card_id": "00000000-0000-0000-0000-000000000002",
+          "prompt": "If this card is in your opening hand, you may begin the game with it on the battlefield.",
+          "source": "Leyline of the Void"
+        }
+      ],
+      "bob": []
+    },
+    "stalled": [],
+    "step": "mulligan"
+  },
+  "priority_holder": null,
+  "stack": [],
+  "step": "mulligan",
+  "turn_number": 0,
+  "turns_taken": 0,
+  "winner": null,
+  "you": "alice"
+}
