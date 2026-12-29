@@ -1,20 +1,30 @@
 /* The board in a real browser: every always-visible item present, inside the box
  * and uncovered, tapped at 90 degrees, no text cut, over sizes and saved boards.
  *
- *   npm run dev -- --port 5247 &
- *   node src/board/check.mjs http://127.0.0.1:5247 [shot-dir] [WxH,...] [board,...]
+ *   node src/board/check.mjs [url] [shot-dir] [WxH,...] [board,...]
  *
- * Needs a Chromium already on the machine (CHROME_BIN, or Playwright's cache). */
+ * With no url (or "-") it starts its own dev server; card pictures then need
+ * the API, without it cards are drawn. Needs a Chromium already on the machine
+ * (CHROME_BIN, Playwright's cache, or an installed Chrome). */
 /* global process, console, fetch, WebSocket, setTimeout, Buffer */
 /* global document, innerWidth, innerHeight, getComputedStyle, DOMMatrix */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "vite";
 
-const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
+const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 841x701 600x600 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
 const BOARDS = "early normal crowded states combat";
-const [base = "http://127.0.0.1:5173", shots, sizes, boards] = process.argv.slice(2);
+const [url = "-", shots, sizes, boards] = process.argv.slice(2);
+
+let server = null;
+let base = url;
+if (url === "-") {
+  server = await createServer({ logLevel: "silent", server: { host: "127.0.0.1", port: 0 } });
+  await server.listen();
+  base = `http://127.0.0.1:${server.httpServer.address().port}`;
+}
 
 function chromium() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
@@ -29,12 +39,18 @@ function chromium() {
       }
     }
   }
+  const installed = [
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  ].find((path) => existsSync(path));
+  if (installed) return installed;
   throw new Error("no Chromium found, set CHROME_BIN");
 }
 
 const profile = mkdtempSync(join(tmpdir(), "board-check-"));
 const port = 9400 + (process.pid % 500);
-const browser = spawn(chromium(), [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+const browser = spawn(chromium(), [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function connect() {
@@ -95,6 +111,10 @@ function inspect(must) {
       }
     }
   }
+  for (const step of document.querySelectorAll(".step")) {
+    const r = step.getBoundingClientRect();
+    if (r.width < 24 || r.height < 16) fail(`${step.dataset.testid}: ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
   let smallest = Infinity;
   for (const card of document.querySelectorAll("[data-testid$=-lands] .card, [data-testid$=-creatures] .card, [data-testid=my-hand] .card")) {
     out.cards++;
@@ -149,6 +169,26 @@ function inspect(must) {
       return !hit || !plate.contains(hit);
     });
     if (hidden.length) fail(`${name(plate)}: name plate covered at ${hidden.length} of 5 points`);
+  }
+  // a whole card prints its name itself: its start stays in sight, turned or not
+  for (const card of document.querySelectorAll("[data-testid] .card-whole:not(.is-tucked)")) {
+    if (card.querySelector(".card-name, .card-face-down")) continue;
+    const turned = card.classList.contains("is-tapped");
+    const r = card.getBoundingClientRect();
+    const hidden = [0.09, 0.15, 0.21, 0.27].filter((at) => {
+      const x = turned ? r.left + r.width * 0.935 : r.left + r.width * at;
+      const y = turned ? r.top + r.height * at : r.top + r.height * 0.065;
+      const hit = document.elementFromPoint(x, y);
+      return !hit || hit.closest(".card") !== card;
+    });
+    if (hidden.length) fail(`${name(card)}: printed name covered at ${hidden.length} of 4 points`);
+  }
+  // the chips of a turned card are on the side that stays in sight
+  for (const chip of document.querySelectorAll("[data-testid] .card.is-tapped:not(.is-tucked) .chip")) {
+    const card = chip.closest(".card");
+    const r = chip.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!hit || hit.closest(".card") !== card) fail(`${name(card)}: chip "${chip.textContent}" covered`);
   }
   // and its power/toughness is in sight and clear of the name
   for (const stats of document.querySelectorAll("[data-testid] .card-tile .card-stats b")) {
@@ -221,6 +261,7 @@ try {
 } finally {
   socket.close();
   browser.kill();
+  await server?.close();
   await sleep(500);
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 }
