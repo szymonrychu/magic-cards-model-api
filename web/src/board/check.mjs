@@ -116,6 +116,15 @@ function inspect(must) {
       }
     }
   }
+  // power, toughness and damage stay on their own card
+  for (const mark of document.querySelectorAll(".zone .card-stats b")) {
+    const card = mark.closest(".card");
+    const q = card.getBoundingClientRect();
+    const r = mark.getBoundingClientRect();
+    if (r.left < q.left - 0.5 || r.right > q.right + 0.5 || r.top < q.top - 0.5 || r.bottom > q.bottom + 0.5) {
+      fail(`${name(card)}: ${mark.textContent} leaves the card`);
+    }
+  }
   // every art tile keeps the start of its name in sight: marks take clicks here so that they count as cover
   const seen = document.head.appendChild(document.createElement("style"));
   seen.textContent = ".card *, .card-count { pointer-events: auto !important; }";

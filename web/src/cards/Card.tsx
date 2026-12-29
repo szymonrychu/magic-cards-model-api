@@ -74,8 +74,13 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   const turned = card.tapped && !tucked && (unread || covered);
   const statsHeight = showStats || corner ? Math.ceil(font * 1.6) + 2 : 0;
   const nameBottom = face === "tile" ? 0 : Math.ceil(height * 0.08);
-  // a covered card stacks its damage over its power and toughness at the left
-  const statRows = covered && !turned && card.damage ? 2 : 1;
+  const plate = Math.max(String(card.power ?? "").length + String(card.toughness ?? "").length + 1, card.damage ? String(card.damage).length + 1 : 0);
+  // power and toughness beside the damage, if the card is wide enough for both
+  const plateSize = Math.max(10, font * 1.2);
+  const both = (String(card.power ?? "").length + String(card.toughness ?? "").length + 1 + String(card.damage ?? "").length + 1) * plateSize * CHAR + plateSize + 6;
+  const wide = showStats && !!card.damage && both > width * 0.96 - 2;
+  // a covered card stacks its damage and its power and toughness at the left
+  const statRows = wide || (covered && !turned && card.damage) ? 2 : 1;
   const title = hidden ? card.card_name : card.name;
   const letters = nameSize();
   const line = nameLine();
@@ -99,13 +104,13 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
     }
   }
   const nameHeight = Math.max(1, lines.length) * line + 2;
-  const above = nameBottom + nameHeight + statsHeight;
+  const above = nameBottom + nameHeight + statRows * statsHeight;
   const chipsBelow = turned && covered;
   const stacked = covered && !turned ? height * 0.72 - statRows * statsHeight : height * 0.5;
   // upright chips start below a strip at the top
   const chipsFrom = height * (face === "tile" ? 0.26 : 0.16);
   const chipsTop = unread && !turned ? Math.max(chipsFrom, Math.ceil(height * 0.03) + nameHeight + 1) : chipsFrom;
-  const under = chipsTop > chipsFrom ? height - chipsTop - statRows * statsHeight : height;
+  const under = chipsTop > chipsFrom || wide ? height - chipsTop - statRows * statsHeight : height;
   const space = chipsBelow ? visible - above : turned ? height * 0.74 - above : Math.min(height * 0.5, stacked, under);
   // with no line left above, the chips share the one of power and toughness
   const shared = chipsBelow && space < font * 1.3 + 2;
@@ -113,9 +118,9 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   // Left of the card above an upright covered one: the boxes bound its chips and
   // plate whatever the font, and the widths below only choose what reads whole.
   const inSight = covered && !turned ? visible - Math.ceil(width * 0.03) - 2 : undefined;
-  const plate = Math.max(String(card.power ?? "").length + String(card.toughness ?? "").length + 1, card.damage ? String(card.damage).length + 1 : 0);
-  const plateFont =
-    inSight === undefined ? undefined : Math.max(8, Math.min(Math.max(10, font * 1.2), (inSight - 6) / (plate * CHAR)));
+  // one plate alone never leaves its card either
+  const plateRoom = inSight ?? Math.floor(width * 0.96) - 2;
+  const plateFont = Math.max(8, Math.min(plateSize, (plateRoom - 6) / (plate * CHAR)));
   const classes = [
     "card",
     `card-${face}`,
@@ -195,8 +200,8 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       )}
       {(showStats || corner) && (
         <span
-          className="card-stats"
-          style={turned ? { bottom: nameBottom + nameHeight } : { maxWidth: inSight, fontSize: plateFont }}
+          className={`card-stats${wide ? " is-stacked" : ""}`}
+          style={turned ? { bottom: nameBottom + nameHeight, fontSize: plateFont } : { maxWidth: inSight, fontSize: plateFont }}
         >
           {corner ? (
             <b className="card-corner">{corner.value}</b>
