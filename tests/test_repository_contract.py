@@ -1836,3 +1836,31 @@ def test_seat_run_keeps_unnamed_fields_and_lists_the_running_ones(
 
     repo.update_seat_run(game_id, "alice", run=None)
     assert [r for r in repo.running_seat_runs() if r.game_id == game_id] == []
+
+
+def test_result_facts_of_a_live_and_an_ended_game(repo: GameRepository) -> None:
+    game = _real_game()
+    game_id = repo.create(game, owner_user_id="sub-facts")
+    names = [player.username for player in game.players]
+    repo.register_ui_game(game_id)
+    repo.register_ai_players(game_id, [names[1]])
+    repo.register_agent_settings(game_id, {names[1]: AgentSettings(model="m", effort="low")})
+    repo.register_decklists(game_id, {names[0]: "60 Forest"})
+    repo.append_record(game_id, {"action": "create_game", "detail": {"first_player": names[1]}})
+
+    live = repo.result_facts(game_id)
+    assert (live.players, live.ai_players, live.lobby) == (names, {names[1]}, True)
+    assert (live.first_player, live.ended_at, live.winner, live.archived_at) == (
+        names[1],
+        None,
+        None,
+        None,
+    )
+    repo.append_record(game_id, {"action": "game_over", "detail": {"winner": None, "drawn": True}})
+    repo.delete(game_id)
+
+    ended = repo.result_facts(game_id)
+    assert ended.ended_at is not None and ended.archived_at >= ended.created_at
+    assert (ended.owner_user_id, ended.agent_settings[names[1]].model) == ("sub-facts", "m")
+    assert ended.decklists == {names[0]: "60 Forest"}
+    assert repo.result_facts("0" * 32) is None

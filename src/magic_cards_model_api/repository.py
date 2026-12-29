@@ -84,6 +84,7 @@ from .play_records import (
     Match,
     MatchSeat,
     MatchSideboarding,
+    ResultFacts,
     SeatDeck,
     SeatRun,
     UserDeck,
@@ -339,6 +340,10 @@ def decode_record_state(game_id: str, blob: bytes) -> Game:
         return Game.model_validate(data)
     except Exception as exc:
         raise GameUnloadable(game_id, str(exc)) from exc
+
+
+def _when(stamp: str | None) -> datetime | None:
+    return datetime.fromisoformat(stamp) if stamp else None
 
 
 @runtime_checkable
@@ -1141,6 +1146,10 @@ class GameRepository(Protocol):
         """Every lobby game, live or ended, that has no result row."""
         ...
 
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        """Of a live or an ended game, without decoding its board; `None` for an unknown id."""
+        ...
+
     # -- game events --------------------------------------------------------
 
     def events_since(self, game_id: str, after: int, limit: int | None = None) -> list[GameEvent]:
@@ -1269,6 +1278,7 @@ class InMemoryRepository:
         # this one dict instead. See `ArchivedGame` and `archived()`.
         self._archived: dict[str, ArchivedGame] = {}
         self._archived_ui: set[str] = set()  # which of them the lobby had booted
+        self._ended_agent_settings: dict[str, dict[str, AgentSettings]] = {}
         # OIDC `sub` -> `{"preferences": <opaque dict>, "updated_at": <UTC
         # ISO 8601>}`. Not keyed by game id or uid at all, unlike everything
         # else in this store - see `get_user_preferences`'s own docstring.
@@ -1774,7 +1784,9 @@ class InMemoryRepository:
             self._paused_commands.pop(game_id, None)
             self._pause_generations.pop(game_id, None)
             self._decklists.pop(game_id, None)
-            self._agent_settings.pop(game_id, None)
+            settings = self._agent_settings.pop(game_id, None)
+            if settings:
+                self._ended_agent_settings[game_id] = settings
             self._ai_players.pop(game_id, None)
             self._automatic_pregame.pop(game_id, None)
             self._pregame_stalls.pop(game_id, None)
@@ -2143,6 +2155,44 @@ class InMemoryRepository:
         with self._lock:
             lobby = set(self._ui_games) | self._archived_ui
             return sorted(lobby - set(self._game_results))
+
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        with self._lock:
+            ended = self._archived.get(game_id)
+            game = ended.game if ended else self._games.get(game_id)
+            if game is None:
+                return None
+            rows = self._records.get(game_id, [])
+            details = {
+                row["payload"].get("action"): (row["payload"].get("detail") or {}, row)
+                for row in rows
+            }
+            over = details.get("game_over")
+            match_id, number = self._game_matches.get(game_id, (None, None))
+            created = ended.created_at if ended else self._created_at.get(game_id)
+            return ResultFacts(
+                owner_user_id=ended.owner_user_id if ended else self._owner_user_id.get(game_id),
+                lobby=game_id in self._ui_games or game_id in self._archived_ui,
+                players=[player.username for player in game.players],
+                ai_players=frozenset(
+                    ended.ai_players if ended else self._ai_players.get(game_id, ())
+                ),
+                decklists=dict(ended.decklists if ended else self._decklists.get(game_id, {})),
+                seat_decks=dict(self._seat_decks.get(game_id, {})),
+                agent_settings=dict(
+                    (self._ended_agent_settings if ended else self._agent_settings).get(game_id, {})
+                ),
+                created_at=_when(created),
+                archived_at=_when(ended.deleted_at) if ended else None,
+                winner=game.winner,
+                drawn=game.drawn,
+                turns=game.turn.turn_number if game.turn else 0,
+                ended_at=_when(over[1]["created_at"]) if over else None,
+                first_player=details.get("create_game", ({}, None))[0].get("first_player"),
+                last_row_at=_when(rows[-1]["created_at"]) if rows else None,
+                match_id=match_id,
+                game_number=number,
+            )
 
     # -- game events --------------------------------------------------------
 

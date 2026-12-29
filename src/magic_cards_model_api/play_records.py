@@ -117,6 +117,32 @@ class GameResult:
 
 
 @dataclass(frozen=True)
+class ResultFacts:
+    """What a game's result row is made from, read without building its board."""
+
+    owner_user_id: str | None
+    lobby: bool
+    players: list[str]
+    """In seat order."""
+    ai_players: frozenset[str]
+    decklists: dict[str, str]
+    seat_decks: dict[str, SeatDeck]
+    agent_settings: dict[str, AgentSettings]
+    created_at: datetime | None
+    archived_at: datetime | None
+    winner: str | None
+    drawn: bool
+    turns: int
+    ended_at: datetime | None
+    """When the `game_over` row was written."""
+    first_player: str | None
+    """Named by the `create_game` row when the start was random or chosen."""
+    last_row_at: datetime | None
+    match_id: str | None = None
+    game_number: int | None = None
+
+
+@dataclass(frozen=True)
 class GameEvent:
     number: int
     payload: dict[str, Any]

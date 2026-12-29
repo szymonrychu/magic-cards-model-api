@@ -94,7 +94,7 @@ from uuid import UUID, uuid4
 from magic_cards_model.machines.decisions import Answer, Decision, PendingDecision
 from magic_cards_model.models import Game
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, or_, select, text, update
+from sqlalchemy import delete, func, insert, literal_column, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
@@ -126,6 +126,7 @@ from .play_records import (
     Match,
     MatchSeat,
     MatchSideboarding,
+    ResultFacts,
     SeatDeck,
     SeatRun,
     UserDeck,
@@ -1758,6 +1759,65 @@ class PostgresRepository:
         )
         with self._engine.connect() as conn:
             return list(conn.execute(stmt).scalars())
+
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        if not _looks_like_id(game_id):
+            return None
+        game = select(
+            games.c.owner_user_id,
+            games.c.ui_game,
+            games.c.ai_players,
+            games.c.decklists,
+            games.c.seat_decks,
+            games.c.agent_settings,
+            games.c.created_at,
+            games.c.archived_at,
+            games.c.match_id,
+            games.c.game_number,
+            # Off the raw JSON, so that snapshots of an older engine count too.
+            games.c.state["winner"].as_string().label("winner"),
+            games.c.state["drawn"].as_boolean().label("drawn"),
+            games.c.state["turn"]["turn_number"].as_integer().label("turns"),
+            func.jsonb_path_query_array(
+                games.c.state, literal_column("'$.players[*].username'")
+            ).label("players"),
+        ).where(games.c.id == game_id)
+        action = records.c.payload["action"].astext
+        rows = select(
+            action.label("action"),
+            records.c.payload["detail"].label("detail"),
+            records.c.created_at,
+        ).where(records.c.game_id == game_id, action.in_(("create_game", "game_over")))
+        last = select(func.max(records.c.created_at)).where(records.c.game_id == game_id)
+        with self._engine.connect() as conn:
+            row = conn.execute(game).first()
+            if row is None:
+                return None
+            details = {entry.action: entry for entry in conn.execute(rows)}
+            last_row_at = conn.execute(last).scalar_one()
+        create, over = details.get("create_game"), details.get("game_over")
+        return ResultFacts(
+            owner_user_id=row.owner_user_id,
+            lobby=row.ui_game,
+            players=list(row.players or ()),
+            ai_players=frozenset(row.ai_players or ()),
+            decklists=dict(row.decklists or {}),
+            seat_decks={name: SeatDeck(**deck) for name, deck in (row.seat_decks or {}).items()},
+            agent_settings={
+                name: AgentSettings.model_validate(value)
+                for name, value in (row.agent_settings or {}).items()
+            },
+            created_at=row.created_at,
+            archived_at=row.archived_at,
+            winner=row.winner,
+            drawn=bool(row.drawn),
+            turns=row.turns or 0,
+            ended_at=over.created_at if over else None,
+            first_player=(create.detail or {}).get("first_player") if create else None,
+            last_row_at=last_row_at,
+            match_id=row.match_id,
+            game_number=row.game_number,
+        )
 
     # -- game events --------------------------------------------------------
 
