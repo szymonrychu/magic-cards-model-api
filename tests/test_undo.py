@@ -285,3 +285,24 @@ def test_a_cast_spell_is_not_cancelled(client, game) -> None:
     refused = cancel(client, game)
     assert refused["allowed"] is False and "already cast" in refused["reason"], refused
     assert state(client, game)["pending_decision"] is not None
+
+
+@pytest.mark.parametrize("ending", ["win", "concede", "deletion"])
+def test_nothing_is_taken_back_once_the_game_is_over(client, game, ending) -> None:
+    ids = put(client, game, "Swamp")
+    activate(client, game, ids["Swamp"])
+    assert offer(client, game)["permanents"] == [ids["Swamp"]]
+    alice = uid(game, "alice")
+    if ending == "win":
+        client.patch(f"/api/games/{game}/players/bob", json={"life": 0})
+        assert client.post(f"/api/games/{game}/state-based-actions").json()["winner"] == "alice"
+    elif ending == "concede":
+        body = {"player": "bob"}
+        assert client.post(f"/api/games/{game}/actions/concede", json=body).status_code == 200
+    else:
+        assert client.delete(f"/api/games/{game}", params={"uid": alice}).status_code == 200
+    for action in ("undo", "cancel-cast"):
+        answer = client.post(
+            f"/api/games/{game}/actions/{action}", params={"uid": alice}, json={"player": "alice"}
+        )
+        assert answer.status_code == (404 if ending == "deletion" else 409), answer.text
