@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { accessibleName, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, type CardFlags, type Measure, type PictureSize } from "./describe";
+import { accessibleName, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
 import type { CardView } from "./types";
 import "./cards.css";
 
@@ -28,12 +28,12 @@ export interface CardProps {
 }
 
 /** A picture that steps down to the next source, then gives way to the drawn card. */
-function Picture({ sources, className }: { sources: (string | null)[]; className: string }) {
+function Picture({ sources, className, onLoad }: { sources: (string | null)[]; className: string; onLoad: (url: string) => void }) {
   const urls = sources.filter((url): url is string => !!url);
   const [failed, setFailed] = useState<string[]>([]);
   const url = urls.find((candidate) => !failed.includes(candidate));
   return url ? (
-    <img className={className} src={url} alt="" draggable={false} onError={() => setFailed([...failed, url])} />
+    <img className={className} src={url} alt="" draggable={false} onLoad={() => onLoad(url)} onError={() => setFailed([...failed, url])} />
   ) : null;
 }
 
@@ -52,9 +52,6 @@ function shown(lines: string[], room: number, measure: Measure): number {
 
 /** The height of one line of a name strip. */
 export const nameLine = () => Math.ceil(nameSize() * 1.15);
-
-/** The width from which the name a card prints can be read. */
-const NAME_READS_AT = 180;
 
 export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate, tucked, visible, hidden: behind = 0 }: CardProps) {
   const faceDown = !card.face_up;
@@ -75,8 +72,11 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   const narrow = span < width;
   // every creature, whatever its picture prints and however it is turned
   const showStats = card.power != null;
-  // a whole card drawn this small, or covered, cannot be read: it carries our name strip too
-  const named = face === "tile" || width < NAME_READS_AT || covered || behind > 0;
+  const sources =
+    face === "tile" ? [pictureUrl(card, "art_crop")] : [pictureUrl(card, size), pictureUrl(card, "normal")];
+  const [loaded, setLoaded] = useState<string | null>(null);
+  // once a whole picture is there its name stands for our strip, unless a card lies on it
+  const printed = face === "whole" && !lo && printsName(card) && !!loaded && sources.includes(loaded);
   const statsHeight = showStats || corner ? Math.ceil(font * 1.6) + 2 : 0;
   const plate = Math.max(String(card.power ?? "").length + String(card.toughness ?? "").length + 1, card.damage ? String(card.damage).length + 1 : 0);
   // power and toughness beside the damage, if the card is wide enough for both
@@ -111,8 +111,8 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   const nameHeight = Math.max(1, lines.length) * line + 2;
   // upright chips start below the strip
   const chipsFrom = height * (face === "tile" ? 0.26 : 0.16);
-  const chipsTop = named ? Math.max(chipsFrom, Math.ceil(height * 0.03) + nameHeight + 1) : chipsFrom;
-  const under = chipsTop > chipsFrom || wide || cut ? height - cut - chipsTop - statRows * statsHeight : height;
+  const chipsTop = !printed ? Math.max(chipsFrom, Math.ceil(height * 0.03) + nameHeight + 1) : chipsFrom;
+  const under = face === "whole" || chipsTop > chipsFrom || wide || cut ? height - cut - chipsTop - statRows * statsHeight : height;
   const space = Math.min(height * 0.5, covered ? height * 0.72 - statRows * statsHeight : height * 0.5, under);
   // with no line left above the covered part, the chips share the one of power and toughness
   const shared = cut > 0 && space < font * 1.3;
@@ -136,6 +136,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
     flags.mark && `is-${flags.mark}`,
     tucked && "is-tucked",
     covered && "is-covered",
+    printed && "is-printed",
   ]
     .filter(Boolean)
     .join(" ");
@@ -166,23 +167,9 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
         </span>
       ) : (
         <span className="card-face">
-          <span className="card-drawn">
-            {!named && (
-              <span className="card-drawn-name" style={{ fontSize: Math.max(9, Math.min(16, Math.round(width * 0.09))) }}>
-                {card.name}
-              </span>
-            )}
-          </span>
-          <Picture
-            key={card.id}
-            className="card-picture"
-            sources={
-              face === "tile"
-                ? [pictureUrl(card, "art_crop")]
-                : [pictureUrl(card, size), pictureUrl(card, "normal")]
-            }
-          />
-          {named && strip}
+          <span className="card-drawn" />
+          <Picture key={card.id} className="card-picture" sources={sources} onLoad={setLoaded} />
+          {!printed && strip}
         </span>
       )}
       {marks.length > 0 && (

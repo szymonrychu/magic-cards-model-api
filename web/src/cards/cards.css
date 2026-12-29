@@ -32,12 +32,9 @@
   object-fit: cover;
 }
 .card-drawn {
-  display: flex;
-  padding: 6%;
   background: linear-gradient(160deg, #d9d2bd, #9d9580);
 }
 /* Left aligned: the start of a name is what an overlapping card leaves in sight. */
-.card-drawn-name,
 .card-name {
   text-align: left;
   font-weight: 700;

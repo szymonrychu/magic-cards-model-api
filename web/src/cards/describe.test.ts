@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { fitName } from "./describe";
+import { fitName, printsName } from "./describe";
+import type { CardView } from "./types";
 
 const measure = (text: string) => text.length;
 
 describe("a name on its strip", () => {
+  it("is left to the picture of a whole card only when that says the card's real name", () => {
+    const card = (name: string, card_name: string, extra: Partial<CardView> = {}) => ({ name, card_name, face_up: true, ...extra }) as CardView;
+    expect(printsName(card("Insectile Aberration", "Delver of Secrets // Insectile Aberration"))).toBe(true);
+    expect(printsName(card("Grizzly Bears", "Clone"))).toBe(false);
+    expect(printsName(card("Clone", "Clone", { status: { is_copy: true } }))).toBe(false);
+    expect(printsName(card("", "Grizzly Bears", { face_up: false }))).toBe(false);
+  });
+
   it("is whole on one line, else on two at a word border", () => {
     expect(fitName("Mind Stone", 10, 2, measure)).toEqual(["Mind Stone"]);
     expect(fitName("Devourer of Destiny", 11, 2, measure)).toEqual(["Devourer of", "Destiny"]);

@@ -124,6 +124,14 @@ export function pictureUrl(card: CardView, size: PictureSize): string | null {
   return url ? url.replace(/size=[a-z_]+/, `size=${size}`) : null;
 }
 
+/** Whether the card's own picture says the name the card goes by: not so for a
+ * face-down card, or one that has become a copy of another. */
+export function printsName(card: CardView): boolean {
+  const printed = card.card_name ?? card.name;
+  const copy = card.status?.is_copy && !card.status.token;
+  return card.face_up && !copy && [printed, ...printed.split(" // ")].includes(card.name);
+}
+
 /** The one letter size of every name strip: on a phone that of the small
  * buttons, on larger screens a little more as the table grows. */
 export function nameSize(width = innerWidth, height = innerHeight): number {
