@@ -137,6 +137,8 @@ class ResultFacts:
     """When the `game_over` row was written."""
     first_player: str | None
     """Named by the `create_game` row when the start was random or chosen."""
+    login_player: str | None
+    """The starter's seat, by the `create_game` row; older games have none."""
     last_row_at: datetime | None
     match_id: str | None = None
     game_number: int | None = None

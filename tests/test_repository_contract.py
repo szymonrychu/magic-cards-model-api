@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -1864,3 +1865,17 @@ def test_result_facts_of_a_live_and_an_ended_game(repo: GameRepository) -> None:
     assert (ended.owner_user_id, ended.agent_settings[names[1]].model) == ("sub-facts", "m")
     assert ended.decklists == {names[0]: "60 Forest"}
     assert repo.result_facts("0" * 32) is None
+
+
+def test_a_finished_result_replaces_an_abandoned_one_only(repo: GameRepository) -> None:
+    owner = f"sub-{time.monotonic_ns()}"
+    game_id = repo.create(_real_game())
+    left = GameResult(
+        game_id, "alice", "bob", datetime.now(UTC), abandoned=True, owner_user_id=owner
+    )
+    won = replace(left, abandoned=False, winner="alice")
+    assert repo.add_game_result(left) is True
+    assert repo.add_game_result(won) is True
+    assert repo.add_game_result(left) is False
+    assert repo.add_game_result(replace(won, winner="bob")) is False
+    assert [(r.winner, r.abandoned) for r in repo.list_game_results(owner)] == [("alice", False)]

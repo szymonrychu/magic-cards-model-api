@@ -22,6 +22,13 @@ from .visibility import SIM_OWNER
 logger = logging.getLogger(__name__)
 
 
+def login_seat(facts: ResultFacts) -> str | None:
+    """The seat of the login that owns the game, or `None` with no human in it."""
+    return facts.login_player or next(
+        (name for name in facts.players if name not in facts.ai_players), None
+    )
+
+
 def result_of(game_id: str, facts: ResultFacts) -> GameResult | None:
     """The row for this game, or `None`: still running, a simulator game, or no human in it."""
     if not facts.lobby or facts.owner_user_id == SIM_OWNER:
@@ -29,7 +36,7 @@ def result_of(game_id: str, facts: ResultFacts) -> GameResult | None:
     finished = facts.ended_at is not None or facts.winner is not None or facts.drawn
     if not finished and facts.archived_at is None:
         return None
-    player = next((name for name in facts.players if name not in facts.ai_players), None)
+    player = login_seat(facts)
     opponent = next((name for name in facts.players if name != player), None)
     if player is None or opponent is None:
         return None
