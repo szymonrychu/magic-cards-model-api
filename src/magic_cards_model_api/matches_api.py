@@ -466,7 +466,7 @@ def leave_match(match_id: str, request: Request, uid: str | None = None) -> dict
 
 @router.post("/matches/{match_id}/rematch", response_model=MatchView)
 def rematch(match_id: str, request: Request, uid: str | None = None) -> dict[str, Any]:
-    """A new match with the same decks and settings, against the AI model fixed now. Asked
+    """A new match with the same decks and settings, the AI's model and effort too. Asked
     again while that one runs, it answers with it."""
     old = _match_for(request, match_id, uid)
     if old.status == "playing":
@@ -482,6 +482,8 @@ def rematch(match_id: str, request: Request, uid: str | None = None) -> dict[str
                 decklist_text=seat.decklist,
                 ai=seat.ai is not None,
                 buddy=old.options["buddy"] and seat.player == old.options["player"],
+                model=old.options["chosen"][seat.player][0],
+                effort=old.options["chosen"][seat.player][1],
             )
             for seat in old.seats
         ]

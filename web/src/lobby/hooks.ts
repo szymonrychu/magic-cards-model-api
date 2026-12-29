@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeckValidation, OwnDeck } from "../api/schema.gen";
-import { bundledText, checkDeck, ownDeck } from "./api";
+import { bundledText, checkDeck, ownDeck, seatPairs } from "./api";
 
 export function useScreenBox() {
   const read = () => ({ width: window.innerWidth, height: window.innerHeight });
@@ -11,6 +11,18 @@ export function useScreenBox() {
     return () => window.removeEventListener("resize", update);
   }, []);
   return box;
+}
+
+/** No AI plays on this server, so no model is named for its games. */
+export function usePractice() {
+  const [practice, setPractice] = useState(false);
+  useEffect(() => {
+    seatPairs().then(
+      (r) => setPractice(!!r.practice),
+      () => undefined,
+    );
+  }, []);
+  return practice;
 }
 
 export function useWidth<T extends HTMLElement>() {

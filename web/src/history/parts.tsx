@@ -4,6 +4,7 @@ import { bundledDecks, ownDecks, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
 import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
 import { AGAIN, AGAIN_KEY, deckList, FORM_KEY, PICKS_KEY, rematchPick, type Again, type Picks, type Side } from "../lobby/model";
+import { usePractice } from "../lobby/hooks";
 import { Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
 import { Nav } from "../nav/Nav";
@@ -57,7 +58,14 @@ async function setUpAgain(game: PastGame) {
   const form = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
   localStorage.setItem(
     FORM_KEY,
-    JSON.stringify({ ...form, name: setup.player, opponent: setup.opponent, buddy: setup.buddy ?? !!form.buddy, bo3: false }),
+    JSON.stringify({
+      ...form,
+      name: setup.player,
+      opponent: setup.opponent,
+      buddy: setup.buddy ?? !!form.buddy,
+      bo3: false,
+      ...(game.ai_model && game.ai_effort && { pair: { model: game.ai_model, effort: game.ai_effort } }),
+    }),
   );
   location.assign("/#match");
 }
@@ -112,7 +120,7 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   );
 }
 
-function Row({ row, mine, theirs, onChanged }: { row: MatchRow; mine: Namer; theirs: Namer; onChanged: () => void }) {
+function Row({ row, mine, theirs, onChanged, practice }: { row: MatchRow; mine: Namer; theirs: Namer; onChanged: () => void; practice: boolean }) {
   const last = row.games[row.games.length - 1];
   const turns = row.games.map((g) => g.turns ?? "?").join(", ");
   const abandoned = row.games.filter((g) => g.outcome === "abandoned").length;
@@ -142,7 +150,7 @@ function Row({ row, mine, theirs, onChanged }: { row: MatchRow; mine: Namer; the
             row.games.length > 1 && abandoned ? `${abandoned} abandoned` : "",
             when(last.finished_at),
             `against ${last.opponent}`,
-            last.ai_model ? `${last.ai_model} ${last.ai_effort ?? ""}`.trim() : "",
+            last.ai_model && !practice ? `${last.ai_model} ${last.ai_effort ?? ""}`.trim() : "",
           ]
             .filter(Boolean)
             .join(", ")}
@@ -155,6 +163,7 @@ function Row({ row, mine, theirs, onChanged }: { row: MatchRow; mine: Namer; the
 
 /** The loaded past matches, with the rest on demand. */
 export function MatchList({ past, filters }: { past: PastGames; filters: Filters }) {
+  const practice = usePractice();
   const data = past.data;
   if (!data) return past.error ? null : <p className="hi-mute">Loading...</p>;
   const left = data.total - data.results.length;
@@ -165,7 +174,7 @@ export function MatchList({ past, filters }: { past: PastGames; filters: Filters
     <>
       <ul className="hi-games" aria-busy={past.stale}>
         {rows.map((row) => (
-          <Row key={row.key} row={row} mine={mine} theirs={theirs} onChanged={past.reload} />
+          <Row key={row.key} row={row} mine={mine} theirs={theirs} onChanged={past.reload} practice={practice} />
         ))}
       </ul>
       {left > 0 && (
