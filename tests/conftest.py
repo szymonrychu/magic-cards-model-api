@@ -11,6 +11,8 @@ from types import SimpleNamespace
 from typing import Any
 
 os.environ["MCM_CACHE_DIR"] = str(Path(__file__).parent / "fixtures" / "scryfall")
+# the page tests here drive `ui/`, and the Python run has no `web/dist`
+os.environ.setdefault("MCM_UI", "ui")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

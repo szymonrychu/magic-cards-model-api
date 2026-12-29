@@ -23,13 +23,14 @@ def test_the_history_pages_answer_the_page(client: TestClient) -> None:
         assert client.get(path).text == page, path
 
 
-def test_web_must_be_built_to_be_served(tmp_path: Path) -> None:
+def test_web_is_the_default_and_must_be_built(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="not built"):
-        page_serving.page_dir({"MCM_UI": "web"}, tmp_path)
+        page_serving.page_dir({}, tmp_path)
+    assert page_serving.page_dir({"MCM_UI": "ui"}, tmp_path) == tmp_path / "ui"
     built = tmp_path / "web" / "dist"
     built.mkdir(parents=True)
     (built / "index.html").write_text('<meta name="build-id" content="abc">')
-    assert page_serving.page_dir({"MCM_UI": "web"}, tmp_path) == built
+    assert page_serving.page_dir({}, tmp_path) == built
     assert page_serving.build_id(built) == "abc"
     assert "immutable" in page_serving.cache_control(built / "assets" / "a-1.js", built)
     for name in ("index.html", "sw.js"):

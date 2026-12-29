@@ -9,8 +9,8 @@ is served at `/frontend`.
 
 ## Play it - Human vs AI
 
-`http://127.0.0.1:8000/` is a small, buildless, server-rendered UI
-(`ui/`, plain HTML/CSS/JS - no npm, no framework) over exactly the seat API
+`http://127.0.0.1:8000/` is the web UI (`web/`, built by `mise run web:build`;
+`MCM_UI=ui` serves the old buildless `ui/`) over exactly the seat API
 below: load a bundled decklist from `decks/` or paste/upload your own,
 validate it (`Deck.check_legality`, CR 100.2a/100.4a), and start a game where
 you click one seat and a headless `claude` subprocess plays the other,

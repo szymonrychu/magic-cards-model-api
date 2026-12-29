@@ -53,7 +53,7 @@ dir = "{{config_root}}/web"
 run = "npm run dev"
 
 [tasks."web:build"]
-description = "Type check and build the web UI into web/dist (serve it with MCM_UI=web)"
+description = "Type check and build the web UI into web/dist, the page the server serves (MCM_UI=ui for the old one)"
 dir = "{{config_root}}/web"
 run = "npm run build"
 
