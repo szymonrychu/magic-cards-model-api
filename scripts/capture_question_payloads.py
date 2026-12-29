@@ -1,7 +1,7 @@
 """Pytest plugin: keep one real board per `DecisionKind`, as the deciding seat
 sees it, in web/src/questions/payloads/. Run it over the tests that stage them:
 
-    uv run pytest -p no:randomly -p scripts.capture_question_payloads tests/test_decision_kinds.py ...
+    uv run pytest -p no:randomly -p scripts.capture_question_payloads tests/... (the tests)
 """
 
 from __future__ import annotations
