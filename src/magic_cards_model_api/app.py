@@ -54,6 +54,7 @@ from . import (
     match_metrics,
     oidc,
     opening,
+    page_serving,
     player_control,
     protocol,
     records,
@@ -185,6 +186,7 @@ logger = logging.getLogger(__name__)
 # Invalid AGENT_DEFAULT_* / ADVISOR_EFFORT values stop the process at import,
 # naming the env var, instead of failing at the first lobby or seat creation.
 validate_agent_env(os.environ)
+oidc.validate_test_user(os.environ)
 
 app = FastAPI(
     title="magic-cards-model-api",
@@ -1364,10 +1366,10 @@ def health() -> dict[str, Any]:
     returns immediately instead (`commands.py`); see this task's report on
     what replaced the two constants this field used to expose.
     """
-    return {
-        "status": "ok",
-        "protocol_version": protocol.PROTOCOL_VERSION,
-    }
+    answer = {"status": "ok", "protocol_version": protocol.PROTOCOL_VERSION}
+    if _build_id:
+        answer["build_id"] = _build_id
+    return answer
 
 
 def _me_or_404(request: Request) -> str:
@@ -6047,7 +6049,8 @@ class _GameIdConvertor(Convertor[str]):
 
 register_url_convertor("game_id", _GameIdConvertor())
 
-_ui_dir = Path(__file__).resolve().parents[2] / "ui"
+_ui_dir = page_serving.page_dir(os.environ)
+_build_id = page_serving.build_id(_ui_dir)
 # `ui/manifest.webmanifest` must answer as a manifest. Python's own table says
 # so, but a host's /etc/mime.types is read over it, so pin it for every image.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -6056,15 +6059,13 @@ _frontend = frontend_dir()
 if _frontend is not None:
     app.mount("/frontend", StaticFiles(directory=_frontend, html=True), name="frontend")
 
+
 # Without this a browser guesses how long a file stays fresh and reuses it
 # after a release, without even asking `ui/sw.js`.
-_REVALIDATE = {"Cache-Control": "no-cache"}
-
-
 class _UiFiles(StaticFiles):
     def file_response(self, *args: Any, **kwargs: Any) -> Response:
         response = super().file_response(*args, **kwargs)
-        response.headers.update(_REVALIDATE)
+        response.headers["Cache-Control"] = page_serving.cache_control(Path(args[0]), _ui_dir)
         return response
 
 
@@ -6136,6 +6137,8 @@ if _ui_dir.is_dir():
             candidate = (_ui_dir / safe_rest).resolve()
             if candidate.is_file():
                 return ui_files.file_response(candidate, candidate.stat(), request.scope)
+            if page_serving.names_a_file(safe_rest):
+                raise HTTPException(status_code=404)
         index = _ui_dir / "index.html"
         return ui_files.file_response(index, index.stat(), request.scope)
 
