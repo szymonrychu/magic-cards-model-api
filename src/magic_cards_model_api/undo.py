@@ -1,17 +1,18 @@
 """Taking back a mana ability, and cancelling a cast that is not finished.
 
-The run is the mana abilities one player has activated in a row, kept as the
-board before the first and the commands since (CR 734.1 as the model: nothing
-that touched a library, a hidden card or the stack is ever reversed). Taking
-one back replays the rest from that board. It is memory only, and it offers
-nothing once the committed board is not the one the run left.
+The run is the mana abilities one player has activated in a row: the board
+before the first, then each command with the board after it (CR 734.1 as the
+model: nothing that touched a library, a hidden card or the stack is ever
+reversed). Taking one back starts from the board before it and replays only
+the later ones. It is memory only, and it offers nothing once the committed
+board is not the one the run left.
 """
 
 from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -31,23 +32,29 @@ class Step:
     tapped: frozenset[str]
     source: str
     spends: bool
+    #: The board after this step.
+    board: Game
 
     @property
     def permanents(self) -> frozenset[str]:
         return self.tapped | {self.source}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Run:
+    """Never changed: a commit keeps a new one, so a reader has one whole run."""
+
     player: str
     checkpoint: Game
-    steps: list[Step]
+    steps: tuple[Step, ...]
     after: dict[str, Any]
-    offered: list[str] | None = None
-    #: False once a refused action left its own traces on the board (the
-    #: engine's rewind does not restore its counters), so the whole run can no
-    #: longer be compared with it.
-    exact: bool = True
+
+    @property
+    def offered(self) -> list[str]:
+        """What was tapped since mana was last spent, the spending step
+        included: an earlier tap may be what it was paid with."""
+        since = max((i for i, step in enumerate(self.steps) if step.spends), default=0)
+        return sorted({card for step in self.steps[since:] for card in step.permanents})
 
 
 _runs: OrderedDict[str, Run] = OrderedDict()
@@ -119,9 +126,7 @@ def committed(
     if not _allowed(result.outcome):
         # A refusal takes nothing from the run.
         if run is not None:
-            dumped = after.model_dump()
-            run.exact = run.exact and dumped == run.after
-            run.after = dumped
+            _keep(game_id, replace(run, after=after.model_dump()))
         return
     outcome = result.outcome
     if not (
@@ -143,25 +148,20 @@ def committed(
         seqs=seqs,
         tapped=tapped,
         source=str(source),
-        spends=len(tapped) > 1
-        or any(piece.kind is CostKind.MANA for piece in getattr(ability, "costs", ())),
+        spends=any(piece.kind is CostKind.MANA for piece in getattr(ability, "costs", ())),
+        board=after,
     )
     player = command.payload["player"]
     if run is None or run.player != player:
-        run = Run(player=player, checkpoint=before, steps=[], after={})
-    run.steps.append(step)
-    run.after = after.model_dump()
-    run.offered = None
-    _keep(game_id, run)
+        run = Run(player=player, checkpoint=before, steps=(), after={})
+    _keep(game_id, replace(run, steps=(*run.steps, step), after=after.model_dump()))
 
 
-def _replay(run: Run, skip: int | None) -> Game | None:
-    """The board the run gives without step `skip`, or `None` when another
-    step can not be played the way it was: it used that mana."""
-    game = run.checkpoint
-    for index, step in enumerate(run.steps):
-        if index == skip:
-            continue
+def _replay(game: Game, steps: tuple[Step, ...]) -> tuple[Step, ...] | None:
+    """`steps` played again on `game`, or `None` when one can not be played the
+    way it was: it used the mana that is gone."""
+    played: list[Step] = []
+    for step in steps:
         try:
             result = commands.run_command(game, step.command, step.tape)
         except (ValueError, KeyError, AssertionError, RuntimeError):
@@ -173,17 +173,8 @@ def _replay(run: Run, skip: int | None) -> Game | None:
         ):
             return None
         game = result.game
-    return game
-
-
-def _offered(run: Run) -> list[str]:
-    if run.offered is None:
-        # Only a step that spends mana can stop working without another one.
-        trial = any(step.spends for step in run.steps)
-        newest = {card: i for i, step in enumerate(run.steps) for card in step.permanents}
-        works = {i for i in set(newest.values()) if not trial or _replay(run, i) is not None}
-        run.offered = sorted(card for card, i in newest.items() if i in works)
-    return run.offered
+        played.append(replace(step, board=game))
+    return tuple(played)
 
 
 def take_back(
@@ -205,14 +196,12 @@ def take_back(
     )
     if index is None:
         return "that permanent has nothing to take back"
-    if run.exact:
-        full = _replay(run, None)
-        if full is None or full.model_dump() != run.after:
-            return "the board can not be rebuilt, so nothing is taken back"
-    without = _replay(run, index)
-    if without is None:
+    base = run.steps[index - 1].board if index else run.checkpoint
+    later = _replay(base, run.steps[index + 1 :])
+    if later is None:
         return "that mana has already been used"
-    steps = run.steps[:index] + run.steps[index + 1 :]
+    without = later[-1].board if later else base
+    steps = run.steps[:index] + later
     rest = Run(run.player, run.checkpoint, steps, without.model_dump())
     return without, run.steps[index], rest
 
@@ -250,7 +239,7 @@ def view(game_id: str, game: Game, paused: Any) -> dict[str, dict[str, Any]]:
         permanents, cancel = [], True
     else:
         run = _run_on(game_id, game) if game_id in _runs else None
-        if run is None or not (permanents := _offered(run)):
+        if run is None or not (permanents := run.offered):
             return {}
         player, cancel = run.player, False
     return {

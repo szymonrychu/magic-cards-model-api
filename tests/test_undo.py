@@ -3,6 +3,7 @@ real routes."""
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 import pytest
@@ -169,7 +170,7 @@ def test_a_refused_cast_keeps_the_run_and_the_opponent_is_told_nothing(client, g
         f"/api/games/{game}/actions/cast", json={"player": "alice", "card_id": wurm["id"]}
     ).json()
     assert refused["allowed"] is False, refused
-    assert not state(client, game, uid=uid(game, "bob")).get("undo")
+    assert "undo" not in state(client, game, uid=uid(game, "bob"))
     assert undo(client, game, ids["Forest"])["allowed"] is True, offer(client, game)
 
 
@@ -242,6 +243,30 @@ def test_a_cast_that_is_not_finished_is_cancelled(client, game) -> None:
     assert offer(client, game)["permanents"] == [ids["Swamp"]]
     row = client.get(f"/api/games/{game}/log").json()["log"][-1]
     assert row["action"] == "cancel_cast" and row["detail"]["takes_back"], row
+
+
+def test_an_answer_that_loses_to_a_cancel_casts_nothing(client, game, monkeypatch) -> None:
+    ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    activate(client, game, ids["Swamp"])
+    body = {"player": "alice", "card": "Test Rites", "sacrificing": [ids["Test Phoenix"]]}
+    paused = client.post(f"/api/games/{game}/actions/cast", json=body).json()
+    assert paused["paused"] is True, paused
+    app_module = sys.modules["magic_cards_model_api.app"]
+    resume = app_module._resume
+
+    def cancel_first(*args: Any, **kwargs: Any) -> Any:
+        assert cancel(client, game)["allowed"] is True
+        return resume(*args, **kwargs)
+
+    monkeypatch.setattr(app_module, "_resume", cancel_first)
+    answer = client.post(
+        f"/api/games/{game}/decide",
+        params={"uid": uid(game, "alice")},
+        json={"player": "alice", "choice": "Test Rest"},
+    )
+    assert answer.json()["accepted"] is False, answer.text
+    assert state(client, game)["stack"] == []
 
 
 def test_a_cast_spell_is_not_cancelled(client, game) -> None:

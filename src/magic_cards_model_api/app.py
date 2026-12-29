@@ -1291,6 +1291,10 @@ def _resume(
     """
     with store.locked(game_id) as game:
         commands.refuse_if_over(game, "decide")
+        # Read before the lock by the caller: a cancel may have won it since.
+        standing = store.paused_command(game_id)
+        if standing is None or standing[:2] != (command, tape):
+            raise ValueError("that question is no longer waiting: read the board and act again")
         legal_before = records.legal_actions_before(game, player, pending)
         try:
             result = commands.resume_command(game, command, tape, pending, answer)
@@ -1308,7 +1312,11 @@ def _resume(
             engine_api.stamp_exile_turns(game, result.game)
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
-            asked = audit.paused_rows(game_id, "activate", command.payload.get("player"))
+            asked = (
+                audit.paused_rows(game_id, "activate", command.payload.get("player"))
+                if command.kind == "activate_ability"
+                else []
+            )
             undo.committed(game_id, game, command, result, (*asked, seq))
         else:
             assert result.pending is not None

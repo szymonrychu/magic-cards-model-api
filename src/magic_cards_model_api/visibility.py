@@ -235,8 +235,8 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     for contents_key in _CONTENTS_KEYS:
         if contents_key in view:
             view[contents_key] = _own_entry_only(view[contents_key], viewer)
-    if "undo" in view:
-        view["undo"] = _own_entry_only(view["undo"], viewer)
+    if "undo" in view and (own := _own_entry_only(view.pop("undo"), viewer)):
+        view["undo"] = own
     if view.get("pending_decision") is not None:
         view["pending_decision"] = redact_pending_decision(
             view["pending_decision"], viewer, card_lookup, hidden_ids, seen=seen
