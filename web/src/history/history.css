@@ -59,6 +59,14 @@ main.hi-app.hi-phone {
 .hi-app button {
   min-width: var(--tap);
 }
+/* WebKit keeps a native select 23 px high whatever min-height says */
+.hi-app select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mute) 50%), linear-gradient(-45deg, transparent 50%, var(--mute) 50%);
+  background-position: right 0.95em center, right 0.6em center;
+  background-size: 0.35em 0.35em;
+  background-repeat: no-repeat;
+}
 .hi-app button:disabled {
   cursor: default;
   opacity: 0.45;
@@ -208,7 +216,7 @@ main.hi-app.hi-phone {
 }
 .hi-app .hi-filters select {
   width: 100%;
-  padding: 0 0.2em;
+  padding: 0 1.8em 0 0.4em;
   color: #e8e6df;
   font-size: 1.1em;
 }

@@ -57,6 +57,15 @@ main.lobby-app.lb-phone {
 .lobby-app :where(button, select, .lb-file):where(:not(.card)) {
   cursor: pointer;
 }
+/* WebKit keeps a native select 23 px high whatever min-height says */
+.lobby-app select {
+  appearance: none;
+  padding-right: 1.8em;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mute) 50%), linear-gradient(-45deg, transparent 50%, var(--mute) 50%);
+  background-position: right 0.95em center, right 0.6em center;
+  background-size: 0.35em 0.35em;
+  background-repeat: no-repeat;
+}
 .lobby-app button:where(:not(.card)) {
   min-width: var(--tap);
 }
