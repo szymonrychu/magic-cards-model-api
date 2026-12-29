@@ -383,55 +383,53 @@ decides now). No `hold_priority`; a refusal returns at once.""",
 Keep passing priority until something worth looking at happens - for any stretch you will not \
 act in (DSL-first: see `arm`).
 
-`step`, in turn order: upkeep, draw, precombat_main, beginning_of_combat, declare_attackers, \
-declare_blockers, first_strike_damage, combat_damage, end_of_combat, postcombat_main, end_step. \
-`first_strike_damage` is the first of two damage steps when a first or double striker fights (CR \
-510.4); `state.first_strike_damage_step` tells which you are in. Naming the step you are in \
-means its NEXT occurrence. `whose_turn`: "mine" (default; under CR 723 control the controlled \
-turn counts, its combat declared with nobody), "opponent", or "any".
+Where to, one of:
+- `until="something"`: your default for "nothing to do". Ends at a ticked stop (`set_stops`), a \
+new stack object, an attack on you or a decision; never plays your own turn away.
+- `until="my_turn"`: your next turn, ticked stops ignored. `"end_of_turn"`: this turn's end \
+step. `"stack_empty"`: the stack has resolved. The other stops of "something" apply to all three.
+- `step` alone: that step (NEXT occurrence if you are in it) - upkeep, draw, precombat_main, \
+beginning_of_combat, declare_attackers, declare_blockers, first_strike_damage (first of two \
+damage steps, `state.first_strike_damage_step`), combat_damage, end_of_combat, \
+postcombat_main, end_step. `whose_turn`: "mine" (default; CR 723 controlled turns count), \
+"opponent", "any".
 
-`finished: true`: a stop fired, named in `stopped_because`: destination; a decision for you \
-(input_required); a new stack object you could answer; a combat stop; a refused pass; game over; \
-the game is gone. `finished: false`: the opponent holds priority or must answer; pass the \
-answer's `resume` back verbatim as `resume` (with `max_seconds` again) and the run continues as \
-one. Without it a fresh run starts where you stand, and no stop fires in the step a run starts \
-in. `passes` counts passes this call.
+`finished: true`: a stop, named in `stopped_because`. `finished: false`: the opponent holds \
+priority or must answer; pass `resume` back verbatim as `resume` (with `max_seconds`) and the \
+run continues as one, same destination. Without it a fresh run starts where you stand, and no \
+stop fires in the step a run starts in. `passes` counts passes this call.
 
-Background: after a `finished: false`, the server keeps running that run through the opponent's \
-turn (only passes it would make, same stops), so you can `declare_plan(for_turn="next")` \
-meanwhile. It halts before any pass on your own turn and before the pass that would end the \
-opponent's turn. Call again with the same `resume` to continue from where it got; the answer's \
-`background` field says what it did. Any acting tool call stops it; declare_plan, \
-battlefield_state, game_log, list_scripts and report_problem do not.
+Background: after `finished: false` the server keeps that run going through the opponent's turn, \
+so you can `declare_plan(for_turn="next")` meanwhile. It halts before any pass on your turn and \
+before the pass that would end theirs. Call again with the same `resume`; the `background` \
+field says what it did. Other acting tools stop it; declare_plan, set_stops, battlefield_state, \
+game_log, list_scripts and report_problem do not.
 
-`max_seconds`: 0.0 (default) returns the moment it would wait; positive (max 25) keeps retrying \
-that long.
+`max_seconds`: 0.0 (default) returns at once; positive (max 25) keeps retrying that long.
 
-Stops on the way:
-- `stop_on_stack` (default true): hands back an opponent's new spell or trigger while it is \
-still on the stack and priority is yours - your only chance to respond (CR 117.4). It passes \
-over objects you cannot respond to (only pass, concede or a mana ability legal) unless an armed \
-play applies; your own objects always stop it. `auto_passed` lists what was passed over (whole \
-run) - read it first. Set `stop_on_stack=false` only when you will respond to nothing.
-- `stop_when_attacked` and `stop_when_you_can_attack` are off by default. \
-`stop_when_attacked=true` stops at your declare-blockers step when attacked; without it you will \
-block nothing and take the whole attack (CR 509.1: no stack for stop_on_stack to catch). Turn it \
-on when you have blockers. `stop_when_you_can_attack=true` stops at your declare-attackers step; \
-without it you will attack with nothing that turn, silently (CR 508.1: no stack either). Turn it \
-on for a run past combat when you could attack; off says "I am not attacking this turn". Neither \
-checks legality.
+`stop_on_stack` (default true) hands back an opponent's spell or trigger while you can still \
+respond (CR 117.4). Objects you cannot respond to are passed over and listed in `auto_passed` - \
+read it first. `stop_on_stack=false` only when you will respond to nothing.
 
-Passing by hand is still a play: holding priority with mana up represents a trick; auto-passing \
-always says you have nothing, so pass by hand where the pass is part of the game.
+For a `step` run only, both off by default: `stop_when_attacked=true` stops at your \
+declare-blockers step, else you block nothing and take the whole attack (CR 509.1, no stack). \
+`stop_when_you_can_attack=true` stops at your declare-attackers step, else you attack with \
+nothing that turn (CR 508.1); off says "I am not attacking this turn".
+
+Passing by hand is still a play: holding priority with mana up represents a trick, so pass by \
+hand where the pass is part of the game.
 
 `reasoning` is said once, threaded onto every pass.
 
-`arm`: script ids (list or comma-separated), priority order, judged whenever you hold priority \
-on the run, BEFORE it passes. One applying stops the run (named in `stopped_because`), first in \
-`scripts.applicable` with `armed: true` and its `call` ready - you send it; arming never runs \
-anything. Two = `armed_conflict`. `arm_reasoning` required with `arm`; \
-`opposing_archetype`/`inputs` as for run_script. DSL-first: arm a script for any multi-step or \
-repetitive sequence you see coming (a mana loop: a `repeat` move).""",
+`arm`: script ids, priority order, judged whenever you hold priority on the run, BEFORE it \
+passes. One applying stops the run, first in `scripts.applicable` with `armed: true` and its \
+`call` ready - you send it. Two = `armed_conflict`. `arm_reasoning` required with `arm`; \
+`opposing_archetype`/`inputs` as for run_script.""",
+    "set_stops": """\
+Your stops: the steps `pass_until(until="something")` ends at, kept for the whole game. `stops` \
+maps a step (as for `pass_until`'s `step`) to "mine", "theirs" or "both" turns and replaces them \
+all; a step left out is off, {} is none. Leave `stops` out to read them. A run already going \
+follows the change from its next window.""",
     "run_script": """\
 Run one of your play scripts: its moves in order, then the one `next` script that applies. \
 DSL-first: write and run a play-script for any multi-step or repetitive sequence (a mana loop: a \

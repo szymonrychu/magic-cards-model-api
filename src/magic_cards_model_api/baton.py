@@ -54,7 +54,7 @@ WAIT_TOOLS = frozenset({"pass_until", "wait_for_priority"})
 #: Acting tools that commit nothing to the game (they wait, stage or record a
 #: plan), so they never appear in `last_commit.window_actions`.
 NON_COMMITTING_TOOLS = frozenset(
-    {"wait_for_priority", "stage_script", "declare_plan", "stage_advice"}
+    {"wait_for_priority", "stage_script", "declare_plan", "stage_advice", "set_stops"}
 )
 
 BATON_OK = "ok"
