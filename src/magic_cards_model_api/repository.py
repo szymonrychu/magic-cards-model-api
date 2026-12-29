@@ -63,9 +63,9 @@ import threading
 import time
 import zlib
 from bisect import bisect_right
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
@@ -75,6 +75,19 @@ from magic_cards_model.models import Game
 
 from .agent_settings import AgentSettings
 from .commands import Command
+from .play_records import (
+    MATCH_FIELDS,
+    SEAT_RUN_FIELDS,
+    GameEvent,
+    GameResult,
+    Match,
+    MatchSeat,
+    MatchSideboarding,
+    SeatDeck,
+    SeatRun,
+    UserDeck,
+    check_fields,
+)
 from .revision import changes_game, holds_game
 
 #: How long a reservation (`GameRepository.reserve_slot`) counts against the
@@ -414,7 +427,14 @@ class GameRepository(Protocol):
         """
         ...
 
-    def replace(self, game_id: str, game: Game, *, record: dict[str, Any] | None = None) -> int:
+    def replace(
+        self,
+        game_id: str,
+        game: Game,
+        *,
+        record: dict[str, Any] | None = None,
+        events: Sequence[Mapping[str, Any]] = (),
+    ) -> int:
         """Replace `game_id`'s committed game outright with `game`. Raises
         `KeyError` for an unknown game.
 
@@ -437,6 +457,9 @@ class GameRepository(Protocol):
         `_resume`, which only know the engine's outcome once `commands.
         run_command` has already returned) fills it in afterward with
         `fill_record`, addressed by the `seq` this call returns.
+
+        `events` are stored in the same commit, numbered on from the game's
+        last event and carrying this commit's `seq` as their `ledger_seq`.
         """
         ...
 
@@ -878,6 +901,8 @@ class GameRepository(Protocol):
         command: Command,
         tape: tuple[Answer, ...],
         pending: PendingDecision,
+        *,
+        events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         """Remember that `game_id` is paused mid-`command`, having replied to
         `tape` and now waiting on `pending`.
@@ -1014,6 +1039,123 @@ class GameRepository(Protocol):
         how many."""
         ...
 
+    # -- matches ------------------------------------------------------------
+
+    def create_match(
+        self,
+        *,
+        owner_user_id: str | None,
+        best_of: int,
+        seats: list[MatchSeat],
+        status: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> Match: ...
+
+    def get_match(self, match_id: str) -> Match | None: ...
+
+    def list_matches(self, owner_user_id: str | None, limit: int | None = None) -> list[Match]:
+        """That owner's matches (`None`: the ownerless ones), newest first."""
+        ...
+
+    def update_match(self, match_id: str, **changes: Any) -> Match | None:
+        """Set the named `MATCH_FIELDS`, leaving the others; `None` for no such match."""
+        ...
+
+    def matches_holding_places(self) -> list[Match]: ...
+
+    def put_match_sideboarding(
+        self,
+        match_id: str,
+        game_number: int,
+        player: str,
+        *,
+        decklist: str | None = None,
+        on_the_play: bool | None = None,
+    ) -> None:
+        """Insert or replace one seat's entry for one game."""
+        ...
+
+    def match_sideboardings(self, match_id: str) -> list[MatchSideboarding]:
+        """By game number, then player."""
+        ...
+
+    def set_game_match(self, game_id: str, match_id: str, game_number: int) -> bool:
+        """Make a live game that match's game `game_number`. `False`, changing
+        nothing, when the game is not live or another game holds the number."""
+        ...
+
+    def game_match(self, game_id: str) -> tuple[str, int] | None:
+        """`(match_id, game_number)`, of an ended game too."""
+        ...
+
+    def match_games(self, match_id: str) -> list[tuple[int, str]]:
+        """`(game_number, game_id)` in order, ended games included."""
+        ...
+
+    def register_seat_decks(self, game_id: str, decks: Mapping[str, SeatDeck]) -> None: ...
+
+    def seat_decks(self, game_id: str) -> dict[str, SeatDeck]:
+        """By player, of an ended game too."""
+        ...
+
+    # -- own decks, per login -----------------------------------------------
+
+    def create_user_deck(self, sub: str, *, name: str, text: str, fingerprint: str) -> UserDeck: ...
+
+    def get_user_deck(self, sub: str, deck_id: str) -> UserDeck | None:
+        """`None` for a deleted deck and for another login's."""
+        ...
+
+    def list_user_decks(self, sub: str) -> list[UserDeck]:
+        """Oldest first."""
+        ...
+
+    def update_user_deck(
+        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
+    ) -> UserDeck | None: ...
+
+    def delete_user_deck(self, sub: str, deck_id: str) -> bool: ...
+
+    # -- game results -------------------------------------------------------
+
+    def add_game_result(self, result: GameResult) -> bool:
+        """Store the game's one row; `False`, changing nothing, if it has one."""
+        ...
+
+    def list_game_results(
+        self, owner_user_id: str | None, limit: int | None = None
+    ) -> list[GameResult]:
+        """That owner's rows (`None`: the ownerless ones), last finished first."""
+        ...
+
+    def match_game_results(self, match_id: str) -> list[GameResult]:
+        """By game number."""
+        ...
+
+    def game_ids_without_result(self) -> list[str]:
+        """Every lobby game, live or ended, that has no result row."""
+        ...
+
+    # -- game events --------------------------------------------------------
+
+    def events_since(self, game_id: str, after: int, limit: int | None = None) -> list[GameEvent]:
+        """The events numbered above `after`, in order, of an ended game too."""
+        ...
+
+    def max_event_number(self, game_id: str) -> int: ...
+
+    # -- seat runs ----------------------------------------------------------
+
+    def get_seat_run(self, game_id: str, player: str) -> SeatRun | None: ...
+
+    def update_seat_run(self, game_id: str, player: str, **changes: Any) -> SeatRun:
+        """Set the named `SEAT_RUN_FIELDS`, creating the row with defaults."""
+        ...
+
+    def running_seat_runs(self) -> list[SeatRun]:
+        """The rows of live games whose `run` is set: what a restart picks up."""
+        ...
+
 
 class InMemoryRepository:
     """The in-memory `GameRepository`: game id -> engine `Game`. Nothing
@@ -1131,6 +1273,15 @@ class InMemoryRepository:
         # nothing with games.
         self._sim_matches: dict[str, dict[str, Any]] = {}
         self._sim_matches_lock = threading.Lock()
+        self._matches: dict[str, Match] = {}
+        self._match_sideboardings: dict[tuple[str, int, str], MatchSideboarding] = {}
+        # These three outlive `delete()`.
+        self._game_matches: dict[str, tuple[str, int]] = {}
+        self._seat_decks: dict[str, dict[str, SeatDeck]] = {}
+        self._events: dict[str, list[GameEvent]] = {}
+        self._user_decks: dict[str, UserDeck] = {}
+        self._game_results: dict[str, GameResult] = {}
+        self._seat_runs: dict[tuple[str, str], SeatRun] = {}
         self._lock = threading.Lock()
         # M8: pending reservations against `MAX_LIVE_GAMES`, keyed by token.
         # Protected by `self._lock`, exactly like everything else here - see
@@ -1372,8 +1523,12 @@ class InMemoryRepository:
         command: Command,
         tape: tuple[Answer, ...],
         pending: PendingDecision,
+        *,
+        events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
         with self._lock:
+            if game_id in self._games:
+                self._append_events_locked(game_id, events, None)
             self._paused_commands[game_id] = (command, tape, pending)
             self._pause_generations[game_id] = self._pause_generations.get(game_id, 0) + 1
 
@@ -1549,12 +1704,31 @@ class InMemoryRepository:
             return self._games.get(game_id)
 
     @changes_game
-    def replace(self, game_id: str, game: Game, *, record: dict[str, Any] | None = None) -> int:
+    def replace(
+        self,
+        game_id: str,
+        game: Game,
+        *,
+        record: dict[str, Any] | None = None,
+        events: Sequence[Mapping[str, Any]] = (),
+    ) -> int:
         with self._lock:
             if game_id not in self._games:
                 raise KeyError(f"no game {game_id}")
             self._games[game_id] = game
-            return self._append_record_locked(game_id, record or {})
+            seq = self._append_record_locked(game_id, record or {})
+            self._append_events_locked(game_id, events, seq)
+            return seq
+
+    def _append_events_locked(
+        self, game_id: str, events: Sequence[Mapping[str, Any]], ledger_seq: int | None
+    ) -> None:
+        if not events:
+            return
+        log = self._events.setdefault(game_id, [])
+        now = datetime.now(UTC)
+        for payload in events:
+            log.append(GameEvent(len(log) + 1, copy.deepcopy(dict(payload)), now, ledger_seq))
 
     @changes_game
     def delete(self, game_id: str) -> bool:
@@ -1787,3 +1961,214 @@ class InMemoryRepository:
                 if since is None or ((stamp := created.get(game_id)) is not None and stamp >= since)
             ]
             return sorted(matching, key=lambda game_id: created.get(game_id) or "")
+
+    # -- matches ------------------------------------------------------------
+
+    def create_match(
+        self,
+        *,
+        owner_user_id: str | None,
+        best_of: int,
+        seats: list[MatchSeat],
+        status: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> Match:
+        now = datetime.now(UTC)
+        match = Match(
+            id=uuid4().hex,
+            owner_user_id=owner_user_id,
+            best_of=best_of,
+            seats=copy.deepcopy(list(seats)),
+            status=status,
+            options=copy.deepcopy(dict(options or {})),
+            created_at=now,
+            updated_at=now,
+        )
+        with self._lock:
+            self._matches[match.id] = match
+        return copy.deepcopy(match)
+
+    def get_match(self, match_id: str) -> Match | None:
+        with self._lock:
+            return copy.deepcopy(self._matches.get(match_id))
+
+    def list_matches(self, owner_user_id: str | None, limit: int | None = None) -> list[Match]:
+        with self._lock:
+            found = [m for m in self._matches.values() if m.owner_user_id == owner_user_id]
+            found.sort(key=lambda m: m.created_at, reverse=True)
+            return copy.deepcopy(found[:limit])
+
+    def update_match(self, match_id: str, **changes: Any) -> Match | None:
+        check_fields(changes, MATCH_FIELDS)
+        with self._lock:
+            match = self._matches.get(match_id)
+            if match is None:
+                return None
+            match = replace(match, **copy.deepcopy(changes), updated_at=datetime.now(UTC))
+            self._matches[match_id] = match
+            return copy.deepcopy(match)
+
+    def matches_holding_places(self) -> list[Match]:
+        with self._lock:
+            return copy.deepcopy([m for m in self._matches.values() if m.held_pool is not None])
+
+    def put_match_sideboarding(
+        self,
+        match_id: str,
+        game_number: int,
+        player: str,
+        *,
+        decklist: str | None = None,
+        on_the_play: bool | None = None,
+    ) -> None:
+        entry = MatchSideboarding(
+            match_id, game_number, player, datetime.now(UTC), decklist, on_the_play
+        )
+        with self._lock:
+            self._match_sideboardings[(match_id, game_number, player)] = entry
+
+    def match_sideboardings(self, match_id: str) -> list[MatchSideboarding]:
+        with self._lock:
+            return [
+                entry
+                for key, entry in sorted(self._match_sideboardings.items())
+                if key[0] == match_id
+            ]
+
+    def set_game_match(self, game_id: str, match_id: str, game_number: int) -> bool:
+        slot = (match_id, game_number)
+        with self._lock:
+            if game_id not in self._games:
+                return False
+            if any(held == slot and gid != game_id for gid, held in self._game_matches.items()):
+                return False
+            self._game_matches[game_id] = slot
+            return True
+
+    def game_match(self, game_id: str) -> tuple[str, int] | None:
+        with self._lock:
+            return self._game_matches.get(game_id)
+
+    def match_games(self, match_id: str) -> list[tuple[int, str]]:
+        with self._lock:
+            return sorted(
+                (number, game_id)
+                for game_id, (held, number) in self._game_matches.items()
+                if held == match_id
+            )
+
+    def register_seat_decks(self, game_id: str, decks: Mapping[str, SeatDeck]) -> None:
+        with self._lock:
+            if game_id in self._games:
+                self._seat_decks[game_id] = dict(decks)
+
+    def seat_decks(self, game_id: str) -> dict[str, SeatDeck]:
+        with self._lock:
+            return dict(self._seat_decks.get(game_id, {}))
+
+    # -- own decks, per login -----------------------------------------------
+
+    def create_user_deck(self, sub: str, *, name: str, text: str, fingerprint: str) -> UserDeck:
+        now = datetime.now(UTC)
+        deck = UserDeck(uuid4().hex, sub, name, text, fingerprint, now, now)
+        with self._lock:
+            self._user_decks[deck.id] = deck
+        return deck
+
+    def _user_deck_locked(self, sub: str, deck_id: str) -> UserDeck | None:
+        deck = self._user_decks.get(deck_id)
+        if deck is None or deck.sub != sub or deck.deleted_at is not None:
+            return None
+        return deck
+
+    def get_user_deck(self, sub: str, deck_id: str) -> UserDeck | None:
+        with self._lock:
+            return self._user_deck_locked(sub, deck_id)
+
+    def list_user_decks(self, sub: str) -> list[UserDeck]:
+        with self._lock:
+            found = [d for d in self._user_decks.values() if d.sub == sub and d.deleted_at is None]
+        return sorted(found, key=lambda d: d.created_at)
+
+    def update_user_deck(
+        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
+    ) -> UserDeck | None:
+        with self._lock:
+            deck = self._user_deck_locked(sub, deck_id)
+            if deck is None:
+                return None
+            deck = replace(
+                deck, name=name, text=text, fingerprint=fingerprint, updated_at=datetime.now(UTC)
+            )
+            self._user_decks[deck_id] = deck
+            return deck
+
+    def delete_user_deck(self, sub: str, deck_id: str) -> bool:
+        with self._lock:
+            deck = self._user_deck_locked(sub, deck_id)
+            if deck is None:
+                return False
+            self._user_decks[deck_id] = replace(deck, deleted_at=datetime.now(UTC))
+            return True
+
+    # -- game results -------------------------------------------------------
+
+    def add_game_result(self, result: GameResult) -> bool:
+        with self._lock:
+            if result.game_id in self._game_results:
+                return False
+            self._game_results[result.game_id] = result
+            return True
+
+    def list_game_results(
+        self, owner_user_id: str | None, limit: int | None = None
+    ) -> list[GameResult]:
+        with self._lock:
+            found = [r for r in self._game_results.values() if r.owner_user_id == owner_user_id]
+        return sorted(found, key=lambda r: r.finished_at, reverse=True)[:limit]
+
+    def match_game_results(self, match_id: str) -> list[GameResult]:
+        with self._lock:
+            found = [r for r in self._game_results.values() if r.match_id == match_id]
+        return sorted(found, key=lambda r: r.game_number or 0)
+
+    def game_ids_without_result(self) -> list[str]:
+        with self._lock:
+            lobby = set(self._ui_games) | self._archived_ui
+            return sorted(lobby - set(self._game_results))
+
+    # -- game events --------------------------------------------------------
+
+    def events_since(self, game_id: str, after: int, limit: int | None = None) -> list[GameEvent]:
+        with self._lock:
+            found = [e for e in self._events.get(game_id, []) if e.number > after]
+            return copy.deepcopy(found[:limit])
+
+    def max_event_number(self, game_id: str) -> int:
+        with self._lock:
+            return len(self._events.get(game_id, []))
+
+    # -- seat runs ----------------------------------------------------------
+
+    def get_seat_run(self, game_id: str, player: str) -> SeatRun | None:
+        with self._lock:
+            return copy.deepcopy(self._seat_runs.get((game_id, player)))
+
+    def update_seat_run(self, game_id: str, player: str, **changes: Any) -> SeatRun:
+        check_fields(changes, SEAT_RUN_FIELDS)
+        now = datetime.now(UTC)
+        with self._lock:
+            row = self._seat_runs.get((game_id, player)) or SeatRun(game_id, player, now)
+            row = replace(row, **copy.deepcopy(changes), updated_at=now)
+            self._seat_runs[(game_id, player)] = row
+            return copy.deepcopy(row)
+
+    def running_seat_runs(self) -> list[SeatRun]:
+        with self._lock:
+            return copy.deepcopy(
+                [
+                    row
+                    for (game_id, _), row in sorted(self._seat_runs.items())
+                    if row.run is not None and game_id in self._games
+                ]
+            )

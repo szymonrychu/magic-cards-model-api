@@ -36,6 +36,7 @@ from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.commands import Command
 from magic_cards_model_api.db import make_engine
 from magic_cards_model_api.decks import load_deck_into_game
+from magic_cards_model_api.play_records import GameResult, MatchSeat, SeatDeck
 from magic_cards_model_api.repository import (
     Advisor,
     GameRepository,
@@ -72,7 +73,12 @@ def _postgres_repository_factory() -> PostgresRepository:
         # Every test gets a clean pair of tables - `ids()`, `test_ids_lists_
         # exactly_the_created_games` and friends assume nothing but what this
         # test itself created is in there.
-        conn.execute(text("TRUNCATE TABLE record_states, records, games RESTART IDENTITY CASCADE"))
+        conn.execute(
+            text(
+                "TRUNCATE TABLE record_states, records, games, matches, match_sideboardings, "
+                "user_decks, game_results, game_events, seat_runs RESTART IDENTITY CASCADE"
+            )
+        )
     return PostgresRepository(url, engine=_pg_engine)
 
 
@@ -1679,3 +1685,153 @@ def test_player_documents_are_noted_marked_and_deleted(repo: GameRepository) -> 
     assert row() == {**first, "uploaded": True}  # stays uploaded
     repo.delete_player_document(path)
     assert row() is None
+
+
+# -- matches, own decks, results, events, seat runs ---------------------------
+
+
+def _seats() -> list[MatchSeat]:
+    return [
+        MatchSeat("alice", LEGAL_DECK, SeatDeck("d1", "Bears", "f1")),
+        MatchSeat("bob", LEGAL_DECK_B, ai=AgentSettings(model="sonnet")),
+    ]
+
+
+def test_match_round_trip_partial_update_and_place_hold(repo: GameRepository) -> None:
+    match = repo.create_match(
+        owner_user_id="sub-1", best_of=3, seats=_seats(), status="playing", options={"seed": 7}
+    )
+    newer = repo.create_match(owner_user_id="sub-1", best_of=3, seats=_seats(), status="playing")
+    other = repo.create_match(owner_user_id=None, best_of=1, seats=_seats(), status="playing")
+    assert repo.get_match(match.id) == match
+    assert [m.id for m in repo.list_matches("sub-1")] == [newer.id, match.id]
+    assert repo.list_matches(None) == [other]
+    assert repo.matches_holding_places() == []
+
+    seen = datetime.now(UTC)
+    repo.update_match(match.id, held_pool="seats", seen_at=seen)
+    updated = repo.update_match(match.id, status="over", winner="alice")
+
+    assert updated == repo.get_match(match.id)
+    assert (updated.status, updated.winner, updated.held_pool) == ("over", "alice", "seats")
+    assert (updated.seen_at, updated.seats) == (seen, match.seats)
+    assert [m.id for m in repo.matches_holding_places()] == [match.id]
+    assert repo.update_match("no-such-match", status="over") is None
+
+
+def test_match_sideboarding_replaces_one_seat_of_one_game(repo: GameRepository) -> None:
+    repo.put_match_sideboarding("m1", 2, "bob", decklist="first")
+    repo.put_match_sideboarding("m1", 2, "alice", decklist="a", on_the_play=False)
+    repo.put_match_sideboarding("m1", 2, "bob", decklist="second")
+
+    assert [(e.player, e.decklist, e.on_the_play) for e in repo.match_sideboardings("m1")] == [
+        ("alice", "a", False),
+        ("bob", "second", None),
+    ]
+
+
+def test_a_match_game_number_is_taken_once_and_outlives_the_game(repo: GameRepository) -> None:
+    first, second = repo.create(_real_game()), repo.create(_real_game())
+    decks = {"alice": SeatDeck("d1", "Bears", "f1"), "bob": SeatDeck(deck_fingerprint="f2")}
+    repo.register_seat_decks(first, decks)
+
+    assert repo.set_game_match(first, "m1", 1) is True
+    assert repo.set_game_match(second, "m1", 1) is False
+    assert repo.game_match(second) is None
+    assert repo.set_game_match(second, "m1", 2) is True
+    repo.delete(first)
+
+    assert repo.game_match(first) == ("m1", 1)
+    assert repo.match_games("m1") == [(1, first), (2, second)]
+    assert repo.seat_decks(first) == decks
+
+
+def test_user_decks_are_per_login_and_soft_deleted(repo: GameRepository) -> None:
+    sub = f"sub-{time.monotonic_ns()}"
+    deck = repo.create_user_deck(sub, name="Bears", text=LEGAL_DECK, fingerprint="f1")
+    assert repo.list_user_decks(sub) == [deck]
+    assert repo.get_user_deck("somebody-else", deck.id) is None
+    assert (
+        repo.update_user_deck("somebody-else", deck.id, name="x", text="x", fingerprint="x") is None
+    )
+    assert repo.delete_user_deck("somebody-else", deck.id) is False
+
+    changed = repo.update_user_deck(sub, deck.id, name="Cubs", text="t", fingerprint="f2")
+    assert repo.get_user_deck(sub, deck.id) == changed
+    assert (changed.name, changed.created_at) == ("Cubs", deck.created_at)
+
+    assert repo.delete_user_deck(sub, deck.id) is True
+    assert repo.get_user_deck(sub, deck.id) is None
+    assert repo.list_user_decks(sub) == []
+
+
+def test_a_game_has_one_result(repo: GameRepository) -> None:
+    owner = f"sub-{time.monotonic_ns()}"
+    finished, pending = repo.create(_real_game()), repo.create(_real_game())
+    for game_id in (finished, pending):
+        repo.register_ui_game(game_id)
+    result = GameResult(
+        finished,
+        "alice",
+        "bob",
+        datetime.now(UTC),
+        winner="alice",
+        owner_user_id=owner,
+        match_id=f"m-{owner}",
+        game_number=1,
+        deck=SeatDeck("d1", "Bears", "f1"),
+        opponent_deck=SeatDeck(deck_fingerprint="f2"),
+        ai_model="sonnet",
+        turns=9,
+    )
+    repo.delete(pending)
+
+    assert repo.add_game_result(result) is True
+    assert repo.add_game_result(GameResult(finished, "alice", "bob", datetime.now(UTC))) is False
+    assert repo.list_game_results(owner) == [result]
+    assert repo.match_game_results(f"m-{owner}") == [result]
+    missing = repo.game_ids_without_result()
+    assert pending in missing and finished not in missing
+
+
+def test_events_are_numbered_per_game_in_the_commit_that_made_them(
+    repo: GameRepository,
+) -> None:
+    game = _real_game()
+    game_id, other = repo.create(game), repo.create(_real_game())
+
+    seq = repo.replace(game_id, game, events=[{"e": "a"}, {"e": "b"}])
+    repo.store_paused_command(
+        game_id, Command(kind="cast", payload={}), (), _real_pending(), events=[{"e": "asked"}]
+    )
+    repo.replace(game_id, game)
+    repo.replace(other, repo.get(other), events=[{"e": "other"}])
+    repo.delete(game_id)
+
+    events = repo.events_since(game_id, 0)
+    assert [(e.number, e.payload["e"], e.ledger_seq) for e in events] == [
+        (1, "a", seq),
+        (2, "b", seq),
+        (3, "asked", None),
+    ]
+    assert repo.events_since(game_id, 1, limit=1) == events[1:2]
+    assert (repo.max_event_number(game_id), repo.max_event_number(other)) == (3, 1)
+
+
+def test_seat_run_keeps_unnamed_fields_and_lists_the_running_ones(
+    repo: GameRepository,
+) -> None:
+    game_id, ended = repo.create(_real_game()), repo.create(_real_game())
+    stops = {"end": "theirs"}
+    repo.update_seat_run(game_id, "alice", stops=stops, keep_priority=False)
+    row = repo.update_seat_run(game_id, "alice", run={"until": "end_of_turn"})
+    repo.update_seat_run(game_id, "bob", stops=stops)
+    repo.update_seat_run(ended, "alice", run={"until": "stack_empty"})
+    repo.delete(ended)
+
+    assert (row.stops, row.keep_priority, row.run) == (stops, False, {"until": "end_of_turn"})
+    assert repo.get_seat_run(game_id, "alice") == row
+    assert [r for r in repo.running_seat_runs() if r.game_id in (game_id, ended)] == [row]
+
+    repo.update_seat_run(game_id, "alice", run=None)
+    assert [r for r in repo.running_seat_runs() if r.game_id == game_id] == []

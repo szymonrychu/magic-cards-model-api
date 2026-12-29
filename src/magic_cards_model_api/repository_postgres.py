@@ -84,7 +84,7 @@ import functools
 import json
 import logging
 import threading
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import Enum
 from types import NoneType, UnionType
@@ -97,18 +97,38 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 
 from .agent_settings import AgentSettings
 from .commands import Command
 from .db import (
+    game_events,
+    game_results,
     games,
     make_engine,
+    match_sideboardings,
+    matches,
     player_documents,
     record_states,
     records,
+    seat_runs,
     seat_thoughts,
     sim_claude_matches,
+    user_decks,
     user_preferences,
+)
+from .play_records import (
+    MATCH_FIELDS,
+    SEAT_RUN_FIELDS,
+    GameEvent,
+    GameResult,
+    Match,
+    MatchSeat,
+    MatchSideboarding,
+    SeatDeck,
+    SeatRun,
+    UserDeck,
+    check_fields,
 )
 from .repository import (
     DEFAULT_RESERVATION_TTL_SECONDS,
@@ -154,6 +174,74 @@ def _record_row(row: Any) -> dict[str, Any]:
         "payload": row.payload,
         "created_at": _utc_isoformat(row.created_at),
     }
+
+
+def _seat_to_json(seat: MatchSeat) -> dict[str, Any]:
+    data = dataclasses.asdict(dataclasses.replace(seat, ai=None))
+    data["ai"] = seat.ai.model_dump(mode="json") if seat.ai is not None else None
+    return data
+
+
+def _seat_from_json(data: dict[str, Any]) -> MatchSeat:
+    ai = data["ai"]
+    return MatchSeat(
+        player=data["player"],
+        decklist=data["decklist"],
+        deck=SeatDeck(**data["deck"]),
+        ai=AgentSettings.model_validate(ai) if ai is not None else None,
+    )
+
+
+def _match_from_row(row: Any) -> Match:
+    data = dict(row._mapping)
+    data["seats"] = [_seat_from_json(seat) for seat in data["seats"]]
+    return Match(**data)
+
+
+def _result_to_row(result: GameResult) -> dict[str, Any]:
+    row = dataclasses.asdict(result)
+    row.update(row.pop("deck"))
+    row.update({f"opponent_{key}": value for key, value in row.pop("opponent_deck").items()})
+    return row
+
+
+def _result_from_row(row: Any) -> GameResult:
+    data = dict(row._mapping)
+    keys = [f.name for f in dataclasses.fields(SeatDeck)]
+    deck = SeatDeck(**{key: data.pop(key) for key in keys})
+    opponent_deck = SeatDeck(**{key: data.pop(f"opponent_{key}") for key in keys})
+    return GameResult(deck=deck, opponent_deck=opponent_deck, **data)
+
+
+def _insert_events(
+    conn: Any, game_id: str, events: Sequence[Mapping[str, Any]], ledger_seq: int | None
+) -> None:
+    """The caller holds the game's advisory lock (`_lock_ledger`), so numbers do not collide."""
+    if not events:
+        return
+    last = conn.execute(
+        select(func.coalesce(func.max(game_events.c.number), 0)).where(
+            game_events.c.game_id == game_id
+        )
+    ).scalar_one()
+    now = datetime.now(UTC)
+    conn.execute(
+        insert(game_events),
+        [
+            {
+                "game_id": game_id,
+                "number": number,
+                "ledger_seq": ledger_seq,
+                "payload": dict(payload),
+                "created_at": now,
+            }
+            for number, payload in enumerate(events, int(last) + 1)
+        ],
+    )
+
+
+def _lock_ledger(conn: Any, game_id: str) -> None:
+    conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:gid))"), {"gid": game_id})
 
 
 def _looks_like_id(game_id: str) -> bool:
@@ -675,14 +763,21 @@ class PostgresRepository:
         from the table itself rather than borrowed from another column.
         See `MEMORY.md` for the T9 note this supersedes.
         """
-        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:gid))"), {"gid": game_id})
+        _lock_ledger(conn, game_id)
         current = conn.execute(
             select(func.coalesce(func.max(records.c.seq), 0)).where(records.c.game_id == game_id)
         ).scalar_one()
         return int(current) + 1
 
     @changes_game
-    def replace(self, game_id: str, game: Game, *, record: dict[str, Any] | None = None) -> int:
+    def replace(
+        self,
+        game_id: str,
+        game: Game,
+        *,
+        record: dict[str, Any] | None = None,
+        events: Sequence[Mapping[str, Any]] = (),
+    ) -> int:
         expected_version = self._cached_version(game_id)
         new_version = expected_version + 1
         new_state = game.model_dump(mode="json")
@@ -725,6 +820,7 @@ class PostgresRepository:
                         game_id=game_id, seq=seq, payload=record or {}, created_at=now
                     )
                 )
+                _insert_events(conn, game_id, events, seq)
         if missing:
             raise KeyError(f"no game {game_id}")
         if conflict is not None:
@@ -1224,17 +1320,28 @@ class PostgresRepository:
         command: Command,
         tape: tuple[Answer, ...],
         pending: PendingDecision,
+        *,
+        events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
-        self._update_column(
-            game_id,
-            command=command.to_json(),
-            tape=[answer.model_dump(mode="json") for answer in tape],
-            pending=_pending_to_json(pending),
-            # Bumped in the same `UPDATE` that writes the question, and
-            # computed by the database rather than read-then-written here,
-            # so two concurrent stores can never land on the same number.
-            pause_generation=games.c.pause_generation + 1,
-        )
+        if not _looks_like_id(game_id):
+            return
+        with self._engine.begin() as conn:
+            result = conn.execute(
+                update(games)
+                .where(games.c.id == game_id, games.c.archived_at.is_(None))
+                .values(
+                    command=command.to_json(),
+                    tape=[answer.model_dump(mode="json") for answer in tape],
+                    pending=_pending_to_json(pending),
+                    # Bumped in the same `UPDATE` that writes the question, and
+                    # computed by the database rather than read-then-written here,
+                    # so two concurrent stores can never land on the same number.
+                    pause_generation=games.c.pause_generation + 1,
+                )
+            )
+            if events and result.rowcount:
+                _lock_ledger(conn, game_id)
+                _insert_events(conn, game_id, events, None)
 
     def pause_generation(self, game_id: str) -> int:
         row = self._select_one(game_id, games.c.pause_generation)
@@ -1396,3 +1503,307 @@ class PostgresRepository:
                 delete(sim_claude_matches).where(sim_claude_matches.c.finished_at < cutoff)
             )
         return result.rowcount
+
+    # -- matches ------------------------------------------------------------
+
+    def create_match(
+        self,
+        *,
+        owner_user_id: str | None,
+        best_of: int,
+        seats: list[MatchSeat],
+        status: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> Match:
+        now = datetime.now(UTC)
+        match = Match(
+            id=uuid4().hex,
+            owner_user_id=owner_user_id,
+            best_of=best_of,
+            seats=list(seats),
+            status=status,
+            options=dict(options or {}),
+            created_at=now,
+            updated_at=now,
+        )
+        row = {f.name: getattr(match, f.name) for f in dataclasses.fields(match)}
+        row["seats"] = [_seat_to_json(seat) for seat in match.seats]
+        with self._engine.begin() as conn:
+            conn.execute(insert(matches).values(**row))
+        return match
+
+    def _select_matches(self, stmt: Any) -> list[Match]:
+        with self._engine.connect() as conn:
+            return [_match_from_row(row) for row in conn.execute(stmt)]
+
+    def get_match(self, match_id: str) -> Match | None:
+        if not _looks_like_id(match_id):
+            return None
+        found = self._select_matches(select(matches).where(matches.c.id == match_id))
+        return found[0] if found else None
+
+    def list_matches(self, owner_user_id: str | None, limit: int | None = None) -> list[Match]:
+        return self._select_matches(
+            select(matches)
+            .where(matches.c.owner_user_id == owner_user_id)
+            .order_by(matches.c.created_at.desc())
+            .limit(limit)
+        )
+
+    def update_match(self, match_id: str, **changes: Any) -> Match | None:
+        check_fields(changes, MATCH_FIELDS)
+        if not _looks_like_id(match_id):
+            return None
+        if "seats" in changes:
+            changes["seats"] = [_seat_to_json(seat) for seat in changes["seats"]]
+        stmt = (
+            update(matches)
+            .where(matches.c.id == match_id)
+            .values(**changes, updated_at=datetime.now(UTC))
+            .returning(*matches.c)
+        )
+        with self._engine.begin() as conn:
+            row = conn.execute(stmt).first()
+        return _match_from_row(row) if row is not None else None
+
+    def matches_holding_places(self) -> list[Match]:
+        return self._select_matches(select(matches).where(matches.c.held_pool.is_not(None)))
+
+    def put_match_sideboarding(
+        self,
+        match_id: str,
+        game_number: int,
+        player: str,
+        *,
+        decklist: str | None = None,
+        on_the_play: bool | None = None,
+    ) -> None:
+        stmt = pg_insert(match_sideboardings).values(
+            match_id=match_id,
+            game_number=game_number,
+            player=player,
+            decklist=decklist,
+            on_the_play=on_the_play,
+            updated_at=datetime.now(UTC),
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=list(match_sideboardings.primary_key.columns),
+            set_={
+                key: getattr(stmt.excluded, key)
+                for key in ("decklist", "on_the_play", "updated_at")
+            },
+        )
+        with self._engine.begin() as conn:
+            conn.execute(stmt)
+
+    def match_sideboardings(self, match_id: str) -> list[MatchSideboarding]:
+        stmt = (
+            select(match_sideboardings)
+            .where(match_sideboardings.c.match_id == match_id)
+            .order_by(match_sideboardings.c.game_number, match_sideboardings.c.player)
+        )
+        with self._engine.connect() as conn:
+            return [MatchSideboarding(**row._mapping) for row in conn.execute(stmt)]
+
+    def set_game_match(self, game_id: str, match_id: str, game_number: int) -> bool:
+        if not _looks_like_id(game_id):
+            return False
+        stmt = (
+            update(games)
+            .where(games.c.id == game_id, games.c.archived_at.is_(None))
+            .values(match_id=match_id, game_number=game_number)
+        )
+        try:
+            with self._engine.begin() as conn:
+                return conn.execute(stmt).rowcount > 0
+        except IntegrityError:
+            return False
+
+    def game_match(self, game_id: str) -> tuple[str, int] | None:
+        if not _looks_like_id(game_id):
+            return None
+        stmt = select(games.c.match_id, games.c.game_number).where(games.c.id == game_id)
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        if row is None or row.match_id is None:
+            return None
+        return row.match_id, row.game_number
+
+    def match_games(self, match_id: str) -> list[tuple[int, str]]:
+        stmt = (
+            select(games.c.game_number, games.c.id)
+            .where(games.c.match_id == match_id)
+            .order_by(games.c.game_number)
+        )
+        with self._engine.connect() as conn:
+            return [(row.game_number, row.id) for row in conn.execute(stmt)]
+
+    def register_seat_decks(self, game_id: str, decks: Mapping[str, SeatDeck]) -> None:
+        self._update_column(
+            game_id, seat_decks={name: dataclasses.asdict(deck) for name, deck in decks.items()}
+        )
+
+    def seat_decks(self, game_id: str) -> dict[str, SeatDeck]:
+        if not _looks_like_id(game_id):
+            return {}
+        with self._engine.connect() as conn:
+            found = conn.execute(select(games.c.seat_decks).where(games.c.id == game_id)).scalar()
+        return {name: SeatDeck(**deck) for name, deck in (found or {}).items()}
+
+    # -- own decks, per login -----------------------------------------------
+
+    def create_user_deck(self, sub: str, *, name: str, text: str, fingerprint: str) -> UserDeck:
+        now = datetime.now(UTC)
+        deck = UserDeck(uuid4().hex, sub, name, text, fingerprint, now, now)
+        with self._engine.begin() as conn:
+            conn.execute(insert(user_decks).values(**dataclasses.asdict(deck)))
+        return deck
+
+    def get_user_deck(self, sub: str, deck_id: str) -> UserDeck | None:
+        if not _looks_like_id(deck_id):
+            return None
+        stmt = select(user_decks).where(
+            user_decks.c.id == deck_id,
+            user_decks.c.sub == sub,
+            user_decks.c.deleted_at.is_(None),
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return UserDeck(**row._mapping) if row is not None else None
+
+    def list_user_decks(self, sub: str) -> list[UserDeck]:
+        stmt = (
+            select(user_decks)
+            .where(user_decks.c.sub == sub, user_decks.c.deleted_at.is_(None))
+            .order_by(user_decks.c.created_at)
+        )
+        with self._engine.connect() as conn:
+            return [UserDeck(**row._mapping) for row in conn.execute(stmt)]
+
+    def _change_user_deck(self, sub: str, deck_id: str, **values: Any) -> UserDeck | None:
+        if not _looks_like_id(deck_id):
+            return None
+        stmt = (
+            update(user_decks)
+            .where(
+                user_decks.c.id == deck_id,
+                user_decks.c.sub == sub,
+                user_decks.c.deleted_at.is_(None),
+            )
+            .values(**values)
+            .returning(*user_decks.c)
+        )
+        with self._engine.begin() as conn:
+            row = conn.execute(stmt).first()
+        return UserDeck(**row._mapping) if row is not None else None
+
+    def update_user_deck(
+        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
+    ) -> UserDeck | None:
+        return self._change_user_deck(
+            sub,
+            deck_id,
+            name=name,
+            text=text,
+            fingerprint=fingerprint,
+            updated_at=datetime.now(UTC),
+        )
+
+    def delete_user_deck(self, sub: str, deck_id: str) -> bool:
+        return self._change_user_deck(sub, deck_id, deleted_at=datetime.now(UTC)) is not None
+
+    # -- game results -------------------------------------------------------
+
+    def add_game_result(self, result: GameResult) -> bool:
+        stmt = (
+            pg_insert(game_results)
+            .values(**_result_to_row(result))
+            .on_conflict_do_nothing()
+            .returning(game_results.c.game_id)
+        )
+        with self._engine.begin() as conn:
+            return conn.execute(stmt).first() is not None
+
+    def _select_results(self, stmt: Any) -> list[GameResult]:
+        with self._engine.connect() as conn:
+            return [_result_from_row(row) for row in conn.execute(stmt)]
+
+    def list_game_results(
+        self, owner_user_id: str | None, limit: int | None = None
+    ) -> list[GameResult]:
+        return self._select_results(
+            select(game_results)
+            .where(game_results.c.owner_user_id == owner_user_id)
+            .order_by(game_results.c.finished_at.desc())
+            .limit(limit)
+        )
+
+    def match_game_results(self, match_id: str) -> list[GameResult]:
+        return self._select_results(
+            select(game_results)
+            .where(game_results.c.match_id == match_id)
+            .order_by(game_results.c.game_number)
+        )
+
+    def game_ids_without_result(self) -> list[str]:
+        stmt = (
+            select(games.c.id)
+            .outerjoin(game_results, game_results.c.game_id == games.c.id)
+            .where(games.c.ui_game.is_(True), game_results.c.game_id.is_(None))
+            .order_by(games.c.id)
+        )
+        with self._engine.connect() as conn:
+            return list(conn.execute(stmt).scalars())
+
+    # -- game events --------------------------------------------------------
+
+    def events_since(self, game_id: str, after: int, limit: int | None = None) -> list[GameEvent]:
+        stmt = (
+            select(
+                game_events.c.number,
+                game_events.c.payload,
+                game_events.c.created_at,
+                game_events.c.ledger_seq,
+            )
+            .where(game_events.c.game_id == game_id, game_events.c.number > after)
+            .order_by(game_events.c.number)
+            .limit(limit)
+        )
+        with self._engine.connect() as conn:
+            return [GameEvent(**row._mapping) for row in conn.execute(stmt)]
+
+    def max_event_number(self, game_id: str) -> int:
+        stmt = select(func.coalesce(func.max(game_events.c.number), 0)).where(
+            game_events.c.game_id == game_id
+        )
+        with self._engine.connect() as conn:
+            return int(conn.execute(stmt).scalar_one())
+
+    # -- seat runs ----------------------------------------------------------
+
+    def get_seat_run(self, game_id: str, player: str) -> SeatRun | None:
+        stmt = select(seat_runs).where(seat_runs.c.game_id == game_id, seat_runs.c.player == player)
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return SeatRun(**row._mapping) if row is not None else None
+
+    def update_seat_run(self, game_id: str, player: str, **changes: Any) -> SeatRun:
+        check_fields(changes, SEAT_RUN_FIELDS)
+        new = SeatRun(game_id, player, datetime.now(UTC), **changes)
+        stmt = pg_insert(seat_runs).values(**dataclasses.asdict(new))
+        stmt = stmt.on_conflict_do_update(
+            index_elements=list(seat_runs.primary_key.columns),
+            set_={key: getattr(stmt.excluded, key) for key in (*changes, "updated_at")},
+        ).returning(*seat_runs.c)
+        with self._engine.begin() as conn:
+            return SeatRun(**conn.execute(stmt).one()._mapping)
+
+    def running_seat_runs(self) -> list[SeatRun]:
+        stmt = (
+            select(seat_runs)
+            .join(games, games.c.id == seat_runs.c.game_id)
+            .where(seat_runs.c.run.is_not(None), games.c.archived_at.is_(None))
+            .order_by(seat_runs.c.game_id, seat_runs.c.player)
+        )
+        with self._engine.connect() as conn:
+            return [SeatRun(**row._mapping) for row in conn.execute(stmt)]
