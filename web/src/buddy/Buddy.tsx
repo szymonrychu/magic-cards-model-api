@@ -47,7 +47,9 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
     const node = bubble.current;
     if (!node) return;
     const measure = () => {
-      const main = document.querySelector('[data-testid="main-button"]')!;
+      // the board may not be drawn yet: the render that draws it measures again
+      const main = document.querySelector('[data-testid="main-button"]');
+      if (!main) return;
       const cards = (proposal?.cards ?? []).map(cardElement).filter((e): e is Element => !!e);
       const safe = getComputedStyle(document.querySelector(".game-page .safe-probe")!);
       const inset = (side: string) => parseFloat(safe.getPropertyValue(`padding-${side}`)) || 0;
@@ -56,7 +58,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
       const bounds = { x, y, w: innerWidth - inset("right") - 4 - x, h: innerHeight - inset("bottom") - 4 - y };
       const next = placeBubble(
         rectOf(cards[0] ?? main),
-        [rectOf(main), ...[...document.querySelectorAll('[data-testid="my-life"], [data-testid="opp-life"], [data-testid="pass-until"], .pass-status')].map(rectOf), ...cards.slice(1).map(rectOf)],
+        [rectOf(main), ...[...document.querySelectorAll('[data-testid="my-life"], [data-testid="opp-life"], [data-testid="pass-until"], .pass-status, .panel .pile, [data-testid="my-hand"] .card, [data-testid="opp-hand"] .card-back')].map(rectOf), ...cards.slice(1).map(rectOf)],
         { w: node.offsetWidth, h: node.offsetHeight },
         bounds,
       );
