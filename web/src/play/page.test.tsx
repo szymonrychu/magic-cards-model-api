@@ -192,3 +192,29 @@ test("their hand draws the cards we know first, and ours marks the ones they hav
   expect(seen("m2").getAttribute("aria-label")).toContain("Your opponent has seen this card");
   expect(seen("m1").querySelector(".card-eye")).toBeNull();
 });
+
+test("a known card shows large under the mouse, within their count, and a known library card marks the pile", async () => {
+  const theirs = held("t1", "Duress", "them");
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 1 }],
+    hands: { me: [] },
+    known_cards: { me: { hand: [theirs, held("t2", "Bolt", "them")], library: [{ index_from_top: 0, card: held("l1", "Opt", "them") }], sideboard: [] } },
+  });
+  const tiles = page.element.querySelectorAll<HTMLElement>("[data-testid=opp-hand] [data-card-id]");
+  expect(tiles).toHaveLength(1);
+  expect(page.element.querySelector("[data-testid=opp-library]")!.getAttribute("aria-label")).toContain("some seen");
+  const over = new MouseEvent("pointerover", { bubbles: true });
+  Object.defineProperty(over, "pointerType", { value: "mouse" });
+  await act(async () => void tiles[0].dispatchEvent(over));
+  expect(page.element.querySelector("[data-testid=card-preview] h2")?.textContent).toBe(tiles[0].getAttribute("data-card-id") === "t1" ? "Duress" : "Bolt");
+});
+
+test("the hand of an opponent we control lies face up", async () => {
+  const page = await open({
+    players: [player("me"), { ...player("them"), hand_count: 2 }],
+    hands: { me: [], them: [held("t1", "Duress", "them"), held("t2", "Bolt", "them")] },
+    player_control: { them: "me" },
+  });
+  const tiles = [...page.element.querySelector("[data-testid=opp-hand]")!.children];
+  expect(tiles.map((e) => e.getAttribute("data-card-id"))).toEqual(["t2", "t1"]);
+});
