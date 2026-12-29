@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
 import { bundledDecks, createDeck, deckRecords, lastDeck, ownDecks } from "./api";
 import { DeckDetail } from "./DeckDetail";
@@ -56,8 +56,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
   const [again] = useState(() => loadAgain(localStorage));
-  const [kept, setKept] = useState<Picks>(() => loadPicks(localStorage));
-  const [chosen, setChosen] = useState(() => hasPick(localStorage));
+  const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
   const [last, setLast] = useState<string | null>(null);
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
@@ -88,11 +87,27 @@ export function Lobby({ buildId }: { buildId: string }) {
   useEffect(load, [load]);
   // only picks the deck and its caption: nothing waits for it
   useEffect(() => void lastDeck().then(setLast, () => {}), []);
+  /** Until then the newest result may still choose the deck. */
+  const untouched = useRef(true);
+  useEffect(() => {
+    const touch = () => void (untouched.current = false);
+    window.addEventListener("pointerdown", touch, true);
+    window.addEventListener("keydown", touch, true);
+    return () => {
+      window.removeEventListener("pointerdown", touch, true);
+      window.removeEventListener("keydown", touch, true);
+    };
+  }, []);
 
   const decks = deckList(bundled ?? [], own ?? [], pasted, again);
   const local = localTexts(pasted, again);
   const played = last ? rematchPick(decks, last, "me") : AGAIN.me;
-  const picks = !chosen && played !== AGAIN.me ? { ...kept, me: played } : kept;
+  useEffect(() => {
+    if (screen !== "home") untouched.current = false;
+    if (!untouched.current || played === AGAIN.me || hasPick(localStorage)) return;
+    untouched.current = false;
+    setPicks((now) => ({ ...now, me: played }));
+  }, [screen, played]);
   const me = presentPick(decks, picks.me, "me", bundled !== null);
   const opp = presentPick(decks, picks.opp, "opp", bundled !== null);
   const ownState: OwnState = own ? "loaded" : own === null ? "anonymous" : failed.own ? "failed" : "loading";
@@ -112,11 +127,9 @@ export function Lobby({ buildId }: { buildId: string }) {
   const match = useMatch(me, opp, waiting, retry, local, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
 
   const pick = (to: Side, ref: string) => {
-    const next = { ...kept, [to]: ref };
-    setKept(next);
-    if (to === "me") setChosen(true);
-    // a deck only shown is not a pick
-    keep(PICKS_KEY, JSON.stringify(chosen || to === "me" ? next : { opp: next.opp }));
+    setPicks({ ...picks, [to]: ref });
+    // only what the player picked: a deck only shown is not a pick
+    keep(PICKS_KEY, JSON.stringify({ ...JSON.parse(stored(PICKS_KEY) ?? "{}"), [to]: ref }));
   };
   const changeForm = (next: Form) => {
     setForm(next);
