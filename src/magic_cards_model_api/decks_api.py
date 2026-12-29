@@ -225,6 +225,8 @@ def boot_decklist_game(
     audit.record(
         game_id,
         "create_game",
+        # The seat of whoever started the game; `game.players` is in turn order.
+        login_player=next((name for name, _, ai in players if not ai), None),
         players=[name for name, _, _ in players],
         source="ui",
         seed=str(match.seed),

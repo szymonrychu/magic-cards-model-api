@@ -1128,8 +1128,9 @@ class GameRepository(Protocol):
     # -- game results -------------------------------------------------------
 
     def add_game_result(self, result: GameResult) -> bool:
-        """Store the game's one row; `False`, changing nothing, if it has one. The first
-        row stays for good, so write it only for a finished or abandoned game."""
+        """Store the game's one row; `False`, changing nothing, if it has one, unless that
+        one is abandoned and this one is finished (End game raced the last command). Write
+        it only for a finished or abandoned game."""
         ...
 
     def list_game_results(
@@ -2137,7 +2138,8 @@ class InMemoryRepository:
 
     def add_game_result(self, result: GameResult) -> bool:
         with self._lock:
-            if result.game_id in self._game_results:
+            kept = self._game_results.get(result.game_id)
+            if kept is not None and (result.abandoned or not kept.abandoned):
                 return False
             self._game_results[result.game_id] = result
             return True
@@ -2195,6 +2197,7 @@ class InMemoryRepository:
                 turns=game.turn.turn_number if game.turn else 0,
                 ended_at=_when(over[1]["created_at"]) if over else None,
                 first_player=details.get("create_game", ({}, None))[0].get("first_player"),
+                login_player=details.get("create_game", ({}, None))[0].get("login_player"),
                 last_row_at=_when(rows[-1]["created_at"]) if rows else None,
                 match_id=match_id,
                 game_number=number,

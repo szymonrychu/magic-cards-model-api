@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from oidc_testkit import ISSUER, bearer_header, generate_keypair, jwks, token
 
-from magic_cards_model_api import results
+from magic_cards_model_api import audit, decks_api, results, user_decks
 from magic_cards_model_api.play_records import GameResult, SeatDeck
 from magic_cards_model_api.store import store
 
@@ -172,3 +172,48 @@ def test_statistics_of_a_seeded_set_match_hand_counts():
     week = results.statistics(results.select(rows, days=7, deck="a"), days=7)
     assert week["overall"]["games"] == 3
     assert [b["games"] for b in week["over_time"]] == [0, 0, 0, 0, 1, 1, 1]
+
+
+def test_the_login_keeps_its_seat_when_the_practice_opponent_starts(
+    client: TestClient, login, monkeypatch: pytest.MonkeyPatch
+):
+    me = login(f"results-e-{RUN}")
+    boot, record = decks_api.load_deck_into_game, audit.record
+
+    def record_start(game_id, action, /, **detail):
+        if action == "create_game":
+            detail["first_player"] = "practice"
+        return record(game_id, action, **detail)
+
+    monkeypatch.setattr(
+        decks_api, "load_deck_into_game", lambda decks, **kw: boot(decks[::-1], **kw)
+    )
+    monkeypatch.setattr(audit, "record", record_start)
+    started = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "me", "decklist_text": MINE},
+                {"username": "practice", "decklist_text": THEIRS},
+            ]
+        },
+        headers=me,
+    ).json()
+    game_id, uids = started["game_id"], started["seat_uids"]
+    try:
+        assert [p.username for p in store.get(game_id).players] == ["practice", "me"]
+        response = client.post(
+            f"/api/games/{game_id}/actions/concede",
+            json={"player": "practice"},
+            params={"uid": uids["practice"]},
+        )
+        assert response.status_code == 200, response.text
+
+        (row,) = _history(client, me)
+        assert (row["player"], row["outcome"], row["on_the_play"]) == ("me", "won", False)
+        assert row["deck"]["deck"] == user_decks.fingerprint(MINE)
+        url = f"/api/games/{game_id}/review"
+        seq = client.get(url, headers=me).json()["exact_frames"][-1]
+        assert client.get(f"{url}/frames/{seq}", headers=me).json()["you"] == "me"
+    finally:
+        store.delete(game_id)
