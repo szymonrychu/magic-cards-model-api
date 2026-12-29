@@ -752,6 +752,30 @@ export type OwnDecksResponse = {
   "decks": Array<OwnDeck>;
 };
 
+export type PastGame = {
+  "ai_effort": string | null;
+  "ai_model": string | null;
+  "deck": ResultDeck;
+  "finished_at": string;
+  "game_id": string;
+  "game_number": number | null;
+  "match_id": string | null;
+  "minutes": number | null;
+  "on_the_play": boolean | null;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "outcome": "won" | "lost" | "drawn" | "abandoned";
+  "player": string;
+  "turns": number | null;
+};
+
+export type PastGamesResponse = {
+  "decks": Array<ResultDeck>;
+  "opponent_decks": Array<ResultDeck>;
+  "results": Array<PastGame>;
+  "total": number;
+};
+
 export type PendingDecisionView = {
   "affirmative_is_legal"?: boolean | null;
   "amount"?: number | null;
@@ -876,6 +900,11 @@ export type RestrictedManaView = {
 export type RestrictionView = {
   "text": string;
   "understood": boolean;
+};
+
+export type ResultDeck = {
+  "deck": string | null;
+  "name": string | null;
 };
 
 export type SeatPair = {

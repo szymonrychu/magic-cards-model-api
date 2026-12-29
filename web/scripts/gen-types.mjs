@@ -17,6 +17,7 @@ const ROOTS = [
   "DeckValidation",
   "Places",
   "SeatPairsResponse",
+  "PastGamesResponse",
   "StatisticsResponse",
 ];
 const schemas = JSON.parse(readFileSync(new URL("../../openapi.json", import.meta.url))).components.schemas;
