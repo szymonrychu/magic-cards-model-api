@@ -1983,6 +1983,8 @@ def _review_access(
     # Both seats read both seats' words here, and an old row may spell a seat's uid
     # in them (`adhoc-<n>-<uid>` in a script move's `reasoning`).
     ledger = json.loads(session_scripts._scrub(game_id, json.dumps(ledger)))
+    for entry in ledger if viewer is not visibility.ADMIN else ():
+        entry.pop("card_names", None)  # as `visibility.redact_log_entry` does
     return archived, viewer, ledger
 
 
