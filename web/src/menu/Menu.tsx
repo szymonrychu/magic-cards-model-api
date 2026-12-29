@@ -1,6 +1,9 @@
+import { useState } from "react";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
+import type { Settings } from "../passing/settings";
 import { uiOf, type Dialog } from "./ui";
+import { useSeats } from "./useSeats";
 import "./menu.css";
 
 const fullscreen = () => {
@@ -10,7 +13,9 @@ const fullscreen = () => {
 };
 
 /** What this part adds to the More list. */
-export function MenuItems({ controller, state, close, logInList }: { controller: Controller; state: State; close(): void; logInList: boolean }) {
+export function MenuItems({ controller, state, settings, close, logInList }: { controller: Controller; state: State; settings: Settings; close(): void; logInList: boolean }) {
+  const seats = useSeats(controller);
+  const [muted, setMuted] = useState(settings.muted);
   const ui = uiOf(controller);
   const open = (dialog: Dialog) => () => {
     close();
@@ -20,12 +25,18 @@ export function MenuItems({ controller, state, close, logInList }: { controller:
   const seated = !!state.board?.you;
   return (
     <>
+      {seats?.buddy && (
+        <label>
+          <input type="checkbox" data-testid="menu-mute" checked={muted} onChange={(e) => (setMuted(e.target.checked), settings.setMuted(e.target.checked))} />
+          Mute buddy
+        </label>
+      )}
       {logInList && (
         <button type="button" data-testid="open-log" onClick={() => (close(), ui.set({ log: true }))}>
           Log
         </button>
       )}
-      {notices > 0 && (
+      {logInList && notices > 0 && (
         <button type="button" data-testid="open-notices" onClick={open("notices")}>
           Notices ({notices})
         </button>
@@ -60,7 +71,7 @@ export function Toolbar({ controller, state, more }: { controller: Controller; s
   return (
     <nav className="toolbar" aria-label="Game">
       {seated && !over && (
-        <button type="button" className={armed ? "is-armed" : undefined} data-testid="toolbar-concede" onClick={(event) => event.detail < 2 && void controller.concede()}>
+        <button type="button" className={armed ? "is-armed" : undefined} data-testid="toolbar-concede" onClick={() => void controller.concede()}>
           {armed ? "Confirm?" : "Concede"}
         </button>
       )}

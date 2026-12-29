@@ -3,10 +3,12 @@
 import { useSyncExternalStore } from "react";
 import type { Controller } from "../game/controller";
 
-export type Dialog = "report" | "sideboard" | "decklist" | "notices" | "review";
+export type Dialog = "report" | "sideboard" | "decklist" | "notices" | "review" | "seen";
 export interface Ui {
   log: boolean;
   dialog: Dialog | null;
+  /** The zone whose seen cards are shown. */
+  seen?: { username: string; zone: string };
   /** A card shown large by its name alone. */
   card: string | null;
 }

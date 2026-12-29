@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as raw from "../../../ui/store.js";
 import type { Board } from "../api/types";
 import { config, http } from "../logic/api";
+import { noRules } from "../log/sentences";
 
 export type SeatStatus = {
   player?: string;
@@ -21,12 +22,11 @@ const rules = raw as unknown as {
   aiSeatActivityLabel(board: Board, status: SeatStatus): string | null;
   aiStallNotice(board: Board, player: string, status: SeatStatus, unchanged: number): string | null;
   aiSeatLoadingNotice(uid: string, status: SeatStatus | null): { failed: boolean; message: string } | null;
-  playerControlNotice(board: Board): string | null;
 };
 
-export const controlNotice = (board: Board) => rules.playerControlNotice(board);
-
 const SEATS_MS = 5000;
+
+export const badgeOf = (line: AiLine) => (line.bad ? "!" : (/ for (\d+[sm])/.exec(line.text)?.[1] ?? "..."));
 
 const since = (seconds: number | null | undefined) =>
   typeof seconds === "number" && seconds >= 0 ? ` for ${seconds < 60 ? `${Math.floor(seconds)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`}` : "";
@@ -51,7 +51,7 @@ export function aiLine(board: Board, aiUid: string, status: SeatStatus | null, u
   const stall = status && rules.aiStallNotice(board, player, status, unchanged);
   if (stall) {
     const pregame = !!board.pregame;
-    return { text: stall, bad: true, passFor: pregame ? undefined : player, detail };
+    return { text: noRules(stall), bad: true, passFor: pregame ? undefined : player, detail };
   }
   const loading = rules.aiSeatLoadingNotice(aiUid, status);
   if (loading) {

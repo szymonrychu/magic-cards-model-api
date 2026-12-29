@@ -14,6 +14,7 @@ import { mana } from "../logic/mana";
 import { menus, type MenuItem, type PermanentMenuPlan } from "../logic/menus";
 import { priority } from "../logic/priority";
 import { targeting } from "../logic/targeting";
+import { noRules } from "../log/sentences";
 import { mainAction } from "./main";
 import { keepOrder } from "./order";
 import { planHandCard, planPermanent, planPin, planPinnedAbility, type PinPlan } from "./plans";
@@ -59,7 +60,8 @@ export function createController(options: ControllerOptions) {
 
   function notify(text: string | null | undefined) {
     if (!text) return;
-    const said = text[0].toUpperCase() + text.slice(1);
+    const plain = noRules(text);
+    const said = plain[0].toUpperCase() + plain.slice(1);
     set({ notices: [...state().notices, { id: (noticeId += 1), text: said }].slice(-5) });
   }
 
@@ -144,7 +146,7 @@ export function createController(options: ControllerOptions) {
     },
     board(ticket: Ticket, read: Board) {
       if (stopped || !gate.accept(ticket)) return false;
-      set({ board: read, order: keepOrder(state().order, read) });
+      set({ board: read, order: keepOrder(state().order, read), concedeArmed: false });
       settle(ticket.seq);
       shown(ticket);
       onQuestion();
@@ -932,9 +934,24 @@ export function createController(options: ControllerOptions) {
     if (view.secondary) return decide(view.secondary.answer);
   }
 
-  /** Two calls: the first arms, the second concedes. */
+  let armedAt = 0;
+  let armedFor: ReturnType<typeof setTimeout> | undefined;
+
+  function disarmConcede() {
+    clearTimeout(armedFor);
+    if (state().concedeArmed) set({ concedeArmed: false });
+  }
+
+  /** Two calls: the first arms, the second concedes. "Confirm" appears under
+   * the finger, so a second press at once is the same press. */
   function concede() {
-    if (priority.concedeIntent(state().concedeArmed) === "arm") return set({ concedeArmed: true });
+    if (priority.concedeIntent(state().concedeArmed) === "arm") {
+      armedAt = Date.now();
+      clearTimeout(armedFor);
+      armedFor = setTimeout(disarmConcede, 5000);
+      return set({ concedeArmed: true });
+    }
+    if (Date.now() - armedAt < 600) return;
     return act("actions/concede", { player: you() });
   }
 
@@ -973,6 +990,7 @@ export function createController(options: ControllerOptions) {
     /** For good: nothing is read, sent or published afterwards. */
     stop() {
       stopped = true;
+      clearTimeout(armedFor);
       dropRules();
       source.stop();
     },
@@ -1008,6 +1026,7 @@ export function createController(options: ControllerOptions) {
     escape,
     tapMana,
     concede,
+    disarmConcede,
     approveAdvice,
     passForAiSeat,
     report,

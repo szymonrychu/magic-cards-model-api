@@ -3,6 +3,7 @@ import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import { config, http } from "../logic/api";
 import { noticesOf } from "../notices/words";
+import { knownOf } from "../status/zones";
 import type { State } from "../game/store";
 import { uiOf, type Ui } from "./ui";
 import "./menu.css";
@@ -40,7 +41,8 @@ function Report({ controller, close }: { controller: Controller; close(): void }
   );
 }
 
-/** The player's own sideboard or starting list. */
+/** The player's own sideboard or starting list. At the join with F6 the lines
+ * become its picture viewers. */
 function Cards({ controller, board, which, close }: { controller: Controller; board: Board; which: "sideboard" | "decklist"; close(): void }) {
   const [lines, setLines] = useState<{ count: string; name?: string; head?: string }[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -93,6 +95,22 @@ function Cards({ controller, board, which, close }: { controller: Controller; bo
 export function Dialogs({ controller, state, ui, review }: { controller: Controller; state: State; ui: Ui; review: ReactNode }) {
   const close = () => uiOf(controller).set({ dialog: null });
   const board = state.board!;
+  if (ui.dialog === "seen") {
+    const cards = knownOf(board).filter((k) => k.username === ui.seen?.username && k.zone === ui.seen.zone);
+    return (
+      <Panel title={`Seen in ${ui.seen?.username === board.you ? "your" : `${ui.seen?.username}'s`} ${ui.seen?.zone}`} close={close} testid="seen">
+        <ul className="card-list">
+          {cards.map((k, i) => (
+            <li key={i}>
+              <button type="button" onClick={() => uiOf(controller).set({ card: k.card.name })}>
+                {k.card.name} - {k.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    );
+  }
   if (ui.dialog === "report") return <Report controller={controller} close={close} />;
   if (ui.dialog === "sideboard" || ui.dialog === "decklist") return <Cards key={ui.dialog} controller={controller} board={board} which={ui.dialog} close={close} />;
   if (ui.dialog === "notices") {

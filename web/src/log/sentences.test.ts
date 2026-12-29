@@ -75,6 +75,28 @@ const cases: [string, Snapshot, Partial<LedgerRow>, Snapshot, string][] = [
     board(),
     "Mishra's Bauble's activated ability resolves.",
   ],
+  [
+    "a land from a hidden hand",
+    board({ hands: { you: [], practice: ["<hidden>", "<hidden>"] } }),
+    { action: "play_land", detail: { player: "practice", card: "id" } },
+    board({ hands: { you: [], practice: ["<hidden>"] }, battlefield: ["practice: Mountain"] }),
+    "Practice plays Mountain.",
+  ],
+  [
+    "blocks answered as a question",
+    board(),
+    { action: "decide", detail: { player: "you", kind: "declare_blockers", prompt: "declare blockers", pairs: [{}] } },
+    board({ combat: ["Grizzly Bears -> you (blocked by Llanowar Elves)"] }),
+    "You block Grizzly Bears with Llanowar Elves.",
+  ],
+  ["no attack answered", board(), { action: "decide", detail: { player: "you", kind: "declare_attackers", pairs: [] } }, board(), "You do not attack."],
+  [
+    "a yes without rule numbers",
+    board(),
+    { action: "decide", detail: { player: "you", kind: "may", accept: true, prompt: "draw a card (CR 603.5)?" } },
+    board(),
+    "You say yes: draw a card.",
+  ],
   ["pass", board(), { action: "pass_priority", detail: { player: "practice" } }, board(), "Practice passes."],
   ["game over", board(), { action: "game_over", detail: { winner: "practice" } }, board(), "Practice wins the game."],
 ];

@@ -300,3 +300,36 @@ button.life {
   background: #63e08a;
   color: #08210f;
 }
+.label.noted {
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* cards of that zone have been seen: a tap shows them */
+.pile.has-seen {
+  position: relative;
+  border: 2px solid #c9a7ff;
+}
+.pile.has-seen::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9a7ff;
+}
+.panel-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.panel-row .panel-badge {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* in a row the badge takes its own place, off the life total */
+.panel-row:has(.panel-badge) {
+  padding-left: 40px;
+}

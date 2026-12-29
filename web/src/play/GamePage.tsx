@@ -5,8 +5,11 @@ import type { Board as GameBoard, Card } from "../api/types";
 import { Extras } from "../menu/Extras";
 import { Toolbar } from "../menu/Menu";
 import { uiOf, useUi } from "../menu/ui";
-import { Status } from "../status/Status";
-import { withOtherZones } from "../status/zones";
+import { noticeCount } from "../menu/Menu";
+import { AiBadge } from "../status/AiBadge";
+import { controlNote } from "../status/control";
+import { useConnection } from "../status/useConnection";
+import { seenZones, withOtherZones } from "../status/zones";
 import { arrowSpecs, pointedAt } from "../arrows/specs";
 import { Board } from "../board/Board";
 import { computeLayout, layoutForm, type Rect } from "../board/layout";
@@ -86,6 +89,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const passing = usePassing(controller, settings);
   useHaptics(controller, settings);
   const ui = useUi(controller);
+  const connection = useConnection(state.connection);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
@@ -126,6 +130,11 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
     setSeen(asking);
     setFolded(false);
   }
+
+  // a concede armed in the menu does not outlive it
+  useEffect(() => {
+    if (sheet !== "more") controller.disarmConcede();
+  }, [controller, sheet]);
 
   const board: GameBoard | null = controller.board();
   if (!board) {
@@ -192,7 +201,11 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         onMain={() => void controller.pressMain()}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}
-        onZone={(username, name) => setZone({ username, zone: name })}
+        onZone={(username, name) => {
+          // a zone with cards we have seen shows them
+          if (seenZones(board)[username]?.includes(name as "hand")) uiOf(controller).set({ dialog: "seen", seen: { username, zone: name } });
+          else setZone({ username, zone: name });
+        }}
         onPhase={phase?.tap}
         onPhaseHold={phase?.hold}
         onPhaseMenu={phase?.menu}
@@ -203,6 +216,12 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         onMore={() => setSheet("more")}
         onMenu={() => setSheet("more")}
         onLog={() => uiOf(controller).set({ log: !ui.log })}
+        notices={noticeCount(state)}
+        onNotices={() => uiOf(controller).set({ dialog: "notices" })}
+        turnNote={controlNote(board)}
+        phaseNote={connection}
+        oppBadge={controller.aiUid ? <AiBadge controller={controller} board={board} /> : null}
+        seen={seenZones(board)}
         slots={{
           stack,
           preview: hovered && wide ? <CardPreview card={hovered} width={Math.min(300, size!.width * 0.18)} /> : null,
@@ -212,11 +231,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         }}
       />
       {slots.arrows(props)}
-      {size && (
-        <Status controller={controller} board={board} state={state} area={statusArea(size, board.stack.length > 0)} compact={layoutForm(size.width, size.height).startsWith("phone")}>
-          {passing && <PassStatus passing={passing} board={board} area={statusArea(size, board.stack.length > 0)} />}
-        </Status>
-      )}
+      {passing && size && <PassStatus passing={passing} board={board} area={statusArea(size, board.stack.length > 0)} />}
       <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
@@ -262,7 +277,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
       {slots.viewers({ ...props, open: zone, close: () => setZone(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && sheet !== "settings" && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu({ ...props, close: () => setSheet(null), logInList: !!size && layoutForm(size.width, size.height).startsWith("phone") })} />}
+      {sheet && sheet !== "settings" && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu({ ...props, settings, close: () => setSheet(null), logInList: !!size && layoutForm(size.width, size.height).startsWith("phone") })} />}
       {sheet === "settings" && <SettingsPage controller={controller} settings={settings} close={() => setSheet(null)} />}
       {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (

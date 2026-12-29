@@ -76,6 +76,7 @@ export type ZoneName =
   | "more"
   | "menu"
   | "logButton"
+  | "notices"
   | "undo"
   | "keep";
 
@@ -505,7 +506,8 @@ function deskLandscape(B: Rect, u: number, g: number, open: boolean): Frame {
       main: col.main,
       menu: rail.menu,
       more: null,
-      logButton: rail.log,
+      logButton: rect(rail.log.x, rail.log.y, rail.log.w / 2 - 2, rail.log.h),
+      notices: rect(rail.log.x + rail.log.w / 2 + 2, rail.log.y, rail.log.w / 2 - 2, rail.log.h),
     },
     slots: { stack: rail.rail, preview: rail.rail, log: rail.rail, buddy: rail.rail },
     stripColumns,
@@ -541,11 +543,12 @@ function deskPortrait(B: Rect, u: number, g: number, open: boolean): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(st.x, st.y, st.w * 0.26, st.h),
-      logButton: rect(st.x + st.w * 0.28, st.y, st.w * 0.11, st.h),
-      menu: rect(st.x + st.w * 0.41, st.y, st.w * 0.11, st.h),
-      keep: rect(st.x + st.w * 0.54, st.y, st.w * 0.18, st.h),
-      phase: rect(st.x + st.w * 0.74, st.y, st.w * 0.26, st.h),
+      turn: rect(st.x, st.y, st.w * 0.22, st.h),
+      logButton: rect(st.x + st.w * 0.23, st.y, st.w * 0.1, st.h),
+      menu: rect(st.x + st.w * 0.34, st.y, st.w * 0.1, st.h),
+      notices: rect(st.x + st.w * 0.45, st.y, st.w * 0.14, st.h),
+      keep: rect(st.x + st.w * 0.6, st.y, st.w * 0.16, st.h),
+      phase: rect(st.x + st.w * 0.77, st.y, st.w * 0.23, st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
@@ -610,6 +613,7 @@ function phonePortrait(B: Rect, u: number, g: number, open: boolean): Frame {
       main: rect(mp.x + mp.w - main, mp.y, main, mp.h),
       menu: null,
       logButton: null,
+      notices: null,
     },
     slots: {
       stack: floating(B, rows.ol, rows.oc, clamp(B.w * 0.36, 122, 200)),
@@ -666,6 +670,7 @@ function phoneLandscape(B: Rect): Frame {
       main: rect(x, B.y + B.h - main, right, main),
       menu: null,
       logButton: null,
+      notices: null,
     },
     slots: { stack: rail, preview: rail, log: rail, buddy: rail },
     stripColumns: strip.h / 6 >= 30 ? 2 : strip.h / 4 >= 26 ? 3 : 4,

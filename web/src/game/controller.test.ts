@@ -198,3 +198,22 @@ test("keeps a choice made on a paused question when the board that shows it arri
   sink.board(sink.ticket(), board({ pending_decision: pending }) as never);
   expect(controller.getState().decisionDraft).toEqual({ card_ids: ["x"] });
 });
+
+test("a double tap does not concede, and an armed concede does not stay", () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller, sink } = game();
+  controller.concede();
+  controller.concede();
+  expect(api.sent("concede")).toHaveLength(0);
+  vi.advanceTimersByTime(5000);
+  expect(controller.getState().concedeArmed).toBe(false);
+  controller.concede();
+  sink.board(sink.ticket(), board({ step: "end" }) as never);
+  expect(controller.getState().concedeArmed).toBe(false);
+  controller.concede();
+  vi.advanceTimersByTime(700);
+  void controller.concede();
+  expect(api.sent("concede")).toHaveLength(1);
+  vi.useRealTimers();
+});

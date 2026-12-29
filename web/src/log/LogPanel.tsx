@@ -22,7 +22,7 @@ export function Sentence({ line, show }: { line: LogLine; show(card: string): vo
 export function LogPanel({ lines, show, close }: { lines: LogLine[]; show(card: string): void; close(): void }) {
   const list = useRef<HTMLOListElement>(null);
   // bare passes are not worth a line each
-  const read = lines.filter((line) => !line.quiet);
+  const read = lines.filter((line) => !line.quiet && line.parts.length);
   const last = read.at(-1)?.seq;
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;

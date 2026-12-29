@@ -7,6 +7,7 @@ import { MotionLayer } from "../motion/MotionLayer";
 import { BigSpell } from "../stack/BigSpell";
 import { StackPanel } from "../stack/StackPanel";
 import type { Board } from "../api/types";
+import type { Settings } from "../passing/settings";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
 import { LogPanel } from "../log/LogPanel";
@@ -45,7 +46,7 @@ export type GameSlots = {
   /** Buddy, log and game menu (F8). */
   buddy: (props: SlotProps) => ReactNode;
   log: (props: SlotProps) => ReactNode;
-  menu: (props: SlotProps & { close(): void; logInList: boolean }) => ReactNode;
+  menu: (props: SlotProps & { settings: Settings; close(): void; logInList: boolean }) => ReactNode;
 };
 
 function PlainQuestions({ controller, board, state }: SlotProps) {

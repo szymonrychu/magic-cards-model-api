@@ -43,6 +43,16 @@ export interface BoardProps {
   onMore?: () => void;
   onMenu?: () => void;
   onLog?: () => void;
+  /** How many engine notices there are, and where a tap goes. */
+  notices?: number;
+  onNotices?: () => void;
+  /** What the turn or the phase label says instead of its usual words. */
+  turnNote?: { long: string; short: string };
+  phaseNote?: string;
+  /** At the opponent's name or numbers. */
+  oppBadge?: ReactNode;
+  /** Zones with cards the player has seen, by username. */
+  seen?: Record<string, Zone[]>;
   /** Read only use: when given (null too) none of the game's buttons is drawn,
    * and this lies where they were. */
   controls?: ReactNode;
@@ -115,6 +125,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
             exiled={exiled(player.username)}
             dayNight={side === "my" ? view.marks?.day_night : undefined}
             onZone={props.onZone}
+            badge={side === "opp" ? props.oppBadge : null}
+            seen={props.seen?.[player.username]}
             onPlayer={props.onPlayer}
             mark={props.marks?.[player.username]}
           />
@@ -147,11 +159,17 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       <Row name="myCreatures" testid="my-creatures" label="Your creatures and permanents" layout={layout} entries={model.rows.myCreatures} onCard={props.onCard} />
       <Row name="myLands" testid="my-lands" label="Your lands" layout={layout} entries={model.rows.myLands} onCard={props.onCard} />
 
-      <div className={`label turn ${mine ? "mine" : "theirs"}`} data-testid="turn" style={labelStyle(zones.turn!, font, "Their turn")}>
-        {zones.turn!.w < font * 7 ? (mine ? "Yours" : "Theirs") : mine ? "Your turn" : "Their turn"}
-      </div>
-      <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, stepName(step))}>
-        {stepName(step)}
+      {props.turnNote ? (
+        <div className={`label turn noted ${mine ? "mine" : "theirs"}`} data-testid="turn" title={props.turnNote.long} style={{ ...place(zones.turn!), fontSize: Math.max(10, Math.min(font, zones.turn!.h * 0.4, 14)) }}>
+          {phone ? props.turnNote.short : props.turnNote.long}
+        </div>
+      ) : (
+        <div className={`label turn ${mine ? "mine" : "theirs"}`} data-testid="turn" style={labelStyle(zones.turn!, font, "Their turn")}>
+          {zones.turn!.w < font * 7 ? (mine ? "Yours" : "Theirs") : mine ? "Your turn" : "Their turn"}
+        </div>
+      )}
+      <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, props.phaseNote ?? stepName(step))}>
+        {props.phaseNote ? <span data-testid="connection" role="status">{props.phaseNote}</span> : stepName(step)}
       </div>
       <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} onHold={props.onPhaseHold} onMenu={props.onPhaseMenu} />
 
@@ -215,6 +233,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
           <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
           <SideButton area={zones.more} font={font} testid="more" text="More" onClick={props.onMore} />
           <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />
+          {!!props.notices && <SideButton area={zones.notices} font={font} testid="notices-chip" text={`Notices (${props.notices})`} onClick={props.onNotices} />}
           {zones.menu && props.slots?.menu ? (
             <div className="slot" data-slot="menu" style={place(zones.menu)}>
               {props.slots.menu}

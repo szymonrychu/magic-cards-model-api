@@ -33,6 +33,9 @@ const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 /** The scripted opponent signs its reasons; the signature says nothing. */
 const SIGNATURE = /^baseline:\s*/;
 
+/** Text for the player carries no rule numbers. */
+export const noRules = (text: string) => text.replace(/\s*\((?:see )?CR [^)]*\)/g, "").replace(/\s*\b(?:per )?CR \d+(?:\.\d+[a-z]?)*:?/g, "");
+
 export const shortName = (card: string) => card.split(",")[0];
 export const plain = (parts: Part[]) => parts.map((p) => (typeof p === "string" ? p : shortName(p.card))).join("");
 
@@ -113,10 +116,16 @@ function words(row: LedgerRow, before: Snapshot, later: Snapshot[], viewer: stri
       return [detail.take ? `${does("take")} a mulligan.` : `${does("keep")} ${you ? "your" : "the"} hand.`];
     case "opening_hand_done":
       return [`${who} ${you ? "are" : "is"} ready.`];
+    // what a seat intends is not something that happened
     case "plan_declared":
-      return [`${does("state")} a plan.`];
-    case "play_land":
-      return [refused ? `${trying("play")} ` : `${does("play")} `, card(left(), "a land"), "."];
+      return [];
+    case "play_land": {
+      // a land played is public: where the hand is hidden, the battlefield names it
+      const theirs = (s: Snapshot) => (s.battlefield ?? []).map(permanent).filter((p) => p.controller === player).map((p) => p.name);
+      const arrived = seen.map((s) => gone(theirs(s), theirs(before))[0]).find((name) => name);
+      const inHand = left();
+      return [refused ? `${trying("play")} ` : `${does("play")} `, card(inHand && inHand !== "<hidden>" ? inHand : arrived, "a land"), "."];
+    }
     case "cast": {
       const spell = stacked();
       const from = detail.from_zone && detail.from_zone !== "hand" ? ` from the ${String(detail.from_zone)}` : "";
@@ -129,43 +138,10 @@ function words(row: LedgerRow, before: Snapshot, later: Snapshot[], viewer: stri
         ? [`${does("use")} `, { card: ability.name }, ...aimed(ability.targets), "."]
         : [refused ? `${trying("use an ability")}.` : `${does("use")} an ability.`];
     }
-    case "attack": {
-      const declared = (detail.attackers ?? []) as unknown[];
-      if (refused) return [`${trying("attack")}.`];
-      if (!declared.length) return [you ? "You do not attack." : `${who} does not attack.`];
-      const board = seen.find((s) => s.combat?.length) ?? after;
-      const fights = (board.combat ?? []).map((line) => fight(namedDefenders(line, board, player)));
-      if (!fights.length) return [`${does("attack")} with ${declared.length} creature${declared.length > 1 ? "s" : ""}.`];
-      const defenders = new Set(fights.map((f) => f.defender));
-      const [defender] = defenders;
-      const at: Part = defenders.size > 1 ? "" : after.hands && defender in after.hands ? person(defender) : { card: defender };
-      const others = fights.length - 1;
-      return [
-        `${does("attack")}${at ? " " : ""}`,
-        at,
-        " with ",
-        { card: fights[0].attacker },
-        others ? ` and ${others} other${others > 1 ? "s" : ""}` : "",
-        ".",
-      ];
-    }
-    case "declare_blockers": {
-      if (refused) return [`${trying("block")}; it is refused.`];
-      if (!((detail.blocks ?? []) as unknown[]).length) return [you ? "You do not block." : `${who} does not block.`];
-      const board = seen.find((s) => s.combat?.some((line) => fight(line).blockers)) ?? after;
-      const blocked = (board.combat ?? []).map(fight).filter((f) => f.blockers);
-      if (!blocked.length) return [`${does("block")}.`];
-      return [
-        `${does("block")} `,
-        ...blocked.flatMap((f, i): Part[] => [
-          i ? "; " : "",
-          { card: f.attacker },
-          " with ",
-          ...namesIn(f.blockers, board).flatMap((name, j): Part[] => [j ? " and " : "", { card: name }]),
-        ]),
-        ".",
-      ];
-    }
+    case "attack":
+      return attacks(detail.attackers as unknown[] | undefined, seen, { player, who, does, person }, refused);
+    case "declare_blockers":
+      return blocksWords(detail.blocks as unknown[] | undefined, seen, { player, who, does, person }, refused);
     case "decide":
       return decision(detail, before, seen, { player, who, does, person });
     case "pass_priority":
@@ -240,13 +216,84 @@ interface Speaker {
   person(name: string): string;
 }
 
+/** A declaration of attackers, in words. */
+function attacks(declared: unknown[] | undefined, seen: Snapshot[], { player, who, does, person }: Speaker, refused: boolean): Part[] {
+  const you = who === "You";
+  if (refused) return [`${does("try", "tries")} to attack.`];
+  if (!declared?.length) return [you ? "You do not attack." : `${who} does not attack.`];
+  const [after] = seen;
+  const board = seen.find((s) => s.combat?.length) ?? after;
+  const fights = (board.combat ?? []).map((line) => fight(namedDefenders(line, board, player)));
+  if (!fights.length) return [`${does("attack")} with ${declared.length} creature${declared.length > 1 ? "s" : ""}.`];
+  const defenders = new Set(fights.map((f) => f.defender));
+  const [defender] = defenders;
+  const at: Part = defenders.size > 1 ? "" : after.hands && defender in after.hands ? person(defender) : { card: defender };
+  const others = fights.length - 1;
+  return [`${does("attack")}${at ? " " : ""}`, at, " with ", { card: fights[0].attacker }, others ? ` and ${others} other${others > 1 ? "s" : ""}` : "", "."];
+}
+
+/** A declaration of blockers, in words. */
+function blocksWords(blocks: unknown[] | undefined, seen: Snapshot[], { who, does }: Speaker, refused: boolean): Part[] {
+  const you = who === "You";
+  if (refused) return [`${does("try", "tries")} to block; it is refused.`];
+  if (!blocks?.length) return [you ? "You do not block." : `${who} does not block.`];
+  const board = seen.find((s) => s.combat?.some((line) => fight(line).blockers)) ?? seen[0];
+  const blocked = (board.combat ?? []).map(fight).filter((f) => f.blockers);
+  if (!blocked.length) return [`${does("block")}.`];
+  return [
+    `${does("block")} `,
+    ...blocked.flatMap((f, i): Part[] => [
+      i ? "; " : "",
+      { card: f.attacker },
+      " with ",
+      ...namesIn(f.blockers, board).flatMap((name, j): Part[] => [j ? " and " : "", { card: name }]),
+    ]),
+    ".",
+  ];
+}
+
 /** The answer to a question the game asked. */
-function decision(detail: Record<string, unknown>, before: Snapshot, seen: Snapshot[], { player, does, person }: Speaker): Part[] {
+function decision(detail: Record<string, unknown>, before: Snapshot, seen: Snapshot[], { player, who, does, person }: Speaker): Part[] {
   const [after] = seen;
   const kind = String(detail.kind ?? "");
   const prompt = String(detail.prompt ?? "");
   if (detail.allowed === false) return [`${does("answer")}, and it is refused.`];
+  const speaker = { player, who, does, person };
+  const asked = noRules(prompt).replace(/[.?]+$/, "");
+  const about = asked ? `: ${asked}` : "";
+  const picked = (detail.card_ids ?? []) as unknown[];
   switch (kind) {
+    case "declare_attackers":
+      return attacks(detail.pairs as unknown[] | undefined, seen, speaker, false);
+    case "declare_blockers":
+      return blocksWords(detail.pairs as unknown[] | undefined, seen, speaker, false);
+    case "may":
+    case "opening_hand_action":
+      return [`${does("say")} ${detail.accept ? "yes" : "no"}${about}.`];
+    case "mulligan":
+      return [detail.accept ? `${does("take")} a mulligan.` : `${does("keep")} the hand.`];
+    case "pay_mana":
+      return [detail.accept === false ? `${does("decline")} to pay mana.` : `${does("pay", "pays")} the mana.`];
+    case "pay_life_amount":
+      return [`${does("pay", "pays")} ${Number(detail.life_amount ?? 0)} life.`];
+    case "choose_an_amount":
+      return [`${does("choose")} ${Number(detail.amount ?? 0)}${about}.`];
+    case "choose_a_quality":
+      return [`${does("choose")} ${String(detail.choice ?? "one")}.`];
+    case "put_on_top_or_bottom":
+      return [`${does("put")} a card ${detail.top ? "on top" : "on the bottom"} of the library.`];
+    case "put_into_hand_or_graveyard":
+      return [`${does("put")} a card into the ${detail.to_hand ? "hand" : "graveyard"}.`];
+    case "choose_pile":
+      return [`${does("choose")} the ${detail.pile_one ? "first" : "second"} pile.`];
+    case "choose_players": {
+      const names = ((detail.usernames ?? []) as string[]).map(person);
+      return [`${does("choose")} ${names.join(" and ") || "no player"}.`];
+    }
+    case "assign_combat_damage":
+      return [`${does("assign")} the combat damage.`];
+    case "dredge":
+      return [picked.length ? `${does("dredge")} a card.` : `${does("draw")} a card instead of dredging.`];
     case "surveil":
     case "scry":
       return [`${does(kind)}.`];
@@ -265,7 +312,7 @@ function decision(detail: Record<string, unknown>, before: Snapshot, seen: Snaps
     case "order_triggers":
       return [`${does("order")} the triggered abilities.`];
     case "pay_energy":
-      return [detail.accept ? `${does("pay", "pays")} ${/\d+/.exec(prompt)?.[0] ?? ""} energy.` : `${does("decline")} to pay energy.`];
+      return [detail.accept ? `${does("pay", "pays")} ${/\d+/.exec(asked)?.[0] ?? ""} energy.` : `${does("decline")} to pay energy.`];
     case "pay_energy_amount":
       return [`${does("pay", "pays")} ${Number(detail.energy_amount ?? 0) || "no"} energy.`];
     case "pay_life":
@@ -282,7 +329,9 @@ function decision(detail: Record<string, unknown>, before: Snapshot, seen: Snaps
   }
   if (prompt.startsWith("search your library")) return [`${does("search", "searches")} the library.`];
   if (prompt.includes("while searching your library")) return [`${does("pick")} from the library.`];
-  return [prompt ? `${does("answer")}: ${prompt.replace(/ \(CR [^)]*\)/g, "")}.` : `${does("make")} a choice.`];
+  const count = picked.length ? `${picked.length} card${picked.length > 1 ? "s" : ""}` : "nothing";
+  if (kind === "choose_cards") return [`${does("choose")} ${count}${about}.`];
+  return [`${does("make")} a choice${about}.`];
 }
 
 /** The sentence of every row, by its number; rows in order. */
@@ -298,7 +347,7 @@ export function sentences(rows: LedgerRow[], viewer: string): Map<number, Line> 
     const why = detail.allowed === false && detail.reason ? `Refused: ${String(detail.reason)}` : "";
     out.set(row.seq, {
       parts: words(row, before, later, viewer).filter((part) => part !== ""),
-      reason: [said, why].filter(Boolean).join("\n"),
+      reason: noRules([said, why].filter(Boolean).join("\n")),
       quiet: passing && boilerplate,
     });
     if (row.snapshot) before = row.snapshot;

@@ -5,6 +5,7 @@ import { gameAddress, rememberSeat } from "../game/seats";
 import type { State } from "../game/store";
 import { config, http } from "../logic/api";
 import { uiOf } from "../menu/ui";
+import { useSeats } from "../menu/useSeats";
 import { resultOf } from "./result";
 import { nextGamePath } from "./target";
 import "./gameover.css";
@@ -64,6 +65,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const gameId = board.game_id;
+  const seats = useSeats(controller);
   useEffect(() => {
     void findMatch(gameId).then(setMatch);
   }, [gameId]);
@@ -114,9 +116,11 @@ export function GameOver({ controller, board }: { controller: Controller; board:
           )}
           {/* a running match keeps the replay closed */}
           {known && !running && <a href={`/${gameId}/replay`}>Replay</a>}
-          <button type="button" data-testid="review-open" onClick={() => uiOf(controller).set({ dialog: "review" })}>
-            Review
-          </button>
+          {seats?.ai && (
+            <button type="button" data-testid="review-open" onClick={() => uiOf(controller).set({ dialog: "review" })}>
+              Review
+            </button>
+          )}
           <a href="/">Lobby</a>
           <button type="button" onClick={() => setHidden(true)}>
             Show board

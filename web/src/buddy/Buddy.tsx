@@ -16,7 +16,22 @@ const rectOf = (element: Element): Rect => {
 const cardElement = (id: string) => document.querySelector(`.game-page [data-card-id="${id}"]`);
 
 export function Buddy({ controller, state, settings }: { controller: Controller; state: State; settings: Settings }) {
-  const [dismissed, setDismissed] = useState(0);
+  const key = `mcm.dismissed.${controller.gameId}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return Number(localStorage.getItem(key)) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const dismiss = (seq: number) => {
+    setDismissed(seq);
+    try {
+      localStorage.setItem(key, String(seq));
+    } catch {
+      // for this page only
+    }
+  };
   const you = state.board?.you ?? "";
   const over = !!state.board?.winner || !!state.board?.drawn;
   const proposal = settings.muted() || over || !you ? null : proposalOf(state.log.entries, you, dismissed);
@@ -66,7 +81,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
         <button type="button" className="primary" disabled={state.busy > 0} onClick={() => void controller.approveAdvice(proposal)}>
           Do it
         </button>
-        <button type="button" onClick={() => setDismissed(proposal.seq)}>
+        <button type="button" onClick={() => dismiss(proposal.seq)}>
           Dismiss
         </button>
       </div>

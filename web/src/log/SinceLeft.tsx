@@ -28,7 +28,7 @@ export function SinceLeft({ gameId, lines, lastSeq, show, openLog }: { gameId: s
       // for this page only
     }
   }
-  const missed = from && upTo ? lines.filter((l) => l.seq > from && l.seq <= upTo && !l.quiet) : [];
+  const missed = from && upTo ? lines.filter((l) => l.seq > from && l.seq <= upTo && !l.quiet && l.parts.length) : [];
   if (closed || !missed.length) return null;
   return (
     <div className="since-left" role="dialog" aria-label="Since you left" data-testid="since-left">
