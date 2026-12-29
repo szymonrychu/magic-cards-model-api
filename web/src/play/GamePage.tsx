@@ -46,9 +46,14 @@ export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slo
   return game ? <Table controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
 }
 
-// on a phone the log lies over the board
-const WINDOWS =
-  ".viewer-layer, .zoom-layer, .big-preview, .sheet, .since-left, [data-testid=phase-menu], [data-testid=card-menu], [data-settings], .form-phone-portrait .log-panel, .form-phone-landscape .log-panel";
+/** What counts as a window open over the game: no key and no press acts on what
+ * lies under one. On a phone the log is one; the buddy bubble never is. */
+const WINDOWS = [
+  ".viewer-layer, .zoom-layer, .big-preview, [data-testid=card-menu], [data-testid=phase-menu], [data-settings]",
+  // F8's panels and the AI status are sheets too
+  ".sheet, .f8-panel, .since-left, .game-over",
+  ".form-phone-portrait .log-panel, .form-phone-landscape .log-panel",
+].join(", ");
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
@@ -154,6 +159,8 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const props = { controller, board, state };
   const me = board.you ?? "";
   const hand = board.hands[me] ?? [];
+  // the hand as drawn: cards playable from other zones lie in the same row
+  const drawn = withOtherZones(board).hands[me] ?? [];
   const main = controller.main()!;
   const marks = marksOf(board, state);
   const asked = questionMarks(controller, state);
@@ -182,7 +189,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const onCard = (id: string) => {
     const pointer = gestures.takePointer();
     // a card a question offers is picked by the first tap
-    if (hand.some((c) => c.id === id) && !state.action && !asked?.opened.includes(id)) {
+    if (drawn.some((c) => c.id === id) && !state.action && !asked?.opened.includes(id)) {
       if (handTap(pointer, raised, id) === "raise") return setRaised(id);
       return play(id);
     }
@@ -217,10 +224,10 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         order={state.order}
         marks={marks}
         opened={[...(asked?.opened ?? []), ...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
-        raised={raised && hand.some((c) => c.id === raised) ? raised : null}
+        raised={raised && drawn.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
         face={settings.device().face}
-        mainButton={back ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}
+        mainButton={back ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || (state.busy > 0 && main.run !== "stop") }}
         onMain={back?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}

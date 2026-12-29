@@ -81,7 +81,7 @@ export function createController(options: ControllerOptions) {
   let covered = () => false;
   /** A request is on its way, or a window is open. */
   const blocked = () => state().busy > 0 || covered();
-  /** The one guard of pass, run and answer: why none may be sent now, or null. */
+  /** The one guard of a pass and a run: why none may be sent now, or null. */
   function held(): string | null {
     if (state().action || state().ask) return "Finish or cancel the cast first.";
     if (state().busy > 0) return "Wait: the last action is on its way.";
@@ -1044,7 +1044,8 @@ export function createController(options: ControllerOptions) {
 
   /** Yes or no to the question standing. */
   function answer(yes: boolean) {
-    if (held()) return;
+    // a question can stand above a cast, so only these two refuse it
+    if (blocked()) return;
     if (foldedAway()) return fold(false);
     const view = asked();
     if (!view) return;
