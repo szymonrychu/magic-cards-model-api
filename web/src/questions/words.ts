@@ -36,7 +36,7 @@ export function confirmWords(board: Board, question: Question, view: ViewModel, 
     case "dredge":
       return chosen.length ? `Dredge ${list(board, question, chosen)}` : "Draw normally";
     case "choose_targets":
-      return targets.length ? `Target ${list(board, question, targets)}` : "Target nothing";
+      return targets.length ? `Target ${list(board, question, targets)}` : question.target_minimum ? "Choose a target" : "Target nothing";
     case "choose_players":
       return chosen.length ? `Choose ${chosen.join(", ")}` : "Choose nobody";
     case "choose_a_mode":
