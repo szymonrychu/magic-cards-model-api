@@ -20,3 +20,11 @@ test.each<[string, object, Record<string, string>, string]>([
 ])("%s", (_, extra, stops, label) => {
   expect(onward(board(extra), { stops, askAttackers: true, once: [] })).toBe(label);
 });
+
+test("with idle stops skipped the label names no step the run may pass", () => {
+  const settings = { stops: defaults, askAttackers: true, once: [], skipIdle: true };
+  expect(onward(board({}), settings)).toBe("Next stop");
+  expect(onward(board({ step: "postcombat_main" }), settings)).toBe("End turn");
+  // the first stop of our next turn is kept
+  expect(onward(board({ active_player: "them", step: "end_step" }), settings)).toBe("To my main 1");
+});

@@ -15,9 +15,11 @@ export type OnwardSettings = {
   stops: Partial<Record<string, string>>;
   askAttackers: boolean;
   once: readonly { step?: string | null; side?: string | null }[];
+  /** The server may run past a ticked step while there is nothing to do. */
+  skipIdle?: boolean;
 };
 
-export function onward(board: Board, { stops, askAttackers, once }: OnwardSettings): string {
+export function onward(board: Board, { stops, askAttackers, once, skipIdle }: OnwardSettings): string {
   const mine = board.active_player === board.you;
   const at = (step: string) => priority.STEPS.indexOf(step);
   const now = at(priority.stepPosition(board));
@@ -33,12 +35,15 @@ export function onward(board: Board, { stops, askAttackers, once }: OnwardSettin
         !(today && (c.tapped || c.summoning_sick)),
     );
 
-  const stopsAt = (step: string, ours: boolean, today: boolean) => {
+  /** `ticks` false: only what the run stops at whatever is skipped. */
+  const stopsAt = (step: string, ours: boolean, today: boolean, ticks = true) => {
     if (step === "untap" || step === "cleanup") return false;
     // the first turn of a game has no draw
     if (step === "draw" && today && board.turns_taken === 1) return false;
     const side = ours ? "mine" : "theirs";
-    const ticked = stops[step] === side || stops[step] === "both" || once.some((s) => s.step === step && (s.side === side || s.side === "both"));
+    const ticked =
+      (ticks && (stops[step] === side || stops[step] === "both")) ||
+      once.some((s) => s.step === step && (s.side === side || s.side === "both"));
     if (step === "declare_blockers" || step === "first_strike_damage" || step === "combat_damage") {
       const declared = today && now >= at("declare_attackers");
       // before we declare, the run stops at the attack or declares none
@@ -54,7 +59,7 @@ export function onward(board: Board, { stops, askAttackers, once }: OnwardSettin
 
   const words = (step: string) => WORDS[step] ?? stepName(step).toLowerCase();
   const next = priority.STEPS.slice(now + 1).find((step) => stopsAt(step, mine, true));
-  if (next) return `To ${words(next)}`;
+  if (next) return skipIdle && !stopsAt(next, mine, true, false) ? "Next stop" : `To ${words(next)}`;
   if (mine) return "End turn";
   const ours = priority.STEPS.find((step) => stopsAt(step, true, false));
   return ours ? `To my ${words(ours)}` : "Next turn";

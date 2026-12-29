@@ -252,7 +252,7 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     attach: (to) => void (page = to),
     nextStop: (board) => {
       const now = current();
-      return onward(board, { stops: now.stops, askAttackers: now.at_own_attack, once: view?.one_time_stops ?? [] });
+      return onward(board, { stops: now.stops, askAttackers: now.at_own_attack, once: view?.one_time_stops ?? [], skipIdle: now.skip_idle_stops });
     },
   };
 
