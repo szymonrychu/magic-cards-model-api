@@ -6916,8 +6916,42 @@
         "description": "CR 601.2d's divided-effect shape (`affordances._profile_view`'s\n`division`) - Electrolyze's damage, distributed counters.",
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "amount_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "x",
+                  "count",
+                  "source_power"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount From"
+          },
+          "doubled_if_x_at_least": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doubled If X At Least"
           },
           "what": {
             "title": "What",
@@ -6925,7 +6959,6 @@
           }
         },
         "required": [
-          "amount",
           "what"
         ],
         "title": "DivisionView",

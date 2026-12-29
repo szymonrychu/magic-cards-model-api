@@ -2089,8 +2089,15 @@ class DivisionView(BaseModel):
     """CR 601.2d's divided-effect shape (`affordances._profile_view`'s
     `division`) - Electrolyze's damage, distributed counters."""
 
-    amount: int
+    amount: int | None = None
+    """`None` when the total is not printed as a number; `amount_from` says
+    where it comes from."""
     what: str
+    amount_from: Literal["x", "count", "source_power"] | None = None
+    """`x`: the announced X. `count`: a count the card's text defines, fixed
+    by the engine. `source_power`: the source's power. `None` with a number."""
+    doubled_if_x_at_least: int | None = None
+    """With `amount_from: "x"`: X of at least this divides twice X."""
 
 
 class TargetingProfileView(BaseModel):

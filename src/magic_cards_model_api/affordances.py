@@ -106,6 +106,7 @@ from magic_cards_model.machines.cost import (
     cost_announces_x,
     spend_restriction,
 )
+from magic_cards_model.machines.effects.amounts import locked_amount_as_cast
 from magic_cards_model.machines.modes import modal_profile
 from magic_cards_model.machines.targeting import (
     TargetingProfile,
@@ -129,7 +130,9 @@ CANDIDATE_ZONES = (Zone.BATTLEFIELD, Zone.GRAVEYARD, Zone.EXILE)
 
 
 def _profile_view(
-    profile: TargetingProfile, mode_of: list[tuple[int | None, str | None]] | None = None
+    profile: TargetingProfile,
+    mode_of: list[tuple[int | None, str | None]] | None = None,
+    text: str = "",
 ) -> dict[str, Any]:
     """A targeting profile as the UI needs it.
 
@@ -160,12 +163,30 @@ def _profile_view(
             }
             for requirement, (mode, mode_text) in zip(profile.requirements, mode_of, strict=True)
         ],
-        "division": (
-            {"amount": profile.division.amount, "what": profile.division.what}
-            if profile.division is not None
-            else None
-        ),
+        "division": _division_view(profile, text),
     }
+
+
+def _division_view(profile: TargetingProfile, text: str) -> dict[str, Any] | None:
+    division = profile.division
+    if division is None:
+        return None
+    view: dict[str, Any] = {"amount": division.amount, "what": division.what}
+    if division.amount is None:
+        if division.amount_is_source_power:
+            view["amount_from"] = "source_power"
+        elif "where x is" in text.lower():
+            view["amount_from"] = "count"
+        else:
+            view["amount_from"] = "x"
+        if division.doubled_if_x_at_least is not None:
+            view["doubled_if_x_at_least"] = division.doubled_if_x_at_least
+    return view
+
+
+def _card_text(card: Any) -> str:
+    faces = [face.oracle_text for face in getattr(card, "card_faces", None) or []]
+    return "\n".join(part for part in (card.oracle_text, *faces) if part)
 
 
 def _no_targets() -> dict[str, Any]:
@@ -337,7 +358,7 @@ def ability_hints(
     # An ability's targeting is read off its effect text, which is what
     # `engine_api.check_target` already asks `profile_for_text` for - the same
     # parse the engine itself runs at CR 602.2b announcement.
-    hints["targeting"] = _profile_view(profile_for_text(effect))
+    hints["targeting"] = _profile_view(profile_for_text(effect), text=effect)
     # CR 106.6: "Some spells or abilities that produce mana restrict how that
     # mana can be spent". Read off this ability's own effect text by the
     # engine's `spend_restriction`, which is the same call `machines/cost.py`
@@ -381,7 +402,7 @@ def cast_hints(state: CardState) -> dict[str, Any]:
     hints: dict[str, Any] = {
         "mana_cost": mana_cost,
         "needs_x": _cast_needs_x(card, mana_cost),
-        "targeting": _profile_view(targeting_profile(card)),
+        "targeting": _profile_view(targeting_profile(card), text=_card_text(card)),
     }
     spell_faces = _spell_faces(card)
     if spell_faces is not None:
@@ -631,7 +652,15 @@ def candidates(
     except (IndexError, ValueError) as exc:
         return {"error": str(exc), **_no_targets(), "candidates": []}
 
-    view = _profile_view(profile, mode_of)
+    if ability_index is None:
+        text = _card_text(state.card)
+    else:
+        ability = game.activated_abilities(state)[ability_index]
+        text = getattr(ability, "effect", None) or getattr(ability, "text", "") or ""
+    view = _profile_view(profile, mode_of, text)
+    division = view["division"]
+    if ability_index is None and division and division.get("amount_from") == "count":
+        division["amount"] = locked_amount_as_cast(game, text, caster)
     if not profile.understood or not profile.requirements:
         return {**view, "candidates": []}
 

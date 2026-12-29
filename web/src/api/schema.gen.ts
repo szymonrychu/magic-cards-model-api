@@ -460,7 +460,9 @@ export type DelveCostView = {
 };
 
 export type DivisionView = {
-  "amount": number;
+  "amount"?: number | null;
+  "amount_from"?: "x" | "count" | "source_power" | null;
+  "doubled_if_x_at_least"?: number | null;
   "what": string;
 };
 
