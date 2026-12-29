@@ -3,6 +3,7 @@
   "allowed": null,
   "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -632,11 +633,18 @@
   "resolved": null,
   "stack": [
     {
+      "activation": "triggered",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000007",
       "kind": "ability",
       "name": "Devourer of Destiny",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Devourer of Destiny",
+        "zone": "hand"
+      },
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "text": "At the beginning of your first upkeep, look at the top four cards of your library. You may put one of those cards back on top of your library. Exile the rest.",
       "zone": "stack"
