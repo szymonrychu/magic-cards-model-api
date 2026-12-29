@@ -170,10 +170,8 @@ def test_an_ai_seats_stops_are_its_own(
     client: TestClient, game: str, admin_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     owners = {"passing": {"stops": {"draw": "both"}}}
-    monkeypatch.setattr(type(store), "owner_user_id", lambda self, game_id: "owner")
-    monkeypatch.setattr(
-        type(store), "get_user_preferences", lambda self, user: {"preferences": owners}
-    )
+    monkeypatch.setattr(store, "owner_user_id", lambda game_id: "owner")
+    monkeypatch.setattr(store, "get_user_preferences", lambda user: {"preferences": owners})
     store.register_ai_players(game, ["bob"])
     path = f"/api/games/{game}/stops"
     bob = {"uid": uid(game, "bob")}
