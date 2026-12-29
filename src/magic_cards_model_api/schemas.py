@@ -2918,6 +2918,17 @@ class PlayableResponse(BaseModel):
     """Card id to the kinds of legal-actions row it has and can be paid for."""
 
 
+class GameEventView(BaseModel):
+    """One line of `GET .../events` (`events_api`). The other keys depend on `type`
+    (`events._diff`)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    number: int
+    ledger: int | None
+    type: str
+
+
 class NewGameResponse(GameStateView):
     """`POST /api/games`'s own response - the full, unredacted state view
     (the creator gets every seat's uid and the admin key in one call, so a

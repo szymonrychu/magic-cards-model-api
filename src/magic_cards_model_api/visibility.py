@@ -824,6 +824,22 @@ _HIDDEN_ZONES = {"hand", "library", "sideboard"}
 _NOTICE_TEXT_FIELDS = ("text", "clause", "condition", "card_name")
 
 
+def redact_event(event: Any, viewer: Viewer) -> Any:
+    """One stored event (`events.py`), as `viewer` may see it. Each card reference says
+    who saw the card when it happened, so the board of now is never asked. A card the
+    viewer did not see keeps its id only where the id was on the table."""
+    if isinstance(event, list):
+        return [redact_event(item, viewer) for item in event]
+    if not isinstance(event, dict):
+        return event
+    if "ref" not in event:
+        return {key: redact_event(value, viewer) for key, value in event.items()}
+    seen = event["see"] is None or viewer is ADMIN or viewer in event["see"]
+    if seen:
+        return {"id": event["ref"], "name": event["name"]}
+    return {"id": event["ref"]} if event["pid"] else {}
+
+
 def redact_notices(notices: list[dict[str, Any]], viewer: Viewer) -> list[dict[str, Any]]:
     """`commands.run_command`'s new-notice records, as `viewer` may read
     them - one entry at a time, since a single command can raise notices

@@ -269,6 +269,7 @@ _SURFACES = {
     "player marks": schemas.PlayerMarksView,
     "game marks": schemas.GameMarksView,
     "playable now": schemas.PlayableResponse,
+    "game event": schemas.GameEventView,
 }
 
 
@@ -451,6 +452,9 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
+    ),
+    ("GameEventView", "ledger"): _Reason(
+        "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
     ),
     ("PlayableResponse", "playable"): _Reason(
         "known-gap", "playable now, read by the new web UI (F4)"

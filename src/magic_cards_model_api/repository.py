@@ -75,6 +75,7 @@ from magic_cards_model.models import Game
 
 from .agent_settings import AgentSettings
 from .commands import Command
+from .events import Recorder
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
@@ -348,6 +349,9 @@ class GameRepository(Protocol):
     these signatures, not by inheriting from it. `InMemoryRepository` is
     today's implementation; a postgres-backed one (T9) is another.
     """
+
+    #: Set on the app's store only (`events.Recorder`).
+    derives_events: bool
 
     def create(self, game: Game, *, owner_user_id: str | None = None) -> str:
         """Store `game` under a fresh id and return it.
@@ -1157,7 +1161,7 @@ class GameRepository(Protocol):
         ...
 
 
-class InMemoryRepository:
+class InMemoryRepository(Recorder):
     """The in-memory `GameRepository`: game id -> engine `Game`. Nothing
     persists, and a restart wipes it.
 
@@ -1279,6 +1283,7 @@ class InMemoryRepository:
         self._game_matches: dict[str, tuple[str, int]] = {}
         self._seat_decks: dict[str, dict[str, SeatDeck]] = {}
         self._events: dict[str, list[GameEvent]] = {}
+        Recorder.__init__(self)
         self._user_decks: dict[str, UserDeck] = {}
         self._game_results: dict[str, GameResult] = {}
         self._seat_runs: dict[tuple[str, str], SeatRun] = {}
@@ -1514,7 +1519,13 @@ class InMemoryRepository:
         if game is None or lock is None:
             raise KeyError(f"no game {game_id}")
         with lock:
-            yield game
+            try:
+                with self._tracked(game_id, game) as edited:
+                    yield game
+            finally:
+                if edited:
+                    with self._lock:
+                        self._append_events_locked(game_id, edited, None)
 
     @changes_game
     def store_paused_command(
@@ -1526,6 +1537,7 @@ class InMemoryRepository:
         *,
         events: Sequence[Mapping[str, Any]] = (),
     ) -> None:
+        events = self._asked(pending, events)
         with self._lock:
             if game_id in self._games:
                 self._append_events_locked(game_id, events, None)
@@ -1712,6 +1724,7 @@ class InMemoryRepository:
         record: dict[str, Any] | None = None,
         events: Sequence[Mapping[str, Any]] = (),
     ) -> int:
+        events = self._committed(game_id, game, events)
         with self._lock:
             if game_id not in self._games:
                 raise KeyError(f"no game {game_id}")

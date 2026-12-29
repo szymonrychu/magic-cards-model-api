@@ -47,6 +47,7 @@ from . import (
     decisions,
     decks_api,
     engine_api,
+    events_api,
     forced_decisions,
     game_access,
     handoff,
@@ -207,6 +208,7 @@ app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
 app.include_router(playable.router)
+app.include_router(events_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.

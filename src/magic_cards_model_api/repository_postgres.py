@@ -117,6 +117,7 @@ from .db import (
     user_decks,
     user_preferences,
 )
+from .events import Recorder
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
@@ -424,7 +425,7 @@ def _pending_from_json(data: dict[str, Any]) -> PendingDecision:
     return _decode_dataclass(PendingDecision, data)
 
 
-class PostgresRepository:
+class PostgresRepository(Recorder):
     """The `GameRepository` protocol, backed by the `games`/`records` tables
     `db.py` defines. Structural, like `InMemoryRepository` - satisfies
     `GameRepository` by having the same methods, not by inheriting from it.
@@ -449,6 +450,7 @@ class PostgresRepository:
         # own view. See the module docstring's "identity-preserving read
         # cache" section.
         self._cache: dict[str, tuple[Game, int]] = {}
+        Recorder.__init__(self)
         # game_id -> (version, the decoder's own message) for a row this
         # build refuses to parse - the cache's negative half, guarded by the
         # same `_cache_lock` and keyed on `version` for the same reason, so
@@ -779,6 +781,7 @@ class PostgresRepository:
         events: Sequence[Mapping[str, Any]] = (),
     ) -> int:
         expected_version = self._cached_version(game_id)
+        events = self._committed(game_id, game, events)
         new_version = expected_version + 1
         new_state = game.model_dump(mode="json")
         now = datetime.now(UTC)
@@ -1121,7 +1124,14 @@ class PostgresRepository:
         lock = self._lock_for(game_id)
         with lock:
             game, _version = self._read_current(game_id)
-            yield game
+            try:
+                with self._tracked(game_id, game) as edited:
+                    yield game
+            finally:
+                if edited:
+                    with self._engine.begin() as conn:
+                        _lock_ledger(conn, game_id)
+                        _insert_events(conn, game_id, edited, None)
 
     # -- seat credentials -----------------------------------------------
 
@@ -1325,6 +1335,7 @@ class PostgresRepository:
     ) -> None:
         if not _looks_like_id(game_id):
             return
+        events = self._asked(pending, events)
         with self._engine.begin() as conn:
             result = conn.execute(
                 update(games)
