@@ -370,7 +370,10 @@ def build_sim_server(
             " plays (a refusal names them; default the first pool). on_the_play: 'me',"
             " 'opponent' or null (random). seed makes the shuffle repeatable; a seed the server"
             " picks is told only after the match ended. counts_for_scores (default false) marks"
-            " the match as one that counts for scores: the opponent then files a look back.\n"
+            " the match as one that counts for scores: the opponent then files a look back."
+            " plays_branch (a dream/<name> branch of the deck guides) gives the opponent the play"
+            " scripts of opponent_deck as that unmerged branch holds them; not with"
+            " counts_for_scores.\n"
             "You do not play in this conversation: brief one subagent with match_id, player_uid"
             " and your analysis; it plays that seat over the mtg-sim-play tools (play_guide()"
             " says how). Then call sim_match_claude_wait(match_id) once.\n"
@@ -387,10 +390,17 @@ def build_sim_server(
         on_the_play: str | None = None,
         seed: int | None = None,
         counts_for_scores: bool = False,
+        plays_branch: str | None = None,
     ) -> dict[str, Any]:
         return await _tool(
             lambda: claude.start(
-                deck, opponent_deck, opponent, on_the_play, seed, counts_for_scores
+                deck,
+                opponent_deck,
+                opponent,
+                on_the_play,
+                seed,
+                counts_for_scores,
+                plays_branch,
             )
         )
 

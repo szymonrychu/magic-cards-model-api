@@ -195,7 +195,9 @@ def test_ledger_rows_carry_only_the_unrecorded_default_keys_plus_seq(client: Tes
     info = _played_out(client)
     game_id = info["game_id"]
     try:
-        expected_keys = set(audit._UNRECORDED_DEFAULTS) | {"seq"}
+        # `card_names` (names by id, so the game document can name a card that has
+        # since left the game) is stored on every row written with a live game.
+        expected_keys = set(audit._UNRECORDED_DEFAULTS) | {"seq", "card_names"}
         entries = audit.entries(game_id)
         assert entries
         for entry in entries:
@@ -224,8 +226,10 @@ def test_log_and_state_routes_carry_no_new_state_key(client: TestClient) -> None
         admin_log_body = client.get(
             f"/api/games/{game_id}/log", params={"uid": info["admin_key"]}
         ).json()
+        # The admin key reads the stored row whole, `card_names` included; a seat
+        # never does (above), since it names cards of any zone.
         for entry in admin_log_body["log"]:
-            assert set(entry.keys()) == expected_keys, entry.keys()
+            assert set(entry.keys()) == expected_keys | {"card_names"}, entry.keys()
 
         state_body = client.get(f"/api/games/{game_id}", params={"uid": seat_uid}).json()
         for key in state_body:

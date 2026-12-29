@@ -433,7 +433,6 @@ def record(
     from .repository import GameUnloadable  # lazy, with `store` below
     from .serialize import snapshot, step_position_of  # lazy: keep module import light
     from .store import store  # lazy: audit imports nothing of the app at load
-    from .visibility import SIM_OWNER  # lazy: visibility imports this module
 
     detail = _with_offered(_with_stale(detail, named_a_current_board()), offered_action())
     # A game whose snapshot this build cannot decode still gets its entry -
@@ -569,9 +568,9 @@ def record(
             legal_actions_before.player if legal_actions_before is not None else None
         ),
     }
-    if game is not None and store.owner_user_id(game_id) == SIM_OWNER:
-        # A simulator match's log is read after the game, when the loser's cards have left
-        # it (CR 800.4a). `visibility.redact_log_entry` keeps this from every seat.
+    if game is not None:
+        # The log is read after the game, when the loser's cards have left it (CR 800.4a).
+        # `visibility.redact_log_entry` keeps this from every seat.
         payload["card_names"] = {
             value: card.name
             for value in _CARD_ID.findall(str(detail))
