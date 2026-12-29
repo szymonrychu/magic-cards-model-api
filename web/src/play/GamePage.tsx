@@ -216,7 +216,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
 
   const shown = preview ?? (peek.zoom ? gestures.hover?.id : null);
   // nothing lies over the board while a target is aimed at
-  const hovered = !shown && !state.menu && gestures.hover && !aimOf(board, state) ? findCard(board, gestures.hover.id) : null;
+  const hovered = !shown && !state.menu && gestures.hover && !aimOf(board, state)?.follow ? findCard(board, gestures.hover.id) : null;
   const large = shown ? findCard(board, shown) : null;
   const dragged = gestures.drag && findCard(board, gestures.drag.id);
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;

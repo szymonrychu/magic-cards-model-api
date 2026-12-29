@@ -106,6 +106,11 @@ function Asked({ controller, state, board, question }: AskedProps) {
   const footer = (
     <>
       {why && <span className="question-why">{why}</span>}
+      {question.kind === "choose_targets" && !!(draft.targets as string[] | undefined)?.length && (
+        <button type="button" data-testid="reset-targets" onClick={() => controller.setDraft({ targets: [] })}>
+          Reset targets
+        </button>
+      )}
       {keeps ? (
         <button type="button" data-testid="decision-confirm" disabled={why !== null} onClick={() => controller.decide()}>
           {confirmWords(board, question, view, draft)}

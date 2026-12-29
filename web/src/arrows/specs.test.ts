@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Board } from "../api/types";
 import { emptyState } from "../game/store";
-import { arrowSpecs } from "./specs";
+import { aimOf, arrowSpecs } from "./specs";
 
 const spell = (id: string, controller: string, refs: [string, string][], states: object[]) => ({
   id,
@@ -65,4 +65,34 @@ describe("arrows", () => {
     );
     expect(specs.map((s) => s.kind)).toEqual(["block", "block", "attack"]);
   });
+});
+
+const asked = (target_minimum: number, target_maximum: number | null) => (chosen: string[]) =>
+  aimOf(
+    board({
+      pending_decision: { kind: "choose_targets", player: "You", source_card_id: "src", target_minimum, target_maximum, targets: [{ id: "a" }, { id: "b" }, { id: "c" }] },
+    }),
+    { ...emptyState(), decisionDraft: { targets: chosen } },
+  );
+
+const cast = (count: number | null, minimum: number) => (chosen: string[]) =>
+  aimOf(board({}), {
+    ...emptyState(),
+    action: {
+      cardId: "src",
+      focusSlot: null,
+      slots: [{ index: 0, requirementIndex: 0, count, minimum, targets: chosen }],
+      affordance: { candidates: ["a", "b", "c"].map((id) => ({ id, requirements: [0] })) },
+    },
+  } as unknown as ReturnType<typeof emptyState>);
+
+it.each([
+  ["a question of one", asked(1, 1), ["a"]],
+  ["a question of up to two", asked(0, 2), ["a"]],
+  ["a cast of two", cast(2, 2), ["a", "b"]],
+  ["a cast of any number", cast(null, 1), ["a"]],
+])("the arrow of %s follows only until enough is chosen", (_, aim, enough) => {
+  expect(aim([])!.follow).toBe(true);
+  expect(aim(enough.slice(0, -1))!.follow).toBe(true);
+  expect(aim(enough)!.follow).toBe(false);
 });

@@ -54,8 +54,13 @@ export interface Aim {
   from: End;
   /** Ids that may be chosen next. */
   legal: string[];
+  /** A target is still needed: the free arrow follows the pointer. */
+  follow: boolean;
   chosen: string[];
 }
+
+/** None chosen yet, or fewer than it takes. */
+const needs = (chosen: number, minimum: number) => chosen === 0 || chosen < minimum;
 
 /** The target being chosen, if one is. */
 export function aimOf(board: Board, state: State): Aim | null {
@@ -63,17 +68,18 @@ export function aimOf(board: Board, state: State): Aim | null {
   if (action) {
     if (!action.affordance) return null;
     const slot = action.slots[actions.targetSlotIndex(action)];
-    if (!slot) return null;
-    const open = slot.count === null || slot.targets.length < slot.count;
     const chosen = action.slots.flatMap((s) => s.targets);
+    // every slot full: nothing to aim, the arrows to the chosen stay
+    if (!slot && !chosen.length) return null;
+    const open = !!slot && (slot.count === null || slot.targets.length < slot.count);
     const legal = open ? [...targeting.candidateIds(action.affordance, slot)].filter((id) => !slot.targets.includes(id)) : [];
-    return { from: endOf(board, action.cardId), legal, chosen };
+    return { from: endOf(board, action.cardId), legal, follow: open && needs(slot.targets.length, slot.minimum), chosen };
   }
   const pending = board.pending_decision;
   if (!pending || pending.kind !== "choose_targets" || !control.decisionIsMine(board, pending) || !pending.source_card_id) return null;
   const chosen = (state.decisionDraft.targets as string[] | undefined) ?? [];
   const legal = ((pending.targets ?? []) as Array<{ id: string }>).map((t) => t.id).filter((id) => !chosen.includes(id));
-  return { from: endOf(board, pending.source_card_id), legal, chosen };
+  return { from: endOf(board, pending.source_card_id), legal, follow: needs(chosen.length, pending.target_minimum ?? 0), chosen };
 }
 
 export function arrowSpecs(board: Board, state: State): Spec[] {
