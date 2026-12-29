@@ -64,6 +64,8 @@ from . import (
     seat_mcp,
     serialize,
     symbology,
+    undo,
+    undo_api,
     visibility,
 )
 from .action_rows import legal_action_rows
@@ -205,6 +207,7 @@ app.include_router(api_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
+app.include_router(undo_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.
@@ -1062,6 +1065,7 @@ def _run_command(
             engine_api.stamp_exile_turns(game, result.game)
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
+            undo.committed(game_id, game, command, result, (seq,))
         else:
             assert result.pending is not None
             store.store_paused_command(game_id, command, result.tape, result.pending)
@@ -1304,6 +1308,8 @@ def _resume(
             engine_api.stamp_exile_turns(game, result.game)
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
+            asked = audit.paused_rows(game_id, "activate", command.payload.get("player"))
+            undo.committed(game_id, game, command, result, (*asked, seq))
         else:
             assert result.pending is not None
             store.store_paused_command(game_id, command, result.tape, result.pending)

@@ -2779,6 +2779,28 @@ class ContentsEntryView(BaseModel):
     count: int
 
 
+class UndoRequest(BoardRead):
+    """Take back a mana ability: the newest of `card_id`, or the newest of all."""
+
+    player: str
+    card_id: UUID | None = None
+    reasoning: str | None = None
+
+
+class CancelCastRequest(BoardRead):
+    player: str
+    reasoning: str | None = None
+
+
+class UndoView(BaseModel):
+    """What the reading seat can take back now. `player` is whose it is, and
+    the one to name in the request (CR 723.5)."""
+
+    player: str
+    permanents: list[str]
+    cancel: bool
+
+
 class GameStateView(BaseModel):
     """The full board (`serialize.state_view`), as a viewer may see it after
     `visibility.redact_view` - see this section's own module-level note for
@@ -2841,6 +2863,7 @@ class GameStateView(BaseModel):
     losers: list[str]
     conceded: list[str]
     combat: CombatView
+    undo: dict[str, UndoView] | None = None
     you: str | None = None
     """Not set by `serialize.state_view` - `visibility.redact_view` stamps
     this onto the view for any non-`None` viewer, after every other field is

@@ -266,6 +266,7 @@ _SURFACES = {
     "stack ability view": schemas.StackAbilityView,
     "pending decision view": schemas.PendingDecisionView,
     "affordances": schemas.AffordancesResponse,
+    "take-back view": schemas.UndoView,
 }
 
 
@@ -622,6 +623,10 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "superseded",
         "the id-carrying form of `targets`, which is the display-string list the board and "
         "the review timeline already render",
+    ),
+    ("UndoView", "permanents"): _Reason(
+        "known-gap",
+        "what can be taken back now; the new web UI's task F4 reads it",
     ),
 }
 
