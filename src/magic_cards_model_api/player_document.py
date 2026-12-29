@@ -57,7 +57,7 @@ def path(game_id: str, player: str) -> str | None:
     return f"games/{game_id}/seat-{players.index(player) + 1}.md" if player in players else None
 
 
-def _kind(archived: ArchivedGame, player: str) -> str | None:
+def kind_of(archived: ArchivedGame, player: str) -> str | None:
     """What kind of game it was, `None` for one that no document is kept of."""
     if player not in archived.ai_players:
         return None
@@ -190,15 +190,16 @@ def _decisions(
     return out
 
 
-def build(game_id: str, player: str) -> str | None:
-    """`player`'s document, or `None` for games none is kept of.
+def build(game_id: str, player: str, kind: str | None = None) -> str | None:
+    """`player`'s document, or `None` for games none is kept of. `kind` is `kind_of` from when
+    the game ended: a simulator match no longer counts for scores once it is cleaned up.
 
     Raises `StillRunning` before the game is over, and `Refused` when a key is in the text.
     """
     from .app import _gate_entries, _post_game
 
     archived = store.archived(game_id)
-    if archived is None or not (kind := _kind(archived, player)):
+    if archived is None or not (kind := kind or kind_of(archived, player)):
         return None
     if not _post_game(archived, _gate_entries(archived)):
         raise StillRunning("the game of a game document is not over")

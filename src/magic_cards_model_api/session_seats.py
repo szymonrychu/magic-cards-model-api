@@ -169,6 +169,7 @@ class SessionSeats:
         after: Sequence[AfterGame] = (),
         note_pending: Callable[[str, str], bool] | None = None,
         read_pool: Callable[[str], Mapping[str, Any]] | None = None,
+        game_left: Callable[[str, str], None] | None = None,
     ) -> None:
         self.client = client
         self.pools = dict(pools)
@@ -196,6 +197,8 @@ class SessionSeats:
         self._after = tuple(after)
         self._jobs: dict[tuple[str, str], _Job] = {}
         self._note_pending = note_pending
+        #: Told of each AI seat whose Session is about to stop, its thinking already kept.
+        self._game_left = game_left
         #: Reads a pool's `SessionPool` object; without one every pool is unreadable.
         self.read_pool = read_pool
         #: Places taken by game starts that have no seat yet, per pool.
@@ -369,6 +372,12 @@ class SessionSeats:
             keep_thoughts(game_id, player, session["uid"], events, (self.client.token(pool),))
         except Exception as exc:  # noqa: BLE001 - the type only: a message may quote the text
             logger.warning("seat thoughts not kept (%s)", type(exc).__name__)
+        if self._game_left is None:
+            return
+        try:
+            self._game_left(game_id, player)
+        except Exception as exc:  # noqa: BLE001 - as above
+            logger.warning("game document not noted (%s)", type(exc).__name__)
 
     def _send(self, seat: _Seat) -> None:
         answer = self.client.send(
@@ -725,6 +734,12 @@ def note_pending(game_id: str, player: str) -> bool:
     )
 
 
+def _document_due(game_id: str, player: str) -> None:
+    from . import player_upload
+
+    player_upload.expect(game_id, player, moved_at_of(game_id))
+
+
 def ran_as_session(game_id: str) -> bool:
     """An AI seat of the game was started as a Session and played: its pool start is in the
     ledger, and so is a move of its own."""
@@ -774,7 +789,7 @@ _manager_lock = threading.Lock()
 
 
 def from_env(env: Mapping[str, str]) -> SessionSeats:
-    from . import seat_brief, session_review
+    from . import player_upload, seat_brief, session_review
 
     url = (env.get("SESSION_OPERATOR_URL") or "").strip()
     if not url:
@@ -799,6 +814,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         after=after,
         note_pending=note_pending,
         read_pool=pool_reader(namespace),
+        game_left=_document_due if player_upload.Settings.from_env(env) else None,
     )
 
 

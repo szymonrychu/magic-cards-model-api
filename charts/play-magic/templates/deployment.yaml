@@ -79,6 +79,22 @@ spec:
             {{- end }}
             {{- end }}
             {{- tpl (toYaml $env) . | nindent 12 }}
+            {{- with .Values.playerDocuments }}
+            {{- if .enabled }}
+            - name: PLAYER_RAG_URL
+              value: {{ .ragUrl }}
+            - name: PLAYER_RAG_TENANT
+              value: {{ .tenant }}
+            - name: PLAYER_RAG_TOKEN_URL
+              value: {{ .tokenUrl }}
+            - name: PLAYER_RAG_CLIENT_ID
+              value: {{ .clientId }}
+            - name: PLAYER_RAG_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  {{- toYaml .clientSecret | nindent 18 }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.decksRefresh.enabled }}
             - name: DECKS_DIR
               value: /app/decks-live

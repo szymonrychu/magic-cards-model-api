@@ -938,6 +938,24 @@ class GameRepository(Protocol):
         """Every kept thought of `player` in the game, oldest first."""
         ...
 
+    def delete_seat_thoughts_before(self, cutoff: datetime) -> None:
+        """Delete what was stored before `cutoff`."""
+        ...
+
+    # -- game documents in any-rag (`player_upload`) -------------------------
+
+    def save_player_document(self, path: str, game_id: str, player: str, kind: str) -> None:
+        """Note a document as due. One already there is due again and keeps its `stored_at`."""
+        ...
+
+    def player_documents(self) -> list[dict[str, Any]]:
+        """Every row: `path`, `game_id`, `player`, `kind`, `stored_at`, `uploaded`."""
+        ...
+
+    def player_document_uploaded(self, path: str) -> None: ...
+
+    def delete_player_document(self, path: str) -> None: ...
+
     # -- per-user preferences (keyed on OIDC `sub`, not on any game) --------
 
     def get_user_preferences(self, sub: str) -> dict[str, Any] | None:
@@ -1041,8 +1059,9 @@ class InMemoryRepository:
         # game_id -> uid -> the play-script corpus registered under that uid.
         self._scripts: dict[str, dict[str, dict[str, Any]]] = {}
         self._admin_keys: dict[str, str] = {}  # game_id -> admin key
-        # (game_id, player, session uid) -> what that Session thought.
-        self._seat_thoughts: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+        # (game_id, player, session uid) -> when it was stored, what that Session thought.
+        self._seat_thoughts: dict[tuple[str, str, str], tuple[datetime, list[dict[str, Any]]]] = {}
+        self._player_documents: dict[str, dict[str, Any]] = {}  # path -> row
         # game_id -> the OIDC subject that created it, only when the creating
         # request carried a valid bearer token - absent (never `None`, just
         # missing) for every ownerless game, matching every other optional
@@ -1377,17 +1396,42 @@ class InMemoryRepository:
         self, game_id: str, player: str, session_uid: str, thoughts: list[dict[str, Any]]
     ) -> None:
         with self._lock:
-            self._seat_thoughts[(game_id, player, session_uid)] = copy.deepcopy(thoughts)
+            self._seat_thoughts[(game_id, player, session_uid)] = (
+                datetime.now(UTC),
+                copy.deepcopy(thoughts),
+            )
 
     def seat_thoughts(self, game_id: str, player: str) -> list[dict[str, Any]]:
         with self._lock:
             found = [
                 thought
-                for (game, seat, _), thoughts in self._seat_thoughts.items()
+                for (game, seat, _), (_, thoughts) in self._seat_thoughts.items()
                 if (game, seat) == (game_id, player)
                 for thought in thoughts
             ]
         return copy.deepcopy(sorted(found, key=lambda t: t["time"] or ""))
+
+    def delete_seat_thoughts_before(self, cutoff: datetime) -> None:
+        with self._lock:
+            self._seat_thoughts = {k: v for k, v in self._seat_thoughts.items() if v[0] >= cutoff}
+
+    def save_player_document(self, path: str, game_id: str, player: str, kind: str) -> None:
+        with self._lock:
+            row = {"path": path, "game_id": game_id, "player": player, "kind": kind}
+            row["stored_at"] = datetime.now(UTC)
+            self._player_documents.setdefault(path, row)["uploaded"] = False
+
+    def player_documents(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(row) for row in self._player_documents.values()]
+
+    def player_document_uploaded(self, path: str) -> None:
+        with self._lock:
+            self._player_documents[path]["uploaded"] = True
+
+    def delete_player_document(self, path: str) -> None:
+        with self._lock:
+            self._player_documents.pop(path, None)
 
     def get_user_preferences(self, sub: str) -> dict[str, Any] | None:
         with self._user_preferences_lock:

@@ -68,6 +68,19 @@ sessionSeats:
   review: {model: opus, effort: high, max: 2}
   scripts: {model: opus, effort: high, max: 1}
 
+# Upload of the AI players' game documents and deck notes to any-rag; needs `sessionSeats`.
+# The server deletes a game document again after 90 days.
+playerDocuments:
+  enabled: false
+  ragUrl: https://rag.szymonrichert.pl
+  tenant: play-magic-players
+  # OAuth client credentials
+  tokenUrl: https://auth.szymonrichert.pl/realms/master/protocol/openid-connect/token
+  clientId: play-magic-rag-writer
+  clientSecret:
+    name: play-magic-rag-writer
+    key: client_secret
+
 # tpl is applied, so values may use chart templates
 env:
   - name: AI_SEAT_MODE

@@ -1657,3 +1657,25 @@ def test_seat_thoughts_save_replace_and_read(repo: GameRepository) -> None:
 
     assert repo.seat_thoughts(game_id, "alice") == [earlier, later]
     assert repo.seat_thoughts(game_id, "bob") == []
+
+    repo.delete_seat_thoughts_before(datetime.now(UTC) - timedelta(days=1))
+    assert len(repo.seat_thoughts(game_id, "alice")) == 2
+    repo.delete_seat_thoughts_before(datetime.now(UTC) + timedelta(days=1))
+    assert repo.seat_thoughts(game_id, "alice") == []
+
+
+def test_player_documents_are_noted_marked_and_deleted(repo: GameRepository) -> None:
+    path = f"games/{repo.create(_real_game())}/seat-1.md"
+
+    def row() -> dict | None:
+        return next((r for r in repo.player_documents() if r["path"] == path), None)
+
+    repo.save_player_document(path, "g", "alice", "a kind")
+    first = row()
+    assert first is not None and (first["kind"], first["uploaded"]) == ("a kind", False)
+    repo.player_document_uploaded(path)
+    assert row() == {**first, "uploaded": True}
+    repo.save_player_document(path, "g", "alice", "a kind")
+    assert row() == first  # due again, as old as before
+    repo.delete_player_document(path)
+    assert row() is None

@@ -103,6 +103,7 @@ from .commands import Command
 from .db import (
     games,
     make_engine,
+    player_documents,
     record_states,
     records,
     seat_thoughts,
@@ -1280,6 +1281,38 @@ class PostgresRepository:
         with self._engine.connect() as conn:
             found = [thought for row in conn.execute(stmt) for thought in row.thoughts]
         return sorted(found, key=lambda t: t["time"] or "")
+
+    def delete_seat_thoughts_before(self, cutoff: datetime) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(delete(seat_thoughts).where(seat_thoughts.c.stored_at < cutoff))
+
+    # -- game documents in any-rag -------------------------------------------
+
+    def save_player_document(self, path: str, game_id: str, player: str, kind: str) -> None:
+        stmt = pg_insert(player_documents).values(
+            path=path,
+            game_id=game_id,
+            player=player,
+            kind=kind,
+            stored_at=datetime.now(UTC),
+            uploaded=False,
+        )
+        stmt = stmt.on_conflict_do_update(index_elements=["path"], set_={"uploaded": False})
+        with self._engine.begin() as conn:
+            conn.execute(stmt)
+
+    def player_documents(self) -> list[dict[str, Any]]:
+        with self._engine.connect() as conn:
+            return [dict(row) for row in conn.execute(select(player_documents)).mappings()]
+
+    def player_document_uploaded(self, path: str) -> None:
+        stmt = update(player_documents).where(player_documents.c.path == path)
+        with self._engine.begin() as conn:
+            conn.execute(stmt.values(uploaded=True))
+
+    def delete_player_document(self, path: str) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(delete(player_documents).where(player_documents.c.path == path))
 
     # -- per-user preferences (keyed on OIDC `sub`, not on any game) --------
 
