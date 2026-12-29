@@ -34,8 +34,7 @@
 .dock-rail {
   justify-content: flex-start;
 }
-.strip,
-.question {
+.strip {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -51,8 +50,6 @@
   pointer-events: auto;
 }
 .strip button,
-.question button,
-.question input,
 .strip input,
 .card-menu button,
 .sheet button,
@@ -64,8 +61,7 @@
   background: #333;
   color: #fff;
 }
-.strip input,
-.question input[type="number"] {
+.strip input {
   width: 5em;
   min-width: 0;
 }
@@ -77,7 +73,6 @@
 }
 @media (pointer: coarse) {
   .strip button,
-  .question button,
   .card-menu button,
   .sheet button,
   .sheet a {
@@ -150,13 +145,11 @@
 .strip.is-compact .strip-step > button.strip-label {
   min-height: 0;
 }
-.strip button[aria-pressed="true"],
-.question button[aria-pressed="true"] {
+.strip button[aria-pressed="true"] {
   border-color: #ffd34d;
   background: #5a4a10;
 }
-.strip button:disabled,
-.question button:disabled {
+.strip button:disabled {
   opacity: 0.45;
 }
 .stepper {
@@ -182,12 +175,6 @@
   background: #2f9c56;
   border-color: #8ef0ac;
   font-weight: 700;
-}
-.question p {
-  margin: 0;
-}
-.question > button.quiet {
-  align-self: flex-end;
 }
 .backdrop {
   position: fixed;
@@ -388,7 +375,6 @@
 /* a large screen reads from further away */
 @media (min-width: 2200px) and (min-height: 1100px) {
   .strip,
-  .question,
   .card-menu,
   .sheet,
   .toasts {

@@ -215,7 +215,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
               onFold={dock.rail ? undefined : (on) => setFoldedCast(on ? action.cardId : null)}
             />
           ) : (
-            <section className="question">
+            <section className="strip">
               <AskX key={state.ask!.cardId} controller={controller} ask={state.ask!} />
             </section>
           )}

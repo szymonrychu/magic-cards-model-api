@@ -1,9 +1,9 @@
 import type { Box } from "./place";
 
-/** The side column of a lying board while no stack is in it: what lies between
- * the buttons above it and below it. Null when there is none. */
-export function rail(view: { w: number; h: number }, lands: Box | undefined, buttons: Box[], stacked: boolean): Box | null {
-  if (!lands || stacked || view.w <= view.h) return null;
+/** The side column of a lying board: what lies between the buttons above it and
+ * below it. Null when there is none. */
+export function rail(view: { w: number; h: number }, lands: Box | undefined, buttons: Box[]): Box | null {
+  if (!lands || view.w <= view.h) return null;
   const x = lands.x + lands.w + 4;
   const w = view.w - x - 4;
   if (w < 150) return null;

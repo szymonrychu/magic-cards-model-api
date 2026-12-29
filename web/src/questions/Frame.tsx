@@ -48,15 +48,17 @@ function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string 
     const inset = (side: string) => parseFloat(pad.getPropertyValue(`padding-${side}`)) || 0;
     const safe = { x: inset("left"), y: inset("top"), w: view.w - inset("left") - inset("right"), h: view.h - inset("top") - inset("bottom") };
     const within = (b: Box): Box => ({ ...b, x: b.x - safe.x, y: b.y - safe.y });
-    const column = rail(view, boxes("[data-testid=my-lands]")[0], boxes(BUTTONS), boxes("[data-testid=stack-panel]").length > 0);
+    const column = rail(view, boxes("[data-testid=my-lands]")[0], boxes(BUTTONS));
+    const stacked = boxes("[data-testid=stack-panel]").length > 0;
     let next: NonNullable<typeof at> | null = null;
     // a window with no cards to show takes the empty side column when it fits
     if (column && (bar || narrow)) {
       element.style.width = `${column.w}px`;
       const fits = element.scrollHeight <= column.h;
       if (!fits) element.style.width = "";
-      else if (bar) next = { left: column.x, top: Math.round(column.y + (column.h - element.offsetHeight) / 2), width: column.w };
-      else next = { left: column.x, top: column.y, width: column.w, height: column.h };
+      // the stack list moves below it
+      else if (bar) next = { left: column.x, top: stacked ? column.y : Math.round(column.y + (column.h - element.offsetHeight) / 2), width: column.w };
+      else next = { left: column.x, top: column.y, width: column.w, height: stacked ? element.offsetHeight : column.h };
     } else element.style.width = "";
     if (!next && bar) {
       const cards = outside("[data-card-id]");
