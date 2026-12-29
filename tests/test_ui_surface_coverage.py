@@ -410,7 +410,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's.
-    # `MatchView.ai_answer` (awaited, arrived, fallback; between games) is F11's.
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
