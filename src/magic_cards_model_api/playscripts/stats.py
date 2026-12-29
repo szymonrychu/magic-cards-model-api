@@ -287,6 +287,8 @@ def _manual_chains(records: list[Mapping[str, Any]], seat: str) -> tuple[dict[st
         kinds.clear()
 
     records = without_taken_back(records)
+    # once, not per row: `script_driven` reads the whole ledger on every call
+    spans = _run_spans(records, seat)
     for record in records:
         payload = _payload(record)
         detail = payload.get("detail") or {}
@@ -299,7 +301,7 @@ def _manual_chains(records: list[Mapping[str, Any]], seat: str) -> tuple[dict[st
             flush()
             position = None
             continue
-        if script_driven(record, records):
+        if _carries_script_marker(record) or _in_spans(record, spans):
             flush()
             position = None
             continue
