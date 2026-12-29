@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { GameItem, openGame } from "../games/GameItem";
 import { lobby } from "../logic/lobby";
 import { endGame, forgetGame, games, seatPairs } from "./api";
+import { useRestored } from "./hooks";
 import { gameState, gameTitle, type GameRow } from "./model";
 import { Sure, Tag } from "./parts";
 
@@ -35,6 +36,7 @@ export function useGames() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [refresh]);
+  useRestored(() => void refresh());
   const recording = rows?.some((row) => gameState(row) === "recording");
   useEffect(() => {
     if (!recording) return;

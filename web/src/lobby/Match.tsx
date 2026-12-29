@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Places } from "../api/schema.gen";
 import { lobby } from "../logic/lobby";
 import { places as askPlaces, seatPairs, startGame, type ApiError } from "./api";
-import { useCheck, useDeckText, useOnline, type DeckText } from "./hooks";
+import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./hooks";
 import type { DeckEntry, Side } from "./model";
 import { Checks, Pips } from "./parts";
 
@@ -35,7 +35,13 @@ export function useMatch(
   const [withoutBuddy, setWithoutBuddy] = useState(false);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
+  const [visit, setVisit] = useState(0);
   const buddy = form.buddy && !withoutBuddy;
+  useRestored(() => {
+    setStarting(false);
+    setError("");
+    setVisit((n) => n + 1);
+  });
 
   useEffect(() => {
     seatPairs().then(
@@ -60,7 +66,7 @@ export function useMatch(
       stale = true;
       clearInterval(timer);
     };
-  }, [shown, online, buddy]);
+  }, [shown, online, buddy, visit]);
 
   const full = places?.buddy === buddy && places.answer.reason ? places.answer : null;
   const name = form.name.trim() || "you";

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRestored } from "../lobby/hooks";
 import type { GameRow } from "../lobby/model";
 import { liveGames, pastGames } from "./api";
 import type { Deck, Filters, PastGame } from "./model";
@@ -84,6 +85,8 @@ export type PastGames = ReturnType<typeof usePastGames>;
 export function useLiveGames() {
   const [rows, setRows] = useState<GameRow[] | null>(null);
   const [error, setError] = useState("");
+  const [visit, setVisit] = useState(0);
+  useRestored(() => setVisit((n) => n + 1));
   useEffect(() => {
     const refresh = () => {
       if (document.hidden) return;
@@ -98,6 +101,6 @@ export function useLiveGames() {
     refresh();
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
-  }, []);
+  }, [visit]);
   return { rows, error };
 }

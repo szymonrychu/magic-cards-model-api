@@ -49,6 +49,21 @@ export function useScreen() {
   return [screen, go] as const;
 }
 
+/** Runs `back` when the browser brings the page back from its back cache, as it was left. */
+export function useRestored(back: () => void) {
+  const run = useRef(back);
+  useEffect(() => {
+    run.current = back;
+  });
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) run.current();
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+}
+
 export function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
