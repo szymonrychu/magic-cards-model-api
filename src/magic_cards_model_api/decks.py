@@ -57,6 +57,16 @@ _HEADER = re.compile(r"^(deck|sideboard):?$", re.IGNORECASE)
 _SB_PREFIX = re.compile(r"^sb:\s*(.+)$", re.IGNORECASE)
 
 
+class DecklistError(ValueError):
+    """Every line of a list that can not be read, and the cards of the lines that can."""
+
+    def __init__(self, problems: list[str], names: list[str], count: int) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+        self.names = names
+        self.count = count
+
+
 def parse_decklist(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """Read an Arena/MTGO "txt" decklist into (mainboard, sideboard) pairs.
 
@@ -80,12 +90,13 @@ def parse_decklist(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, st
     - a set bracket and collector number after a name - "4 Lightning Bolt
       [2X2] 129" - stripped away, though Arena and MTGO never export one
 
-    Anything else raises `ValueError` with the offending line quoted.
+    Anything else raises `DecklistError`, a `ValueError` quoting every offending line.
     """
     mainboard: dict[str, int] = {}
     sideboard: dict[str, int] = {}
     board = mainboard
     seen_content = False
+    problems: list[str] = []
 
     for raw in text.splitlines():
         line = raw.strip()
@@ -99,15 +110,20 @@ def parse_decklist(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, st
             seen_content = True
             continue
         prefixed = _SB_PREFIX.match(line)
-        if prefixed is not None:
-            count, name = _count_and_name(prefixed.group(1).strip())
-            _add_entry(sideboard, name, line, count=count)
-            seen_content = True
-            continue
-        count, name = _count_and_name(line)
-        _add_entry(board, name, line, count=count)
+        try:
+            if prefixed is not None:
+                count, name = _count_and_name(prefixed.group(1).strip())
+                _add_entry(sideboard, name, line, count=count)
+            else:
+                count, name = _count_and_name(line)
+                _add_entry(board, name, line, count=count)
+        except ValueError as exc:
+            problems.append(str(exc))
         seen_content = True
 
+    if problems:
+        read = [*mainboard.items(), *sideboard.items()]
+        raise DecklistError(problems, [name for name, _ in read], sum(n for _, n in read))
     return (
         [(count, name) for name, count in mainboard.items()],
         [(count, name) for name, count in sideboard.items()],

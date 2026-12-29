@@ -1,10 +1,16 @@
 import { DebugGame } from "./debug/DebugGame";
 import { DebugLobby } from "./debug/DebugLobby";
+import PastPages from "./history/PastPages";
+import { Lobby } from "./lobby/Lobby";
 import { lobby } from "./logic/lobby";
-import { gameIdFromPath } from "./route";
+import { gameIdFromPath, pastPageFromPath } from "./route";
 
 export function App({ path, buildId }: { path: string; buildId: string }) {
   const gameId = gameIdFromPath(path);
+  const past = gameId ? null : pastPageFromPath(path);
+  if (past) return <PastPages page={past} />;
+  // `?debug` keeps the plain page that starts a game against the practice opponent
+  if (!gameId && !new URLSearchParams(location.search).has("debug")) return <Lobby buildId={buildId} />;
   return (
     <main>
       {gameId ? (

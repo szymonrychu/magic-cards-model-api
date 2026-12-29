@@ -12,6 +12,16 @@ const ROOTS = [
   "DecideForcedResponse",
   "LobbyGamesResponse",
   "NewUiGameResponse",
+  "BundledDeckFactsResponse",
+  "OwnDecksResponse",
+  "DeckValidation",
+  "Places",
+  "SeatPairsResponse",
+  "PastGamesResponse",
+  "PastGameSetup",
+  "StatisticsResponse",
+  "MatchView",
+  "MatchesResponse",
 ];
 const schemas = JSON.parse(readFileSync(new URL("../../openapi.json", import.meta.url))).components.schemas;
 const wanted = new Set();

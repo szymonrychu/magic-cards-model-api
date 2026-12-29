@@ -31,7 +31,7 @@ limits, CR 103's start-of-game sequence) is enforced by the engine through
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -180,6 +180,7 @@ def boot_decklist_game(
     uids_by_player: dict[str, str] | None = None,
     on_the_play: str | None = None,
     random_first: bool = False,
+    buddies: Sequence[str] = (),
 ) -> tuple[str, dict[str, str], Match]:
     """Boot one game from `(username, decklist_text, ai)` seats.
 
@@ -232,6 +233,7 @@ def boot_decklist_game(
         # The seat of whoever started the game; `game.players` is in turn order.
         login_player=next((name for name, _, ai in players if not ai), None),
         players=[name for name, _, _ in players],
+        buddies=list(buddies),
         source="ui",
         seed=str(match.seed),
         **({"first_player": match.first_players[-1]} if on_the_play or random_first else {}),
@@ -409,6 +411,7 @@ def _boot_and_start(
             agents=agents,
             on_the_play=on_the_play,
             random_first=on_the_play is None and RANDOM_FIRST_PLAYER,
+            buddies=[advisor.player for advisor in advisors.values()],
         )
         if claim is not None and not claim(game_id, agents):
             store.delete(game_id)
@@ -500,6 +503,12 @@ class LobbyGameSummary(BaseModel):
     too rather than stranding it. `{}` for a caller with neither claim, and
     for every game that has no buddy."""
     created_at: str | None = None
+    active_player: str | None = None
+    """Whose turn it is."""
+    decks: dict[str, str] = {}
+    """player name -> the name of the deck that seat plays. For the game's
+    owner and nobody else: the owner chose both, and a seat's holder must not
+    learn what the other side brought."""
     unloadable: str | None = None
     """Set only when this game's row exists but this build cannot decode the
     snapshot in it (`repository.GameUnloadable`) - the decoder's own message,
@@ -646,6 +655,7 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
         all_advisors = {advisor.player: uid for uid, advisor in store.advisor_uids(game_id).items()}
         advisors = {name: uid for name, uid in all_advisors.items() if uid in mine}
         owner = store.owner_user_id(game_id)
+        decks: dict[str, str] = {}
         if owner is not None and user is not None and user.sub == owner:
             # The owner, and only the owner, gets every seat of her own game -
             # this is what makes "start on one computer, finish on the other"
@@ -658,6 +668,11 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
             # did not already present.
             seats = all_seats
             advisors = all_advisors
+            decks = {
+                name: deck.deck_name
+                for name, deck in store.seat_decks(game_id).items()
+                if deck.deck_name
+            }
         elif owner is not None and not seats:
             continue
         is_over = bool(summary["is_over"]) if summary else False
@@ -674,6 +689,8 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
                 ),
                 "turn_number": summary["turn_number"] if summary else None,
                 "phase": summary["phase"] if summary else None,
+                "active_player": summary["active_player"] if summary else None,
+                "decks": decks,
                 "is_over": is_over,
                 "agents": {
                     name: settings.model_dump()

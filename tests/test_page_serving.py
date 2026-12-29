@@ -17,6 +17,12 @@ def test_a_missing_file_is_a_404_not_the_page(client: TestClient, prefix: str) -
         assert client.get(prefix + name).status_code == 404, name
 
 
+def test_the_history_pages_answer_the_page(client: TestClient) -> None:
+    page = client.get("/").text
+    for path in ("/history", "/history/statistics"):
+        assert client.get(path).text == page, path
+
+
 def test_web_must_be_built_to_be_served(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="not built"):
         page_serving.page_dir({"MCM_UI": "web"}, tmp_path)

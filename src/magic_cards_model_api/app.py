@@ -6199,6 +6199,12 @@ if _ui_dir.is_dir():
 
     ui_files = _UiFiles(directory=_ui_dir, html=True)
 
+    @app.get("/history", include_in_schema=False)
+    @app.get("/history/statistics", include_in_schema=False)
+    def history_page(request: Request) -> Response:
+        index = _ui_dir / "index.html"
+        return ui_files.file_response(index, index.stat(), request.scope)
+
     @app.get("/{game_id:game_id}/{rest:path}", include_in_schema=False)
     def bare_game_path(request: Request, game_id: str, rest: str = "") -> Response:
         safe_rest = _safe_ui_rest(rest)
