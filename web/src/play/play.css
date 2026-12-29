@@ -212,6 +212,10 @@
   border-color: #8ef0ac;
   font-weight: 700;
 }
+/* in the side column the other two take the row: the green button has its own */
+.dock-rail .strip .strip-foot .primary {
+  flex-basis: 100%;
+}
 @media (max-width: 359px) {
   .strip .strip-foot {
     column-gap: 6px;
@@ -230,9 +234,6 @@
     min-width: 0;
     padding-inline: 2px;
     line-height: 1.1;
-  }
-  .dock-rail .strip .strip-foot .primary {
-    flex-basis: 100%;
   }
 }
 .backdrop {
