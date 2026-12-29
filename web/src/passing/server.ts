@@ -5,6 +5,7 @@ import type { PassingSettings, PassingUpdate, PassingView, RunRequest } from "..
 import type { StackEntry } from "../api/types";
 import { config, http } from "../logic/api";
 import { priority, type Stops } from "../logic/priority";
+import { onward } from "../game/onward";
 import type { Answer, PassRules, PassUntil } from "../game/rules";
 import { READ_MS } from "../game/source";
 import { stopSet } from "./words";
@@ -42,7 +43,11 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   let writes = 0;
   /** Writes go one after another, so that the server ends with the newest. */
   let queue: Promise<unknown> = Promise.resolve();
-  let page: { held(): string | null; say(text: string): void } = { held: () => null, say: () => {} };
+  let page: Parameters<NonNullable<PassRules["attach"]>>[0] = {
+    held: () => null,
+    say: () => {},
+    shown: () => ({ seq: undefined, unchanged: async () => false }),
+  };
   let reading: Promise<void> | null = null;
   /** Runs asked for and not answered; `sent` is one the server already has. */
   let starting: { until: PassUntil; sent: Promise<Answer> | null }[] = [];
@@ -72,7 +77,8 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     } catch (error) {
       // what the page shows may never have arrived
       if (mine === writes) void read();
-      return { ok: false, reason: (error as Error).message };
+      const failed = error as Error & { body?: { stale?: boolean } };
+      return { ok: false, reason: failed.message, stale: !!failed.body?.stale };
     } finally {
       clearTimeout(timer);
     }
@@ -155,7 +161,17 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   }
 
   // every kind of run starts here
-  const start = (body: RunRequest): Promise<Answer> => {
+  const start = async (body: RunRequest): Promise<Answer> => {
+    const at = stops;
+    const shown = page.shown();
+    const answer = await ask({ ...body, expected_seq: shown.seq });
+    if (!answer.stale) return answer;
+    // asked once more only when nothing on the board changed
+    if (!(await shown.unchanged()) || at !== stops) return { ok: false, reason: "the board moved, nothing was passed" };
+    return ask({ ...body, expected_seq: page.shown().seq });
+  };
+
+  const ask = (body: RunRequest): Promise<Answer> => {
     const held = page.held();
     if (held || !uid) return held ? Promise.resolve({ ok: false, reason: held }) : write("POST", "/run", body);
     const mine = { until: body.until as PassUntil, sent: null as Promise<Answer> | null };
@@ -234,6 +250,10 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     serverAnswers: () => !!view?.server_answers,
     keepNext: (keep) => write("PUT", "", { keep_next: keep }),
     attach: (to) => void (page = to),
+    nextStop: (board) => {
+      const now = current();
+      return onward(board, { stops: now.stops, askAttackers: now.at_own_attack, once: view?.one_time_stops ?? [] });
+    },
   };
 
   const side = (step: string): Side => {

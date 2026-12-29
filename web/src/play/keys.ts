@@ -70,7 +70,7 @@ export function isTextField(target: EventTarget | null): boolean {
 }
 
 export const HELP: [string, string][] = [
-  ["1, Space, Enter, F2", "the main button"],
+  ["1, Space, Enter, F2", "the main button: on to the next stop"],
   ["2, F4", "pass until something happens this turn"],
   ["3 / 4", "yes / no"],
   ["5, F3", "cancel all yields and runs"],

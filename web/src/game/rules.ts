@@ -1,8 +1,13 @@
+import type { Board } from "../api/types";
 import { priority, type StopFlag, type Stops } from "../logic/priority";
 
 export type PassUntil = "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step";
 
-export type Answer = { ok: boolean; reason?: string };
+/** `stale`: refused because the game had moved past the board it was asked on. */
+export type Answer = { ok: boolean; reason?: string; stale?: boolean };
+
+/** The board on the screen: its ledger position, and whether a new read shows the same. */
+export type Shown = { seq: number | undefined; unchanged(): Promise<boolean> };
 
 /** Passing, stops and yields. The server runs them (`passing/server.ts`); the
  * browser never passes on its own. */
@@ -28,8 +33,10 @@ export type PassRules = {
   serverAnswers?(): boolean;
   /** Keep priority, or not, for the next cast or activation only. */
   keepNext?(keep: boolean): Promise<Answer>;
-  /** What no run may start over, and where a refusal is said. */
-  attach?(page: { held(): string | null; say(text: string): void }): void;
+  /** What no run may start over, the board it is asked on, and where a refusal is said. */
+  attach?(page: { held(): string | null; say(text: string): void; shown(): Shown }): void;
+  /** The label of a run "until something happens" from this board. */
+  nextStop?(board: Board): string;
 };
 
 const NOT_RUNNING: Answer = { ok: false, reason: "passing needs the server" };

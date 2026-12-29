@@ -549,3 +549,17 @@ def test_until_end_of_turn_stops_in_the_opponents_end_step(client: TestClient, g
     passing(client, game, "POST", "/run", until="end_of_turn")
     assert passing(client, game)["stopped_because"] == "the turn has ended"
     assert state(client, game)["active_player"] == "alice"
+
+
+def test_a_run_asked_on_an_old_board_is_refused(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    seen = passing(client, game, "PUT", **QUIET)["seq"]
+    card = bolt(client, game, "bob")
+    act(client, game, "actions/cast", "bob", card_id=card, targets=["alice"])
+    old = client.post(
+        f"/api/games/{game}/passing/run",
+        params={"uid": uid(game)},
+        json={"until": "something", "expected_seq": seen},
+    )
+    assert old.status_code == 409, old.text
+    assert passing(client, game)["run"] is None and server_passes(game) == 0

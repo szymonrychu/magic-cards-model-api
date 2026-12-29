@@ -1071,6 +1071,7 @@ export type ResultDeck = {
 };
 
 export type RunRequest = {
+  "expected_seq"?: number | null;
   "side"?: "mine" | "theirs" | "both";
   "step"?: "upkeep" | "draw" | "precombat_main" | "beginning_of_combat" | "declare_attackers" | "declare_blockers" | "first_strike_damage" | "combat_damage" | "end_of_combat" | "postcombat_main" | "end_step" | null;
   "this_turn"?: boolean;

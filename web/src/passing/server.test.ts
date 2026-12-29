@@ -166,7 +166,22 @@ test("a tap on a step's icon says what is now set", async () => {
   const passing = createServerPassing("g", "u", createSettings("g", storageOf()));
   await passing.read!();
   const said: string[] = [];
-  passing.attach!({ held: () => null, say: (text) => said.push(text) });
+  passing.attach!({ held: () => null, say: (text) => said.push(text), shown: () => ({ seq: 1, unchanged: async () => true }) });
   await passing.cycle("upkeep");
   expect(said).toEqual(["Stop at upkeep: your turn"]);
+});
+
+test("the main button runs to the next stop on the board shown, a resolve stays one pass", async () => {
+  const { controller, sent } = await casting(false);
+  void controller.pressMain();
+  // the second tap of a double tap
+  void controller.pressMain();
+  await soon();
+  expect(sent).toEqual([expect.stringMatching(/^POST passing\/run \{"until":"something","expected_seq":1\}$/)]);
+  sent.length = 0;
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  controller.getState().board!.stack.push({ id: "s", name: "Shock", controller: "them" } as never);
+  void controller.pressMain();
+  await soon();
+  expect(sent).toEqual([expect.stringMatching(/^POST actions\/pass-priority/)]);
 });

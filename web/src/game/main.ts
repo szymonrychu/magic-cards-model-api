@@ -9,7 +9,7 @@ import { confirmWords, orderAnswer } from "../questions/words";
 import { paid, ready } from "./costs";
 import type { State } from "./store";
 
-export type MainRun = "stop" | "keep" | "opening" | "attack" | "block" | "decide" | "fire" | "advance" | "pass";
+export type MainRun = "stop" | "keep" | "opening" | "attack" | "block" | "decide" | "fire" | "advance" | "onward" | "pass";
 
 export interface MainAction {
   label: string;
@@ -46,7 +46,7 @@ const VERBS: Record<Action["kind"], string> = {
 
 export const actionVerb = (action: Action) => (action.kind === "special" ? (action.keyword ?? VERBS.special) : VERBS[action.kind]);
 
-function choose(board: Board, state: State, question: Question | null, view: ViewModel | null): [string, MainRun | null, boolean?, Record<string, unknown>?] {
+function choose(board: Board, state: State, question: Question | null, view: ViewModel | null, onward?: string): [string, MainRun | null, boolean?, Record<string, unknown>?] {
   const you = board.you ?? "";
   if (board.winner || board.drawn) return ["Game over", null];
   const pregame = board.pregame;
@@ -89,6 +89,8 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   // the stack is sent top first
   const top = board.stack[0];
   if (top) return [`Resolve ${top.name}`, "pass"];
+  // where the server passes, the button runs on to the next stop
+  if (onward) return [onward, "onward"];
   const mine = control.decidesFor(board).has(board.active_player ?? "");
   return [(mine && NEXT[priority.stepPosition(board)]) || "Pass", "pass"];
 }
@@ -98,9 +100,10 @@ export function mainAction(
   state: State,
   running: boolean,
   view: ViewModel | null,
+  onward?: string,
 ): MainAction {
   const question = board.pending_decision ?? null;
-  const [label, run, disabled, answer] = running ? (["Stop", "stop"] as const) : choose(board, state, question, view);
+  const [label, run, disabled, answer] = running ? (["Stop", "stop"] as const) : choose(board, state, question, view, onward);
   const top = board.stack[0];
   return {
     label,

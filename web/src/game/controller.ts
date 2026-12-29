@@ -90,10 +90,25 @@ export function createController(options: ControllerOptions) {
     if (state().busy > 0) return "Wait: the last action is on its way.";
     return covered() ? "Close the window first." : null;
   }
-  rules.attach?.({ held, say: (text) => notify(text) });
+  rules.attach?.({
+    held,
+    say: (text) => notify(text),
+    shown: () => {
+      const seen = JSON.stringify(state().board);
+      return {
+        seq: shownSeq,
+        unchanged: async () => {
+          await refresh();
+          return JSON.stringify(state().board) === seen;
+        },
+      };
+    },
+  });
   /** A second tap on Stop, or one just as a run ends, must not pass. */
   let stopShown = false;
   let calmUntil = 0;
+  /** The second tap of a double tap on the main button must not stop the run the first began. */
+  let stopFrom = 0;
   store.subscribe(() => {
     const running = rules.running() !== null;
     if (stopShown && !running) calmUntil = Date.now() + 400;
@@ -1016,7 +1031,7 @@ export function createController(options: ControllerOptions) {
 
   function main() {
     const b = board();
-    return b ? mainAction(b, state(), rules.running() !== null, asked()) : null;
+    return b ? mainAction(b, state(), rules.running() !== null, asked(), rules.nextStop?.(b)) : null;
   }
 
   /** A folded question comes back; the press that finds it does not answer it. */
@@ -1031,7 +1046,10 @@ export function createController(options: ControllerOptions) {
     const you_ = you();
     switch (button.run) {
       case "stop":
-        return rules.stop();
+        return Date.now() < stopFrom ? undefined : rules.stop();
+      case "onward":
+        stopFrom = Date.now() + DOUBLE_CLICK_MS;
+        return passing.passUntil("something");
       case "keep":
         return pregame.mulligan(false, (state().decisionDraft.bottom as string[] | undefined) ?? []);
       case "opening":

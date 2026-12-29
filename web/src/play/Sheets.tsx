@@ -42,6 +42,9 @@ export function Sheets({ name, open, controller, menu, title, toolbar }: { name:
     const passing = serverOf(controller.rules);
     return (
       <Sheet title="Pass until" close={close}>
+        <button type="button" onClick={then(() => controller.pass())}>
+          Next step
+        </button>
         {UNTIL.map(([until, label]) => (
           <button key={until} type="button" onClick={then(() => controller.passing.passUntil(until))}>
             {label}

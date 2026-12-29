@@ -16563,6 +16563,17 @@
       "RunRequest": {
         "additionalProperties": false,
         "properties": {
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          },
           "side": {
             "default": "both",
             "enum": [

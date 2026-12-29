@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import game_access, seat_rules, seat_runs
+from . import game_access, records, seat_rules, seat_runs
 from .schemas import RequestModel
 from .store import store
 
@@ -82,6 +82,8 @@ class RunRequest(RequestModel):
     """With `something`: end with the turn too."""
     step: Step | None = None
     side: Side = "both"
+    expected_seq: int | None = None
+    """The board the run was asked on; refused (409) when the game has moved."""
 
 
 class PassingSettings(BaseModel):
@@ -218,6 +220,10 @@ def start_run(game_id: str, req: RunRequest, uid: str | None = None) -> dict[str
         raise HTTPException(status_code=422, detail="until 'step' needs a step")
     with seat_runs.driver.lock(game_id):
         columns, run, one_time = _open(game_id, player)
+        # A run takes the stack as it is for known, so never one the seat has not seen.
+        records.require_current_board(
+            game_id, "pass_priority", req.expected_seq, player=player, dry_run=True
+        )
         state = seat_runs.light_view(store.get(game_id), game_id, player)
         goal = {
             **seat_rules.origin(state),
