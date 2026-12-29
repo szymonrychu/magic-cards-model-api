@@ -215,9 +215,7 @@ async function castAndAim(size, width, height, finger) {
     await driver.lift();
     if ((await settled(async () => ((await aimedAt()) ? [1] : []))).length) fail(`${how}: the arrow stayed after the finger left`);
   }
-  // Chromium makes no click of a tap that follows a drag's lift within some tens
-  // of milliseconds; a person takes longer than that to lift and tap
-  if (finger) await sleep(400);
+  // the finger was lifted moving: on Linux this tap is lost if that starts a fling
   await press(goal);
   if (!(await until(`window.scene.posts.some((p) => p.path.endsWith("actions/cast") && !p.body.dry_run && p.body.targets?.includes(${JSON.stringify(goal.id)}))`))) {
     fail(`${how}: the cast was not sent: ${await run("JSON.stringify(window.scene.posts)")}\n  ${await run('window.castLog.join("\\n  ")')}`);

@@ -27,6 +27,7 @@ import { AskX } from "./AskX";
 import { CardPreview } from "./CardPreview";
 import { findCard } from "./cards";
 import { CastStrip, picking, stripNeeded } from "./CastStrip";
+import { takeDrags } from "./fling";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
 import { questionMarks } from "../questions/marks";
@@ -120,6 +121,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
     void controller.tapCard(id, { direct: true });
   };
   const gestures = useCardGestures({ onHold: setPreview, onPlay: play });
+  useEffect(takeDrags, []);
   useEffect(() => controller.windows(() => !!document.querySelector(WINDOWS)), [controller]);
 
   useKeys(controller, {
