@@ -662,6 +662,13 @@ export type MatchGameView = {
   "turns": number | null;
 };
 
+export type MatchReview = {
+  "failed": boolean;
+  "game_id": string;
+  "game_number": number;
+  "text": string | null;
+};
+
 export type MatchSummary = {
   "ai": boolean;
   "best_of": number;
@@ -705,6 +712,7 @@ export type MatchView = {
   "opponent_deck": ResultDeck;
   "opponent_on_the_play": boolean | null;
   "player": string;
+  "registered_decklist": string;
   "seat_uid": string | null;
   "status": "playing" | "between" | "won" | "lost" | "abandoned";
   "wins": number;

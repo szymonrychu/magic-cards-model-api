@@ -9208,6 +9208,10 @@
             "title": "Player",
             "type": "string"
           },
+          "registered_decklist": {
+            "title": "Registered Decklist",
+            "type": "string"
+          },
           "seat_uid": {
             "anyOf": [
               {
@@ -9258,6 +9262,7 @@
           "on_the_play",
           "opponent_on_the_play",
           "decklist",
+          "registered_decklist",
           "ai_answer"
         ],
         "title": "MatchView",

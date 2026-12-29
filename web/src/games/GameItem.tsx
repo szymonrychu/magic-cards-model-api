@@ -30,7 +30,7 @@ export function GameItem({ row, facts, children, testId }: { row: GameRow; facts
       <div className="gm-grow">
         <div>{gameTitle(row)}</div>
         <div className="gm-facts gm-small gm-mute">
-          <span>{gameWhere(row) || "not started"}</span>
+          {(gameWhere(row) || !row.over) && <span>{gameWhere(row) || "not started"}</span>}
           {row.match && <span>{matchText(row.match)}</span>}
           {facts}
         </div>

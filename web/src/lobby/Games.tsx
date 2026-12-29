@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GameItem, openGame } from "../games/GameItem";
 import { lobby } from "../logic/lobby";
+import { matchPath } from "../match/route";
 import { endGame, forgetGame, games, seatPairs } from "./api";
 import { useRestored } from "./hooks";
 import { leaveMatch } from "./matches";
@@ -104,6 +105,11 @@ export function GamesList({ games }: { games: Games }) {
               <button type="button" onClick={() => openGame(row)}>
                 Open
               </button>
+            )}
+            {row.match?.running && (state === "over" || state === "recording") && (
+              <a className="lb-link" href={matchPath(row.gameId)}>
+                Next game
+              </a>
             )}
             {row.match?.running ? (
               <Sure label="Leave match" sure="Leave it?" onSure={() => games.leave(row)} />

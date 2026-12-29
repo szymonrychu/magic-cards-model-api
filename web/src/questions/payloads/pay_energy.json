@@ -1,0 +1,258 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {W}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Plains&size=art_crop",
+      "card_name": "Plains",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Plains&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Plains",
+      "oracle_text": "({T}: Add {W}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Plains&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Plains",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Static%20Prison&size=art_crop",
+      "card_name": "Static Prison",
+      "colors": [
+        "W"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Static%20Prison&size=normal",
+      "keywords": [],
+      "mana_cost": "{W}",
+      "mana_value": 1.0,
+      "name": "Static Prison",
+      "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield. You get {E}{E} (two energy counters).\nAt the beginning of your first main phase, sacrifice this enchantment unless you pay {E}.",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Static%20Prison&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Enchantment",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+      "card_name": "Grizzly Bears",
+      "cast": {
+        "mana_cost": "{1}{G}",
+        "needs_x": false,
+        "targeting": {
+          "division": null,
+          "maximum": 0,
+          "minimum": 0,
+          "requirements": [],
+          "targets_anything": false,
+          "understood": true
+        }
+      },
+      "colors": [
+        "G"
+      ],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+      "keywords": [],
+      "mana_cost": "{1}{G}",
+      "mana_value": 2.0,
+      "name": "Grizzly Bears",
+      "oracle_text": "",
+      "owner": "bob",
+      "power": 2,
+      "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 2,
+      "type_line": "Creature \u2014 Bear",
+      "zone": "exile"
+    }
+  ],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 1,
+    "answer_field": "accept",
+    "answer_with": "decide(accept=true, generation=2)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 2,
+    "kept_label": "",
+    "kind": "pay_energy",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "pay 1 energy",
+    "source": "Static Prison",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "precombat_main",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {
+        "energy": 2
+      },
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "activation": "triggered",
+      "controller": "alice",
+      "id": "00000000-0000-0000-0000-000000000004",
+      "kind": "ability",
+      "name": "Static Prison",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Static Prison",
+        "zone": "battlefield"
+      },
+      "target_refs": [],
+      "target_states": [],
+      "targets": [],
+      "text": "At the beginning of your first main phase, sacrifice this enchantment unless you pay {E}.",
+      "zone": "stack"
+    }
+  ],
+  "step": "precombat_main",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

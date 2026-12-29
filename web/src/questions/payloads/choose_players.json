@@ -1,0 +1,522 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {U}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Island&size=art_crop",
+      "card_name": "Island",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Island&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Island",
+      "oracle_text": "({T}: Add {U}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Island&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Island",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {U}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Island&size=art_crop",
+      "card_name": "Island",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Island&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Island",
+      "oracle_text": "({T}: Add {U}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Island&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Island",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {U}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Island&size=art_crop",
+      "card_name": "Island",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Island&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Island",
+      "oracle_text": "({T}: Add {U}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Island&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Island",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {U}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Island&size=art_crop",
+      "card_name": "Island",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000006",
+      "image": "/api/card-art?name=Island&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Island",
+      "oracle_text": "({T}: Add {U}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Island&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Island",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+      "card_name": "Grizzly Bears",
+      "colors": [
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000007",
+      "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+      "keywords": [],
+      "mana_cost": "{1}{G}",
+      "mana_value": 2.0,
+      "name": "Grizzly Bears",
+      "oracle_text": "",
+      "owner": "alice",
+      "power": 2,
+      "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 2,
+      "type_line": "Creature \u2014 Bear",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {R}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Mountain&size=art_crop",
+      "card_name": "Mountain",
+      "colors": [],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000008",
+      "image": "/api/card-art?name=Mountain&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Mountain",
+      "oracle_text": "({T}: Add {R}.)",
+      "owner": "bob",
+      "power": null,
+      "small_image": "/api/card-art?name=Mountain&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Mountain",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Lightning%20Bolt&size=art_crop",
+        "card_name": "Lightning Bolt",
+        "colors": [
+          "R"
+        ],
+        "controller": "bob",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000009",
+        "image": "/api/card-art?name=Lightning%20Bolt&size=normal",
+        "keywords": [],
+        "mana_cost": "{R}",
+        "mana_value": 1.0,
+        "name": "Lightning Bolt",
+        "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+        "owner": "bob",
+        "power": null,
+        "small_image": "/api/card-art?name=Lightning%20Bolt&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Instant",
+        "zone": "graveyard"
+      }
+    ]
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 2,
+    "answer_field": "usernames",
+    "answer_with": "decide(usernames=\"<up to 2 of pending_decision.players, comma-separated; empty declines>\", generation=1)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": false,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "choose_players",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [
+      "alice",
+      "bob"
+    ],
+    "prompt": "choose any number of players to proliferate",
+    "source": "Fuel for the Cause",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "precombat_main",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {
+        "energy": 1
+      },
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 2,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {
+        "poison": 2
+      },
+      "decisions_made_by": null,
+      "graveyard_count": 1,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Fuel%20for%20the%20Cause&size=art_crop",
+      "card_name": "Fuel for the Cause",
+      "colors": [
+        "U"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Fuel%20for%20the%20Cause&size=normal",
+      "keywords": [
+        "Proliferate"
+      ],
+      "kind": "spell",
+      "mana_cost": "{2}{U}{U}",
+      "mana_value": 4.0,
+      "name": "Fuel for the Cause",
+      "oracle_text": "Counter target spell, then proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Fuel%20for%20the%20Cause&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [
+        {
+          "id": "00000000-0000-0000-0000-000000000009",
+          "kind": "card",
+          "name": "Lightning Bolt"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": false,
+          "owner": "bob",
+          "zone": "graveyard"
+        }
+      ],
+      "targets": [
+        "Lightning Bolt"
+      ],
+      "toughness": null,
+      "type_line": "Instant",
+      "zone": "stack"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Lightning%20Bolt&size=art_crop",
+      "card_name": "Lightning Bolt",
+      "colors": [
+        "R"
+      ],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000009",
+      "image": "/api/card-art?name=Lightning%20Bolt&size=normal",
+      "keywords": [],
+      "kind": "spell",
+      "mana_cost": "{R}",
+      "mana_value": 1.0,
+      "name": "Lightning Bolt",
+      "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+      "owner": "bob",
+      "power": null,
+      "small_image": "/api/card-art?name=Lightning%20Bolt&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [
+        {
+          "id": "alice",
+          "kind": "player",
+          "name": "alice"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": true,
+          "owner": null,
+          "zone": null
+        }
+      ],
+      "targets": [
+        "alice"
+      ],
+      "toughness": null,
+      "type_line": "Instant",
+      "zone": "stack"
+    }
+  ],
+  "step": "precombat_main",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}
