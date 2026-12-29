@@ -53,7 +53,8 @@ export function strip(name: string, width: number, { touch }: Sizing) {
   }
   lines = Math.max(2, lines);
   const text = Math.ceil(lines * font * 1.2) + 4;
-  return { font, height: Math.max(text, touch ? Math.round(cardHeight(width) * 0.14) : 44) };
+  // a strip is what a finger hits
+  return { font, height: Math.max(text, 44) };
 }
 
 /** Where each card of a pile starts, and last where the next would. */

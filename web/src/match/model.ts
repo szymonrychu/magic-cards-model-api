@@ -37,12 +37,13 @@ export function illegal({ main, side }: Boards): string {
   return "";
 }
 
-export const BOARD_KEY = "mcm.board.v1";
-type Draft = { match: string; game: number; text: string };
+/** One key per match, so that two running matches keep their own lists. */
+export const boardKey = (match: string) => `mcm.board.v1.${match}`;
+type Draft = { game: number; text: string };
 
 export function keepDraft(storage: Storage, match: string, game: number, text: string): void {
   try {
-    storage.setItem(BOARD_KEY, JSON.stringify({ match, game, text } satisfies Draft));
+    storage.setItem(boardKey(match), JSON.stringify({ game, text } satisfies Draft));
   } catch {
     // no storage: a reload starts from the server's list
   }
@@ -53,8 +54,8 @@ export function keepDraft(storage: Storage, match: string, game: number, text: s
 export function loadBoards(storage: Storage, match: string, game: number, served: string): Boards {
   const list = parseDeck(served);
   try {
-    const draft = JSON.parse(storage.getItem(BOARD_KEY) ?? "null") as Draft | null;
-    if (draft?.match === match && draft.game === game) {
+    const draft = JSON.parse(storage.getItem(boardKey(match)) ?? "null") as Draft | null;
+    if (draft?.game === game) {
       const kept = parseDeck(draft.text);
       if (cards(kept) === cards(list)) return kept;
     }
@@ -94,4 +95,32 @@ export function opening(view: Opening): string {
   if (view.opponent_on_the_play === true) return `${them} chose to play: it goes first.`;
   if (view.opponent_on_the_play === false) return `${them} chose to draw: you go first.`;
   return view.ai_answer === "awaited" ? `${them} chooses play or draw.` : `${them} goes first.`;
+}
+
+const stillAwaited = (error: unknown) => {
+  const e = error as { status?: number; detail?: unknown };
+  return e.status === 409 && JSON.stringify(e.detail ?? "").includes("ai_answer_awaited");
+};
+
+export type Started =
+  | { game: MatchView }
+  | { waiting: true }
+  | { error: unknown; view: MatchView | null };
+
+/** Stores our list and, unless the AI's answer is still `awaited`, starts the
+ * next game. After an error the match is read again: a lost answer, or another
+ * window, may have started the game already. */
+export async function startNext(
+  requests: { put: () => Promise<unknown>; next: () => Promise<MatchView>; read: () => Promise<MatchView> },
+  awaited: boolean,
+): Promise<Started> {
+  try {
+    await requests.put();
+    if (awaited) return { waiting: true };
+    return { game: await requests.next() };
+  } catch (error) {
+    if (stillAwaited(error)) return { waiting: true };
+    const view = await requests.read().catch(() => null);
+    return view?.status === "playing" ? { game: view } : { error, view };
+  }
 }

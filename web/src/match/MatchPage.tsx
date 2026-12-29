@@ -9,7 +9,7 @@ import { lobby } from "../logic/lobby";
 import { Nav } from "../nav/Nav";
 import { again, enterGame, findMatch, leave, nextGame, putBoards, putPlayOrDraw, readMatch, readReview, type Found } from "./api";
 import { Boarding, type Layout } from "./Boarding";
-import { changeLine, deckText, illegal, keepDraft, loadBoards, mainChanges, move, opening, sameBoards, type Zone } from "./model";
+import { changeLine, deckText, illegal, keepDraft, loadBoards, boardKey, mainChanges, move, opening, sameBoards, startNext, type Zone } from "./model";
 import { replayPath } from "./route";
 import "../lobby/lobby.css";
 import "./match.css";
@@ -27,9 +27,6 @@ const words = (e: unknown) => {
   if (detail && typeof detail === "object" && detail.reason) return lobby.waitPopupModel(detail as never, true).text;
   return error.message;
 };
-const stillAwaited = (e: unknown) =>
-  (e as ApiError).status === 409 && JSON.stringify((e as ApiError).detail ?? "").includes("ai_answer_awaited");
-
 function useReview(found: Found | null, game: number | null) {
   const [review, setReview] = useState<MatchReview | null>(null);
   const [gaveUp, setGaveUp] = useState<number | null>(null);
@@ -112,9 +109,21 @@ export function MatchPage({ gameId }: { gameId: string }) {
   const over = view?.status === "won" || view?.status === "lost" || view?.status === "abandoned";
   const number = view?.next_game_number ?? null;
   const last = [...(view?.games ?? [])].reverse().find((g) => g.outcome);
-  const reviewed = between || over ? (last?.game_number ?? null) : null;
+  // only a game that ended has a review, and only an AI writes one
+  const ended = [...(view?.games ?? [])].reverse().find((g) => g.outcome && g.outcome !== "abandoned");
+  const reviewed = view?.ai && (between || over) ? (ended?.game_number ?? null) : null;
   const review = useReview(found, reviewed);
 
+  // another window of this match keeps its list under the same key
+  const matchId = view?.match_id;
+  useEffect(() => {
+    if (!matchId) return;
+    const other = (e: StorageEvent) => {
+      if (e.key === boardKey(matchId)) setChanges((n) => n + 1);
+    };
+    addEventListener("storage", other);
+    return () => removeEventListener("storage", other);
+  }, [matchId]);
   // `changes` asks the storage again after a move
   void changes;
   const boards = between && view?.decklist && number ? loadBoards(localStorage, view.match_id, number, view.decklist) : null;
@@ -126,25 +135,24 @@ export function MatchPage({ gameId }: { gameId: string }) {
   };
   const moveCard = (name: string, from: Zone) => keep(deckText(move(boards!, name, from)));
 
-  const start = useCallback(
-    async (match: Found, game: number, text: string) => {
-      setBusy(true);
-      setError("");
-      try {
-        await putBoards(match, game, text);
-        const started = await nextGame(match, game);
-        await enterGame(started);
-      } catch (e) {
-        if (stillAwaited(e)) setWaiting(true);
-        else {
-          setWaiting(false);
-          setError(words(e));
-        }
-        setBusy(false);
-      }
-    },
-    [],
-  );
+  const start = useCallback(async (match: Found, game: number, text: string, awaited = false) => {
+    setBusy(true);
+    setError("");
+    const started = await startNext(
+      { put: () => putBoards(match, game, text), next: () => nextGame(match, game), read: () => readMatch(match) },
+      awaited,
+    );
+    if ("game" in started) {
+      await enterGame(started.game);
+      return;
+    }
+    setWaiting("waiting" in started);
+    if ("error" in started) {
+      if (started.view) setView(started.view);
+      setError(words(started.error));
+    }
+    setBusy(false);
+  }, []);
 
   const text = boards ? deckText(boards) : "";
   const awaited = between && view?.ai_answer === "awaited";
@@ -360,10 +368,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
         className="lb-go mt-start"
         data-testid="start-next"
         disabled={!!reason || waiting || busy}
-        onClick={() => {
-          if (awaited) setWaiting(true);
-          else void start(found, number!, text);
-        }}
+        onClick={() => void start(found, number!, text, awaited)}
       >
         {waiting ? "Waiting..." : busy ? "Starting..." : `Start game ${number}`}
       </button>
