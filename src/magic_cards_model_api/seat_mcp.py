@@ -2,9 +2,9 @@
 buddies, and the post-game review's own two tools at `/seat/review/mcp` (`session_review`).
 
 While the lobby's seats are Sessions (`AI_SEAT_MODE=session`) the seats also get the play
-script tools and `post_reflection`, the script writer's tools are served at `/seat/scripts/mcp`
-(`session_scripts`), and `GET /seat/scripts/export` answers without a bearer: the public route
-denies `/seat`.
+script tools, `post_reflection` and, for a match, `post_sideboarding`; the script writer's tools
+are served at `/seat/scripts/mcp` (`session_scripts`), and `GET /seat/scripts/export` answers
+without a bearer: the public route denies `/seat`.
 
 The same tools as `mcp.py`, behind their own bearer token (`SEAT_MCP_TOKEN`). Only the MCP
 gateway of the session operator holds it, and names the calling Session in
@@ -162,7 +162,28 @@ def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
     return "filed"
 
 
-def _add_note_tool(server: MCPServer) -> None:
+def post_sideboarding_answer(
+    uid: str, cards_out: str, cards_in: str, play_first: bool | None
+) -> str:
+    """A match's AI seat answering how it goes into the next game."""
+    from . import match_ai
+    from .app import find_seat
+
+    seat = find_seat(uid)
+    if seat["role"] != "seat":
+        return "refused: the answer is the seat's own"
+    return match_ai.answer(seat["game_id"], seat["player"], cards_out, cards_in, play_first)
+
+
+def _add_after_game_tools(server: MCPServer) -> None:
+    @server.tool()
+    def post_sideboarding(
+        player_uid: str, cards_out: str = "", cards_in: str = "", play_first: bool | None = None
+    ) -> str:
+        """Only when asked between the games of a match, once: the swaps, one `2 Card Name`
+        per line, and whether you play first."""
+        return post_sideboarding_answer(player_uid, cards_out, cards_in, play_first)
+
     @server.tool()
     def post_reflection(
         player_uid: str, decided: str, worst_decision: str, surprised: str, differently: str
@@ -328,7 +349,7 @@ class SeatMount(ToolMount):
             seats_client(),
             wait_seconds=wait_seconds(),
             removed=removed,
-            extra=_add_note_tool,
+            extra=_add_after_game_tools,
         )
         for tool in server._tool_manager.list_tools():
             tool.meta = {**(tool.meta or {}), "anthropic/alwaysLoad": True}

@@ -92,6 +92,23 @@ Besides the game tools you can look things up: `search` and `get_document` of th
 - No hit, a refusal or an error: play on without it."""
 
 
+def sideboard_question(*, game_number: int, chooses: bool, seconds: int) -> str:
+    """The one question a match's AI seat gets after a game, sent to its own Session."""
+    choice = (
+        "You lost the last game with a winner, so you choose: `play_first` true to play first,"
+        " false to draw."
+        if chooses
+        else "Leave `play_first` out."
+    )
+    return (
+        "The game is over and the match goes on. If you still owe your note, file it first."
+        f" Then answer once with `post_sideboarding`, within {seconds} seconds, and stop.\n\n"
+        f"Sideboard for game {game_number}: `cards_out` from your main deck and `cards_in` from"
+        " your sideboard, one `2 Card Name` per line, both empty to keep your deck as it is."
+        f" {choice} Go by what you saw in this game. Make no other calls."
+    )
+
+
 def documents_enabled() -> bool:
     """Set by the chart's one switch, `sessionSeats.documents.enabled`."""
     return os.environ.get("SEAT_DOCUMENTS") == "true"
