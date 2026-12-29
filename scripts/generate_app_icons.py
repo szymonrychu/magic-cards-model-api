@@ -14,7 +14,9 @@ import struct
 import zlib
 from pathlib import Path
 
-ICONS = Path(__file__).resolve().parents[1] / "ui" / "icons"
+REPO = Path(__file__).resolve().parents[1]
+#: the old page's and the web build's
+ICONS = (REPO / "ui" / "icons", REPO / "web" / "public" / "icons")
 SIZES = (192, 512)
 BG = (0x10, 0x13, 0x1A)
 EDGE = (0x3C, 0x46, 0x5A)
@@ -78,9 +80,10 @@ def _png(size: int, raw: bytes) -> bytes:
 
 
 def main() -> None:
-    ICONS.mkdir(parents=True, exist_ok=True)
-    for size in SIZES:
-        (ICONS / f"icon-{size}.png").write_bytes(render(size))
+    for icons in ICONS:
+        icons.mkdir(parents=True, exist_ok=True)
+        for size in SIZES:
+            (icons / f"icon-{size}.png").write_bytes(render(size))
 
 
 if __name__ == "__main__":

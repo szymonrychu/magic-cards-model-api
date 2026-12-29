@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createController } from "./controller";
+import { createController, UNSEEN_MS } from "./controller";
 import { localRules } from "./rules";
 import type { BoardSink } from "./source";
 
@@ -43,6 +43,8 @@ test("yes answers a question standing above a cast", async () => {
   sink.board(sink.ticket(), { ...board, pending_decision: { kind: "may", player: "me", generation: 3, prompt: "Gain 1 life?" } } as never);
   await new Promise((done) => setTimeout(done));
   posts.length = 0;
+  // a person reads the question first
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
   void controller.answer(true);
   await new Promise((done) => setTimeout(done));
   expect(posts).toEqual(["decide"]);

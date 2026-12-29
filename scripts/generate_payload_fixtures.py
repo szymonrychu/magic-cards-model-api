@@ -72,6 +72,7 @@ is a plain list (insertion order), never a `set`.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -79,8 +80,10 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api.main import app
-from magic_cards_model_api.store import store
+os.environ.setdefault("MCM_UI", "ui")  # no web build is needed here
+
+from magic_cards_model_api.main import app  # noqa: E402
+from magic_cards_model_api.store import store  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PAYLOADS_DIR = REPO_ROOT / "fixtures" / "payloads"

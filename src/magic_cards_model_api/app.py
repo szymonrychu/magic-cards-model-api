@@ -203,10 +203,12 @@ oidc.validate_test_user(os.environ)
 app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
-    lifespan=results.with_fill(
-        events_api.lifespan(
-            seat_runs.lifespan(
-                seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+    lifespan=page_serving.lifespan(
+        results.with_fill(
+            events_api.lifespan(
+                seat_runs.lifespan(
+                    seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+                )
             )
         )
     ),
@@ -6145,7 +6147,7 @@ class _GameIdConvertor(Convertor[str]):
 
 register_url_convertor("game_id", _GameIdConvertor())
 
-_ui_dir = page_serving.page_dir(os.environ)
+_ui_dir = page_serving.chosen_dir(os.environ)
 _build_id = page_serving.build_id(_ui_dir)
 # `ui/manifest.webmanifest` must answer as a manifest. Python's own table says
 # so, but a host's /etc/mime.types is read over it, so pin it for every image.
@@ -6231,6 +6233,11 @@ if _ui_dir.is_dir():
     def history_page(request: Request) -> Response:
         index = _ui_dir / "index.html"
         return ui_files.file_response(index, index.stat(), request.scope)
+
+    # The page links its manifest relatively, so this address asks for it here.
+    @app.get("/history/manifest.webmanifest", include_in_schema=False)
+    def history_manifest() -> RedirectResponse:
+        return RedirectResponse(url="/manifest.webmanifest", status_code=307)
 
     @app.get("/{game_id:game_id}/{rest:path}", include_in_schema=False)
     def bare_game_path(request: Request, game_id: str, rest: str = "") -> Response:

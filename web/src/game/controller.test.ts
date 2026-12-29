@@ -1,6 +1,6 @@
 // The guards against late answers, double presses and stale boards.
 import { afterEach, expect, test, vi } from "vitest";
-import { createController, SEND_MS } from "./controller";
+import { createController, SEND_MS, UNSEEN_MS } from "./controller";
 import { localRules } from "./rules";
 import { pollingSource, type BoardSink } from "./source";
 
@@ -141,6 +141,8 @@ test("answers the question a command paused on, by its number, before a board sh
   const pending = { kind: "may", player: "me", prompt: "?", generation: 7 };
   api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
   await tick();
+  // a person reads the question first
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
   void controller.decide();
   expect(api.last("/decide").body).toMatchObject({ generation: 7, accept: true });
   // A board read after the answer no longer has it: forgotten.
@@ -287,4 +289,36 @@ test("a cast cancelled while keep priority is being set is not sent", async () =
   kept({ ok: true });
   await tick();
   expect(api.sent("actions/cast").filter((c) => !c.body.dry_run)).toEqual([]);
+});
+
+const pregame = (step: string, actor: string | null) => ({
+  step,
+  awaiting_mulligan: step === "mulligan" ? ["me"] : [],
+  opening_hand_actor: actor,
+  opening_hand_options: {},
+  mulligans_taken: { me: 0 },
+  cards_to_bottom: {},
+  can_mulligan: { me: true },
+});
+
+test("a second press on Keep does not answer the opening hand unseen", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ pregame: pregame("mulligan", null) }) as never);
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
+  void controller.pressMain();
+  api.last("mulligan").answer({ accepted: true });
+  await tick();
+  sink.board(sink.ticket(), board({ pregame: pregame("opening_hand", "me") }) as never);
+  void controller.pressMain();
+  expect(api.sent("opening-hand")).toHaveLength(0);
+});
+
+test("a question for the opponent swallows no press of ours", () => {
+  const { controller, sink } = game();
+  const ask = (player: string) => board({ pending_decision: { kind: "may", player, prompt: "?", generation: 3 } });
+  sink.board(sink.ticket(), ask("them") as never);
+  expect(controller.unseen()).toBe(false);
+  sink.board(sink.ticket(), ask("me") as never);
+  expect(controller.unseen()).toBe(true);
 });

@@ -108,8 +108,15 @@
 }
 /* Our own name strip: the whole name on two lines, where the card's own is cut. */
 .mt-slot .card-name,
-.mt-slot .card-drawn-name,
 .mt-slot .card-count {
+  display: none;
+}
+/* A whole picture says its name: only the count stays, over the mana cost. */
+.mt-slot .card.is-printed + .mt-label {
+  left: auto;
+  height: auto !important;
+}
+.card.is-printed + .mt-label em {
   display: none;
 }
 .mt-label {

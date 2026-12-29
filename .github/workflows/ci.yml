@@ -163,6 +163,11 @@ jobs:
         run: >
           docker build -f magic-cards-model-api/Dockerfile.agent
           -t magic-cards-model-agent:ci .
+      # The agent image leaves web/ out: what its containers run must import without a page.
+      - name: The agent image imports
+        run: >
+          docker run --rm magic-cards-model-agent:ci
+          python -c "import mtg_agent.wrapper.__main__, mtg_agent.driver.__main__, magic_cards_model_api.mcp"
       - name: Package chart
         env:
           VERSION: ${{ steps.version.outputs.version || '0.0.0' }}

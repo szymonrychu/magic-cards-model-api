@@ -18,10 +18,10 @@ export function AlwaysAnswer({ controller, board }: Pick<SlotProps, "controller"
   const entry = { name: asked.source, text: ("text" in top ? top.text : null) ?? null, prompt: asked.prompt };
   return (
     <div className="stack-actions">
-      <button type="button" data-testid="always-yes" onClick={() => void passing.autoAnswer(entry, true)}>
+      <button type="button" data-testid="always-yes" onClick={() => !controller.unseen() && void passing.autoAnswer(entry, true)}>
         Always yes
       </button>
-      <button type="button" data-testid="always-no" onClick={() => void passing.autoAnswer(entry, false)}>
+      <button type="button" data-testid="always-no" onClick={() => !controller.unseen() && void passing.autoAnswer(entry, false)}>
         Always no
       </button>
     </div>

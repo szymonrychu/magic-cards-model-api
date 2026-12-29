@@ -6,6 +6,7 @@ import { useRestored, useScreenBox } from "../lobby/hooks";
 import { parseDeck, total } from "../lobby/model";
 import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
+import { DeadEnd } from "../nav/DeadEnd";
 import { Nav } from "../nav/Nav";
 import { again, enterGame, findMatch, leave, nextGame, putBoards, putPlayOrDraw, readMatch, readReview, type Found } from "./api";
 import { Boarding, type Layout } from "./Boarding";
@@ -14,6 +15,7 @@ import { replayPath } from "./route";
 import "../lobby/lobby.css";
 import "./match.css";
 
+const NO_MATCH = "This game is not part of a match of yours.";
 /** While the AI's answer is awaited. */
 const ANSWER_POLL_MS = 2000;
 const REVIEW_POLL_MS = 5000;
@@ -84,7 +86,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
   useEffect(() => {
     findMatch(gameId).then(
       async (match) => {
-        if (!match) return setError("This game is not part of a match of yours.");
+        if (!match) return setError(NO_MATCH);
         setFound(match);
         setView(await readMatch(match));
       },
@@ -198,7 +200,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
     return frame(
       <b>Best of three</b>,
       <div className="lb-body">
-        {error ? <p className="lb-note lb-err">{error}</p> : <p className="lb-mute">Loading the match...</p>}
+        {error ? <DeadEnd text={error === NO_MATCH ? NO_MATCH : "The match could not be loaded."} retry /> : <p className="lb-mute">Loading the match...</p>}
       </div>,
     );
   }

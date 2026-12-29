@@ -202,9 +202,39 @@
   }
 }
 .strip .strip-foot .primary {
+  /* what is left of the row: its words must not move Cancel and Reset targets */
+  flex: 1 1 0;
+  min-width: 0;
+  /* two lines of words stay as tall as one */
+  padding-block: 2px;
+  line-height: 1.1;
   background: #2f9c56;
   border-color: #8ef0ac;
   font-weight: 700;
+}
+/* in the side column the other two take the row: the green button has its own */
+.dock-rail .strip .strip-foot .primary {
+  flex-basis: 100%;
+}
+@media (max-width: 359px) {
+  .strip .strip-foot {
+    column-gap: 6px;
+  }
+  .strip .strip-foot button {
+    padding-inline: 6px;
+  }
+}
+/* a small phone on its side: two rows, so that the steps keep their room */
+@media (max-width: 699px) and (max-height: 499px) {
+  .dock-rail .strip .strip-foot {
+    gap: 6px;
+  }
+  .dock-rail .strip .strip-foot button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 2px;
+    line-height: 1.1;
+  }
 }
 .backdrop {
   position: fixed;

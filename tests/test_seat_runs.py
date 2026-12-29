@@ -563,3 +563,32 @@ def test_a_run_asked_on_an_old_board_is_refused(client: TestClient, game: str) -
     )
     assert old.status_code == 409, old.text
     assert passing(client, game)["run"] is None and server_passes(game) == 0
+
+
+@pytest.mark.parametrize(
+    ("stops", "skip_idle", "stopped"),
+    [
+        ({}, False, ("your turn", "upkeep")),
+        ({"precombat_main": "mine"}, True, ("stop at your precombat main", "precombat_main")),
+    ],
+)
+def test_a_run_never_plays_a_turn_of_ours_away(
+    client: TestClient,
+    game: str,
+    stops: dict[str, str],
+    skip_idle: bool,
+    stopped: tuple[str, str],
+) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.END_STEP, "bob")
+    passing(client, game, "PUT", stops=stops, skip_idle_stops=skip_idle, auto_pass_nothing=False)
+    bob_passes(client, game)
+    passing(client, game, "POST", "/run", until="something")
+    for _ in range(20):
+        view = passing(client, game)
+        if view["run"] is None:
+            break
+        bob_passes(client, game)
+    board = state(client, game)
+    assert (view["stopped_because"], board["step"]) == stopped
+    assert board["active_player"] == "alice"

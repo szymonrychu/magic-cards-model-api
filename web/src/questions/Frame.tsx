@@ -120,7 +120,8 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
         };
       };
       const beside = clip(room(seen));
-      const grown = Math.min(view.w, view.h) < 500 ? beside : clip(room({ ...seen, grow: true }));
+      // a lying phone has no more to give
+      const grown = view.h < 500 && view.w > view.h ? beside : clip(room({ ...seen, grow: true }));
       next = beside;
       const body = element.querySelector<HTMLElement>(":scope > .question-body");
       if (body) {

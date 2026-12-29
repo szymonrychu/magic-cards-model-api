@@ -269,6 +269,12 @@ export const EFFORTS = ["high", "medium", "low"];
 export const listedPair = (pairs: Pair[], model: string, effort: string) =>
   pairs.find((p) => p.model.includes(model.toLowerCase()) && p.effort === effort);
 
-/** The last choice where it is still listed, else Opus at high, else the server's first. */
-export const chosenPair = (pairs: Pair[], last?: Pair): Pair | undefined =>
-  pairs.find((p) => p.model === last?.model && p.effort === last?.effort) ?? listedPair(pairs, "Opus", "high") ?? pairs[0];
+/** Among the pairs that have a button: the last choice, else Opus at high, else the first. */
+export const chosenPair = (pairs: Pair[], last?: Pair): Pair | undefined => {
+  const shown = AI_MODELS.flatMap((model) => EFFORTS.flatMap((effort) => listedPair(pairs, model, effort) ?? []));
+  return (
+    shown.find((p) => p.model === last?.model && p.effort === last?.effort) ??
+    listedPair(pairs, "Opus", "high") ??
+    pairs.find((p) => shown.includes(p))
+  );
+};

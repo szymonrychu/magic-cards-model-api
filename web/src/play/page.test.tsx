@@ -152,3 +152,26 @@ test("a cast is decided in its strip", async () => {
   await page.settle();
   expect(page.posts).toEqual(["actions/activate"]);
 });
+
+test("a game that is gone offers its replay and the lobby", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("fetch", async (input: string) => {
+    const { pathname } = new URL(input, "http://localhost");
+    if (pathname.endsWith("/review")) return new Response("{}");
+    if (pathname === "/api/lobby/games") return new Response(JSON.stringify({ games: [] }));
+    return new Response(JSON.stringify({ detail: "no game g" }), { status: 404 });
+  });
+  const element = document.body.appendChild(document.createElement("div"));
+  root = createRoot(element);
+  await act(async () => root!.render(<GamePage gameId="g" />));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+  expect(element.textContent).toContain("This game is over or no longer there.");
+  expect([...element.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/g/replay", "/"]);
+  expect(element.textContent).not.toContain("HTTP");
+});
