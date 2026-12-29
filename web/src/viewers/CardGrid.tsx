@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Card } from "../cards/Card";
 import { accessibleName } from "../cards/describe";
+import { useZoom } from "./Zoom";
 import { group, matches, typesOf, type Group, type Item } from "./model";
 import "./viewers.css";
 
@@ -53,10 +54,14 @@ export interface CardGridProps {
 
 export function CardGrid({ items, picked = [], onToggle, plain }: CardGridProps) {
   const width = useTileWidth();
+  const zoom = useZoom();
   const [name, setName] = useState("");
   const [type, setType] = useState("");
   const types = typesOf(items);
   const shown = group(items.filter((item) => matches(item, name, type)));
+  // said only when the list holds both players' cards
+  const both = items.some((i) => i.mine === true) && items.some((i) => i.mine === false);
+  const whose = (item: Item) => (both && item.mine !== undefined ? (item.mine ? "yours" : "theirs") : "");
 
   const tile = (g: Group) => {
     const chosen = g.items.filter((i) => picked.includes(i.id));
@@ -64,6 +69,7 @@ export function CardGrid({ items, picked = [], onToggle, plain }: CardGridProps)
     const numbers = chosen.map((i) => picked.indexOf(i.id) + 1).sort((a, b) => a - b);
     const words = [
       label(g.items[0]),
+      whose(g.items[0]),
       g.count > 1 ? `${g.count} of them` : "",
       g.items[0].note ?? "",
       numbers.length ? `picked ${numbers.join(" and ")}` : "",
@@ -71,7 +77,7 @@ export function CardGrid({ items, picked = [], onToggle, plain }: CardGridProps)
       .filter(Boolean)
       .join(", ");
     return (
-      <li key={g.key} className="tile">
+      <li key={g.key} className="tile" {...zoom.bind(g.items[0].card)}>
         <Tile item={g.items[0]} width={width} />
         {g.count > 1 && <span className="tile-count" aria-hidden="true">x{g.count}</span>}
         {onToggle ? (
@@ -94,6 +100,7 @@ export function CardGrid({ items, picked = [], onToggle, plain }: CardGridProps)
             -
           </button>
         )}
+        {whose(g.items[0]) && <span className="tile-note">{whose(g.items[0])}</span>}
         {g.items[0].note && <span className="tile-note">{g.items[0].note}</span>}
       </li>
     );
@@ -115,6 +122,7 @@ export function CardGrid({ items, picked = [], onToggle, plain }: CardGridProps)
         </div>
       )}
       {shown.length ? <ul className="grid">{shown.map(tile)}</ul> : <p className="grid-empty">No cards</p>}
+      {zoom.view}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { createController } from "../game/controller";
 import { localRules } from "../game/rules";
 import type { BoardSink } from "../game/source";
 import { combat } from "../logic/combat";
+import { HOLD_MS } from "../play/gesture";
 import { QuestionHost } from "./QuestionHost";
 import { WIDGET_BY_KIND } from "./kinds";
 
@@ -24,7 +25,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function open(kind: string) {
+async function open(kind: string, patch: (board: Board) => void = () => {}) {
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = url.split("/games/")[1]?.split("?")[0].replace(/^g\//, "") ?? url;
@@ -44,6 +45,7 @@ async function open(kind: string) {
   const element = document.body.appendChild(document.createElement("div"));
   root = createRoot(element);
   const board = boardOf(kind);
+  patch(board);
   await act(async () => {
     sink.board(sink.ticket(), board);
     root!.render(<QuestionHost controller={controller} />);
@@ -188,4 +190,73 @@ test.each(Object.keys(CASES))("%s", async (kind) => {
   const game = await open(kind);
   expect(game.question.kind).toBe(kind);
   await CASES[kind](game);
+});
+
+test("a blocker that needs no damage does not take what tramples over", async () => {
+  const game = await open("assign_combat_damage", (b) => (b.pending_decision!.lethal_damage = [2, 0, 0]));
+  const [first, , player] = game.question.targets!;
+  await game.confirm();
+  expect(answered(game)).toEqual({ damage: [{ target: first.id, amount: 2 }, { target: player.id, amount: 2 }] });
+});
+
+test("the player can change the split", async () => {
+  const game = await open("assign_combat_damage");
+  const [first, second, player] = game.question.targets!;
+  await game.click(".divide li:nth-of-type(1) [aria-label^=Less]");
+  await game.click(".divide li:nth-of-type(3) [aria-label^=More]");
+  await game.confirm();
+  expect(answered(game)).toEqual({
+    damage: [
+      { target: first.id, amount: 1 },
+      { target: second.id, amount: 1 },
+      { target: player.id, amount: 2 },
+    ],
+  });
+});
+
+test("a cost that can not be paid has its Yes off", async () => {
+  const game = await open("pay_energy", (b) => (b.pending_decision!.affirmative_is_legal = false));
+  expect((game.one("[data-testid=decision-confirm]") as HTMLButtonElement).disabled).toBe(true);
+  expect(game.element.textContent).toContain("You cannot pay this");
+});
+
+test("the main button and Space bring a folded question back and never answer it", async () => {
+  const game = await open("may");
+  await game.click("[data-testid=decision-fold]");
+  await act(async () => void game.controller.pressMain());
+  expect(game.controller.getState().folded).toBe(false);
+  expect(() => game.sent().body).toThrow();
+});
+
+test("a question that opens leaves the keyboard with whoever is typing", async () => {
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  await open("scry");
+  expect(document.activeElement).toBe(field);
+});
+
+test("equal cards of the two players are two tiles that say whose they are", async () => {
+  const game = await open("choose_targets", (b) => {
+    const card = b.battlefield[0];
+    for (const [id, owner] of [["mine", b.you!], ["his", "bob"]]) {
+      b.graveyards[owner] = [{ ...card, id, owner, controller: owner, zone: "graveyard", name: "Lightning Bolt" }];
+    }
+    b.pending_decision!.targets = ["mine", "his"].map((id) => ({ id, kind: "card", name: "Lightning Bolt" }));
+  });
+  const labels = [...game.element.querySelectorAll(".tile-hit")].map((e) => e.getAttribute("aria-label"));
+  expect(labels).toEqual([expect.stringContaining("yours"), expect.stringContaining("theirs")]);
+});
+
+test("a long press on a searched card shows it whole and does not pick it", async () => {
+  const game = await open("choose_cards");
+  const tile = game.one(".grid [data-pick]");
+  vi.useFakeTimers();
+  await act(async () => {
+    tile.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    vi.advanceTimersByTime(HOLD_MS);
+  });
+  vi.useRealTimers();
+  await act(async () => tile.click());
+  expect(document.querySelector("[data-testid=card-preview]")).not.toBeNull();
+  expect(tile.getAttribute("aria-pressed")).toBe("false");
 });

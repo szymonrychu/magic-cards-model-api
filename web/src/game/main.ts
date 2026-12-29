@@ -47,6 +47,7 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   if (board.winner || board.drawn) return ["Game over", null];
   const pregame = board.pregame;
   if (pregame) {
+    if (state.folded) return ["Answer the question", "decide"];
     if (pregame.step === "mulligan" && pregame.awaiting_mulligan.includes(you)) {
       const owed = pregame.cards_to_bottom?.[you] ?? 0;
       const bottom = ((state.decisionDraft.bottom as string[] | undefined) ?? []).length;

@@ -1,6 +1,7 @@
 /** The window a question sits in. A "bar" goes where it covers no card that can
  * be picked; a "sheet" is a window of its own. Both fold to show the board. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isTextField } from "../play/keys";
 import { place, room, type Box } from "./place";
 import { rail } from "./rail";
 
@@ -123,7 +124,8 @@ export function Frame({ mode, title, text, named, narrow, prompt, folded, onFold
   // a bar placed in the side column keeps its width
   const style = bar ? (at ? { left: at.left, top: at.top, width: at.width } : { visibility: "hidden" as const }) : undefined;
   useEffect(() => {
-    if (mode === "sheet" && !folded) ref.current?.focus({ preventScroll: true });
+    // whoever is typing keeps the keyboard, or their letters become commands
+    if (mode === "sheet" && !folded && !isTextField(document.activeElement)) ref.current?.focus({ preventScroll: true });
   }, [mode, folded, ref]);
   if (folded) {
     return (

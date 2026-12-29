@@ -869,6 +869,8 @@ export function createController(options: ControllerOptions) {
   }
 
   function pressMain() {
+    // a folded question comes back; the press does not answer it
+    if (state().folded && (mine(question()) || state().board?.pregame)) return fold(false);
     const button = main();
     if (!button || button.disabled) return;
     const you_ = you();

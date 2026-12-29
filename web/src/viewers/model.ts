@@ -1,4 +1,5 @@
 /** Grouping and filtering for the card viewer and picker. No page access. */
+import { accessibleName } from "../cards/describe";
 import type { CardView } from "../cards/types";
 
 export interface Item {
@@ -9,6 +10,8 @@ export interface Item {
   text?: string;
   count?: number;
   note?: string;
+  /** Whose card it is, where the list may hold both players'. */
+  mine?: boolean;
 }
 
 export interface Group {
@@ -19,12 +22,13 @@ export interface Group {
 
 export const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Battle", "Land"];
 
-/** Equal cards in one group. Face-down cards never group. */
+/** Cards that look and belong alike in one group. Face-down cards never group. */
 export function group(items: Item[]): Group[] {
   const groups = new Map<string, Group>();
   for (const item of items) {
     const hidden = item.card && !item.card.face_up;
-    const key = hidden || !item.card ? item.id : `${item.name}|${item.card.type_line ?? ""}|${item.note ?? ""}`;
+    const card = item.card;
+    const key = hidden || !card ? item.id : [accessibleName(card), card.type_line, card.owner, card.controller, item.mine, item.note].join("|");
     const found = groups.get(key) ?? { key, items: [], count: 0 };
     found.items.push(item);
     found.count += item.count ?? 1;

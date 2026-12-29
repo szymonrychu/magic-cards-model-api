@@ -47,6 +47,14 @@ const TITLES: Record<string, string> = {
 
 /** A card the question offers, from its details, the board or its label. */
 function itemOf(board: Board, question: Question, id: string): Item {
+  const item = foundItem(board, question, id);
+  const card = item.card;
+  // a permanent is its controller's to lose, any other card its owner's
+  const whose = card?.zone === "battlefield" || card?.zone === "stack" ? card.controller : card?.owner;
+  return whose ? { ...item, mine: whose === board.you } : item;
+}
+
+function foundItem(board: Board, question: Question, id: string): Item {
   const detail = question.card_details?.find((c) => c.id === id) as (Card & { kind?: string; text?: string }) | undefined;
   if (detail && detail.kind !== "ability") return asItem(detail, id);
   const onBoard = [...board.battlefield, ...board.exile, ...Object.values(board.hands).flat(), ...Object.values(board.graveyards).flat()];

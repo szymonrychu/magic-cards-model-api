@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { Tile, useTileWidth } from "../viewers/CardGrid";
 import type { Item } from "../viewers/model";
+import { useZoom } from "../viewers/Zoom";
 
 export interface Lane {
   key: string;
@@ -12,6 +13,7 @@ export interface Lane {
 
 export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map<string, Item>; onMove: (id: string, lane: string, index: number) => void }) {
   const width = useTileWidth();
+  const zoom = useZoom();
   const drag = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
 
   const other = (lane: string) => lanes.find((l) => l.key !== lane)?.key;
@@ -58,7 +60,7 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
             {lane.ids.map((id, at) => {
               const item = items.get(id) ?? { id, name: id };
               return (
-                <li key={id} data-at={at}>
+                <li key={id} data-at={at} {...zoom.bind(item.card)}>
                   <button
                     type="button"
                     className="lane-card"
@@ -90,6 +92,7 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
           </ol>
         </section>
       ))}
+      {zoom.view}
     </div>
   );
 }
