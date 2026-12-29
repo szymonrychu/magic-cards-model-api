@@ -34,7 +34,8 @@ def opponents(base: str) -> None:
         for seat in running.keys() - live.keys():
             running.pop(seat).kill()
         for (game_id, player), uid in live.items():
-            if (game_id, player) not in running:
+            process = running.get((game_id, player))
+            if process is None or process.poll() is not None:
                 running[game_id, player] = subprocess.Popen(
                     [sys.executable, "-m", "scripts.play.opponent", base, game_id, player, uid]
                 )
@@ -54,8 +55,9 @@ def address(port: str, ui: str) -> None:
     if ui == "web":
         print(f"A game page:                          {url}{'0' * 32}/")
     print(
-        "\nWARNING: no login. Everyone on this network can use this server, as one "
-        "test user, until you run `mise run lan:down`."
+        "\nWARNING: no login. Everyone on this network counts as the owner of every game, "
+        "so the board setup routes are open to them without a key too, until you run "
+        "`mise run lan:down`."
     )
 
 
