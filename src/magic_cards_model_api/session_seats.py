@@ -186,6 +186,8 @@ class SessionSeats:
         self._clock = clock
         self._lock = threading.RLock()
         self._seats: dict[str, _Seat] = {}
+        #: Games of released seats whose Session is still being stopped.
+        self._halting: Counter[str] = Counter()
         self._calls: dict[str, float] = {}
         self._inflight: dict[str, int] = {}
         self._bound: dict[str, str] = {}
@@ -342,10 +344,25 @@ class SessionSeats:
             seat = self._seats.pop(uid, None)
             self._calls.pop(uid, None)
             self._bound.pop(uid, None)
-        if seat is None:
-            return False
-        self._halt_session(seat)
+            if seat is None:
+                return False
+            if seat.role == "seat":
+                self._halting[seat.game_id] += 1
+        try:
+            self._halt_session(seat)
+        finally:
+            if seat.role == "seat":
+                with self._lock:
+                    self._halting[seat.game_id] -= 1
         return True
+
+    def holds(self, game_id: str) -> bool:
+        """Whether an AI seat of the game is still held or being stopped: a Session of it may
+        yet have thinking to keep."""
+        with self._lock:
+            return self._halting[game_id] > 0 or any(
+                s.game_id == game_id and s.role == "seat" for s in self._seats.values()
+            )
 
     def _halt_session(self, seat: _Seat) -> None:
         try:

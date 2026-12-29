@@ -13,7 +13,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api import player_document, player_upload, visibility
+from magic_cards_model_api import player_document, player_upload, session_seats, visibility
 from magic_cards_model_api.store import store
 
 SECRET = "fake-client-secret-for-test"
@@ -251,7 +251,61 @@ def test_deck_notes_leave_out_game_reports(tmp_path: Path, monkeypatch: pytest.M
     assert player_upload.deck_notes("60 Forest\n") is None
 
 
-def test_uploads_are_off_unless_everything_is_set() -> None:
+def test_two_sessions_of_one_seat_give_one_upload_with_both_thoughts(
+    client: TestClient, rag: Rag
+) -> None:
+    game_id = _game(client)
+    noting = {"Zelda"}
+    listed = [
+        {"name": n, "uid": n, "key": f"seat/{game_id}/Zelda", "phase": phase}
+        for n, phase in (("first", "Finished"), ("second", "Running"))
+    ]
+
+    class Operator:
+        def sessions(self, pool: str) -> list[dict]:
+            return listed
+
+        def token(self, pool: str) -> str:
+            return "fake-pool-token-for-test"
+
+        def events(self, pool: str, name: str) -> list[dict]:
+            if name == "second":
+                rag.uploader.sweep()  # while its seat is being released
+            event = {"type": "agent.thinking", "turn_id": name, "text": f"the {name} thought"}
+            return [{**event, "time": datetime.now(UTC).isoformat()}]
+
+        def stop(self, pool: str, name: str) -> None:
+            pass
+
+    seats = session_seats.SessionSeats(
+        Operator(),  # type: ignore[arg-type]
+        {("model", "low"): "pool"},
+        brief=lambda *_: "",
+        probe=session_seats.probe_game,
+        uid_of=lambda game, player: "fake-uid",
+        buddy_pool="buddies",
+        note_pending=lambda game, player: player in noting,
+        game_left=lambda game, player: player_upload.expect(game, player, SINCE),
+    )
+    rag.uploader._reviews_pending = lambda g: seats.after_pending(g) or seats.holds(g)
+
+    seats._tick_pool("pool")
+    rag.uploader.sweep()
+    assert store.player_documents() and rag.calls == []  # the second still files its note
+
+    noting.clear()
+    seats._tick_pool("pool")
+    rag.uploader.sweep()
+    rag.uploader.sweep()
+
+    ((method, _, body),) = rag.calls
+    assert method == "POST" and "the first thought" in body and "the second thought" in body
+
+
+def test_uploads_are_off_unless_everything_is_set(caplog: pytest.LogCaptureFixture) -> None:
+    assert player_upload.Settings.from_env({}) is None and not caplog.text
     for name, value in (("CLIENT_SECRET", ""), ("SINCE", ""), ("SINCE", "2027-01-01T00:00:00")):
         assert player_upload.Settings.from_env({**ENV, f"PLAYER_RAG_{name}": value}) is None
+    assert caplog.text.count("game documents are not uploaded") == 3
+    assert SECRET not in caplog.text
     assert SECRET not in repr(player_upload.Settings.from_env(ENV))

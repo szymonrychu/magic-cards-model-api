@@ -53,8 +53,15 @@ class Settings:
         try:
             since = datetime.fromisoformat((env.get("PLAYER_RAG_SINCE") or "").strip())
         except ValueError:
-            return None
-        return cls(*values, since) if all(values) and since.tzinfo else None
+            since = None
+        if all(values) and since and since.tzinfo:
+            return cls(*values, since)
+        if values[0]:  # the chart sets these only with `playerDocuments` enabled
+            logger.warning(
+                "game documents are not uploaded: PLAYER_RAG_SINCE is empty or not an RFC3339 "
+                "time with a zone, or another PLAYER_RAG_ variable is empty"
+            )
+        return None
 
     def __repr__(self) -> str:  # the secret must not reach a log or a traceback
         return f"Settings({self.url}, {self.tenant})"
