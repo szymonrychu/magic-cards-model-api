@@ -189,3 +189,15 @@
   filter: grayscale(0.7);
   cursor: default;
 }
+.card.is-candidate {
+  outline: 3px dashed #ffd34d;
+  outline-offset: 1px;
+}
+.card.is-chosen {
+  outline: 4px solid #ffd34d;
+  outline-offset: 1px;
+}
+.card.is-paying {
+  outline: 3px solid #b58cff;
+  outline-offset: 1px;
+}

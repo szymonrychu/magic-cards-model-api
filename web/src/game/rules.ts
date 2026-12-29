@@ -10,6 +10,7 @@ export type PassRules = {
   running(): PassUntil | null;
   passUntil(until: PassUntil): Promise<{ ok: boolean; reason?: string }>;
   stop(): Promise<void>;
+  stackTriggers(): Promise<{ ok: boolean; reason?: string }>;
   toggleStop(side: Side, step: string): void;
   setFlag(flag: StopFlag, on: boolean): void;
   toggleYield(object: StackEntry): void;
@@ -31,6 +32,7 @@ export function localRules(storage: Storage | null): PassRules {
     running: () => null,
     passUntil: async () => ({ ok: false, reason: "the server does not run pass until yet" }),
     stop: async () => {},
+    stackTriggers: async () => ({ ok: false, reason: "the server does not stack triggers yet" }),
     toggleStop(side, step) {
       const list = stops[side];
       save({ ...stops, [side]: list.includes(step) ? list.filter((s) => s !== step) : [...list, step] });

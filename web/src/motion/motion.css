@@ -1,0 +1,12 @@
+.motion-flight {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  overflow: hidden;
+  pointer-events: none;
+  line-height: 1.15;
+  color: #eee;
+}
+.motion-flight * {
+  pointer-events: none !important;
+}

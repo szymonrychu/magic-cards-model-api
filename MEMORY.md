@@ -3750,3 +3750,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (S-820 B7) a lobby game gets its `game_results` row in `_record_game_over`, or in `reset_game` as
   abandoned; `results.fill` adds the missed ones at start. Play/draw counts only games whose `create_game`
   ledger row carries `first_player`: whatever picks the starter at random or by choice must write it.
+- 2026-12-29 web/ arrows, motion and events (F5): both layers read card places from the DOM, not from React state, so they follow any layout change. The event stream only hints at motion and triggers a board read; polling stays at full rate because a change of priority raises no event. Motion is off under `navigator.webdriver` unless `mcm.motion` is set.

@@ -1,7 +1,13 @@
 /** What a card says about itself: its chips, its picture and its spoken name. */
 import type { CardView } from "./types";
 
+/** Why a card or a player is lit while something is being chosen. */
+export type Mark = "candidate" | "chosen" | "paying";
+
+const MARKS: Record<Mark, string> = { candidate: "can be chosen", chosen: "chosen", paying: "will pay" };
+
 export interface CardFlags {
+  mark?: Mark;
   attacking?: boolean;
   blocking?: boolean;
   phased?: boolean;
@@ -104,6 +110,7 @@ export function accessibleName(card: CardView, flags: CardFlags = {}): string {
     ...chips(card, flags).map((chip) => chip.text),
     flags.count && flags.count > 1 ? `${flags.count} of them` : "",
     flags.playable && "can be played now",
+    flags.mark && MARKS[flags.mark],
   ];
   return parts.filter(Boolean).join(", ");
 }
