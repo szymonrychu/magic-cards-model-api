@@ -142,6 +142,8 @@ class ResultFacts:
     last_row_at: datetime | None
     match_id: str | None = None
     game_number: int | None = None
+    buddies: list[str] | None = None
+    """Who had a buddy, by the `create_game` row; older games do not say."""
 
 
 @dataclass(frozen=True)

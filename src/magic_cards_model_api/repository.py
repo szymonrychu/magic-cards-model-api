@@ -2211,6 +2211,7 @@ class InMemoryRepository(Recorder):
                 last_row_at=_when(rows[-1]["created_at"]) if rows else None,
                 match_id=match_id,
                 game_number=number,
+                buddies=details.get("create_game", ({}, None))[0].get("buddies"),
             )
 
     # -- game events --------------------------------------------------------

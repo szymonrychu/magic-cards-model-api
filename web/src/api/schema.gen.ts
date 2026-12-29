@@ -228,6 +228,11 @@ export type AutoAnsweredView = {
   "why": string;
 };
 
+export type Average = {
+  "average": number | null;
+  "games": number;
+};
+
 export type BlockedCastView = {
   "card_id": string;
   "name": string;
@@ -235,6 +240,25 @@ export type BlockedCastView = {
   "rule": string;
   "spell_face"?: string | null;
   "zone": string;
+};
+
+export type Bucket = {
+  "games": number;
+  "start": string;
+  "wins": number;
+};
+
+export type BundledDeckFacts = {
+  "colors"?: Array<string>;
+  "cover_card"?: string | null;
+  "file": string;
+  "fingerprint": string;
+  "name": string;
+  "type"?: string | null;
+};
+
+export type BundledDeckFactsResponse = {
+  "decks": Array<BundledDeckFacts>;
 };
 
 export type CandidateView = {
@@ -443,6 +467,11 @@ export type DecisionAbilityView = {
   "zone"?: string | null;
 };
 
+export type DeckProblem = {
+  "card"?: string | null;
+  "message": string;
+};
+
 export type DeckSupportClause = {
   "outcome": string;
   "reason": string;
@@ -453,6 +482,22 @@ export type DeckSupportWarning = {
   "card": string;
   "clauses": Array<DeckSupportClause>;
   "status": "silent" | "notice" | "unaudited";
+};
+
+export type DeckTally = {
+  "deck": string | null;
+  "games": number;
+  "name": string | null;
+  "wins": number;
+};
+
+export type DeckValidation = {
+  "errors": Array<DeckProblem>;
+  "mainboard_size"?: number | null;
+  "sideboard_size"?: number | null;
+  "support_warnings"?: Array<DeckSupportWarning>;
+  "valid": boolean;
+  "warnings": Array<DeckProblem>;
 };
 
 export type DelveCostView = {
@@ -554,9 +599,11 @@ export type LegalActionsResponse = {
 };
 
 export type LobbyGameSummary = {
+  "active_player"?: string | null;
   "advisors"?: Record<string, string>;
   "agents": Record<string, AgentSettings>;
   "created_at"?: string | null;
+  "decks"?: Record<string, string>;
   "game_id": string;
   "is_over": boolean;
   "phase"?: string | null;
@@ -608,6 +655,71 @@ export type ManualManaStepView = {
   "name": string;
 };
 
+export type MatchGameView = {
+  "game_id": string;
+  "game_number": number;
+  "outcome": "won" | "lost" | "drawn" | "abandoned" | null;
+  "turns": number | null;
+};
+
+export type MatchSummary = {
+  "ai": boolean;
+  "best_of": number;
+  "created_at": string;
+  "deck": ResultDeck;
+  "draws": number;
+  "finished_at": string | null;
+  "games": Array<MatchGameView>;
+  "losses": number;
+  "match_id": string;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "player": string;
+  "status": "playing" | "between" | "won" | "lost" | "abandoned";
+  "wins": number;
+};
+
+export type MatchTally = {
+  "matches": number;
+  "wins": number;
+};
+
+export type MatchView = {
+  "advisor_uid": string | null;
+  "ai": boolean;
+  "best_of": number;
+  "chooser": string | null;
+  "created_at": string;
+  "deck": ResultDeck;
+  "decklist": string | null;
+  "draws": number;
+  "finished_at": string | null;
+  "game_id": string | null;
+  "games": Array<MatchGameView>;
+  "losses": number;
+  "match_id": string;
+  "next_game_number": number | null;
+  "on_the_play": boolean | null;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "opponent_on_the_play": boolean | null;
+  "player": string;
+  "seat_uid": string | null;
+  "status": "playing" | "between" | "won" | "lost" | "abandoned";
+  "wins": number;
+};
+
+export type MatchesResponse = {
+  "matches": Array<MatchSummary>;
+};
+
+export type Matchup = {
+  "deck": string | null;
+  "games": number;
+  "opponent_deck": string | null;
+  "wins": number;
+};
+
 export type ModalHintsView = {
   "entwine_cost"?: string | null;
   "escalate_cost"?: string | null;
@@ -629,6 +741,13 @@ export type ModeOptionView = {
   "number": number;
   "text": string;
   "understood"?: boolean;
+};
+
+export type ModelTally = {
+  "effort": string | null;
+  "games": number;
+  "model": string;
+  "wins": number;
 };
 
 export type NewUiGameResponse = {
@@ -680,6 +799,78 @@ export type OptionalCostView = {
   "understood"?: boolean;
 };
 
+export type Overall = {
+  "draws": number;
+  "games": number;
+  "high": number | null;
+  "low": number | null;
+  "wins": number;
+};
+
+export type OwnDeck = {
+  "colors"?: Array<string>;
+  "cover_card"?: string | null;
+  "created_at": string;
+  "errors": Array<DeckProblem>;
+  "fingerprint": string;
+  "id": string;
+  "mainboard_size"?: number | null;
+  "name": string;
+  "sideboard_size"?: number | null;
+  "support_warnings"?: Array<DeckSupportWarning>;
+  "text"?: string | null;
+  "type"?: string | null;
+  "updated_at": string;
+  "valid": boolean;
+  "warnings": Array<DeckProblem>;
+};
+
+export type OwnDecksResponse = {
+  "decks": Array<OwnDeck>;
+};
+
+export type PastGame = {
+  "ai_effort": string | null;
+  "ai_model": string | null;
+  "deck": ResultDeck;
+  "finished_at": string;
+  "game_id": string;
+  "game_number": number | null;
+  "match": PastMatch | null;
+  "match_id": string | null;
+  "minutes": number | null;
+  "on_the_play": boolean | null;
+  "opponent": string;
+  "opponent_deck": ResultDeck;
+  "outcome": "won" | "lost" | "drawn" | "abandoned";
+  "player": string;
+  "turns": number | null;
+};
+
+export type PastGameSetup = {
+  "buddy": boolean | null;
+  "closed": string | null;
+  "decklist": string | null;
+  "opponent": string;
+  "opponent_ai": boolean;
+  "opponent_decklist": string | null;
+  "player": string;
+};
+
+export type PastGamesResponse = {
+  "decks": Array<ResultDeck>;
+  "opponent_decks": Array<ResultDeck>;
+  "results": Array<PastGame>;
+  "total": number;
+};
+
+export type PastMatch = {
+  "best_of": number;
+  "losses": number;
+  "status": "running" | "finished" | "abandoned";
+  "wins": number;
+};
+
 export type PendingDecisionView = {
   "affirmative_is_legal"?: boolean | null;
   "amount"?: number | null;
@@ -721,6 +912,15 @@ export type PermanentStatusView = {
   "suspected"?: boolean | null;
   "token"?: boolean | null;
   "unlocked_doors"?: Array<string> | null;
+};
+
+export type Places = {
+  "minutes"?: number | null;
+  "places"?: number | null;
+  "reason"?: "full" | "no_buddy" | "weekly_limit" | null;
+  "resets_at"?: string | null;
+  "running"?: number | null;
+  "turn"?: number | null;
 };
 
 export type PlayPermissionView = {
@@ -795,6 +995,21 @@ export type RestrictedManaView = {
 export type RestrictionView = {
   "text": string;
   "understood": boolean;
+};
+
+export type ResultDeck = {
+  "deck": string | null;
+  "name": string | null;
+};
+
+export type SeatPair = {
+  "effort": string;
+  "model": string;
+};
+
+export type SeatPairsResponse = {
+  "pairs": Array<SeatPair>;
+  "sessions": boolean;
 };
 
 export type SpecialActionEntry = {
@@ -893,6 +1108,25 @@ export type StackSpellView = {
 export type StationCostView = {
   "candidates": Array<ObjectCostCandidateView>;
   "rule": string;
+};
+
+export type StatisticsResponse = {
+  "by_deck": Array<DeckTally>;
+  "by_model": Array<ModelTally>;
+  "by_opponent_deck": Array<DeckTally>;
+  "matches": MatchTally;
+  "matchups": Array<Matchup>;
+  "minutes": Average;
+  "on_the_draw": Tally;
+  "on_the_play": Tally;
+  "over_time": Array<Bucket>;
+  "overall": Overall;
+  "turns": Average;
+};
+
+export type Tally = {
+  "games": number;
+  "wins": number;
 };
 
 export type TargetRef = {

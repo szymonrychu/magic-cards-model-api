@@ -409,65 +409,6 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    ("PastGamesResponse", "results"): _Reason(
-        "known-gap", "F10 (web/ history) lists them; the old ui/ has no past matches page"
-    ),
-    ("PastGamesResponse", "opponent_decks"): _Reason(
-        "known-gap", "F10 (web/ history) lists them; the old ui/ has no past matches page"
-    ),
-    ("ResultDeck", "deck"): _Reason(
-        "known-gap",
-        "F10 (web/ history filters) sends it back; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "overall"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "over_time"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "by_deck"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "by_opponent_deck"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "matchups"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "by_model"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "on_the_play"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "on_the_draw"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "turns"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("Average", "average"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("PastGame", "match"): _Reason(
-        "known-gap",
-        "F10 (web/ history) shows best of three, status and score (`best_of`, `status`, `wins`,"
-        " `losses`); the old ui/ has no past matches page",
-    ),
-    ("MatchTally", "wins"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
     ("PassingView", "one_time_stops"): _Reason(
         "known-gap", "server passing state, read by the new web UI (F7)"
     ),
@@ -501,15 +442,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     ("GameEventView", "ledger"): _Reason(
         "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
-    ),
-    ("BundledDeckFacts", "file"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
-    ),
-    ("DeckFacts", "cover_card"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) draws it; the old lobby shows no decks"
-    ),
-    ("OwnDeck", "updated_at"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) sends it back when it saves a deck"
     ),
     ("AbilityView", "mana"): _Reason(
         "superseded",

@@ -1833,6 +1833,7 @@ class PostgresRepository(Recorder):
             last_row_at=last_row_at,
             match_id=row.match_id,
             game_number=row.game_number,
+            buddies=created.get("buddies"),
         )
 
     # -- game events --------------------------------------------------------

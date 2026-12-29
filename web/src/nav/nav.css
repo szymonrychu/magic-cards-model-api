@@ -1,0 +1,42 @@
+/* A bar of its own at the bottom, or inside the app's top bar. */
+.app-nav {
+  display: flex;
+  flex: none;
+  gap: 0.3em;
+  padding: 0.35em 0.4em;
+  border-top: 1px solid var(--line);
+  background: #101311;
+}
+header > .app-nav {
+  flex: 1;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+}
+.app-nav.app-nav a {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 0.2em;
+  border: 1px solid var(--line);
+  border-radius: 0.5em;
+  background: var(--panel2);
+  color: inherit;
+  text-decoration: none;
+}
+.app-nav.app-nav a[aria-current] {
+  border-color: var(--act);
+  color: var(--act);
+}
+.app-nav a:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: 1px;
+}
+@media (min-width: 700px) and (min-height: 500px) {
+  header > .app-nav.app-nav a {
+    flex: 0 0 8em;
+  }
+}
