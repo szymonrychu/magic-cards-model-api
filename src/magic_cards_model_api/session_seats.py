@@ -199,6 +199,8 @@ class SessionSeats:
         self._note_pending = note_pending
         #: Told of each AI seat whose Session is about to stop, its thinking already kept.
         self._game_left = game_left
+        #: `(game_id, player)` it failed for, told again on the next tick.
+        self._left_untold: set[tuple[str, str]] = set()
         #: Reads a pool's `SessionPool` object; without one every pool is unreadable.
         self.read_pool = read_pool
         #: Places taken by game starts that have no seat yet, per pool.
@@ -372,11 +374,16 @@ class SessionSeats:
             keep_thoughts(game_id, player, session["uid"], events, (self.client.token(pool),))
         except Exception as exc:  # noqa: BLE001 - the type only: a message may quote the text
             logger.warning("seat thoughts not kept (%s)", type(exc).__name__)
+        self._tell_left(game_id, player)
+
+    def _tell_left(self, game_id: str, player: str) -> None:
         if self._game_left is None:
             return
         try:
             self._game_left(game_id, player)
-        except Exception as exc:  # noqa: BLE001 - as above
+            self._left_untold.discard((game_id, player))
+        except Exception as exc:  # noqa: BLE001 - the type only: a message may quote the text
+            self._left_untold.add((game_id, player))
             logger.warning("game document not noted (%s)", type(exc).__name__)
 
     def _send(self, seat: _Seat) -> None:
@@ -402,6 +409,8 @@ class SessionSeats:
     # -- the monitor -------------------------------------------------------------
 
     def tick(self) -> None:
+        for game_id, player in list(self._left_untold):
+            self._tell_left(game_id, player)
         steps = [
             (pool, self._tick_pool)
             for pool in dict.fromkeys([*self.pools.values(), self.buddy_pool])
@@ -734,10 +743,10 @@ def note_pending(game_id: str, player: str) -> bool:
     )
 
 
-def _document_due(game_id: str, player: str) -> None:
+def _document_due(since: datetime, game_id: str, player: str) -> None:
     from . import player_upload
 
-    player_upload.expect(game_id, player, moved_at_of(game_id))
+    player_upload.expect(game_id, player, since)
 
 
 def ran_as_session(game_id: str) -> bool:
@@ -791,6 +800,7 @@ _manager_lock = threading.Lock()
 def from_env(env: Mapping[str, str]) -> SessionSeats:
     from . import player_upload, seat_brief, session_review
 
+    rag = player_upload.Settings.from_env(env)
     url = (env.get("SESSION_OPERATOR_URL") or "").strip()
     if not url:
         raise ValueError("SESSION_OPERATOR_URL is not set")
@@ -814,7 +824,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         after=after,
         note_pending=note_pending,
         read_pool=pool_reader(namespace),
-        game_left=_document_due if player_upload.Settings.from_env(env) else None,
+        game_left=partial(_document_due, rag.since) if rag else None,
     )
 
 

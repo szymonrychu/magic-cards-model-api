@@ -1676,6 +1676,6 @@ def test_player_documents_are_noted_marked_and_deleted(repo: GameRepository) -> 
     repo.player_document_uploaded(path)
     assert row() == {**first, "uploaded": True}
     repo.save_player_document(path, "g", "alice", "a kind")
-    assert row() == first  # due again, as old as before
+    assert row() == {**first, "uploaded": True}  # stays uploaded
     repo.delete_player_document(path)
     assert row() is None

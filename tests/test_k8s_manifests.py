@@ -26,7 +26,8 @@ def test_the_chart_sets_every_variable_the_uploads_need() -> None:
 
     template = (CHART / "templates/deployment.yaml").read_text()
     names = [line.split()[-1] for line in template.splitlines() if "name: PLAYER_RAG_" in line]
-    assert Settings.from_env(dict.fromkeys(names, "x")) is not None
+    env = {**dict.fromkeys(names, "x"), "PLAYER_RAG_SINCE": "2027-01-01T00:00:00Z"}
+    assert set(env) == set(names) and Settings.from_env(env) is not None
     values = yaml.safe_load((CHART / "values.yaml").read_text())["playerDocuments"]
     assert values["enabled"] is False
 

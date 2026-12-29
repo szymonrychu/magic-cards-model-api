@@ -1297,7 +1297,7 @@ class PostgresRepository:
             stored_at=datetime.now(UTC),
             uploaded=False,
         )
-        stmt = stmt.on_conflict_do_update(index_elements=["path"], set_={"uploaded": False})
+        stmt = stmt.on_conflict_do_nothing(index_elements=["path"])
         with self._engine.begin() as conn:
             conn.execute(stmt)
 

@@ -81,6 +81,8 @@ spec:
             {{- tpl (toYaml $env) . | nindent 12 }}
             {{- with .Values.playerDocuments }}
             {{- if .enabled }}
+            - name: PLAYER_RAG_SINCE
+              value: {{ .since | quote }}
             - name: PLAYER_RAG_URL
               value: {{ .ragUrl }}
             - name: PLAYER_RAG_TENANT

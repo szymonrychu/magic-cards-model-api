@@ -72,6 +72,8 @@ sessionSeats:
 # The server deletes a game document again after 90 days.
 playerDocuments:
   enabled: false
+  # RFC3339, e.g. "2027-01-01T00:00:00Z"; games ended before it are left out. No uploads if empty.
+  since: ""
   ragUrl: https://rag.szymonrichert.pl
   tenant: play-magic-players
   # OAuth client credentials

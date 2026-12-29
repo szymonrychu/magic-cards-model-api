@@ -945,7 +945,7 @@ class GameRepository(Protocol):
     # -- game documents in any-rag (`player_upload`) -------------------------
 
     def save_player_document(self, path: str, game_id: str, player: str, kind: str) -> None:
-        """Note a document as due. One already there is due again and keeps its `stored_at`."""
+        """Note a document as due. One already there stays as it is."""
         ...
 
     def player_documents(self) -> list[dict[str, Any]]:
@@ -1419,7 +1419,7 @@ class InMemoryRepository:
         with self._lock:
             row = {"path": path, "game_id": game_id, "player": player, "kind": kind}
             row["stored_at"] = datetime.now(UTC)
-            self._player_documents.setdefault(path, row)["uploaded"] = False
+            self._player_documents.setdefault(path, {**row, "uploaded": False})
 
     def player_documents(self) -> list[dict[str, Any]]:
         with self._lock:

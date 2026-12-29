@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -25,7 +24,9 @@ ENV = {
     "PLAYER_RAG_TOKEN_URL": "http://login/token",
     "PLAYER_RAG_CLIENT_ID": "writer",
     "PLAYER_RAG_CLIENT_SECRET": SECRET,
+    "PLAYER_RAG_SINCE": "2020-01-01T00:00:00Z",
 }
+SINCE = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 class Rag:
@@ -34,6 +35,7 @@ class Rag:
     def __init__(self) -> None:
         self.status = 202
         self.calls: list[tuple[str, str, str]] = []
+        self.logins = 0
         self.pending: set[str] = set()
         settings = player_upload.Settings.from_env(ENV)
         assert settings is not None
@@ -44,6 +46,7 @@ class Rag:
     def _answer(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "login":
             assert request.read() == b"grant_type=client_credentials"
+            self.logins += 1
             return httpx.Response(200, json={"access_token": TOKEN})
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         assert request.headers["x-any-rag-tenant"] == "players"
@@ -77,10 +80,10 @@ def test_a_finished_game_is_uploaded_once_and_retried(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     game_id = _game(client)
-    player_upload.expect(game_id, "Zelda", time.time())
+    player_upload.expect(game_id, "Zelda", SINCE)
     rag.pending.add(game_id)
     rag.uploader.sweep()
-    assert rag.calls == []  # its reviews are still being written
+    assert rag.calls == [] and rag.logins == 0  # its reviews are still being written
 
     rag.pending.clear()
     rag.status = 503
@@ -104,13 +107,68 @@ def test_a_finished_game_is_uploaded_once_and_retried(
     assert SECRET not in caplog.text and TOKEN not in caplog.text
 
 
-def test_only_games_that_just_ended_are_due(client: TestClient, rag: Rag) -> None:
-    player_upload.expect(_game(client), "Zelda", time.time() - 7200)
+def test_only_games_that_ended_after_the_start_time_are_due(client: TestClient, rag: Rag) -> None:
+    player_upload.expect(_game(client), "Zelda", datetime.now(UTC) + timedelta(minutes=1))
     assert store.player_documents() == []
 
-    player_upload.expect(_game(client, over=False), "Zelda", time.time())
+    player_upload.expect(_game(client, over=False), "Zelda", SINCE)
     rag.uploader.sweep()
     assert rag.calls == [] and len(store.player_documents()) == 1  # waits for the end
+
+
+def test_an_uploaded_document_is_not_due_again(client: TestClient, rag: Rag) -> None:
+    game_id = _game(client)
+    for _ in range(2):
+        player_upload.expect(game_id, "Zelda", SINCE)
+        rag.uploader.sweep()
+    assert len(rag.calls) == 1
+
+
+def test_a_game_broken_off_is_not_uploaded(client: TestClient, rag: Rag) -> None:
+    before, after = _game(client, over=False), _game(client, over=False)
+    store.delete(before)
+    player_upload.expect(before, "Zelda", SINCE)
+    assert store.player_documents() == []
+
+    player_upload.expect(after, "Zelda", SINCE)
+    store.delete(after)
+    rag.uploader.sweep()
+    assert [call[0] for call in rag.calls] == ["DELETE"]
+    assert store.player_documents() == []
+
+
+def test_a_scored_match_is_known_by_its_row(
+    client: TestClient, rag: Rag, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = store.archived
+    monkeypatch.setattr(
+        store,
+        "archived",
+        lambda game_id: dataclasses.replace(real(game_id), owner_user_id=visibility.SIM_OWNER),
+    )
+    game_id = _game(client)
+    row = {"game_id": game_id, "counts_for_scores": True}
+    monkeypatch.setattr(store, "list_sim_claude_matches", lambda limit: [row])
+    player_upload.expect(game_id, "Zelda", SINCE)
+    rag.uploader.sweep()
+    assert "simulator match that counts" in rag.calls[0][2]
+
+
+def test_broken_deck_notes_do_not_hold_the_game_back(
+    client: TestClient,
+    rag: Rag,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(_: str) -> None:
+        raise ValueError("text of the notes")
+
+    monkeypatch.setattr(player_upload, "deck_notes", broken)
+    monkeypatch.setattr(store, "decklists", lambda _: {"Zelda": "60 Forest\n"})
+    player_upload.expect(_game(client), "Zelda", SINCE)
+    rag.uploader.sweep()
+    assert [call[0] for call in rag.calls] == ["POST"]
+    assert "ValueError" in caplog.text and "text of the notes" not in caplog.text
 
 
 def test_a_scored_match_is_uploaded_after_its_cleanup(
@@ -125,13 +183,13 @@ def test_a_scored_match_is_uploaded_after_its_cleanup(
     marked, unmarked, cancelled = _game(client), _game(client), _game(client, over=False)
     monkeypatch.setattr(visibility, "SCORED_GAMES", {marked, cancelled})
     for game_id in (marked, unmarked, cancelled):
-        player_upload.expect(game_id, "Zelda", time.time())
+        player_upload.expect(game_id, "Zelda", SINCE)
         store.delete(game_id)
     visibility.SCORED_GAMES.clear()
 
     rag.uploader.sweep()
 
-    assert len(rag.calls) == 1
+    assert [call[0] for call in rag.calls] == ["POST", "DELETE"]  # the cancelled one
     assert marked in rag.calls[0][2] and "simulator match that counts" in rag.calls[0][2]
 
 
@@ -141,17 +199,17 @@ def test_a_refused_document_is_dropped(
     def refuse(*_: object) -> str:
         raise player_document.Refused
 
-    player_upload.expect(_game(client), "Zelda", time.time())
+    player_upload.expect(_game(client), "Zelda", SINCE)
     monkeypatch.setattr(player_document, "build", refuse)
     rag.uploader.sweep()
-    assert rag.calls == [] and store.player_documents() == []
+    assert [call[0] for call in rag.calls] == ["DELETE"] and store.player_documents() == []
 
 
 def test_documents_go_after_90_days(
     client: TestClient, rag: Rag, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     game_id = _game(client)
-    player_upload.expect(game_id, "Zelda", time.time())
+    player_upload.expect(game_id, "Zelda", SINCE)
     rag.uploader.sweep()
     rows = [
         {**row, "stored_at": datetime.now(UTC) - timedelta(days=91)}
@@ -172,10 +230,14 @@ def test_deck_notes_leave_out_game_reports(tmp_path: Path, monkeypatch: pytest.M
     notes = (
         "# storm\n\nIntro.\n\n## Seat report: game 83711791 vs tron\nOLD\n### Applied\nOLD\n"
         "## Sequencing\nRituals first.\n### Seen from across the table\nOLD\n### Mana\nCount red.\n"
-        "## Game of the mirror\nOLD\n"
+        "## Game of the mirror\nOLD\n## Notes on game 0a1b2c3d\nOLD\n"
+        "## Game plan\nA.\n## Game changers\nB.\n## Changes 20260912\nC.\n"
     )
     kept = player_upload.without_game_reports(notes)
-    assert kept == ("# storm\n\nIntro.\n\n## Sequencing\nRituals first.\n### Mana\nCount red.\n")
+    assert kept == (
+        "# storm\n\nIntro.\n\n## Sequencing\nRituals first.\n### Mana\nCount red.\n"
+        "## Game plan\nA.\n## Game changers\nB.\n## Changes 20260912\nC.\n"
+    )
 
     deck = tmp_path / "decks" / "storm"
     deck.mkdir(parents=True)
@@ -190,5 +252,6 @@ def test_deck_notes_leave_out_game_reports(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_uploads_are_off_unless_everything_is_set() -> None:
-    assert player_upload.Settings.from_env({**ENV, "PLAYER_RAG_CLIENT_SECRET": ""}) is None
+    for name, value in (("CLIENT_SECRET", ""), ("SINCE", ""), ("SINCE", "2027-01-01T00:00:00")):
+        assert player_upload.Settings.from_env({**ENV, f"PLAYER_RAG_{name}": value}) is None
     assert SECRET not in repr(player_upload.Settings.from_env(ENV))
