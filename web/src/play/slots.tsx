@@ -4,6 +4,10 @@ import type { ReactNode } from "react";
 import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
+import { LogPanel } from "../log/LogPanel";
+import { logLines } from "../log/lines";
+import { MenuItems } from "../menu/Menu";
+import { uiOf } from "../menu/ui";
 import { StackFooterActions, StackRowActions } from "../passing/StackActions";
 import { serverOf } from "../passing/server";
 import { Ask, Pregame, Question } from "./PlainQuestions";
@@ -36,7 +40,7 @@ export type GameSlots = {
   /** Buddy, log and game menu (F8). */
   buddy: (props: SlotProps) => ReactNode;
   log: (props: SlotProps) => ReactNode;
-  menu: (props: SlotProps) => ReactNode;
+  menu: (props: SlotProps & { close(): void; logInList: boolean }) => ReactNode;
 };
 
 function PlainQuestions({ controller, board, state }: SlotProps) {
@@ -88,6 +92,13 @@ export const defaultSlots: GameSlots = {
     };
   },
   buddy: () => null,
-  log: () => null,
-  menu: () => null,
+  log: ({ controller, board, state }) =>
+    uiOf(controller).get().log ? (
+      <LogPanel
+        lines={logLines(state.log.entries, board.you ?? "")}
+        show={(card) => uiOf(controller).set({ card })}
+        close={() => uiOf(controller).set({ log: false })}
+      />
+    ) : null,
+  menu: (props) => <MenuItems {...props} />,
 };

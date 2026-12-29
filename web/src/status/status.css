@@ -1,0 +1,107 @@
+.status {
+  position: fixed;
+  z-index: 23;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  font-size: 13px;
+}
+.status > *,
+.status .chips > * {
+  pointer-events: auto;
+}
+.status .pass-status {
+  position: static;
+  margin: 0;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  pointer-events: none;
+}
+.status .banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px;
+  border: 1px solid #888;
+  border-radius: 12px;
+  background: rgba(14, 18, 24, 0.95);
+  text-align: center;
+}
+.status .banner.bad {
+  border-color: #ffab8f;
+}
+.status .banner.good {
+  border-color: #8ef0ac;
+}
+.status .banner.control {
+  border-color: #c9a7ff;
+}
+.status button,
+.status summary {
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.status .chips {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+.status .known {
+  position: relative;
+  min-width: 0;
+}
+.status summary {
+  box-sizing: border-box;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 22px;
+}
+.status .known ul {
+  position: absolute;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 80vw;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: #171c25;
+}
+.status .known li button {
+  width: 100%;
+  margin-bottom: 2px;
+  text-align: left;
+}
+.status small {
+  opacity: 0.7;
+}
+@media (pointer: coarse) {
+  .status button,
+  .status summary {
+    min-height: 44px;
+  }
+  .status summary {
+    line-height: 36px;
+  }
+}

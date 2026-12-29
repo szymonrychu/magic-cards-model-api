@@ -2,8 +2,13 @@
 // the menu at a card, the cast strip, the keys and the slots others plug into.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
+import { Extras } from "../menu/Extras";
+import { Toolbar } from "../menu/Menu";
+import { uiOf, useUi } from "../menu/ui";
+import { Status } from "../status/Status";
+import { withOtherZones } from "../status/zones";
 import { Board } from "../board/Board";
-import { computeLayout, type Rect } from "../board/layout";
+import { computeLayout, layoutForm, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { CardView } from "../cards/types";
@@ -74,6 +79,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const passing = usePassing(controller, settings);
   useHaptics(controller, settings);
+  const ui = useUi(controller);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
@@ -97,6 +103,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
     held,
     peek: (what, on) => setPeek((now) => (now[what] === on ? now : { ...now, [what]: on })),
     escape: () => {
+      if (uiOf(controller).close()) return;
       if (preview) setPreview(null);
       else if (stepMenu) setStepMenu(null);
       else if (sheet) setSheet(null);
@@ -167,7 +174,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         {board.game_id}
       </span>
       <Board
-        view={drafted(board, state)}
+        view={drafted(withOtherZones(board), state)}
         playable={state.playable}
         order={state.order}
         marks={marks}
@@ -189,15 +196,22 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         onKeepPriority={controller.passing.setKeepPriority}
         onMore={() => setSheet("more")}
         onMenu={() => setSheet("more")}
+        onLog={() => uiOf(controller).set({ log: !ui.log })}
         slots={{
           stack,
           preview: hovered && wide ? <CardPreview card={hovered} width={Math.min(300, size!.width * 0.18)} /> : null,
           buddy: slots.buddy(props),
           log: slots.log(props),
+          menu: size && layoutForm(size.width, size.height) === "desk-landscape" ? <Toolbar controller={controller} state={state} more={() => setSheet("more")} /> : null,
         }}
       />
       {slots.arrows(props)}
-      {passing && size && <PassStatus passing={passing} board={board} area={statusArea(size, board.stack.length > 0)} />}
+      {size && (
+        <Status controller={controller} board={board} state={state} area={statusArea(size, board.stack.length > 0)} compact={layoutForm(size.width, size.height).startsWith("phone")}>
+          {passing && <PassStatus passing={passing} board={board} area={statusArea(size, board.stack.length > 0)} />}
+        </Status>
+      )}
+      <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
@@ -242,7 +256,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
       {slots.viewers({ ...props, open: zone, close: () => setZone(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && sheet !== "settings" && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} />}
+      {sheet && sheet !== "settings" && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu({ ...props, close: () => setSheet(null), logInList: !!size && layoutForm(size.width, size.height).startsWith("phone") })} />}
       {sheet === "settings" && <SettingsPage controller={controller} settings={settings} close={() => setSheet(null)} />}
       {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (
@@ -264,7 +278,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         </div>
       )}
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
-      <Toasts notices={state.notices} connection={state.connection} top={size ? emptyLayout(size).zones.oppLands!.y : 4} />
+      <Toasts notices={state.notices} top={size ? emptyLayout(size).zones.oppLands!.y : 4} />
     </div>
   );
 }
@@ -295,7 +309,7 @@ function Ghost({ card, x, y }: { card: Card; x: number; y: number }) {
 }
 
 /** What was refused or done, for a few seconds. */
-function Toasts({ notices, connection, top }: { notices: { id: number; text: string }[]; connection: string; top: number }) {
+function Toasts({ notices, top }: { notices: { id: number; text: string }[]; top: number }) {
   const [gone, setGone] = useState(0);
   const last = notices.at(-1)?.id ?? 0;
   useEffect(() => {
@@ -304,7 +318,6 @@ function Toasts({ notices, connection, top }: { notices: { id: number; text: str
   }, [last]);
   return (
     <ul className="toasts" data-testid="toast" style={{ top }}>
-      {connection !== "ok" && connection !== "idle" && <li data-testid="connection">{connection}</li>}
       {notices
         .filter((notice) => notice.id > gone)
         .slice(-3)

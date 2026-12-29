@@ -161,7 +161,7 @@ export function createController(options: ControllerOptions) {
       // A second read from the same `since` would append the entries twice.
       if (stopped || !gate.current(ticket) || since !== state().log.lastSeq) return;
       if (!page.log.length && page.last_seq === since) return;
-      set({ log: { entries: [...state().log.entries, ...page.log].slice(-500), lastSeq: page.last_seq } });
+      set({ log: { entries: [...state().log.entries, ...page.log], lastSeq: page.last_seq } });
     },
     connection(text: string) {
       if (!stopped && text !== state().connection) set({ connection: text });
@@ -964,6 +964,8 @@ export function createController(options: ControllerOptions) {
 
   return {
     gameId,
+    uid,
+    aiUid,
     rules,
     getState: store.get,
     subscribe: store.subscribe,
