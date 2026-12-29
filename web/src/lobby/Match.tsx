@@ -6,7 +6,7 @@ import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./
 import type { DeckEntry, Pasted, Side } from "./model";
 import { Checks, Pips } from "./parts";
 
-export type Form = { name: string; opponent: string; seed: string; buddy: boolean };
+export type Form = { name: string; opponent: string; seed: string; buddy: boolean; bo3: boolean };
 
 /** How often the lobby asks whether a place is free. */
 const PLACES_POLL_MS = 15000;
@@ -96,6 +96,7 @@ export function useMatch(
       me: seat(name, mine!),
       opp: seat(opponent, theirs!),
       buddy,
+      bo3: form.bo3,
       seed: form.seed,
       pairs,
     }).then(
@@ -236,6 +237,17 @@ export function MatchFields({
         ))}
       </div>
       <p className="lb-mute lb-small">Fixed to Sonnet high for now.</p>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={form.bo3}
+        className="lb-switch"
+        data-testid="best-of-three"
+        onClick={() => onForm({ ...form, bo3: !form.bo3 })}
+      >
+        <span aria-hidden="true" />
+        Best of three
+      </button>
       <button
         type="button"
         role="switch"

@@ -3,6 +3,7 @@ import { GameItem, openGame } from "../games/GameItem";
 import { lobby } from "../logic/lobby";
 import { endGame, forgetGame, games, seatPairs } from "./api";
 import { useRestored } from "./hooks";
+import { leaveMatch } from "./matches";
 import { gameState, gameTitle, type GameRow } from "./model";
 import { Sure, Tag } from "./parts";
 
@@ -49,7 +50,9 @@ export function useGames() {
       setError(`Could not ${verb} the game ${gameTitle(row)}: ${e.message}`),
     );
 
-  return { rows, error, sessions, end: act(endGame, "end"), forget: act(forgetGame, "forget") };
+  const leave = act(async (_, row) => void (await leaveMatch(row.match!.id, row.myUid)), "leave the match of");
+
+  return { rows, error, sessions, leave, end: act(endGame, "end"), forget: act(forgetGame, "forget") };
 }
 
 export type Games = ReturnType<typeof useGames>;
@@ -102,8 +105,12 @@ export function GamesList({ games }: { games: Games }) {
                 Open
               </button>
             )}
-            {(state === "pending" || state === "playing" || state === "unopenable") && (
-              <Sure label="End" sure="End it?" onSure={() => games.end(row)} />
+            {row.match?.running ? (
+              <Sure label="Leave match" sure="Leave it?" onSure={() => games.leave(row)} />
+            ) : (
+              (state === "pending" || state === "playing" || state === "unopenable") && (
+                <Sure label="End" sure="End it?" onSure={() => games.end(row)} />
+              )
             )}
             {state === "over" && <Sure label="Forget" sure="Forget it?" onSure={() => games.forget(row)} />}
           </GameItem>

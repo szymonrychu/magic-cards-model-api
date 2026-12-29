@@ -1,9 +1,20 @@
 // Every request of the lobby, and the two things it does with a new or ended game.
-import type { BundledDeckFacts, DeckValidation, NewUiGameResponse, OwnDeck, Places, SeatPairsResponse, StatisticsResponse } from "../api/schema.gen";
+import type {
+  BundledDeckFacts,
+  DeckValidation,
+  LobbyGamesResponse,
+  MatchView,
+  NewUiGameResponse,
+  OwnDeck,
+  Places,
+  SeatPairsResponse,
+  StatisticsResponse,
+} from "../api/schema.gen";
 import type { LobbyGame } from "../api/types";
 import { rememberSeat } from "../game/seats";
 import { config, http } from "../logic/api";
 import { lobby } from "../logic/lobby";
+import { matchesOf, rememberMatch } from "./matches";
 import { records, type Facts, type GameRow, type Tally } from "./model";
 
 export type Http = <T>(method: string, path: string, body?: unknown) => Promise<T>;
@@ -84,9 +95,9 @@ export async function games(storage: Storage | null): Promise<GameRow[]> {
   const uids = [...new Set(saved.flatMap((g) => [g.uid, g.aiUid]).filter(Boolean))].join(",");
   const answer = await call<{ games: LobbyGame[] }>("GET", `${lobbyApi()}/games${uids ? `?uids=${q(uids)}` : ""}`);
   // ended games are History's; they stay saved for it
-  return (lobby.lobbyViewModel(answer.games, saved) as GameRow[])
-    .filter((row) => !row.archived)
-    .map((row) => {
+  const rows = (lobby.lobbyViewModel(answer.games, saved) as GameRow[]).filter((row) => !row.archived);
+  const matches = rows.length ? await matchesOf(storage, rows) : {};
+  return rows.map((row) => {
       const game = answer.games.find((g) => g.game_id === row.gameId)!;
       const me = game.players.find((p) => p !== row.opponent);
       return {
@@ -94,8 +105,9 @@ export async function games(storage: Storage | null): Promise<GameRow[]> {
         activePlayer: game.active_player ?? null,
         myDeck: (me && game.decks?.[me]) || null,
         theirDeck: (row.opponent && game.decks?.[row.opponent]) || null,
+        match: matches[row.gameId] ?? null,
       };
-    });
+  });
 }
 
 const drop = (row: GameRow) => call<unknown>("DELETE", `${lobbyApi()}/games/${row.gameId}?uid=${q(row.myUid ?? "")}`);
@@ -134,27 +146,49 @@ export type Start = {
   me: { name: string; deckId?: string; text?: string };
   opp: { name: string; deckId?: string; text?: string };
   buddy: boolean;
+  bo3?: boolean;
   seed: string;
   /** The server's pairs; the AI plays Sonnet at high effort where it is listed. */
   pairs: { model: string; effort: string }[];
 };
 
-/** Creates the game against the AI, keeps the seats and answers its id. */
+/** Creates the game against the AI, or a best of three and its first game,
+ * keeps the seats and answers the game's id. */
 export async function startGame(storage: Storage | null, start: Start, request: Http = call): Promise<string> {
   const player = (seat: Start["me"]) => (seat.deckId ? { deck_id: seat.deckId } : { decklist_text: seat.text });
   const pair = start.pairs.find((p) => p.model.includes("sonnet") && p.effort === "high");
   const seed = Number.parseInt(start.seed, 10);
-  const created = await request<NewUiGameResponse>("POST", `${lobbyApi()}/games`, {
+  const body = {
     players: [
       { username: start.me.name, ai: false, ...player(start.me), ...(start.buddy && { buddy: true }) },
       { username: start.opp.name, ai: true, ...player(start.opp), ...pair },
     ],
     ...(Number.isNaN(seed) ? {} : { seed }),
-  });
-  const uid = created.seat_uids[start.me.name];
-  const aiUid = created.seat_uids[start.opp.name];
-  rememberSeat(storage, { gameId: created.game_id, uid, aiUid });
+  };
+  let gameId: string;
+  let uid: string;
+  let aiUid: string | null;
+  if (start.bo3) {
+    const made = await request<MatchView>("POST", `${api()}/matches`, body);
+    gameId = made.game_id!;
+    uid = made.seat_uid!;
+    // the answer holds no uid of the AI's seat, the list of games does
+    aiUid = await request<LobbyGamesResponse>("GET", `${lobbyApi()}/games?uids=${q(uid)}`).then(
+      (answer) => {
+        const game = answer.games.find((g) => g.game_id === gameId);
+        return game ? lobby.seatsFromRow(game, uid).aiUid : null;
+      },
+      () => null,
+    );
+    rememberMatch(storage, gameId, made.match_id);
+  } else {
+    const created = await request<NewUiGameResponse>("POST", `${lobbyApi()}/games`, body);
+    gameId = created.game_id;
+    uid = created.seat_uids[start.me.name];
+    aiUid = created.seat_uids[start.opp.name];
+  }
+  rememberSeat(storage, { gameId, uid, aiUid });
   // The server starts the seat itself; asking again records why it could not.
-  await request("POST", `${lobbyApi()}/games/${created.game_id}/ai-seat/start`, { uid: aiUid }).catch(() => null);
-  return created.game_id;
+  if (aiUid) await request("POST", `${lobbyApi()}/games/${gameId}/ai-seat/start`, { uid: aiUid }).catch(() => null);
+  return gameId;
 }

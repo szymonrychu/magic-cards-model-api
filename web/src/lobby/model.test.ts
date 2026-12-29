@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { deckList, loadPicks, parseDeck, presentPick, problemText, recordText, records, stacks } from "./model";
+import { deckList, loadPicks, parseDeck, presentPick, rematchPicks, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -69,6 +69,21 @@ test("start sends both decks, the AI at Sonnet high, keeps both seats and asks f
   expect(JSON.parse(kept.getItem("mcm.games.v1")!)).toEqual([{ gameId: "abc", uid: "u1", aiUid: "u2" }]);
 });
 
+test("a best of three starts as a match, and its AI seat is found on the games list", async () => {
+  const request = vi.fn(async (method: string, path: string) => {
+    if (path.endsWith("/matches")) return { match_id: "m1", game_id: "abc", seat_uid: "u1" };
+    if (method === "GET") return { games: [{ game_id: "abc", seats: { you: "u1", claude: "u2" }, agents: { claude: {} } }] };
+    return {};
+  });
+  const kept = storage();
+  const seat = (name: string) => ({ name, text: "4 Bolt" });
+  const start = { me: seat("you"), opp: seat("claude"), buddy: false, bo3: true, seed: "", pairs: [] };
+  expect(await startGame(kept, start, request as unknown as Http)).toBe("abc");
+  expect(request.mock.calls.map((call) => call[1])).toEqual(["/api/matches", "/api/lobby/games?uids=u1", "/api/lobby/games/abc/ai-seat/start"]);
+  expect(JSON.parse(kept.getItem("mcm.games.v1")!)).toEqual([{ gameId: "abc", uid: "u1", aiUid: "u2" }]);
+  expect(JSON.parse(kept.getItem("mcm.matches.v1")!)).toEqual({ abc: "m1" });
+});
+
 test("a deck's record stays silent under five games", () => {
   const won = records([
     { deck: "a", games: 5, wins: 3 },
@@ -94,4 +109,10 @@ test("an own deck not there yet is not replaced by another", () => {
   const decks = deckList([{ file: "boros_energy.txt", name: "Boros", fingerprint: "f" } as never], [], { me: "", opp: "" });
   expect(presentPick(decks, "own:mine", "me", true)).toBeUndefined();
   expect(presentPick(decks, "bundled:gone.txt", "me", true)?.name).toBe("Boros");
+});
+
+test("a rematch of a single game needs both lists still there", () => {
+  const decks = deckList([{ file: "a.txt", name: "A", fingerprint: "fa" } as never], [], { me: "", opp: "" });
+  expect(rematchPicks(decks, "fa", "fa")).toEqual({ me: "bundled:a.txt", opp: "bundled:a.txt" });
+  expect(rematchPicks(decks, "fa", "gone")).toBeNull();
 });

@@ -2,6 +2,7 @@
 // as the server reads it, and what a row of the games table may offer.
 import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
 import type { LobbyRow } from "../logic/lobby";
+import type { LiveMatch } from "./matches";
 
 export type Side = "me" | "opp";
 export type Picks = Record<Side, string>;
@@ -23,6 +24,7 @@ export const PASTED: Record<Side, string> = { me: "pasted", opp: "pasted:opp" };
 export const pastedSide = (ref: string): Side | null => (ref === PASTED.me ? "me" : ref === PASTED.opp ? "opp" : null);
 export type Pasted = Record<Side, string>;
 export const PICKS_KEY = "mcm.pick.v1";
+export const FORM_KEY = "mcm.form.v1";
 export const DRAFTS_KEY = "mcm.drafts.v1";
 /** Changes of an own deck not saved yet, on the version `base` of it. */
 export type Draft = { name?: string; text?: string; base: string };
@@ -99,6 +101,14 @@ export function missingDeck(ref: string, own: OwnState, listFailed: boolean): st
     anonymous: "Sign in to use your own deck, or choose another.",
     loaded: "The deck you picked is gone. Choose another.",
   }[own];
+}
+
+/** The picks of a past game played again; null when a list of it is gone. */
+export function rematchPicks(decks: DeckEntry[], mine: string | null, theirs: string | null): Picks | null {
+  const ref = (fingerprint: string | null) => (fingerprint ? decks.find((d) => d.fingerprint === fingerprint)?.ref : undefined);
+  const me = ref(mine);
+  const opp = ref(theirs);
+  return me && opp ? { me, opp } : null;
 }
 
 export type DeckFilter = { search: string; color: string; type: string; sort: "name" | "color" | "type" | "won"; up: boolean };
@@ -217,7 +227,11 @@ export type GameRow = LobbyRow & {
   /** Both deck names, where the server tells them: to the owner only. */
   myDeck: string | null;
   theirDeck: string | null;
+  /** The best of three this game is one of. */
+  match: LiveMatch | null;
 };
+
+export const matchText = (match: LiveMatch) => `best of three, game ${match.number}`;
 
 export const gameTitle = (row: GameRow) =>
   row.myDeck || row.theirDeck

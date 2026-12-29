@@ -1,7 +1,7 @@
 // A live game as the lobby and History show it.
 import type { ReactNode } from "react";
 import { gameAddress, rememberSeat } from "../game/seats";
-import { gameTitle, gameWhere, type GameRow } from "../lobby/model";
+import { gameTitle, gameWhere, matchText, type GameRow } from "../lobby/model";
 import "./games.css";
 
 export function openGame(row: GameRow) {
@@ -15,7 +15,10 @@ export function Resume({ row }: { row: GameRow }) {
       <span>
         <b>Resume</b> {gameTitle(row)}
       </span>
-      <span className="gm-mute gm-small">{gameWhere(row) || "not started"}</span>
+      <span className="gm-mute gm-small">
+        {gameWhere(row) || "not started"}
+        {row.match && `, ${matchText(row.match)}`}
+      </span>
     </button>
   );
 }
@@ -28,6 +31,7 @@ export function GameItem({ row, facts, children, testId }: { row: GameRow; facts
         <div>{gameTitle(row)}</div>
         <div className="gm-facts gm-small gm-mute">
           <span>{gameWhere(row) || "not started"}</span>
+          {row.match && <span>{matchText(row.match)}</span>}
           {facts}
         </div>
         {row.unloadable && <div className="gm-small gm-problem">{row.unloadable}</div>}
