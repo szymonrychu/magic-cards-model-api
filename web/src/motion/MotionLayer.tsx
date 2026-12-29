@@ -24,8 +24,10 @@ function look(root: HTMLElement, board: Board): Shot {
   const table = root.querySelector(".table");
   for (const element of root.querySelectorAll<HTMLElement>(CARDS)) {
     const id = element.dataset.cardId!;
+    if (!element.offsetWidth) continue;
     // a row of the stack is met at its picture, which is what flies
-    const drawn = element.querySelector<HTMLElement>(".stack-art") ?? element;
+    const art = element.querySelector<HTMLElement>(".stack-art");
+    const drawn = art?.offsetWidth ? art : element;
     const r = settledRect(drawn);
     const turned = element.classList.contains("is-tapped");
     const zone = element.closest<HTMLElement>(".zone")?.dataset.testid ?? "stack";

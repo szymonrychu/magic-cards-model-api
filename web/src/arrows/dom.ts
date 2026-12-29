@@ -9,22 +9,26 @@ export function endElement(root: HTMLElement, end: End, you: string, source: boo
   const find = (selector: string) => root.querySelector<HTMLElement>(selector);
   if ("card" in end) return find(`.zone [data-card-id="${quote(end.card)}"]`);
   if ("stack" in end) {
-    // the large view of the opponent's spell, its row, or the folded panel
+    // the large view of the opponent's spell, its row, or the panel's head when the rows are put away
+    const row = find(`[data-stack-row="${quote(end.stack)}"]`);
     return (
       (source ? find(`[data-big-spell="${quote(end.stack)}"]`) : null) ??
-      find(`[data-stack-row="${quote(end.stack)}"]`) ??
-      find("[data-stack-folded]")
+      (row?.offsetWidth ? row : null) ??
+      find("[data-stack-folded], [data-stack-head]")
     );
   }
   const side = end.player === you ? "my" : "opp";
-  return find(`[data-testid="${side}-${"pile" in end ? end.pile : "life"}"]`);
+  // an arrow at a player lands on the border of their panel
+  return find("pile" in end ? `[data-testid="${side}-${end.pile}"]` : `.panel-${side}`);
 }
 
 /** What a scrolled or half shown row leaves in sight, or a sliver at its edge. */
 export function visibleBox(element: Element, root: Element): Box {
   const r = settledRect(element);
   let l = r.left, t = r.top, right = r.right, b = r.bottom;
-  for (let node = element.parentElement; node && node !== root; node = node.parentElement) {
+  for (let node = element.parentElement, child: Element = element; node && node !== root; child = node, node = node.parentElement) {
+    // a fixed box, like the moved stack panel, is clipped by nothing above it
+    if (getComputedStyle(child).position === "fixed") break;
     const { overflowX, overflowY } = getComputedStyle(node);
     if (overflowX === "visible" && overflowY === "visible") continue;
     const q = node.getBoundingClientRect();

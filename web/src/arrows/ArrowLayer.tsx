@@ -13,6 +13,7 @@ import { keyOf, type Aim, type End, type Spec } from "./specs";
 import "./arrows.css";
 
 const KEEP = '.zone .card-name, .zone .card-stats b, .zone .chip, .card-count, .life, .mark, [class~="mana"], .panel-name';
+const NEVER = ".panel .life, .panel .pile > span";
 const GROW_MS = 420;
 
 interface Arrow extends Drawing {
@@ -40,14 +41,17 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   let growing = 0;
   let drawn = new Set<string>();
 
+  const boxes = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((e) => {
+      const r = e.getBoundingClientRect();
+      return box(r.left - 1, r.top - 1, r.width + 2, r.height + 2);
+    });
   const table = (): Table => ({
     W: innerWidth,
     H: innerHeight,
     phone: Math.min(innerWidth, innerHeight) < 500,
-    keep: [...root.querySelectorAll(KEEP)].map((e) => {
-      const r = e.getBoundingClientRect();
-      return box(r.left - 1, r.top - 1, r.width + 2, r.height + 2);
-    }),
+    keep: boxes(KEEP),
+    never: boxes(NEVER),
     taken: [],
   });
 
@@ -57,7 +61,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     const from = keyOf(spec.from);
     const siblings = all.filter((f) => keyOf(f.spec.to) === to).sort((a, b) => a.A.l - b.A.l);
     const out = all.filter((f) => keyOf(f.spec.from) === from).sort((a, b) => a.B.t - b.B.t);
-    const row = found.from.matches("[data-stack-row], [data-stack-folded]");
+    const row = found.from.matches("[data-stack-row], [data-stack-folded], [data-stack-head]");
     return {
       kind: spec.kind,
       from: found.A,
@@ -67,8 +71,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       n: siblings.length,
       j: out.indexOf(found),
       m: out.length,
-      // the life number is landed on at its right edge, a stack row near its left
-      prefer: "player" in spec.to ? [0.95, 0.5] : found.to.matches("[data-stack-row]") ? [0.1, 0.5] : undefined,
+      edge: "player" in spec.to || "pile" in spec.to,
+      // a stack row is landed on near its left
+      prefer: found.to.matches("[data-stack-row]") ? [0.1, 0.5] : undefined,
     };
   }
 
@@ -146,13 +151,16 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     snapped?.classList.remove("is-snapped");
     snapped = null;
     aimed = null;
-    if (aim && pointer && aim.legal.length) {
-      const you = board.you ?? "";
-      const source = endElement(root, aim.from, you, true);
+    const aiming = !!aim?.legal.length;
+    // a finger that aims must not scroll the page under it
+    if (root.classList.contains("is-aiming") !== aiming) root.classList.toggle("is-aiming", aiming);
+    const source = aim && endElement(root, aim.from, board.you ?? "", true);
+    if (aim && pointer && aiming && source) {
+      const A = visibleBox(source, root);
       const ctx = table();
       const [x, y] = pointer;
       let near = ctx.phone ? 18 : 30;
-      let hit: { element: HTMLElement; id: string } | null = null;
+      let hit: { element: HTMLElement; id: string; player: boolean } | null = null;
       for (const id of aim.legal) {
         const element = root.querySelector<HTMLElement>(`.zone [data-card-id="${CSS.escape(id)}"], [data-stack-row="${CSS.escape(id)}"], [data-player="${CSS.escape(id)}"]`);
         if (!element) continue;
@@ -162,14 +170,13 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
         const score = outside + Math.hypot(x - r.l - r.w / 2, y - r.t - r.h / 2) / 10000;
         if (outside < near && (!hit || score < near)) {
           near = score;
-          hit = { element, id };
+          hit = { element, id, player: element.matches("[data-player]") };
         }
       }
-      if (source) {
-        const A = visibleBox(source, root);
-        const plan = hit
-          ? planArrow({ kind: "mine", from: A, to: visibleBox(hit.element, root), i: 0, n: 1, j: 0, m: 1 }, ctx)
-          : planFree(A, pointer, ctx);
+      // nothing to draw while the pointer still rests on the source
+      if (hit || x < A.l || x > A.r || y < A.t || y > A.b) {
+        const to = hit && visibleBox(hit.player ? (hit.element.closest(".panel") ?? hit.element) : hit.element, root);
+        const plan = hit ? planArrow({ kind: "mine", from: A, to: to!, i: 0, n: 1, j: 0, m: 1, edge: hit.player }, ctx) : planFree(A, pointer, ctx);
         aimed = { id: "aim", kind: "mine", from: keyOf(aim.from), to: hit?.id ?? "", plan, big: false };
         snapped = hit?.element ?? null;
         snapped?.classList.add("is-snapped");
@@ -212,7 +219,17 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     [
       "pointerdown",
       (e) => {
-        pointer = e.pointerType === "mouse" ? [e.clientX, e.clientY] : null;
+        pointer = [e.clientX, e.clientY];
+        if (input().aim) schedule();
+      },
+    ],
+    [
+      "pointerup",
+      (e) => {
+        // a lifted finger points at nothing
+        if (e.pointerType === "mouse") return;
+        pointer = null;
+        if (input().aim) schedule();
       },
     ],
     [
@@ -248,6 +265,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       cancelAnimationFrame(frame);
       cancelAnimationFrame(growing);
       snapped?.classList.remove("is-snapped");
+      root.classList.remove("is-aiming");
     },
   };
 }
@@ -273,7 +291,7 @@ export function ArrowLayer({ board, specs, aim }: { board: Board; specs: Spec[];
     const observer = new MutationObserver((records) => {
       if (records.some((r) => !(r.target as Element).closest?.(".arrow-layer, .toasts") && r.attributeName !== "data-snapped")) own.schedule();
     });
-    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "data-buddy-arrow"] });
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "data-form", "data-buddy-arrow"] });
     own.schedule();
     return () => {
       observer.disconnect();

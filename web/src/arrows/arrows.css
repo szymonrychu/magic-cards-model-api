@@ -25,6 +25,9 @@
 .arrow-layer .ar.hi {
   filter: brightness(1.18) drop-shadow(0 0 4px rgba(255, 255, 255, 0.75));
 }
+.game-page.is-aiming .board {
+  touch-action: none;
+}
 .ar-shadow {
   filter: blur(4px);
 }

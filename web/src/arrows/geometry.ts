@@ -133,6 +133,8 @@ export interface Request {
   /** Crowding: a thinner ribbon at its own height. */
   thin?: number;
   lift?: number;
+  /** Land on the border of the target (a player's panel, a zone's button). */
+  edge?: boolean;
 }
 
 export interface Table {
@@ -141,6 +143,8 @@ export interface Table {
   phone: boolean;
   /** Text the heads stay off. */
   keep: Box[];
+  /** Life totals and counts: no part of an arrow lies over them. */
+  never: Box[];
   /** Tips already placed: x, y, radius. */
   taken: [number, number, number][];
 }
@@ -163,57 +167,124 @@ function edgePoint(A: Box, to: Point, side: Request["side"], j: number, m: numbe
 }
 
 const PLACES = [0.5, 0.62, 0.38, 0.74, 0.26, 0.85, 0.15, 0.93, 0.07, 0.56, 0.44, 0.68, 0.32, 0.8, 0.2];
+const BENDS = [0, 1, -1, 2.2, -2.2];
+/** Tried as well when nothing else keeps clear of life and counts. */
+const WIDE_BENDS = [4, -4, 6.5, -6.5, 10, -10, 15, -15];
+const OVER_TEXT = 100_000;
 
-/** Choose where to land: inside the target, the head clear of names and numbers,
- * fanned beside its siblings. */
+/** Whether the segment from p to q passes through the box. */
+function crosses(p: Point, q: Point, l: number, t: number, r: number, b: number): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, delta, low, high] of [[p[0], q[0] - p[0], l, r], [p[1], q[1] - p[1], t, b]]) {
+    if (delta === 0) {
+      if (start < low || start > high) return false;
+      continue;
+    }
+    const u = (low - start) / delta;
+    const v = (high - start) / delta;
+    from = Math.max(from, Math.min(u, v));
+    to = Math.min(to, Math.max(u, v));
+    if (from > to) return false;
+  }
+  return true;
+}
+
+/** Whether the ribbon or the head of this curve would lie over a life total or a count. */
+function overText(g: Curve, kind: Kind, hl: number, thin: number, never: Box[], phone: boolean): boolean {
+  if (!never.length) return false;
+  const width = Math.max(phone ? 9.5 : 0, hl * (kind === "block" ? 0.6 : 0.66)) * thin;
+  const depth = Math.min(11, Math.max(2, width * 0.34));
+  const head = headAt(g, 1, kind, hl);
+  const hp = head.poly;
+  if (never.some((b) => hits(hp, b) || hits(hp.map(([x, y]): Point => [x, y + depth]), b))) return true;
+  let last: Point = g.a;
+  for (let i = 1; i <= 40; i++) {
+    const t = i / 40;
+    const m = arc(g, t);
+    const now: Point = [m.x, m.y];
+    // the head has been judged by its own shape
+    if (Math.hypot(m.x - head.tip[0], m.y - head.tip[1]) < hl * 0.7) break;
+    const half = (width * (0.36 + 0.64 * t) * m.k) / 2 + 1;
+    if (never.some((b) => crosses(last, now, b.l - half, b.t - half - depth, b.r + half, b.b + half))) return true;
+    last = now;
+  }
+  return false;
+}
+
+/** Points along the border of a box, a hair inside it. */
+function border(B: Box): Point[] {
+  return PLACES.flatMap((f): Point[] => [
+    [B.l + B.w * f, B.t + 0.5],
+    [B.l + B.w * f, B.b - 0.5],
+    [B.l + 0.5, B.t + B.h * f],
+    [B.r - 0.5, B.t + B.h * f],
+  ]);
+}
+
+/** Choose where to land: inside the target (or on its border), the head clear of
+ * names and numbers, fanned beside its siblings, and nothing over life or counts. */
 export function planArrow(q: Request, table: Table): Plan {
-  const { W, H, keep, taken, phone } = table;
+  const { W, H, keep, never, taken, phone } = table;
   const { from: A, to: B, kind, i, n } = q;
   const small = Math.min(B.w, B.h);
   const base = clamp(small * 0.36, phone ? 14 : 16, Math.max(phone ? 18 : 20, Math.min(W, H) * 0.032));
   const centre: Point = [B.l + B.w / 2, B.t + B.h / 2];
   const spread = n > 1 ? i - (n - 1) / 2 : 0;
-  const pref: Point = q.prefer
-    ? [B.l + B.w * q.prefer[0], B.t + B.h * q.prefer[1]]
-    : [B.l + B.w * clamp(0.56 + spread * (n > 2 ? 0.3 : 0.34), 0.1, 0.92), B.t + B.h * 0.48];
+  // on a border: the point of it nearest to the source
+  const pref: Point = q.edge
+    ? [clamp(A.l + A.w / 2, B.l, B.r), clamp(A.t + A.h / 2, B.t, B.b)]
+    : q.prefer
+      ? [B.l + B.w * q.prefer[0], B.t + B.h * q.prefer[1]]
+      : [B.l + B.w * clamp(0.56 + spread * (n > 2 ? 0.3 : 0.34), 0.1, 0.92), B.t + B.h * 0.48];
+  const places: Point[] = q.edge ? border(B) : PLACES.flatMap((fx) => PLACES.map((fy): Point => [B.l + B.w * fx, B.t + B.h * fy]));
+  const aim = q.edge ? pref : centre;
   let best: Plan | null = null;
-  for (const sc of [1, 0.82, 0.66, 0.54]) {
+  const search = (sc: number, bends: number[]) => {
     const hl = base * sc * (kind === "buddy" ? 0.8 : 1);
-    const a = edgePoint(A, centre, q.side, q.j, q.m);
-    const dist = Math.hypot(centre[0] - a[0], centre[1] - a[1]);
-    let nx = -(centre[1] - a[1]) / (dist || 1);
-    let ny = (centre[0] - a[0]) / (dist || 1);
+    const a = edgePoint(A, aim, q.side, q.j, q.m);
+    const dist = Math.hypot(aim[0] - a[0], aim[1] - a[1]);
+    let nx = -(aim[1] - a[1]) / (dist || 1);
+    let ny = (aim[0] - a[0]) / (dist || 1);
     // the bend is always measured towards the left of the screen
     if (nx > 0) [nx, ny] = [-nx, -ny];
-    const steep = centre[1] - a[1] > Math.abs(centre[0] - a[0]) * 0.5;
+    const steep = aim[1] - a[1] > Math.abs(aim[0] - a[0]) * 0.5;
     const z0 = clamp(dist * (steep ? 0.2 : 0.34), hl * 1.4, Math.max(hl * 1.4, Math.min(W, H) * 0.18)) * (q.lift ?? 1);
     const fan = spread * Math.max(hl * 1.7, dist * 0.09) * (nx < 0 ? -1 : 1);
     const bend0 = q.side === "left" ? Math.min(dist * 0.22, hl * 3) : n > 1 ? fan : dist * 0.07;
-    for (const zk of q.lift ? [1, 0.8, 1.25] : [1, 0.55, 1.5, 0.15]) {
-      for (const bk of [0, 1, -1, 2.2, -2.2]) {
+    for (const zk of q.lift ? [1, 0.8, 1.25, 0.15] : [1, 0.55, 1.5, 0.15]) {
+      for (const bk of bends) {
         const g: Curve = { a, b: [0, 0], n: [nx, ny], bend: bend0 + bk * hl * 1.4, z: z0 * zk, D: 2.4 * Math.max(W, H), W, H };
-        for (const fx of PLACES) {
-          for (const fy of PLACES) {
-            const tip: Point = [B.l + B.w * fx, B.t + B.h * fy];
-            const d = Math.hypot(tip[0] - pref[0], tip[1] - pref[1]) / base;
-            let cost = d * 14 + (zk === 1 ? 0 : q.lift ? 5 : zk === 1.5 ? 8 : zk === 0.55 ? 18 : 45) + Math.abs(bk) * 4 + (1 - sc) * 120;
-            if (best && cost >= best.cost) continue;
-            g.b = tip;
-            const tri = hull(headAt(g, 1, kind, hl), kind, hl);
-            for (const b of keep) if (hits(tri, b)) cost += 1000;
-            for (const t of taken) if (Math.hypot(tip[0] - t[0], tip[1] - t[1]) < t[2]) cost += 300;
-            if (tri.some((p) => p[0] < 2 || p[0] > W - 2 || p[1] < 2 || p[1] > H - 2)) cost += 1000;
-            for (let tt = 0.08; tt < 0.9 && (!best || cost < best.cost); tt += 0.06) {
-              const m = arc(g, tt);
-              if (m.y < hl || m.x < hl || m.x > W - hl) cost += 30;
-              if (keep.some((b) => m.x > b.l && m.x < b.r && m.y > b.t && m.y < b.b)) cost += 3;
-            }
-            if (!best || cost < best.cost) best = { cost, g: { ...g, b: [tip[0], tip[1]] }, hl, tip };
+        for (const tip of places) {
+          const d = Math.hypot(tip[0] - pref[0], tip[1] - pref[1]) / base;
+          let cost = d * 14 + (zk === 1 ? 0 : q.lift ? 5 : zk === 1.5 ? 8 : zk === 0.55 ? 18 : 45) + Math.abs(bk) * 4 + (1 - sc) * 120;
+          if (best && cost >= best.cost) continue;
+          g.b = tip;
+          const tri = hull(headAt(g, 1, kind, hl), kind, hl);
+          for (const b of keep) if (hits(tri, b)) cost += 1000;
+          for (const t of taken) if (Math.hypot(tip[0] - t[0], tip[1] - t[1]) < t[2]) cost += 300;
+          if (tri.some((p) => p[0] < 2 || p[0] > W - 2 || p[1] < 2 || p[1] > H - 2)) cost += 1000;
+          for (let tt = 0.08; tt < 0.9 && (!best || cost < best.cost); tt += 0.06) {
+            const m = arc(g, tt);
+            if (m.y < hl || m.x < hl || m.x > W - hl) cost += 30;
+            if (keep.some((b) => m.x > b.l && m.x < b.r && m.y > b.t && m.y < b.b)) cost += 3;
+            // an arrow that lands on a border comes from outside
+            if (q.edge && m.x > B.l && m.x < B.r && m.y > B.t && m.y < B.b) cost += 200;
           }
+          if (best && cost >= best.cost) continue;
+          if (overText(g, kind, hl, q.thin ?? 1, never, phone)) cost += OVER_TEXT;
+          if (!best || cost < best.cost) best = { cost, g: { ...g, b: [tip[0], tip[1]] }, hl, tip };
         }
       }
     }
+  };
+  for (const sc of [1, 0.82, 0.66, 0.54]) {
+    search(sc, BENDS);
     if (best!.cost < 300) break;
+  }
+  for (const sc of [0.82, 0.54]) {
+    if (best!.cost < OVER_TEXT) break;
+    search(sc, WIDE_BENDS);
   }
   return best!;
 }

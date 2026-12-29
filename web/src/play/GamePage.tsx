@@ -32,17 +32,22 @@ const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
 /** Where the strip and the questions go: the side rail when lying, over the
  * phase strip (and the rows, for choices not made on the board) when upright. */
-function dockStyle(width: number, height: number, onBoard: boolean) {
+function dockStyle(width: number, height: number, onBoard: boolean, stacked: boolean) {
   const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
   const layout = computeLayout({ width, height, rows: empty, hand: 0, oppHand: 0 });
-  if (layout.form.endsWith("landscape")) return { rail: true, style: style(layout.slots.stack) };
+  // with a stack, its head with the number keeps a place above the question
+  const head = stacked ? 48 : 0;
+  if (layout.form.endsWith("landscape")) {
+    const at = layout.slots.stack;
+    return { rail: true, style: style({ ...at, y: at.y + head, h: at.h - head }) };
+  }
   const { zones } = layout;
   const band = zones.turn!.y;
   if (onBoard) {
     // the phase strip and what is beside it; no card is under it
     return { rail: false, style: { left: 4, right: 4, top: band, maxHeight: zones.strip!.y + zones.strip!.h - band + 24 } };
   }
-  const top = zones.oppLands!.y;
+  const top = zones.oppLands!.y + head;
   const bottom = zones.myLands!.y + zones.myLands!.h;
   return { rail: false, style: { left: 4, right: 4, bottom: height - bottom, maxHeight: bottom - top } };
 }
@@ -98,7 +103,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const questions = action ? null : slots.questions(props);
   const asked = action ? null : controller.asked();
   const pickOnBoard = action ? picking(action) : declaring || asked?.controls.some((c) => c.type === "targets");
-  const dock = size && dockStyle(size.width, size.height, !!pickOnBoard);
+  const dock = size && dockStyle(size.width, size.height, !!pickOnBoard, board.stack.length > 0);
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
 

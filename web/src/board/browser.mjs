@@ -69,10 +69,12 @@ export async function openBrowser(url) {
   let sent = 0;
   const waiting = new Map();
   const errors = [];
+  const listeners = new Map();
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description);
     waiting.get(message.id)?.(message);
+    listeners.get(message.method)?.(message.params);
   };
   const send = (method, params = {}) =>
     new Promise((done, fail) => {
@@ -88,6 +90,7 @@ export async function openBrowser(url) {
     send,
     run,
     errors,
+    on: (method, listener) => listeners.set(method, listener),
     sleep,
     async close() {
       socket.close();

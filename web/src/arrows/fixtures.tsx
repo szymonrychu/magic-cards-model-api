@@ -34,6 +34,8 @@ window.fetch = async (input, init) => {
   }
   if (path.endsWith("/log")) return json({ log: [], last_seq: 0 });
   if (path.endsWith("/playable")) return json({ playable: {} });
+  if (path.includes("/affordances/")) return json((current as { affordance?: object }).affordance);
+  if (init?.method === "POST") window.scene.posts.push({ path, body: JSON.parse(String(init.body)) });
   if (path === "/api/games/scene") {
     const tag = `"${version}"`;
     if (new Headers(init?.headers).get("If-None-Match") === tag) return new Response(null, { status: 304 });
@@ -47,12 +49,14 @@ declare global {
     scene: {
       board(): unknown;
       cards: CardView[];
+      posts: { path: string; body: Record<string, unknown> }[];
       show(patch: object, events?: object[]): void;
     };
   }
 }
 
 window.scene = {
+  posts: [],
   board: () => current,
   cards: saved("crowded").view.battlefield,
   show(patch, events = []) {

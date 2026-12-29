@@ -3,7 +3,7 @@ import { box, planArrow, type Table } from "./geometry";
 
 describe("an arrow's landing", () => {
   it("leaves its source's edge and lands on its target, apart from its sibling", () => {
-    const table: Table = { W: 1280, H: 720, phone: false, keep: [], taken: [] };
+    const table: Table = { W: 1280, H: 720, phone: false, keep: [], never: [], taken: [] };
     const from = box(200, 500, 80, 110);
     const to = box(700, 150, 80, 110);
     const tips = [0, 1].map((i) => {

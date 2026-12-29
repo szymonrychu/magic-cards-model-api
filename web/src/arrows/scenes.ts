@@ -2,7 +2,7 @@
  * crowded board of the board check. */
 import type { CardView, GameView } from "../cards/types";
 
-export type SceneName = "targets" | "graveyard" | "counter" | "blocks" | "crowded" | "aim" | "aimhand" | "big";
+export type SceneName = "targets" | "graveyard" | "counter" | "blocks" | "crowded" | "aim" | "aimhand" | "big" | "players" | "asked" | "cast";
 
 const ME = "You";
 const THEM = "Them";
@@ -51,7 +51,54 @@ export function scenes(view: GameView) {
     [find("Frost Titan", THEM), [find("Shivan Dragon", ME)]],
   ]);
 
+  // the first card of the hand, as a spell that wants a target
+  const bolt = {
+    ...view.hands[ME][0],
+    cast: { mana_cost: "{1}{R}", needs_x: false, targeting: { targets_anything: true, understood: true, minimum: 1, maximum: 1, requirements: [] } },
+  } as unknown as CardView;
+  const gone = (owner: string, zone: "graveyard" | "exile", id: string): CardView => ({ ...dead, id, owner, controller: owner, zone });
+
   return {
+    // one spell pointing at both players, both graveyards and both exiles
+    players: {
+      ...base,
+      graveyards: { [ME]: [dead], [THEM]: [gone(THEM, "graveyard", "their-dead")] },
+      exile: [gone(ME, "exile", "my-gone"), gone(THEM, "exile", "their-gone")],
+      stack: [
+        spell("s-all", "Reckoning", ME, "Reckoning points everywhere.", [
+          player(THEM),
+          player(ME),
+          to(gone(THEM, "graveyard", "their-dead")),
+          to(dead),
+          to(gone(THEM, "exile", "their-gone")),
+          to(gone(ME, "exile", "my-gone")),
+        ]),
+      ],
+    },
+    // a question while something is on the stack
+    asked: {
+      ...base,
+      stack: [strike, verdict],
+      pending_decision: {
+        kind: "choose_targets",
+        player: ME,
+        generation: 9,
+        source: "Glorious Anthem",
+        source_card_id: find("Glorious Anthem", ME).id,
+        targets: [find("Wind Drake", THEM), find("Typhoid Rats", THEM)].map((c) => ({ id: c.id, name: c.name, kind: "card" })),
+      },
+    },
+    cast: {
+      ...base,
+      stack: [verdict],
+      hands: { [ME]: [bolt, ...view.hands[ME].slice(1)] },
+      affordance: {
+        targets_anything: true,
+        understood: true,
+        requirements: [{ phrase: "any target", count: 1, minimum: 1, mode: null }],
+        candidates: [find("Typhoid Rats", THEM), find("Wind Drake", THEM), find("Sengir Vampire", THEM)].map((c) => ({ id: c.id, name: c.name, kind: "card", requirements: [0] })),
+      },
+    },
     targets: {
       ...base,
       stack: [spell("s-twin", "Twin Sparks", ME, "1 damage to each of up to two targets.", [to(find("Hypnotic Specter", THEM)), player(THEM)])],

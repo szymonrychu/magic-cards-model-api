@@ -7,31 +7,50 @@ import { picture, textOf } from "./words";
 export const SHOWN_MS = 1500;
 const ASPECT = 88 / 63;
 const HARD =
-  "[data-testid$=-life], [data-testid$=-library], [data-testid$=-graveyard], [data-testid$=-exile], [data-testid$=-hand-count], [data-testid$=-hand] .card, [data-testid$=-hand] .card-back, [data-testid=phase], [data-testid=turn], .phase-strip, button.button";
+  ".dock > *, [data-testid$=-life], [data-testid$=-library], [data-testid$=-graveyard], [data-testid$=-exile], [data-testid$=-hand-count], [data-testid$=-hand] .card, [data-testid$=-hand] .card-back, [data-testid=phase], [data-testid=turn], .phase-strip, button.button";
 
-/** The largest place left of the stack that covers nothing that matters. */
+/** The largest place beside the stack that covers nothing that matters. */
 function place(root: HTMLElement, stack: DOMRect, targets: string[]) {
   const rects = (selector: string) => [...root.querySelectorAll(selector)].map((e) => e.getBoundingClientRect());
   const hard = [...rects(HARD), ...targets.flatMap((id) => rects(`.zone [data-card-id="${CSS.escape(id)}"]`))].filter((r) => r.width);
   const cards = rects("[data-testid$=-lands] .card, [data-testid$=-creatures] .card");
-  const W = innerWidth;
-  const H = innerHeight;
-  const right = stack.left - 6;
-  const most = Math.min(Math.max(stack.width * 1.4, 160), W * 0.5, 420, (H * 0.55) / ASPECT);
+  // the screen without its unsafe edges
+  const probe = root.querySelector(":scope > .safe-probe");
+  const edge = probe ? getComputedStyle(probe) : null;
+  const inset = (side: "paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft") => (edge ? parseFloat(edge[side]) || 0 : 0);
+  const [minX, minY] = [inset("paddingLeft") + 4, inset("paddingTop") + 4];
+  const [W, H] = [innerWidth - inset("paddingRight") - 4, innerHeight - inset("paddingBottom") - 4];
+  const most = Math.min(Math.max(stack.width * 1.4, 160), innerWidth * 0.5, 420, (innerHeight * 0.55) / ASPECT);
   const over = (l: number, t: number, w: number, r: DOMRect) => l < r.right && l + w > r.left && t < r.bottom && t + w * ASPECT > r.top;
-  let best: { score: number; w: number; x: number; y: number } | null = null;
+  // left of the stack, or right of it when the stack lies on the left
+  const sides = (w: number) => [stack.left - 6 - w, stack.right + 6].filter((x) => x >= minX && x + w <= W);
+  let best = null as { score: number; w: number; x: number; y: number } | null;
   for (let w = Math.floor(most); w >= Math.min(most, 90); w -= 6) {
-    for (let y = 4; y + w * ASPECT <= H - 4; y += 6) {
-      const x = right - w;
-      if (x < 4 || hard.some((r) => over(x, y, w, r))) continue;
-      const covered = cards.filter((r) => over(x, y, w, r)).length;
-      const score = w - covered * w * 0.03 - Math.abs(y + (w * ASPECT) / 2 - (stack.top + stack.height / 2)) * 0.02;
-      if (!best || score > best.score) best = { score, w, x, y };
+    for (const x of sides(w)) {
+      for (let y = minY; y + w * ASPECT <= H; y += 6) {
+        if (hard.some((r) => over(x, y, w, r))) continue;
+        const covered = cards.filter((r) => over(x, y, w, r)).length;
+        const score = w - covered * w * 0.03 - Math.abs(y + (w * ASPECT) / 2 - (stack.top + stack.height / 2)) * 0.02;
+        if (!best || score > best.score) best = { score, w, x, y };
+      }
     }
     if (best && best.w - w > 60) break;
   }
   const w = Math.min(most, 140);
-  return best ?? { w, x: Math.max(4, right - w), y: Math.max(4, stack.top) };
+  return best ?? { w, x: Math.max(minX, stack.left - 6 - w), y: Math.max(minY, stack.top) };
+}
+
+/** A picture of this card that the page already holds. */
+function held(name: string): { src: string; whole: boolean } | null {
+  let found: { src: string; whole: boolean } | null = null;
+  for (const image of document.images) {
+    if (!image.complete || !image.naturalWidth) continue;
+    const url = new URL(image.src, location.href);
+    if (!url.pathname.endsWith("/card-art") || url.searchParams.get("name") !== name) continue;
+    const whole = url.searchParams.get("size") !== "art_crop";
+    if (!found || whole) found = { src: image.src, whole };
+  }
+  return found;
 }
 
 export function BigSpell({ board }: { board: Board }) {
@@ -65,8 +84,12 @@ export function BigSpell({ board }: { board: Board }) {
   });
 
   if (!object) return null;
-  const src = picture(object, board, "large");
-  const ability = object.kind === "ability";
+  const large = picture(object, board, "large");
+  const ready = large !== null && loaded === large;
+  const source = "source" in object ? object.source : null;
+  const small = ready ? null : held(source?.name ?? object.name ?? "");
+  const cost = "mana_cost" in object ? object.mana_cost : null;
+  const type = "type_line" in object ? object.type_line : `Ability of ${source?.name ?? object.name}`;
   return (
     <button
       type="button"
@@ -77,10 +100,25 @@ export function BigSpell({ board }: { board: Board }) {
       aria-label={`${object.name}, ${object.controller}. ${textOf(object)}`}
       onClick={() => setShown(shown!.kept ? null : { id: object.id!, kept: true })}
     >
-      <b>{object.name}</b>
-      {src && src !== failed && <img src={src} alt="" draggable={false} onLoad={() => setLoaded(src)} onError={() => setFailed(src)} />}
-      {/* the words until the picture is there; an ability keeps them over it */}
-      {(ability || loaded !== src) && <span>{textOf(object)}</span>}
+      {/* what is at hand until the large picture is there: a smaller one, and the words */}
+      {!ready && (
+        <span className="big-words">
+          {small && <img className={small.whole ? "big-held-whole" : "big-held-art"} src={small.src} alt="" draggable={false} />}
+          {!small?.whole && (
+            <>
+              <b>
+                {object.name} {cost}
+              </b>
+              <span>{type}</span>
+              <span>{textOf(object)}</span>
+            </>
+          )}
+        </span>
+      )}
+      {large && failed !== large && (
+        <img className={`big-picture${ready ? " is-ready" : ""}`} src={large} alt="" draggable={false} onLoad={() => setLoaded(large)} onError={() => setFailed(large)} />
+      )}
+      {ready && object.kind === "ability" && <span className="big-ability">{textOf(object)}</span>}
     </button>
   );
 }
