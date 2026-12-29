@@ -60,7 +60,7 @@ describe("board model", () => {
   it("gives a tucked card its own flags and a phased card its old place", () => {
     const [a, b, c] = [card("A"), card("B"), card("C")];
     const sword = card("Sword", { type_line: "Artifact Equipment", attached_to: { kind: "card", id: b.id, name: "B" } });
-    const row = boardModel(view([a, c], { phased_out: [{ ...b, index: 1 }, sword] }), { threshold: 4, playable: { [sword.id]: ["activate"] } })
+    const row = boardModel(view([a, c], { phased_out: [b, sword] }), { threshold: 4, order: [a.id, b.id, c.id], playable: { [sword.id]: ["activate"] } })
       .rows.myCreatures;
     expect(row.map((e) => e.card.name)).toEqual(["A", "B", "C"]);
     expect(row[1].under[0].flags).toMatchObject({ phased: true, playable: true });

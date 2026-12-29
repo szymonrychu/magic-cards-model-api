@@ -225,7 +225,7 @@ interface Squeeze {
 /** One line of the row no wider than `width`, closed up only as far as that
  * takes: first the gaps, then tapped cards give way, then upright ones, all of
  * a kind by the same amount. A card that is held open is never covered. */
-function squeeze(
+function close(
   shapes: Placed[],
   slots: Slot[],
   width: number,
@@ -259,6 +259,26 @@ function squeeze(
     if (over >= 1 && !slots[i - 1].tapped) upright = true;
   });
   return { xs, cover, upright };
+}
+
+/** `close`, tighter until no card sticks out: a tapped card is wider than the
+ * upright one that follows it, so the last card may not reach furthest. */
+function squeeze(
+  shapes: Placed[],
+  slots: Slot[],
+  width: number,
+  gap: number,
+  limit: number,
+  keep: boolean,
+): Squeeze | null {
+  let target = width;
+  for (;;) {
+    const found = close(shapes, slots, target, gap, limit, keep);
+    if (!found) return null;
+    const over = Math.max(...shapes.map((s, i) => found.xs[i] + s.w)) - width;
+    if (over <= 0) return found;
+    target -= over;
+  }
 }
 
 /** The row in one line, or in the two that cover the least. */
@@ -296,6 +316,29 @@ function arrange(
   return { lines, upright: parts.some((p) => p.upright) };
 }
 
+/** The last resort of a row too full for any measure: every step shrinks by the
+ * same factor until the widest right edge is inside. Cards held open keep their
+ * whole step while the others can make up for it. */
+function pack(shapes: Placed[], slots: Slot[], width: number): Placed[] {
+  const place = (keep: boolean) => {
+    let held = 0;
+    let loose = 0;
+    const steps = shapes.map((s, i) => {
+      if (i) {
+        if (keep && slots[i - 1].open) held += shapes[i - 1].w;
+        else loose += shapes[i - 1].w;
+      }
+      return { s, held, loose };
+    });
+    const scale = Math.min(1, ...steps.filter((t) => t.loose > 0).map((t) => (width - t.s.w - t.held) / t.loose));
+    if (scale < 0 || steps.some((t) => t.held + t.s.w > width)) return false;
+    steps.forEach((t) => (t.s.x = Math.floor(t.held + t.loose * scale)));
+    return true;
+  };
+  if (!place(true)) place(false);
+  return shapes;
+}
+
 /** The largest cards at which the row fits, closing up before shrinking. At the
  * floor the cards cover more of each other; only when too little would be left
  * in sight do they shrink below it. Without `spread` upright cards stay clear. */
@@ -325,11 +368,13 @@ function fitRow(
   let fit: Fit = { w: 0, lines: [] };
   for (let w = Math.max(MIN_CARD, Math.min(floor, Math.floor(area.h / aspect))); w >= MIN_CARD; w--) {
     const shapes = slots.map((slot) => shape(slot, w, Math.round(w * aspect)));
+    // held cards stay clear; the others cover each other more before the cards shrink
     const found =
-      arrange(shapes, slots, area.w, 3, 1 - MIN_SHOWN, false, 1) ?? (phone ? arrange(shapes, slots, area.w, 3, 1, false, 1) : null);
-    fit = { w, lines: found?.lines ?? [shapes], squeezed: true };
+      arrange(shapes, slots, area.w, 3, 1 - MIN_SHOWN, true, 1) ??
+      (phone ? arrange(shapes, slots, area.w, 3, 1, true, 1) : null);
+    fit = { w, lines: found?.lines ?? [pack(shapes, slots, area.w)], squeezed: true };
     // a phone keeps its cards as large as they are tappable
-    if (found && (phone || Math.max(...shapes.map((s) => s.h)) <= area.h)) break;
+    if (phone || (found && Math.max(...shapes.map((s) => s.h)) <= area.h)) break;
   }
   return fit;
 }

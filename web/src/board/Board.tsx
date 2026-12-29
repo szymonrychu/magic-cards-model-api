@@ -15,6 +15,8 @@ export interface BoardProps {
   /** Cards that must not be piled, such as targets. */
   opened?: string[];
   face?: Face | "auto";
+  /** Card ids in the order last seen, so that phasing moves nothing. */
+  order?: string[];
   stops?: Stops;
   /** The main button always says what it does. */
   mainButton: { label: string; disabled?: boolean };
@@ -50,6 +52,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
   const model = boardModel(view, {
     playable: props.playable,
     opened: props.opened,
+    order: props.order,
     threshold: pileThreshold(layoutForm(width, height)),
   });
   const layout = computeLayout({

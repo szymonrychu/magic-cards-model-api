@@ -95,7 +95,10 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       {hidden ? (
         <span className="card-face card-face-down">
           {card.card_name ? (
-            <span className="card-name" style={{ fontSize: tileName(card.card_name, width).size }}>
+            <span
+              className="card-name"
+              style={{ fontSize: tileName(card.card_name, width).size, ...(turned && { top: "auto", bottom: nameBottom }) }}
+            >
               {tileName(card.card_name, width).text}
             </span>
           ) : null}

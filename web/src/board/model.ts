@@ -33,23 +33,18 @@ export interface ModelOptions {
   playable?: Record<string, string[]>;
   /** Cards that must stand alone, such as targets. */
   opened?: string[];
+  /** Card ids in the order last seen. */
+  order?: string[];
   /** Equal cards pile from this many. */
   threshold: number;
 }
 
-/** The battlefield with each phased out permanent back where it stood. */
-function inPlace(battlefield: CardView[], phased: CardView[]): CardView[] {
-  const seats = new Map<string, CardView[]>();
-  const of = (card: CardView) => {
-    const seat = card.controller ?? "";
-    if (!seats.has(seat)) seats.set(seat, []);
-    return seats.get(seat)!;
-  };
-  battlefield.forEach((card) => of(card).push(card));
-  [...phased]
-    .sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))
-    .forEach((card) => of(card).splice(card.index ?? Infinity, 0, card));
-  return [...seats.values()].flat();
+/** The battlefield and the phased out permanents in the order last seen, which
+ * the engine loses when a card phases; cards not seen yet follow as they come. */
+function inPlace(battlefield: CardView[], phased: CardView[], order: string[]): CardView[] {
+  const seen = new Map(order.map((id, at) => [id, at]));
+  const place = (card: CardView) => seen.get(card.id) ?? order.length;
+  return [...battlefield, ...phased].sort((a, b) => place(a) - place(b));
 }
 
 function pileKey({ card, under, flags }: Entry): string | null {
@@ -82,7 +77,7 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
   const opp = view.players.find((p) => p !== me) ?? me;
   const phased = view.phased_out ?? [];
-  const split = boardLayout({ battlefield: inPlace(view.battlefield, phased), exile: view.exile }) as unknown as {
+  const split = boardLayout({ battlefield: inPlace(view.battlefield, phased, options.order ?? []), exile: view.exile }) as unknown as {
     seats: Record<string, { lands: { card: CardView; under: CardView[] }[]; main: { card: CardView; under: CardView[] }[] }>;
   };
   const attacks = view.combat?.attacks ?? [];

@@ -119,6 +119,17 @@ describe("layout", () => {
     }
   });
 
+  it.each([[360, 640], [390, 844], [841, 701]])("keeps a very full row inside and its held cards clear at %ix%i", (width, height) => {
+    for (const count of [14, 17, 20, 24]) {
+      const creatures = many(count).map((s, i) => ({ ...s, tapped: i === count - 3 || i === 2, open: i === 2 || i === 5 }));
+      const input = crowded(width, height);
+      const layout = computeLayout({ ...input, rows: { ...input.rows, myCreatures: creatures } });
+      const row = layout.rows.myCreatures;
+      for (const p of row) expect(inside(p, layout.zones.myCreatures!.w, layout.zones.myCreatures!.h), `${count}`).toBe(true);
+      for (const i of [2, 5]) expect(row[i].visible, `${count} card ${i}`).toBeUndefined();
+    }
+  });
+
   it("keeps clear of the safe areas", () => {
     const layout = computeLayout({ ...crowded(390, 844), safe: { top: 47, bottom: 34 } });
     for (const r of Object.values(layout.zones)) if (r) expect(r.y >= 47 && r.y + r.h <= 844 - 34).toBe(true);
