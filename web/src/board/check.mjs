@@ -190,6 +190,33 @@ function inspect(must) {
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit || hit.closest(".card") !== card) fail(`${name(card)}: chip "${chip.textContent}" covered`);
   }
+  // the power/toughness, loyalty or damage of every card: our plate, else the printed one
+  for (const card of document.querySelectorAll("[data-testid] .card:not(.is-tucked)")) {
+    if (!/, -?\d+\/-?\d+|loyalty|damage/.test(card.getAttribute("aria-label"))) continue;
+    const turned = card.classList.contains("is-tapped");
+    const r = card.getBoundingClientRect();
+    const own = [...card.querySelectorAll(".card-stats b")];
+    const points = own.length
+      ? own.map((b) => b.getBoundingClientRect()).map((q) => [q.left + q.width / 2, q.top + q.height / 2])
+      : [turned ? [r.left + r.width * 0.085, r.top + r.height * 0.86] : [r.left + r.width * 0.86, r.top + r.height * 0.915]];
+    for (const [x, y] of points) {
+      const hit = document.elementFromPoint(x, y);
+      if (y < H && (!hit || hit.closest(".card") !== card)) {
+        fail(`${name(card)}: power/toughness covered`);
+        break;
+      }
+    }
+  }
+  // every chip is inside the part of its card that is in sight
+  for (const chip of document.querySelectorAll("[data-testid] .card:not(.is-tucked) .chip")) {
+    const card = chip.closest(".card");
+    const r = chip.getBoundingClientRect();
+    const out = [
+      [r.left + 2, r.top + r.height / 2],
+      [r.right - 2, r.top + r.height / 2],
+    ].some(([x, y]) => y < H && document.elementFromPoint(x, y)?.closest(".card") !== card);
+    if (out) fail(`${name(card)}: chip "${chip.textContent}" covered`);
+  }
   // and its power/toughness is in sight and clear of the name
   for (const stats of document.querySelectorAll("[data-testid] .card-tile .card-stats b")) {
     const card = stats.closest(".card");

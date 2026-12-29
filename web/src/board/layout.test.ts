@@ -101,6 +101,24 @@ describe("layout", () => {
     expect(row[0].visible).toBeLessThan(row[0].w);
   });
 
+  it.each(SIZES)("overlaps only a full row, and then uses its whole width, at %ix%i", (width, height) => {
+    for (const count of [6, 8, 10, 12, 14]) {
+      const input = crowded(width, height);
+      const rows = { ...input.rows, oppLands: many(count, 3), myCreatures: many(count, 2) };
+      const layout = computeLayout({ ...input, rows });
+      for (const [name, placed] of Object.entries(layout.rows) as [keyof typeof layout.rows, Placed[]][]) {
+        const byHeight = new Map<number, Placed[]>();
+        for (const p of placed) byHeight.set(Math.round((p.y + p.h / 2) / 8), [...(byHeight.get(Math.round((p.y + p.h / 2) / 8)) ?? []), p]);
+        const lines = [...byHeight.values()];
+        for (const line of lines) {
+          if (!line.some((p, i) => i > 0 && p.x < line[i - 1].x + line[i - 1].w)) continue;
+          const used = line[line.length - 1].x + line[line.length - 1].w - line[0].x;
+          expect(used, `${name} of ${count}`).toBeGreaterThanOrEqual(layout.zones[name]!.w - 6);
+        }
+      }
+    }
+  });
+
   it("keeps clear of the safe areas", () => {
     const layout = computeLayout({ ...crowded(390, 844), safe: { top: 47, bottom: 34 } });
     for (const r of Object.values(layout.zones)) if (r) expect(r.y >= 47 && r.y + r.h <= 844 - 34).toBe(true);

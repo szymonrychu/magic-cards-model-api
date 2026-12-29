@@ -128,6 +128,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
               width={r.w}
               height={r.h}
               style={{ left: r.x, top: r.y, zIndex: i }}
+              visible={layout.hand[i + 1] && layout.hand[i + 1].x < r.x + r.w - 2 ? layout.hand[i + 1].x - r.x : undefined}
               onActivate={props.onCard}
             />
           );

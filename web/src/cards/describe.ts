@@ -43,10 +43,15 @@ export function powerChange(card: CardView): { power: "up" | "down" | ""; toughn
   };
 }
 
-/** As many chips as there is room for; the last then says how many are left out. */
-export function fitting(all: Chip[], room: number): Chip[] {
-  if (all.length <= room) return all;
-  const shown = all.slice(0, Math.max(0, room - 1));
+/** As many chips as there is room for, in the words given room; the last says
+ * how many are left out. */
+export function fitting(all: Chip[], room: number, label: (chip: Chip) => string | null = (c) => c.text): Chip[] {
+  const able = all.flatMap((chip) => {
+    const text = label(chip);
+    return text === null ? [] : [{ ...chip, text }];
+  });
+  if (able.length === all.length && able.length <= room) return able;
+  const shown = able.slice(0, Math.max(0, room - 1));
   const rest = all.length - shown.length;
   return [...shown, { tone: "plain", text: `+${rest}`, short: `+${rest}` }];
 }

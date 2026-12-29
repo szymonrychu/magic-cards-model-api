@@ -106,14 +106,8 @@ const MIN_SHOWN = 0.4;
 /** Tucked cards show their name above and beside the card in front. */
 export const TUCK_X = 0.08;
 export const TUCK_Y = 0.17;
-/** How much of the card before it a card may cover: of a tapped one first, then of any. */
-const MEASURES = [
-  { tapped: 0, upright: 0 },
-  { tapped: 0.25, upright: 0 },
-  { tapped: 0.45, upright: 0 },
-  { tapped: 0.45, upright: 0.25 },
-  { tapped: 0.45, upright: 0.45 },
-];
+/** The most of the card before it a card covers before the row's cards shrink. */
+const COVER = 0.45;
 const TWO_LINES_BELOW = 60;
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
@@ -205,10 +199,106 @@ interface Fit {
   lines: Placed[][];
 }
 
-/** The largest cards at which the row fits. At each size the next card may
- * first cover part of a tapped one, then part of any, before the cards shrink.
- * At the floor every card covers more of the one before; only when too little
- * would be left in sight do they shrink below it. */
+/** Take up to `need` from the places given, the same from each, none past its limit. */
+function share(need: number, limits: number[], taken: number[], places: number[]): number {
+  let left = need;
+  let open = places;
+  while (left > 0.01 && open.length) {
+    const each = left / open.length;
+    for (const i of open) {
+      const more = Math.min(each, limits[i] - taken[i]);
+      taken[i] += more;
+      left -= more;
+    }
+    open = open.filter((i) => limits[i] - taken[i] > 0.01);
+  }
+  return left;
+}
+
+interface Squeeze {
+  xs: number[];
+  /** The most any card covers of the one before it, in pixels. */
+  cover: number;
+  upright: boolean;
+}
+
+/** One line of the row no wider than `width`, closed up only as far as that
+ * takes: first the gaps, then tapped cards give way, then upright ones, all of
+ * a kind by the same amount. A card that is held open is never covered. */
+function squeeze(
+  shapes: Placed[],
+  slots: Slot[],
+  width: number,
+  gap: number,
+  limit: number,
+  keep: boolean,
+): Squeeze | null {
+  const n = shapes.length;
+  let need = shapes.reduce((sum, s) => sum + s.w, gap * (n - 1)) - width;
+  // how far each card may move towards the one before it
+  const taken = shapes.map(() => 0);
+  if (need > 0) {
+    const places = Array.from({ length: n - 1 }, (_, i) => i + 1);
+    const gaps = shapes.map(() => gap);
+    need = share(need, gaps, taken, places);
+    const open = (i: number) => keep && !!slots[i - 1].open;
+    const limits = shapes.map((_, i) => (i && !open(i) ? gap + Math.floor(shapes[i - 1].w * limit) : gap));
+    need = share(need, limits, taken, places.filter((i) => slots[i - 1].tapped));
+    need = share(need, limits, taken, places.filter((i) => !slots[i - 1].tapped));
+    if (need > 0.01) return null;
+  }
+  const xs: number[] = [];
+  let x = 0;
+  let cover = 0;
+  let upright = false;
+  shapes.forEach((s, i) => {
+    if (i) x += shapes[i - 1].w + gap - taken[i];
+    xs.push(Math.round(x));
+    const over = taken[i] - gap;
+    if (over > cover) cover = over;
+    if (over >= 1 && !slots[i - 1].tapped) upright = true;
+  });
+  return { xs, cover, upright };
+}
+
+/** The row in one line, or in the two that cover the least. */
+function arrange(
+  shapes: Placed[],
+  slots: Slot[],
+  width: number,
+  gap: number,
+  limit: number,
+  keep: boolean,
+  maxLines: number,
+): { lines: Placed[][]; upright: boolean } | null {
+  if (shapes.some((s) => s.w > width)) return null;
+  const whole = squeeze(shapes, slots, width, gap, limit, keep);
+  let best = whole && { cuts: [0], parts: [whole], cover: whole.cover };
+  if (maxLines > 1 && (!best || best.cover > 0)) {
+    for (let cut = 1; cut < shapes.length; cut++) {
+      const first = squeeze(shapes.slice(0, cut), slots.slice(0, cut), width, gap, limit, keep);
+      const second = squeeze(shapes.slice(cut), slots.slice(cut), width, gap, limit, keep);
+      if (!first || !second) continue;
+      const cover = Math.max(first.cover, second.cover);
+      // of equal splits the fuller first line, so that it reads in order
+      if (!best || cover < best.cover || (cover === best.cover && best.cuts.length > 1)) {
+        best = { cuts: [0, cut], parts: [first, second], cover };
+      }
+    }
+  }
+  if (!best) return null;
+  const { cuts, parts } = best;
+  const lines = cuts.map((from, line) => {
+    const part = shapes.slice(from, cuts[line + 1]);
+    part.forEach((item, i) => (item.x = parts[line].xs[i]));
+    return part;
+  });
+  return { lines, upright: parts.some((p) => p.upright) };
+}
+
+/** The largest cards at which the row fits, closing up before shrinking. At the
+ * floor the cards cover more of each other; only when too little would be left
+ * in sight do they shrink below it. Without `spread` upright cards stay clear. */
 function fitRow(
   slots: Slot[],
   area: Rect,
@@ -223,48 +313,23 @@ function fitRow(
   for (let w = top; w >= floor; w--) {
     const h = Math.round(w * aspect);
     const gap = Math.max(3, Math.round(w * 0.07));
-    for (const measure of MEASURES) {
-      if (!spread && measure.upright) break;
-      const shapes = slots.map((slot) => shape(slot, w, h));
-      const lines: Placed[][] = [[]];
-      let end = 0;
-      let squeezed = false;
-      for (let i = 0; i < shapes.length; i++) {
-        const item = shapes[i];
-        const line = lines[lines.length - 1];
-        const before = line.length && !slots[i - 1].open ? slots[i - 1] : null;
-        const share = before ? (before.tapped ? measure.tapped : measure.upright) : 0;
-        const cover = share ? Math.round(shapes[i - 1].w * share) : 0;
-        let x = line.length ? end + (cover ? -cover : gap) : 0;
-        if (line.length && x + item.w > area.w) {
-          lines.push([]);
-          x = 0;
-        } else if (cover && !before!.tapped) squeezed = true;
-        item.x = x;
-        lines[lines.length - 1].push(item);
-        end = x + item.w;
-      }
-      if (lines.length > maxLines || shapes.some((s) => s.w > area.w)) continue;
-      const tall = lines.reduce((sum, line) => sum + Math.max(...line.map((s) => s.h)), gap * (lines.length - 1));
-      if (tall <= area.h) return { w, lines, squeezed };
-    }
+    const shapes = slots.map((slot) => shape(slot, w, h));
+    const found = arrange(shapes, slots, area.w, gap, COVER, true, maxLines);
+    if (!found || (!spread && found.upright)) continue;
+    const { lines } = found;
+    const tall = lines.reduce((sum, line) => sum + Math.max(...line.map((s) => s.h)), gap * (lines.length - 1));
+    if (tall <= area.h) return { w, lines, squeezed: found.upright };
   }
   if (!spread) return null;
+  const phone = floor < MIN_DESK_CARD;
   let fit: Fit = { w: 0, lines: [] };
   for (let w = Math.max(MIN_CARD, Math.min(floor, Math.floor(area.h / aspect))); w >= MIN_CARD; w--) {
     const shapes = slots.map((slot) => shape(slot, w, Math.round(w * aspect)));
-    const last = shapes[shapes.length - 1];
-    const before = shapes.slice(0, -1).reduce((sum, s) => sum + s.w, 0);
-    const scale = before > 0 ? Math.min(1, Math.max(0, area.w - last.w) / before) : 1;
-    let x = 0;
-    for (const item of shapes) {
-      item.x = Math.floor(x);
-      x += item.w * scale;
-    }
-    fit = { w, lines: [shapes], squeezed: true };
+    const found =
+      arrange(shapes, slots, area.w, 3, 1 - MIN_SHOWN, false, 1) ?? (phone ? arrange(shapes, slots, area.w, 3, 1, false, 1) : null);
+    fit = { w, lines: found?.lines ?? [shapes], squeezed: true };
     // a phone keeps its cards as large as they are tappable
-    if (floor < MIN_DESK_CARD) break;
-    if (Math.max(...shapes.map((s) => s.h)) <= area.h && shapes.every((s) => s.w * scale >= w * MIN_SHOWN)) break;
+    if (found && (phone || Math.max(...shapes.map((s) => s.h)) <= area.h)) break;
   }
   return fit;
 }
@@ -303,7 +368,7 @@ function placeRow(
     y += heights[i] + gap;
     line.forEach((item, at) => {
       const next = line[at + 1];
-      if (next && next.x < item.x + item.w) item.visible = next.x - item.x;
+      if (next && item.x + item.w - next.x > Math.max(2, item.cardW * 0.04)) item.visible = next.x - item.x;
     });
   });
   // back to the order the slots came in

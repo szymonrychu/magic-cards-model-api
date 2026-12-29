@@ -60,7 +60,9 @@ const HAND = () =>
     ["Pacifism", "Enchantment"],
     ["Divination", "Sorcery"],
     ["Giant Growth", "Instant"],
-  ].map(([name, type]) => card(name, type, ME, { zone: "hand" }));
+  ].map(([name, type]) =>
+    card(name, type, ME, { zone: "hand", ...(type === "Creature" && { power: 4, toughness: 4, printed_power: 4, printed_toughness: 4 }) }),
+  );
 
 function game(mine: CardView[], theirs: CardView[], hand: CardView[], extra: Partial<GameView> = {}): GameView {
   return {
