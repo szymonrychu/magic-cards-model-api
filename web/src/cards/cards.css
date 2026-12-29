@@ -93,12 +93,7 @@
   max-width: 94%;
   pointer-events: none;
 }
-.card-chips.is-below {
-  flex-direction: column-reverse;
-  align-items: center;
-  left: 3%;
-  width: 94%;
-}
+/* on the line of power and toughness, at its other end */
 .card-chips.is-shared {
   align-items: flex-start;
 }

@@ -27,6 +27,11 @@
 .zone {
   border-radius: 8px;
 }
+/* which card lies on which stays within its row */
+.zone-my,
+.zone-opp {
+  isolation: isolate;
+}
 .zone-my {
   background: rgba(70, 130, 190, 0.09);
 }
