@@ -103,6 +103,8 @@ jobs:
           install_args: node
       - name: Install the web packages
         run: mise run web:install
+      - name: Generated types match openapi.json
+        run: mise run web:types && git diff --exit-code -- web/src/api/schema.gen.ts
       - name: Lint
         run: mise run web:lint
       - name: Build

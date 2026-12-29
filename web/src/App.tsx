@@ -1,4 +1,6 @@
-import { shortGameId } from "../../ui/lobby_model.js";
+import { DebugGame } from "./debug/DebugGame";
+import { DebugLobby } from "./debug/DebugLobby";
+import { lobby } from "./logic/lobby";
 import { gameIdFromPath } from "./route";
 
 export function App({ path, buildId }: { path: string; buildId: string }) {
@@ -7,11 +9,15 @@ export function App({ path, buildId }: { path: string; buildId: string }) {
     <main>
       {gameId ? (
         <>
-          <h1>Game {shortGameId(gameId)}</h1>
+          <h1>Game {lobby.shortGameId(gameId)}</h1>
           <p data-testid="game-id">{gameId}</p>
+          <DebugGame gameId={gameId} />
         </>
       ) : (
-        <h1>Lobby</h1>
+        <>
+          <h1>Lobby</h1>
+          <DebugLobby />
+        </>
       )}
       <footer>build {buildId}</footer>
     </main>

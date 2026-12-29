@@ -57,6 +57,11 @@ description = "Type check and build the web UI into web/dist (serve it with MCM_
 dir = "{{config_root}}/web"
 run = "npm run build"
 
+[tasks."web:types"]
+description = "Regenerate the web UI's types from openapi.json"
+dir = "{{config_root}}/web"
+run = "npm run types"
+
 [tasks."web:lint"]
 description = "ESLint and type check of the web UI"
 dir = "{{config_root}}/web"

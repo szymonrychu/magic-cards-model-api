@@ -100,6 +100,7 @@ __all__ = [
     "OidcSettings",
     "current_user",
     "oidc_settings",
+    "require_sub",
     "validate_test_user",
 ]
 
@@ -266,3 +267,18 @@ def current_user(request: Request) -> AuthenticatedUser | None:
             detail="a bearer token was presented but this deployment has no OIDC issuer configured",
         )
     return _validate_bearer_token(token, settings)
+
+
+def require_sub(request: Request) -> str:
+    """The caller's OIDC subject, or a 404 for a request that carries none -
+    `current_user` itself already turns an invalid bearer token into a
+    401; this only covers the *anonymous* case, which
+    is not an error this api can distinguish from "no such resource" for a
+    per-user route, and 404 (not 401) is deliberate: it is what lets the play
+    UI's `api()` wrapper fall back to `localStorage` on exactly the same
+    branch it already uses for "this browser has never talked to a signed-in
+    backend", rather than growing a second, 401-shaped fallback path."""
+    user = current_user(request)
+    if user is None:
+        raise KeyError("no signed-in user for this request")
+    return user.sub

@@ -1,0 +1,848 @@
+// Every action of a game goes through here, whoever starts it: a tap, a key or
+// an agent. No page access. Ported from ui/app.js with its guards: a read that
+// overlaps our own request is dropped, an older read never overwrites a newer
+// one, an answer about a changed announcement is dropped, the same request is
+// not sent twice, and a paused question is remembered. Nothing here passes on
+// its own: the server does that (task B4, `rules.ts`).
+import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question } from "../api/types";
+import { actions, type Action, type BeginExtra } from "../logic/actions";
+import { advice as adviceModel, config, http, type Advice } from "../logic/api";
+import { combat, type CombatDraft } from "../logic/combat";
+import { control } from "../logic/control";
+import { decisions, type DecisionDraft, type ViewModel } from "../logic/decisions";
+import { mana } from "../logic/mana";
+import { menus, type MenuItem, type PermanentMenuPlan } from "../logic/menus";
+import { priority } from "../logic/priority";
+import { targeting } from "../logic/targeting";
+import { planHandCard, planPermanent, planPin, planPinnedAbility, type PinPlan } from "./plans";
+import { localRules, type PassRules } from "./rules";
+import { pollingSource, type BoardSink, type SourceFactory } from "./source";
+import { createGate, createStore, emptyState, type State, type Ticket } from "./store";
+
+export type ControllerOptions = {
+  gameId: string;
+  uid: string | null;
+  aiUid?: string | null;
+  source?: SourceFactory;
+  rules?: PassRules;
+  /** The player uses a finger: an X or a mode then waits for Cast. */
+  finger?: () => boolean;
+};
+
+const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
+const generationOf = (question: Question | null | undefined) => question?.generation ?? null;
+
+export function createController(options: ControllerOptions) {
+  const { gameId, uid, aiUid = null, finger = () => false } = options;
+  const rules = options.rules ?? localRules(null);
+  const store = createStore(emptyState());
+  const gate = createGate();
+  const inFlight = new Set<string>();
+  let noticeId = 0;
+  let menuToken = 0;
+  let menuRun: ((key: string) => unknown) | null = null;
+  let autoCombat: number | null = null;
+  let autoForced: number | null = null;
+  let draftGeneration: number | null = null;
+  let castNumber = 0;
+  let stopped = false;
+
+  const state = () => store.get();
+  const set = (patch: Partial<State>) => store.set(patch);
+  const dropRules = rules.subscribe(() => set({}));
+
+  function notify(text: string | null | undefined) {
+    if (!text) return;
+    set({ notices: [...state().notices, { id: (noticeId += 1), text }].slice(-5) });
+  }
+
+  // ---- the question standing, the board as the actions see it ------------
+
+  /** The question to answer: the board's, or the one a command of ours paused
+   * on when the board read does not show it yet. */
+  function question(): Question | null {
+    const read = state().board?.pending_decision ?? null;
+    const paused = state().pause;
+    if (paused && (!read || paused.generation > (generationOf(read) ?? -1))) return paused.pending;
+    return read;
+  }
+
+  function board(): Board | null {
+    const current = state().board;
+    return current && { ...current, pending_decision: question() };
+  }
+
+  const you = () => state().board?.you ?? "";
+  const mine = (pending: Question | null): pending is Question =>
+    Boolean(pending && state().board && control.decisionIsMine(state().board!, pending));
+
+  function findCard(id: string): { card: Card; permission?: PlayPermission } | null {
+    const b = state().board;
+    if (!b) return null;
+    const zones = [
+      ...Object.values(b.hands),
+      b.battlefield,
+      b.stack as unknown as Card[],
+    ];
+    for (const cards of zones) {
+      const card = cards.find((c) => c.id === id);
+      if (card) return { card };
+    }
+    const permission = Object.values(b.play_permissions)
+      .flat()
+      .find((p) => p.card.id === id);
+    if (permission) return { card: permission.card, permission };
+    const rest = [b.exile, b.command, ...Object.values(b.graveyards)].flat();
+    const card = rest.find((c) => c.id === id);
+    return card ? { card } : null;
+  }
+
+  // ---- reading -----------------------------------------------------------
+
+  function settle(seq: number) {
+    const { pause, board: read } = state();
+    if (!pause || seq <= pause.readSeq) return;
+    if (generationOf(read?.pending_decision) !== pause.generation) set({ pause: null });
+  }
+
+  /** A draft belongs to one question. */
+  function newDraft() {
+    const generation = generationOf(question());
+    if (generation === draftGeneration) return;
+    draftGeneration = generation;
+    set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null });
+  }
+
+  function onQuestion() {
+    newDraft();
+    void autoAnswer();
+  }
+
+  const sink: BoardSink = {
+    ticket: gate.ticket,
+    board(ticket: Ticket, read: Board) {
+      if (stopped || !gate.accept(ticket)) return false;
+      set({ board: read });
+      settle(ticket.seq);
+      onQuestion();
+      return true;
+    },
+    unchanged(ticket: Ticket) {
+      if (stopped || !gate.accept(ticket)) return;
+      settle(ticket.seq);
+      onQuestion();
+    },
+    since: () => state().log.lastSeq,
+    log(ticket: Ticket, since: number, page: LogPage) {
+      // A second read from the same `since` would append the entries twice.
+      if (stopped || !gate.current(ticket) || since !== state().log.lastSeq) return;
+      if (!page.log.length && page.last_seq === since) return;
+      set({ log: { entries: [...state().log.entries, ...page.log].slice(-500), lastSeq: page.last_seq } });
+    },
+    connection(text: string) {
+      if (!stopped && text !== state().connection) set({ connection: text });
+    },
+  };
+
+  const source = (options.source ?? pollingSource(gameId, uid))(sink);
+  const refresh = () => source.refresh();
+
+  // ---- sending -----------------------------------------------------------
+
+  const gamePath = (rest: string) => `${config.apiBase()}/games/${gameId}/${rest}`;
+
+  function withSeat(path: string) {
+    return /[?&]uid=/.test(path) || !uid ? path : http.withUid(path, uid);
+  }
+
+  /** The one way to ask the server anything that belongs to an action. `then`
+   * runs before the same request may be sent again, so a second press cannot
+   * act on a board that has not been read since the first. Null: not sent
+   * (already in flight) or not answered. */
+  async function send<T = Outcome>(
+    method: string,
+    path: string,
+    body?: Record<string, unknown>,
+    then?: (res: T) => unknown,
+  ): Promise<T | null> {
+    const url = withSeat(path);
+    const key = `${method} ${url} ${JSON.stringify(body) ?? ""} ${generationOf(question())}`;
+    if (stopped || inFlight.has(key)) return null;
+    inFlight.add(key);
+    gate.mutate();
+    const submission = method !== "GET" && !body?.dry_run;
+    if (submission) set({ busy: state().busy + 1 });
+    try {
+      let res: T;
+      try {
+        res = await http.api<T>(method, url, body);
+      } catch (error) {
+        const failed = error as Error & { status?: number; body?: { expired?: boolean } };
+        // A question the server dropped is a refusal, not a broken connection.
+        if (failed.status !== 409 || failed.body?.expired !== true) {
+          if (failed instanceof http.AuthRequiredError) set({ connection: "signed out" });
+          else {
+            set({ connection: `error: ${failed.message}` });
+            notify(failed.message);
+          }
+          return null;
+        }
+        res = failed.body as T;
+        set({ pause: null });
+      }
+      if (stopped) return null;
+      await then?.(res);
+      return res;
+    } finally {
+      inFlight.delete(key);
+      if (submission) set({ busy: state().busy - 1 });
+    }
+  }
+
+  /** Remembers the question a command paused on; a completed one forgets it. */
+  function notePause(res: Outcome) {
+    if (refused(res)) return;
+    const pending = res.pending_decision;
+    set({
+      pause:
+        res.paused && pending && pending.generation !== null && pending.generation !== undefined
+          ? { generation: pending.generation, pending, readSeq: gate.issued() }
+          : null,
+    });
+    if (state().pause) newDraft();
+  }
+
+  /** What follows any answered action. */
+  async function settled(res: Outcome) {
+    if (refused(res)) notify(res.reason);
+    else {
+      notePause(res);
+      const names = (res.tapped || []).map((t) => t.name).filter(Boolean);
+      if (names.length) notify(`tapped: ${names.join(", ")}`);
+    }
+    await refresh();
+  }
+
+  function act(route: string, body: Record<string, unknown>, then: (res: Outcome) => unknown = settled) {
+    set({ concedeArmed: false });
+    // Nothing is acted on before there is a seat on a board.
+    if (!you()) return;
+    return send("POST", gamePath(route), body, then);
+  }
+
+  // ---- menus -------------------------------------------------------------
+
+  function closeMenu() {
+    menuToken += 1;
+    menuRun = null;
+    set({ menu: null });
+  }
+
+  type MenuOptions = { direct?: boolean; enrich?: boolean };
+
+  /** Offers `items` for a card. One item runs at once when the caller says so. */
+  function openMenu(card: Card, items: MenuItem[], run: (key: string) => unknown, how: MenuOptions = {}): unknown {
+    closeMenu();
+    if (!items.length) return;
+    if (items.length === 1 && how.direct) {
+      if (how.enrich) void readRows(card);
+      return run(items[0].key);
+    }
+    menuRun = run;
+    const token = menuToken;
+    set({ menu: { token, cardId: card.id!, title: card.name ?? "", items } });
+    if (how.enrich) return enrichMenu(token, card, items);
+  }
+
+  /** The engine's rows for a card just tapped, kept for the cast strip (the
+   * bounds of X, the price of each optional cost) whatever the menu does. */
+  async function readRows(card: Card): Promise<ActionRow[] | null> {
+    if (!uid) return null;
+    try {
+      const rows = await legalActions(false);
+      set({ actionRows: { cardId: card.id!, rows } });
+      return rows;
+    } catch {
+      // the rows of another card must not price this one
+      set({ actionRows: null });
+      return null;
+    }
+  }
+
+  /** Adds what the engine says about cost and readability to an open menu. */
+  async function enrichMenu(token: number, card: Card, items: MenuItem[]) {
+    const rows = await readRows(card);
+    const menu = state().menu;
+    if (!rows || menu?.token !== token) return;
+    set({ menu: { ...menu, items: menus.enrichItems(items, rows) } });
+  }
+
+  async function legalActions(candidates: boolean) {
+    const query = `legal-actions?player=${encodeURIComponent(you())}${candidates ? "&candidates=true" : ""}`;
+    const answer = await http.api<{ actions: ActionRow[]; last_seq: number }>("GET", withSeat(gamePath(query)));
+    return Object.assign(answer.actions, { lastSeq: answer.last_seq });
+  }
+
+  function choose(key: string) {
+    const item = state().menu?.items.find((i) => i.key === key);
+    if (!item || item.disabled || !menuRun) return;
+    const run = menuRun;
+    closeMenu();
+    return run(key);
+  }
+
+  // ---- taps --------------------------------------------------------------
+
+  /** A tap on a card anywhere: hand, battlefield, another zone. `direct` plays
+   * at once when there is exactly one way (a mouse click). */
+  async function tapCard(id: string, how: { direct?: boolean } = {}) {
+    const b = board();
+    const found = findCard(id);
+    if (!b || !found) return;
+    const { card, permission } = found;
+    if (Object.values(b.hands).some((hand) => hand.some((c) => c.id === id))) return tapHand(card, how);
+    if (b.battlefield.some((c) => c.id === id)) return tapPermanent(card, how);
+    const targeting = state().action || (mine(question()) && question()!.kind === "choose_targets");
+    if (targeting || !permission) return tapTarget(id);
+    return openMenu(
+      card,
+      menus.permissionMenuItems(permission),
+      (key) =>
+        beginCast(card, {
+          fromZone: permission.from_zone,
+          spellFace: key.startsWith("cast:") ? key.slice("cast:".length) : null,
+        }),
+      { ...how, enrich: true },
+    );
+  }
+
+  function tapHand(card: Card, how: { direct?: boolean }) {
+    const plan = planHandCard(card, state().action);
+    if (plan.kind === "cancel") return cancel();
+    if (plan.kind === "target") return tapTarget(plan.id);
+    const items = menus.handMenuItems(plan, card, control.actingForCard(state().board!, card));
+    return openMenu(
+      card,
+      items,
+      (key) => {
+        if (key === "play") return playLand(card.id!);
+        if (key === "cast") return beginCast(card, { plain: menus.listsEveryAlternative(card) });
+        if (key.startsWith("alt:")) return beginCast(card, { altName: key.slice("alt:".length) });
+        if (key.startsWith("cast:")) return beginCast(card, { spellFace: key.slice("cast:".length) });
+        if (key === "cycle") return cycle(card.id!);
+        if (key.startsWith("special:")) return special(card.id!, key.slice("special:".length));
+      },
+      { ...how, enrich: true },
+    );
+  }
+
+  function tapPermanent(card: Card, how: { direct?: boolean }) {
+    const plan = planPermanent(card, state().action, board()!);
+    if (plan.kind === "pin") return pinForCast(card);
+    if (plan.kind === "pin_decision") return pinForQuestion(card);
+    if (plan.kind === "target") return tapTarget(plan.id);
+    if (plan.kind === "attack") return toggleAttacker(card);
+    if (plan.kind === "block") return toggleBlock(card);
+    if (plan.kind === "none") {
+      closeMenu();
+      return notify(plan.reason);
+    }
+    if (plan.kind === "menu" && (plan.equipment || plan.room || plan.levelUp || plan.reconfigure)) {
+      return openPermanentMenu(card, plan, how);
+    }
+    return openMenu(card, menus.abilityMenuItems(plan, card), (key) => ability(card, key), {
+      ...how,
+      enrich: true,
+    });
+  }
+
+  function ability(card: Card, key: string) {
+    if (key === "crew") return beginTapping("crew", card);
+    if (key === "station") return beginTapping("station", card);
+    if (key.startsWith("activate:")) return beginActivate(card, Number(key.slice("activate:".length)));
+  }
+
+  /** Equip, unlock, level up and reconfigure are offered only when the engine
+   * lists them now, so it is asked before the menu opens. */
+  async function openPermanentMenu(card: Card, plan: PermanentMenuPlan, how: { direct?: boolean }) {
+    closeMenu();
+    const token = menuToken;
+    let rows: Awaited<ReturnType<typeof legalActions>> = Object.assign([], { lastSeq: 0 });
+    try {
+      if (uid) rows = await legalActions(true);
+    } catch {
+      // offer what the card itself says
+    }
+    set({ actionRows: { cardId: card.id!, rows } });
+    if (token !== menuToken) return;
+    const own = rows.filter((row) => row.card_id === card.id) as Array<
+      ActionRow & { door?: string; unattach?: boolean; targets?: { slots?: Array<{ candidates?: string[] }> } }
+    >;
+    const equip = own.find((row) => row.kind === "equip");
+    const attach = own.find((row) => row.kind === "reconfigure" && !row.unattach);
+    const offered: PermanentMenuPlan = {
+      ...plan,
+      equipment: Boolean(equip),
+      doors: own.filter((row) => row.kind === "unlock_door").map((row) => row.door!),
+      levelUp: own.some((row) => row.kind === "level_up"),
+      attach: Boolean(attach),
+      unattach: own.some((row) => row.kind === "reconfigure" && row.unattach),
+    };
+    const lastSeq = rows.lastSeq;
+    const target = (row: typeof equip, items: (lines: string[]) => MenuItem[], route: string, verb: string) => {
+      const lines = row?.targets?.slots?.[0]?.candidates ?? [];
+      if (!lines.length) return notify(`${card.name} has no legal creature to ${verb}`);
+      return openMenu(card, items(lines), (key) =>
+        keyword(route, { card_id: card.id, target: key.slice("target:".length) }, lastSeq),
+      );
+    };
+    return openMenu(
+      card,
+      menus.enrichItems(menus.abilityMenuItems(offered, card), rows),
+      (key) => {
+        if (key === "equip") return target(equip, menus.equipTargetMenuItems, "equip", "equip");
+        if (key === "level_up") return keyword("level-up", { card_id: card.id }, lastSeq);
+        if (key === "reconfigure") {
+          return target(attach, menus.reconfigureTargetMenuItems, "reconfigure", "attach to");
+        }
+        if (key === "unattach") return keyword("reconfigure", { card_id: card.id }, lastSeq);
+        if (key.startsWith("unlock:")) {
+          return keyword("unlock-door", { card_id: card.id, door: key.slice("unlock:".length) }, lastSeq);
+        }
+        return ability(card, key);
+      },
+      how,
+    );
+  }
+
+  /** A tap on a player or a stack object, or a card picked as a target. */
+  function tapTarget(id: string) {
+    const action = state().action;
+    if (!action) {
+      const pending = question();
+      if (!mine(pending) || pending.kind !== "choose_targets") return;
+      const draft = (state().decisionDraft.targets as string[] | undefined) || [];
+      return setDraft({ targets: draft.includes(id) ? draft.filter((t) => t !== id) : [...draft, id] });
+    }
+    if (action.kind === "crew") return change(actions.toggleCrewing(action, id));
+    if (action.kind === "station") return change(actions.selectTapping(action, id));
+    if (action.affordance && action.affordance.understood === false) {
+      return set({ action: actions.addFreeTarget(action, id) });
+    }
+    // The candidates are still being read: queued, and replayed when they come.
+    if (!action.slots.length && !action.affordance) return set({ action: actions.chooseTarget(action, id) });
+    if (action.slots.some((s) => s.targets.includes(id))) return change(actions.chooseTarget(action, id));
+    const index = actions.targetSlotIndex(action);
+    const slot = action.slots[index];
+    if (!slot) return;
+    if (!targeting.canFill(action.affordance, slot, id)) return notify(`that is not a legal target for ${slot.label}`);
+    return change({ ...action, slots: targeting.fill(action.slots, index, id) });
+  }
+
+  // ---- the cast strip ----------------------------------------------------
+
+  function begin(kind: Action["kind"], card: Card, extra: BeginExtra = {}) {
+    closeMenu();
+    const action = actions.begin(kind, card, extra);
+    castNumber += 1;
+    set({ action, preview: null, concedeArmed: false });
+    return action;
+  }
+
+  function beginCast(card: Card, extra: BeginExtra) {
+    begin("cast", card, extra);
+    if (!actions.needsChoices(card, null, extra.spellFace)) return previewAndMaybeFire();
+    return readAffordance();
+  }
+
+  function beginTapping(kind: "crew" | "station", card: Card) {
+    begin(kind, card);
+    return readAffordance();
+  }
+
+  function beginActivate(card: Card, index: number) {
+    let action = begin("activate", card, { abilityIndex: index });
+    const colors = mana.colorChoices(card, index);
+    if (colors.length === 1) {
+      action = actions.chooseColor(action, colors[0]);
+      set({ action });
+    }
+    const own = card.abilities![index];
+    const nothingToAsk =
+      colors.length <= 1 && !(own.targeting as { targets_anything?: boolean })?.targets_anything && !own.needs_x;
+    if (!actions.needsChoices(card, index) || nothingToAsk) return previewAndMaybeFire();
+    return readAffordance();
+  }
+
+  async function readAffordance() {
+    const action = state().action;
+    if (!action || action.kind === "special") return;
+    if (action.kind === "cast" && !actions.modesReady(action)) return;
+    const asked = actions.affordanceQuery(action);
+    const query = new URLSearchParams({ player: control.actionPlayer(state().board!, action.card) });
+    if (asked.ability_index !== undefined) query.set("ability_index", String(asked.ability_index));
+    if (asked.modes) query.set("modes", asked.modes.join(","));
+    if (asked.x_value !== undefined) query.set("x_value", String(asked.x_value));
+    if (asked.spell_face !== undefined) query.set("spell_face", asked.spell_face);
+    const affordance = await send<Affordance>("GET", gamePath(`affordances/${action.cardId}?${query}`));
+    if (!affordance) return;
+    // Cancelled, another card, or X or a mode changed: that asked for its own.
+    const now = state().action;
+    if (!now || now.cardId !== action.cardId || JSON.stringify(actions.affordanceQuery(now)) !== JSON.stringify(asked)) {
+      return;
+    }
+    set({ action: actions.withAffordance(now, affordance) });
+    await previewAndMaybeFire();
+  }
+
+  function bodyOf(action: Action, b: Board) {
+    return actions.bodyFor(action, you(), mana.untappedSources(b, control.actionPlayer(b, action.card)));
+  }
+
+  /** The current action, if it still asks what `body` asked. `b` is the board
+   * the body was built from: a board read in between does not count. */
+  function stillAsking(action: Action, body: Record<string, unknown>, b: Board) {
+    const now = state().action;
+    const same =
+      now &&
+      actions.endpointFor(now) === actions.endpointFor(action) &&
+      JSON.stringify(bodyOf(now, b)) === JSON.stringify(body);
+    return same ? now : null;
+  }
+
+  async function previewAndMaybeFire() {
+    const action = state().action;
+    if (!action) return;
+    if (!actions.readyToFire(action)) return set({ preview: null });
+    const b = state().board!;
+    const body = bodyOf(action, b);
+    const probe = await send<Outcome>("POST", gamePath(actions.endpointFor(action)), { ...body, dry_run: true });
+    const now = probe && stillAsking(action, body, b);
+    if (!probe || !now) return;
+    const preview = { tapped: probe.tapped || [] };
+    if (probe.allowed === false) return set({ action: { ...now, error: probe.reason ?? null }, preview });
+    set({ preview });
+    if (now.kind !== "special" && actions.needsExplicitFire(now, finger())) return;
+    await fire();
+  }
+
+  /** The Cast (or Done) button. */
+  async function fire() {
+    const action = state().action;
+    if (!action || !actions.readyToFire(action)) return;
+    const b = state().board!;
+    const body = bodyOf(action, b);
+    const number = castNumber;
+    await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
+      if (refused(res)) {
+        const now = stillAsking(action, body, b);
+        if (now) set({ action: { ...now, error: res.reason ?? null } });
+        return notify(res.reason);
+      }
+      if (number === castNumber) set({ action: null, preview: null });
+      await settled(res);
+    });
+  }
+
+  function change(action: Action) {
+    set({ action });
+    return previewAndMaybeFire();
+  }
+
+  /** A choice of the cast strip that changes what is asked of the engine. */
+  function announce(action: Action) {
+    set({ action });
+    return readAffordance();
+  }
+
+  function withAction(run: (action: Action) => unknown) {
+    const action = state().action;
+    return action ? run(action) : undefined;
+  }
+
+  const cast = {
+    toggleMode: (n: number) => withAction((a) => announce(actions.toggleMode(a, n))),
+    setX: (n: number | null) => withAction((a) => announce(actions.setX(a, n))),
+    chooseColor: (color: string) => withAction((a) => change(actions.chooseColor(a, color))),
+    chooseAltCost: (index: number) => withAction((a) => change(actions.chooseAltCost(a, index))),
+    setOptionalCost: (name: string, times: number) =>
+      withAction((a) => change(actions.setOptionalCost(a, name, times))),
+    togglePitch: (id: string) => withAction((a) => change(actions.togglePitch(a, id))),
+    toggleConvoke: (id: string) => withAction((a) => change(actions.toggleConvoke(a, id))),
+    toggleDelve: (id: string) => withAction((a) => change(actions.toggleDelve(a, id))),
+    toggleImprovise: (id: string) => withAction((a) => change(actions.toggleImprovise(a, id))),
+    unfill: (slot: number, id: string) =>
+      withAction((a) =>
+        change({
+          ...a,
+          slots: a.slots.map((s, i) => (i === slot ? { ...s, targets: s.targets.filter((t) => t !== id) } : s)),
+        }),
+      ),
+    focusSlot: (slot: number) =>
+      withAction((a) => set({ action: { ...a, focusSlot: a.focusSlot === slot ? null : slot } })),
+    setShare: (id: string, n: number) => withAction((a) => set({ action: actions.setShare(a, id, n) })),
+    holdPriority: (hold: boolean) => withAction((a) => set({ action: { ...a, holdPriority: hold } })),
+    done: () => withAction((a) => (set({ action: actions.markDone(a) }), fire())),
+    fire,
+  };
+
+  function cancel() {
+    closeMenu();
+    castNumber += 1;
+    set({ action: null, preview: null, ask: null, concedeArmed: false });
+  }
+
+  // ---- mana pins ---------------------------------------------------------
+
+  /** Asks which ability and which colour, then calls `pin`. */
+  function choosePin(card: Card, plan: PinPlan, pin: (color: string | null, index: number | null) => unknown): unknown {
+    if (plan.kind === "ability") {
+      return openMenu(card, menus.manaAbilityMenuItems(plan.abilities), (key) =>
+        choosePin(card, planPinnedAbility(card, Number(key.slice("ability:".length))), pin),
+      );
+    }
+    if (plan.kind === "colour") {
+      return openMenu(card, menus.manaMenuItems(plan.colors), (key) =>
+        pin(key.slice("colour:".length), plan.abilityIndex),
+      );
+    }
+    if (plan.kind === "pin") return pin(plan.color, plan.abilityIndex);
+  }
+
+  function pinForCast(card: Card) {
+    const action = state().action!;
+    const plan = planPin(card, action.pinned);
+    if (plan.kind === "unpin") return change(actions.unpinSource(action, card.id!));
+    return choosePin(card, plan, (color, index) =>
+      withAction((a) => change(actions.pinSource(a, card.id!, color, index))),
+    );
+  }
+
+  function pinForQuestion(card: Card) {
+    const pins = () => (state().decisionDraft.pinned as Action["pinned"] | undefined) || [];
+    const plan = planPin(card, pins());
+    if (plan.kind === "unpin") return setDraft({ pinned: pins().filter((p) => p.card_id !== card.id) });
+    return choosePin(card, plan, (color, index) =>
+      setDraft({ pinned: actions.pinSource({ pinned: pins() }, card.id!, color, index).pinned }),
+    );
+  }
+
+  // ---- other actions -----------------------------------------------------
+
+  function playLand(cardId: string) {
+    return act("actions/play-land", { player: you(), card_id: cardId });
+  }
+
+  function cycle(cardId: string) {
+    return act("actions/cycle", { player: you(), card_id: cardId });
+  }
+
+  /** Foretell, plot, suspend. An X (suspend) is asked for first. */
+  function special(cardId: string, name: string, x?: number) {
+    const card = findCard(cardId)?.card;
+    const offer = ((card?.special_actions as Record<string, { x_minimum?: number } | undefined>) || {})[name];
+    if (offer?.x_minimum !== undefined && offer.x_minimum !== null && x === undefined) {
+      return set({ ask: { cardId, keyword: name, name: card!.name ?? "", minimum: offer.x_minimum } });
+    }
+    set({ ask: null });
+    return act(`actions/${name}`, { player: you(), card_id: cardId, ...(x === undefined ? {} : { x_value: x }) });
+  }
+
+  /** A keyword activation of a permanent: equip, level up, reconfigure, unlock. */
+  function keyword(route: string, fields: Record<string, unknown>, expectedSeq?: number) {
+    closeMenu();
+    const body = { player: you(), ...fields, ...(expectedSeq === undefined ? {} : { expected_seq: expectedSeq }) };
+    return act(`actions/${route}`, body);
+  }
+
+  // ---- combat ------------------------------------------------------------
+
+  function toggleAttacker(card: Card) {
+    const id = card.id!;
+    const draft = state().combatDraft;
+    const defenders = combat.defenders(board()!);
+    if (!draft[id] && !combat.attackCandidates(board()!).some((c) => c.id === id)) {
+      return notify(`${card.name} cannot attack now`);
+    }
+    if (defenders.length <= 1 || draft[id]) {
+      return set({ combatDraft: combat.toggleAttacker(draft, id, draft[id] || defenders[0].id) });
+    }
+    return openMenu(card, menus.defenderMenuItems(defenders), (key) =>
+      set({ combatDraft: combat.toggleAttacker(state().combatDraft, id, key.slice("defender:".length)) }),
+    );
+  }
+
+  function toggleBlock(card: Card) {
+    const { pendingBlocker, combatDraft } = state();
+    if (card.controller === control.actingAs(board()!)) return set({ pendingBlocker: card.id! });
+    if (pendingBlocker) {
+      set({ combatDraft: combat.toggleBlock(combatDraft, pendingBlocker, card.id!), pendingBlocker: null });
+    }
+  }
+
+  function declare(route: string, body: Record<string, unknown>) {
+    return act(route, body, async (res) => {
+      if (!refused(res)) set({ combatDraft: {}, pendingBlocker: null });
+      await settled(res);
+    });
+  }
+
+  const attack = (draft: CombatDraft = state().combatDraft) =>
+    declare("actions/attack", combat.attackBody(draft));
+  const block = (draft: CombatDraft = state().combatDraft) =>
+    declare("actions/declare-blockers", combat.blockBody(draft, you()));
+  const attackAll = () => set({ combatDraft: combat.attackAll(board()!) });
+
+  // ---- questions ---------------------------------------------------------
+
+  function setDraft(patch: DecisionDraft) {
+    set({ decisionDraft: { ...state().decisionDraft, ...patch } });
+  }
+
+  /** The view model of this seat's question, or null. Combat declarations are
+   * answered on the board (`attack`, `block`). */
+  function asked(): ViewModel | null {
+    const pending = question();
+    if (!mine(pending) || pending.kind.startsWith("declare_")) return null;
+    return decisions.viewModel(pending, state().decisionDraft);
+  }
+
+  /** Answers the standing question: with `answer`, else with what the draft
+   * says. The answer names the question it was given for. */
+  function decide(answer?: Record<string, unknown>) {
+    const pending = question();
+    const view = asked();
+    const chosen = answer ?? (view?.submit?.enabled ? view.submit.answer : null);
+    if (!mine(pending) || !chosen) return;
+    const body = { player: you(), generation: pending.generation ?? undefined, ...chosen };
+    return act("decide", body, async (res) => {
+      set({ decisionDraft: {} });
+      await settled(res);
+    });
+  }
+
+  const pregame = {
+    mulligan: (take: boolean, bottom?: string[]) => {
+      // A new hand: the cards picked for the bottom are gone.
+      if (take) setDraft({ bottom: [] });
+      return act("pregame/mulligan", { player: you(), take, ...(bottom?.length ? { bottom } : {}) });
+    },
+    openingHandAction: (cardId: string) => act("pregame/opening-hand/action", { player: you(), card_id: cardId }),
+    openingHandFinish: () => act("pregame/opening-hand/finish", { player: you() }),
+  };
+
+  /** Declarations that cannot be anything but "none" (or an attack the player
+   * asked not to be asked about), and questions with one legal answer. */
+  async function autoAnswer() {
+    const b = board();
+    const pending = question();
+    if (!b || !uid || !mine(pending)) return;
+    const generation = generationOf(pending);
+    if (pending.kind === "declare_attackers" || pending.kind === "declare_blockers") {
+      if (generation !== null && generation === autoCombat) return;
+      const attacking = pending.kind === "declare_attackers";
+      const possible = attacking ? combat.attackCandidates(b).length : combat.blockCandidates(b).length;
+      if (possible && (!attacking || rules.stops().askAttackers)) return;
+      autoCombat = generation;
+      notify(attacking ? "no attack (auto)" : "no blocks (auto)");
+      await (attacking ? attack({}) : block({}));
+    } else if (generation !== null && generation !== autoForced) {
+      autoForced = generation;
+      await send("POST", gamePath("decide-forced"), { player: you(), generation }, async (res) => {
+        if (!res.auto_answered) return;
+        notify(`auto: ${res.auto_answered.why}`);
+        set({ decisionDraft: {} });
+        await settled(res);
+      });
+    }
+  }
+
+  // ---- priority ----------------------------------------------------------
+
+  /** One priority, given up. */
+  function pass() {
+    const b = board();
+    // A pass while a cast is announced moves the game on under it.
+    if (!b || state().action || !priority.passButtonsFor(b).includes("pass")) return;
+    return act("actions/pass-priority", { player: you() }, async (res) => {
+      if (!res.paused) return settled(res);
+      notePause(res);
+      await refresh();
+    });
+  }
+
+  function advance() {
+    return act("advance", { player: you() });
+  }
+
+  /** Two calls: the first arms, the second concedes. */
+  function concede() {
+    if (priority.concedeIntent(state().concedeArmed) === "arm") return set({ concedeArmed: true });
+    return act("actions/concede", { player: you() });
+  }
+
+  const approving = new Set<number>();
+  /** Recorded as approved, then played as this seat's own move; a record the
+   * server did not take plays nothing. */
+  async function approveAdvice(proposal: Advice) {
+    if (!proposal.method || !proposal.path || approving.has(proposal.seq)) return;
+    approving.add(proposal.seq);
+    try {
+      const recorded = await send("POST", gamePath(`advice/${proposal.seq}/approve`), { player: you() });
+      if (!recorded || recorded.allowed === false) return notify(recorded?.reason);
+      await send(proposal.method, adviceModel.withoutUid(proposal.path), proposal.body as Record<string, unknown>, settled);
+    } finally {
+      approving.delete(proposal.seq);
+    }
+  }
+
+  function passForAiSeat(player: string) {
+    if (!aiUid) return;
+    return send("POST", http.withUid(gamePath("actions/pass-priority"), aiUid), { player }, settled);
+  }
+
+  function report(text: string) {
+    return act("report", { player: you(), text });
+  }
+
+  return {
+    gameId,
+    rules,
+    getState: store.get,
+    subscribe: store.subscribe,
+    start: source.start,
+    /** For good: nothing is read, sent or published afterwards. */
+    stop() {
+      stopped = true;
+      dropRules();
+      source.stop();
+    },
+    refresh,
+    board,
+    question,
+    asked,
+    tapCard,
+    tapTarget,
+    choose,
+    closeMenu,
+    cancel,
+    cast,
+    playLand,
+    cycle,
+    special,
+    attack,
+    block,
+    attackAll,
+    setDraft,
+    decide,
+    pregame,
+    pass,
+    advance,
+    concede,
+    approveAdvice,
+    passForAiSeat,
+    report,
+  };
+}
+
+export type Controller = ReturnType<typeof createController>;

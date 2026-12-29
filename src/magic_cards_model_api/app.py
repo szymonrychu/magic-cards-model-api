@@ -69,6 +69,7 @@ from . import (
     symbology,
     undo,
     undo_api,
+    user_decks,
     visibility,
 )
 from .action_rows import legal_action_rows
@@ -208,6 +209,7 @@ app = FastAPI(
 app.router.route_class = game_access.GameAccessRoute
 app.include_router(decks_api.router)
 app.include_router(api_decks.router)
+app.include_router(user_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
@@ -1390,21 +1392,6 @@ def health() -> dict[str, Any]:
     return answer
 
 
-def _me_or_404(request: Request) -> str:
-    """The caller's OIDC subject, or a 404 for a request that carries none -
-    `oidc.current_user` itself already turns an invalid bearer token into a
-    401; this only covers the *anonymous* case, which
-    is not an error this api can distinguish from "no such resource" for a
-    per-user route, and 404 (not 401) is deliberate: it is what lets the play
-    UI's `api()` wrapper fall back to `localStorage` on exactly the same
-    branch it already uses for "this browser has never talked to a signed-in
-    backend", rather than growing a second, 401-shaped fallback path."""
-    user = oidc.current_user(request)
-    if user is None:
-        raise KeyError("no signed-in user for this request")
-    return user.sub
-
-
 @app.get(
     "/api/me/preferences",
     response_model=UserPreferencesResponse,
@@ -1415,7 +1402,7 @@ def get_my_preferences(request: Request) -> dict[str, Any]:
     remembered across every device this OIDC user signs into - `{}` and no
     `updated_at` for a user who has never called `PUT`, so the caller never
     has to special-case a first read."""
-    sub = _me_or_404(request)
+    sub = oidc.require_sub(request)
     stored = store.get_user_preferences(sub)
     if stored is None:
         return {"preferences": {}}
@@ -1432,7 +1419,7 @@ def put_my_preferences(req: UserPreferencesIn, request: Request) -> dict[str, An
     the caller already has the old value from `GET` if it wants to keep part
     of it). Capped at `schemas.USER_PREFERENCES_MAX_BYTES`
     (`UserPreferencesIn`'s own validator, a typed 422)."""
-    sub = _me_or_404(request)
+    sub = oidc.require_sub(request)
     updated_at = store.set_user_preferences(sub, req.preferences)
     return {"preferences": req.preferences, "updated_at": updated_at}
 

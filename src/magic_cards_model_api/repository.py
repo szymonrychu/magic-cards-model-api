@@ -1110,8 +1110,17 @@ class GameRepository(Protocol):
         ...
 
     def update_user_deck(
-        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
-    ) -> UserDeck | None: ...
+        self,
+        sub: str,
+        deck_id: str,
+        *,
+        name: str,
+        text: str,
+        fingerprint: str,
+        expected_updated_at: datetime | None = None,
+    ) -> UserDeck | None:
+        """With `expected_updated_at`, `None` also for a deck changed since then."""
+        ...
 
     def delete_user_deck(self, sub: str, deck_id: str) -> bool: ...
 
@@ -2098,11 +2107,18 @@ class InMemoryRepository(Recorder):
         return sorted(found, key=lambda d: d.created_at)
 
     def update_user_deck(
-        self, sub: str, deck_id: str, *, name: str, text: str, fingerprint: str
+        self,
+        sub: str,
+        deck_id: str,
+        *,
+        name: str,
+        text: str,
+        fingerprint: str,
+        expected_updated_at: datetime | None = None,
     ) -> UserDeck | None:
         with self._lock:
             deck = self._user_deck_locked(sub, deck_id)
-            if deck is None:
+            if deck is None or expected_updated_at not in (None, deck.updated_at):
                 return None
             deck = replace(
                 deck, name=name, text=text, fingerprint=fingerprint, updated_at=datetime.now(UTC)
