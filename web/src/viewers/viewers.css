@@ -180,3 +180,13 @@ button.tile-hit {
   outline: 3px dashed #ffd34d;
   outline-offset: 1px;
 }
+
+/* a tile that is picked shows its picture, not a button's face */
+.viewer .tile button.tile-hit {
+  min-height: 0;
+  border: 0;
+  background: none;
+}
+.viewer .tile button.tile-hit[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px #63e08a;
+}

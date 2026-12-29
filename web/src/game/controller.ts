@@ -37,6 +37,9 @@ export type ControllerOptions = {
 
 /** The questions answered by picking offered cards or targets. */
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
+const DOUBLE_CLICK_MS = 500;
+/** A cost that can not be taken back. */
+const GIVES_UP = /sacrifice (this|it\b|~)|pay (\d+|x) life/i;
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
 const generationOf = (question: Question | null | undefined) => question?.generation ?? null;
 
@@ -54,10 +57,27 @@ export function createController(options: ControllerOptions) {
   let draftGeneration: number | null = null;
   let castNumber = 0;
   let stopped = false;
+  let tapped = { id: "", at: 0 };
 
   const state = () => store.get();
   const set = (patch: Partial<State>) => store.set(patch);
   const dropRules = rules.subscribe(() => set({}));
+  /** By read: the ledger position known before it was asked, never newer than
+   * the board it brings; `expected_seq` of a pass. */
+  const askedAt = new Map<number, number | undefined>();
+  let shownSeq: number | undefined;
+
+  function shown(ticket: Ticket) {
+    shownSeq = askedAt.get(ticket.seq);
+    for (const seq of askedAt.keys()) if (seq <= ticket.seq) askedAt.delete(seq);
+  }
+
+  /** The second click of a double click: it neither cancels nor pins. */
+  function doubled(id: string) {
+    const again = tapped.id === id && Date.now() - tapped.at < DOUBLE_CLICK_MS;
+    tapped = { id, at: Date.now() };
+    return again;
+  }
 
   function notify(text: string | null | undefined) {
     if (!text) return;
@@ -129,11 +149,16 @@ export function createController(options: ControllerOptions) {
   }
 
   const sink: BoardSink = {
-    ticket: gate.ticket,
+    ticket() {
+      const ticket = gate.ticket();
+      askedAt.set(ticket.seq, rules.seq?.() ?? (state().log.lastSeq || undefined));
+      return ticket;
+    },
     board(ticket: Ticket, read: Board) {
       if (stopped || !gate.accept(ticket)) return false;
-      set({ board: read, order: keepOrder(state().order, read) });
+      set({ board: read, order: keepOrder(state().order, read), concedeArmed: false });
       settle(ticket.seq);
+      shown(ticket);
       onQuestion();
       // what could pay may have left
       const action = state().action;
@@ -143,6 +168,7 @@ export function createController(options: ControllerOptions) {
     unchanged(ticket: Ticket) {
       if (stopped || !gate.accept(ticket)) return;
       settle(ticket.seq);
+      shown(ticket);
       onQuestion();
     },
     since: () => state().log.lastSeq,
@@ -195,9 +221,9 @@ export function createController(options: ControllerOptions) {
       try {
         res = await http.api<T>(method, url, body);
       } catch (error) {
-        const failed = error as Error & { status?: number; body?: { expired?: boolean } };
+        const failed = error as Error & { status?: number; body?: { expired?: boolean; stale?: boolean } };
         // A question the server dropped is a refusal, not a broken connection.
-        if (failed.status !== 409 || failed.body?.expired !== true) {
+        if (failed.status !== 409 || !(failed.body?.expired === true || failed.body?.stale === true)) {
           if (failed instanceof http.AuthRequiredError) set({ connection: "signed out" });
           else {
             set({ connection: `error: ${failed.message}` });
@@ -314,9 +340,11 @@ export function createController(options: ControllerOptions) {
   /** A tap on a card anywhere: hand, battlefield, another zone. `direct` plays
    * at once when there is exactly one way (a mouse click). */
   async function tapCard(id: string, how: { direct?: boolean } = {}) {
-    // while a question takes cards, a tap picks an offered one and does nothing else
+    if (doubled(id)) return;
+    // while a question takes cards, a tap picks an offered one and does nothing
+    // else, a cast waiting below it or not
     const asking = question();
-    if (!state().action && mine(asking) && PICKING.includes(asking.kind)) return void pickForQuestion(id);
+    if (mine(asking) && PICKING.includes(asking.kind)) return void pickForQuestion(id);
     const announced = state().action;
     if (announced && costs.takes(announced, id)) return change(costs.toggle(announced, id));
     const b = board();
@@ -377,8 +405,11 @@ export function createController(options: ControllerOptions) {
     if (plan.kind === "menu" && (plan.equipment || plan.room || plan.levelUp || plan.reconfigure)) {
       return openPermanentMenu(card, plan, how);
     }
+    // a finger sees what it gives up before it does
+    const risky = finger() && (card.abilities ?? []).some((a) => GIVES_UP.test((a.cost ?? "").replaceAll(card.name, "~")));
     return openMenu(card, menus.abilityMenuItems(plan, card), (key) => ability(card, key), {
       ...how,
+      direct: how.direct && !risky,
       enrich: true,
     });
   }
@@ -446,7 +477,7 @@ export function createController(options: ControllerOptions) {
    * targets: toggles the pick, in order, up to the most it takes. */
   function pickForQuestion(id: string): boolean {
     const pending = question();
-    if (state().action || !mine(pending) || !PICKING.includes(pending.kind)) return false;
+    if (!mine(pending) || !PICKING.includes(pending.kind)) return false;
     const targets = pending.kind === "choose_targets";
     const offered = targets ? (pending.targets ?? []).map((t) => t.id) : (pending.cards ?? []);
     if (!offered.includes(id)) return false;
@@ -459,7 +490,7 @@ export function createController(options: ControllerOptions) {
   /** A tap on a player or a stack object, or a card picked as a target. */
   function tapTarget(id: string) {
     const action = state().action;
-    if (!action) return void pickForQuestion(id);
+    if (!action || mine(question())) return void pickForQuestion(id);
     if (action.kind === "crew") return change(actions.toggleCrewing(action, id));
     if (action.kind === "station") return change(actions.selectTapping(action, id));
     if (action.affordance && action.affordance.understood === false) {
@@ -568,9 +599,21 @@ export function createController(options: ControllerOptions) {
     const preview = { tapped: probe.tapped || [] };
     if (probe.allowed === false) return set({ action: { ...now, error: probe.reason ?? null }, preview });
     set({ preview });
-    // what is given up is confirmed, never sent by the last tap
-    if (now.kind !== "special" && (actions.needsExplicitFire(now, finger()) || costs.costsOf(now).length)) return;
+    if (now.kind !== "special" && waits(now)) return;
     await fire();
+  }
+
+  /** Whether it takes a press of the Cast button: what is given up is never
+   * sent by the last tap, nor an X while it can still be changed, nor modes
+   * while another can still be chosen. */
+  function waits(action: Action) {
+    const modes = action.kind === "cast" ? action.card.cast?.modes : null;
+    return (
+      actions.needsExplicitFire(action, finger()) ||
+      actions.needsX(action) ||
+      !!(modes && modes.maximum > modes.minimum) ||
+      costs.costsOf(action).length > 0
+    );
   }
 
   /** The Cast (or Done) button. */
@@ -639,6 +682,7 @@ export function createController(options: ControllerOptions) {
   };
 
   function cancel() {
+    tapped = { id: "", at: 0 };
     closeMenu();
     castNumber += 1;
     set({ action: null, preview: null, ask: null, concedeArmed: false });
@@ -852,25 +896,35 @@ export function createController(options: ControllerOptions) {
     const card = state().board?.battlefield.find((c) => c.id === id);
     const first = card && mana.manaAbilities(card)[0];
     if (!card || !first || card.tapped || state().action || question()) return tapCard(id, { direct: true });
+    if (doubled(id)) return;
     return beginActivate(card, first.index, mana.colorChoices(card, first.index)[0] ?? "");
   }
 
   // ---- priority ----------------------------------------------------------
 
-  /** One priority, given up. */
-  function pass() {
+  /** One priority, given up, on the board it was pressed on: refused as stale,
+   * it is sent once more only when the board is unchanged. */
+  function pass(again = false): Promise<unknown> | undefined {
     const b = board();
     // A pass while a cast is announced moves the game on under it.
-    if (!b || state().action || !priority.passButtonsFor(b).includes("pass")) return;
-    return act("actions/pass-priority", { player: you() }, async (res) => {
+    if (!b || state().action || (!again && state().busy) || !priority.passButtonsFor(b).includes("pass")) return;
+    const seen = JSON.stringify(state().board);
+    return act("actions/pass-priority", { player: you(), ...expected() }, async (res) => {
+      if ((res as Outcome & { stale?: boolean }).stale) {
+        await refresh();
+        if (!again && JSON.stringify(state().board) === seen) return pass(true);
+        return notify("the board moved, nothing was passed");
+      }
       if (!res.paused) return settled(res);
       notePause(res);
       await refresh();
     });
   }
 
+  const expected = () => (shownSeq === undefined ? {} : { expected_seq: shownSeq });
+
   function advance() {
-    return act("advance", { player: you() });
+    return act("advance", { player: you(), ...expected() });
   }
 
   function main() {
@@ -880,7 +934,8 @@ export function createController(options: ControllerOptions) {
 
   function pressMain() {
     const button = main();
-    if (!button || button.disabled) return;
+    // the board shown may be older than what was just sent
+    if (!button || button.disabled || state().busy) return;
     const you_ = you();
     switch (button.run) {
       case "stop":
@@ -928,10 +983,13 @@ export function createController(options: ControllerOptions) {
   /** Yes or no to the question standing. */
   function answer(yes: boolean) {
     const view = asked();
-    if (!view) return;
+    // a folded question is brought back first, and nothing is answered unseen
+    if (!view || state().busy || state().folded) return;
     if (yes) return decide();
     if (view.secondary) return decide(view.secondary.answer);
   }
+
+  const disarm = () => set({ concedeArmed: false });
 
   /** Two calls: the first arms, the second concedes. */
   function concede() {
@@ -1009,6 +1067,7 @@ export function createController(options: ControllerOptions) {
     escape,
     tapMana,
     concede,
+    disarm,
     approveAdvice,
     passForAiSeat,
     report,

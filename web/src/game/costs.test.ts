@@ -134,5 +134,7 @@ test("-X sends the chosen X", async () => {
   await g.settle();
   void g.controller.cast.setX(3);
   await g.settle();
+  void g.controller.pressMain();
+  await g.settle();
   expect(g.sent()[0]).toMatchObject({ card_id: "w", ability_index: 0, x_value: 3 });
 });

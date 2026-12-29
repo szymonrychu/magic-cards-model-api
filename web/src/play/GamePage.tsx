@@ -38,18 +38,21 @@ const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 /** Where the cast strip goes: the side rail when lying. Upright it lies over
  * our own hand and may reach our lands row, so that the turn, both lands rows
  * and the numbers stay in sight; it gives way to whatever has to be picked. */
-function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: boolean) {
+function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: boolean, picks: boolean) {
   const layout = emptyLayout(box);
   // with a stack, its head with the number keeps a place above the strip
   const head = stacked ? 48 : 0;
   if (layout.form.endsWith("landscape")) {
     const at = layout.slots.stack;
-    return { rail: true, style: style({ ...at, y: at.y + head, h: at.h - head }) };
+    // a phone on its side is low: the strip takes the rail down to the main button
+    const under = box.height < 500 ? layout.zones.main!.y - 4 : at.y + at.h;
+    return { rail: true, style: style({ ...at, y: at.y + head, h: under - at.y - head }) };
   }
   const zones = layout.zones as Record<"oppCreatures" | "myCreatures" | "myLands" | "myHand", Rect>;
   const { oppCreatures, myCreatures, myLands, myHand } = zones;
   const bottom = myHand.y + myHand.h;
-  let top = pickable(myLands) ? myHand.y : myLands.y;
+  // with nothing left to tap on the board it may grow over our creatures
+  let top = !picks ? myCreatures.y : pickable(myLands) ? myHand.y : myLands.y;
   let end = bottom;
   if (pickable(myHand)) {
     const free = pickable(myCreatures) ? oppCreatures : myCreatures;
@@ -83,6 +86,10 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   /** The cast whose every step the player opened or closed. */
   const [stripOpen, setStripOpen] = useState<{ id: string; open: boolean } | null>(null);
 
+  const closeSheet = (next: SheetName | null) => {
+    if (!next) controller.disarm();
+    setSheet(next);
+  };
   const play = (id: string) => {
     setRaised(null);
     void controller.tapCard(id, { direct: true });
@@ -92,9 +99,15 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   useKeys(controller, {
     held,
     peek: (what, on) => setPeek((now) => (now[what] === on ? now : { ...now, [what]: on })),
+    covered: () => !!(controller.getState().menu || sheet || viewing || preview),
+    // only the topmost thing closes
     escape: () => {
+      const { menu, folded } = controller.getState();
       if (preview) setPreview(null);
-      else if (sheet) setSheet(null);
+      else if (menu) controller.closeMenu();
+      else if (sheet) closeSheet(null);
+      else if (viewing) setViewing(null);
+      else if (controller.asked() && !folded) controller.fold(true);
       else if (raised) setRaised(null);
       else void controller.escape();
     },
@@ -134,7 +147,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
     myCreatures: board.battlefield.some((c) => c.controller === me && !/\bLand\b/.test(c.type_line ?? "") && candidates.includes(c.id!)),
   };
   const zones = size && emptyLayout(size).zones;
-  const dock = size && dockStyle(size, (zone) => Object.entries(holds).some(([name, held]) => held && zones![name as "myHand"]?.y === zone.y), board.stack.length > 0);
+  const dock = size && dockStyle(size, (zone) => Object.entries(holds).some(([name, held]) => held && zones![name as "myHand"]?.y === zone.y), board.stack.length > 0, !!action && picking(action));
   const folded = !!action && foldedCast === action.cardId;
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
@@ -224,11 +237,12 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
           )}
         </div>
       )}
-      {!action && slots.questions(props)}
+      {/* a question comes first: a cast waits below it */}
+      {slots.questions(props)}
       {slots.viewers({ ...props, open: viewing, close: () => setViewing(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
+      {sheet && <Sheets name={sheet} open={closeSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
       {large && (
         <>
           <div className="backdrop" onClick={() => setPreview(null)} />

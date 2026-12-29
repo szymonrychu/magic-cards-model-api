@@ -14,6 +14,8 @@ export type PassRules = {
   toggleStop(side: Side, step: string): void;
   setFlag(flag: StopFlag, on: boolean): void;
   toggleYield(object: StackEntry): void;
+  /** The ledger position last read, for `expected_seq` of a pass. */
+  seq?(): number | undefined;
   subscribe(listener: () => void): () => void;
 };
 

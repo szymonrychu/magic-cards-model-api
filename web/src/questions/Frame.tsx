@@ -164,7 +164,11 @@ export function Frame({ mode, title, text, named, narrow, low, prompt, folded, o
         aria-label={title}
         tabIndex={-1}
         data-testid="decision-window"
-        onKeyDown={(e) => e.key === "Escape" && onFold(true)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          onFold(true);
+        }}
       >
         {!low && (
           <header>

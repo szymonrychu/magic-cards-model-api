@@ -14,6 +14,8 @@ interface Options {
   peek(what: "zoom" | "faceDown", on: boolean): void;
   escape(): void;
   help(): void;
+  /** A viewer, a menu or a sheet is open: no key acts on what lies under it. */
+  covered(): boolean;
 }
 
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -54,6 +56,9 @@ export function useKeys(controller: Controller, options: Options) {
       const onButton = tabbed && !!(event.target as HTMLElement).closest?.("button, a, input, label");
       const asked = command(event, { typing, onButton });
       if (!asked) return;
+      const busy = controller.getState().busy > 0 && ["main", "yes", "no", "passSomething", "yieldTurn"].includes(asked);
+      if (asked !== "escape" && asked !== "help" && live.current.covered()) return;
+      if (busy) return event.preventDefault();
       // or the focused button would be pressed as well
       event.preventDefault();
       void run[asked]();

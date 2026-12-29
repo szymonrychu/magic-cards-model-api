@@ -47,7 +47,11 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
         role="dialog"
         aria-label={`${player} ${TITLES[zone]}`}
         data-testid="card-viewer"
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          onClose();
+        }}
       >
         <header>
           <h2>{mine ? "Your" : `${player}'s`} {TITLES[zone]}</h2>

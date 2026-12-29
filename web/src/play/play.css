@@ -131,7 +131,7 @@
   color: #ffd34d;
 }
 .strip.is-compact {
-  overflow: hidden;
+  overflow: auto;
 }
 .strip.is-compact .strip-steps {
   flex: 1 0 auto;
@@ -144,6 +144,18 @@
 }
 .strip.is-compact .strip-step > button.strip-label {
   min-height: 0;
+}
+.strip.is-compact .strip-step > * {
+  flex: none;
+}
+.strip input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.strip input::-webkit-inner-spin-button,
+.strip input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .strip button[aria-pressed="true"] {
   border-color: #ffd34d;
@@ -395,4 +407,75 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* a cost says what it takes in full */
+.strip.is-compact .strip-step[data-step="cost"] {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+/* a phone on its side: the rail is low and narrow, so that the choice shows */
+@media (max-height: 499px) {
+  .dock-rail .strip {
+    font-size: 13px;
+    gap: 2px;
+  }
+  .dock-rail .strip .strip-cost {
+    display: none;
+  }
+  .dock-rail .strip-actions label {
+    min-height: 0;
+  }
+  .dock-rail .strip [data-step="x"] input {
+    width: 3em;
+  }
+  .dock-rail .strip [data-step="x"] button {
+    min-width: 36px;
+  }
+}
+@media (max-height: 499px) {
+  .dock-rail .strip [data-step="x"] button {
+    min-width: 30px;
+    padding: 4px 0;
+  }
+  .dock-rail .strip [data-step="x"] input {
+    width: 2.4em;
+    padding: 4px 2px;
+    text-align: center;
+  }
+}
+@media (max-height: 499px) {
+  /* each share on one line under its name */
+  .dock-rail .strip .stepper button {
+    min-width: 30px;
+    min-height: 38px;
+    padding: 4px 0;
+  }
+  .dock-rail .strip .stepper b {
+    min-width: 1.6em;
+    text-align: center;
+  }
+  .dock-rail .strip .strip-actions button {
+    min-height: 36px;
+  }
+}
+@media (max-height: 499px) {
+  .dock-rail .strip .stepper {
+    justify-content: center;
+  }
+  .dock-rail .stepper-name {
+    flex-basis: 100%;
+  }
+  .dock-rail .strip .strip-actions {
+    gap: 3px;
+    flex-wrap: nowrap;
+    font-size: 11px;
+  }
+  .dock-rail .strip .strip-actions label {
+    gap: 2px;
+  }
+  .dock-rail .strip .strip-actions button {
+    min-width: 0;
+    padding: 2px 5px;
+  }
 }

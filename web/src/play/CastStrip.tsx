@@ -67,11 +67,20 @@ function XStep({ controller, action, rows }: { controller: Controller; action: A
   const range: [number, number | null] | null =
     most === null ? offered : [Math.min(offered?.[0] ?? 0, most), Math.min(offered?.[1] ?? most, most)];
   const low = range?.[0] ?? 0;
+  const high = range?.[1] ?? null;
+  // the field is the X: what it shows is what is cast
   const [draft, setDraft] = useState(String(action.xValue ?? low));
-  const set = () => controller.cast.setX(actions.clampX(Number(draft) || 0, range));
-  const step = (by: number) => setDraft(String(actions.clampX(Math.max(0, (Number(draft) || 0) + by), range)));
+  const typed = draft === "" ? null : Math.trunc(Number(draft));
+  const x = typed !== null && typed >= low && (high === null || typed <= high) ? typed : null;
+  const { setX } = controller.cast;
+  useEffect(() => {
+    if (x !== controller.getState().action?.xValue) void setX(x);
+    // only when the field changes, not with every new controller.cast
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x]);
+  const step = (by: number) => setDraft(String(actions.clampX(Math.max(0, (typed ?? low) + by), range)));
   return (
-    <Step name="x" label={range ? `X, ${low} to ${range[1] ?? "any"}` : "X"}>
+    <Step name="x" label={range ? `X, ${low} to ${high ?? "any"}` : "X"}>
       <Chip onClick={() => step(-1)}>-</Chip>
       <input
         type="number"
@@ -79,14 +88,11 @@ function XStep({ controller, action, rows }: { controller: Controller; action: A
         aria-label="X"
         data-testid="x-input"
         min={low}
+        max={high ?? undefined}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && set()}
       />
       <Chip onClick={() => step(1)}>+</Chip>
-      <Chip on={action.xValue !== null && String(action.xValue) === draft} onClick={set}>
-        Set X
-      </Chip>
     </Step>
   );
 }
@@ -116,7 +122,7 @@ export function divided(action: Action): number | null {
   return targeting.divisionTotal(division, action.xValue);
 }
 
-function CostSteps({ controller, board, action, names, short, onView }: { controller: Controller; board: Board; action: Action; names(id: string): string; short: boolean; onView?(player: string): void }) {
+function CostSteps({ controller, board, action, names, onView }: { controller: Controller; board: Board; action: Action; names(id: string): string; onView?(player: string): void }) {
   const costs = costsOf(action);
   const me = board.you ?? "";
   const buried = new Set((board.graveyards[me] ?? []).map((c) => c.id!));
@@ -128,7 +134,8 @@ function CostSteps({ controller, board, action, names, short, onView }: { contro
           {entries.map((i, at) => {
             const cost = costs[i];
             const picked = chosen(action, i);
-            const offered = cost.candidates.map((c) => c.id).filter((id) => !picked.includes(id) && !buried.has(id) && (!short || !reachable(id)));
+            // what lies on the board or in the hand is tapped there
+            const offered = cost.candidates.map((c) => c.id).filter((id) => !picked.includes(id) && !buried.has(id) && !reachable(id));
             const count =
               cost.minimum === cost.maximum ? `${picked.length} of ${cost.maximum}` : `${picked.length}, ${cost.minimum} to ${cost.maximum}`;
             const words = cost.description.charAt(0).toUpperCase() + cost.description.slice(1);
@@ -188,7 +195,7 @@ export function picking(action: Action): boolean {
   if (action.kind === "crew" || action.kind === "station") return true;
   if (actions.needsX(action) && action.xValue === null) return false;
   if (!actions.modesReady(action)) return false;
-  return action.slots.length > 0 || !paid(action);
+  return action.slots.some((s) => s.count === null || s.targets.length < s.count) || !paid(action);
 }
 
 export function CastStrip({ controller, board, state, compact, open, onOpen, folded, onFold, onView }: CastStripProps) {
@@ -324,19 +331,21 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             ))}
           </Step>
         )}
-        {actions.needsX(action) && (!short || action.xValue === null) && (
+        {actions.needsX(action) && (
           <XStep key={action.cardId} controller={controller} action={action} rows={rows} />
         )}
         {action.slots.map((slot, i) => {
           const candidates = i === active && affordance ? [...targeting.candidateIds(affordance, slot)] : [];
           const offered = candidates.filter((id) => !slot.targets.includes(id) && (!short || !onBoard(board, id)));
+          // where an amount is divided, its rows name the targets already
+          if (division && slot.count !== null && slot.targets.length >= slot.count) return null;
           return (
             <div key={i} className={`strip-step${i === active ? " is-active" : ""}`} data-step="targets" role="group" aria-label={slot.label}>
               <button type="button" className="strip-label" aria-pressed={i === active} onClick={() => cast.focusSlot(i)}>
                 {slot.label}
                 {i === active && !slot.targets.length ? ": choose" : ""}
               </button>
-              {slot.targets.map((id) => (
+              {!division && slot.targets.map((id) => (
                 <Chip key={id} id={id} on onClick={() => cast.unfill(i, id)}>
                   {names(id)} x
                 </Chip>
@@ -357,7 +366,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
           <Step name="division" label={amount === null ? `Divide ${division.what}` : `Divide ${amount} ${division.what}`}>
             {targets.map((id) => (
               <span key={id} className="stepper">
-                {names(id)}
+                <span className="stepper-name">{names(id).replace(/ \(.*\)$/, "")}</span>
                 <Chip onClick={() => cast.setShare(id, Math.max(1, (action.shares[id] ?? 1) - 1))}>-</Chip>
                 <b data-testid={`share-${id}`}>{action.shares[id] ?? 0}</b>
                 <Chip onClick={() => cast.setShare(id, (action.shares[id] ?? 0) + 1)}>+</Chip>
@@ -365,7 +374,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             ))}
           </Step>
         )}
-        <CostSteps controller={controller} board={board} action={action} names={names} short={short} onView={onView} />
+        <CostSteps controller={controller} board={board} action={action} names={names} onView={onView} />
         {!short && additional.length > 0 && (
           <Step name="additional" label="Additional cost, optional">
             {additional.map((option) => {
