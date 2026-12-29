@@ -88,7 +88,7 @@ export interface Layout {
   font: number;
   zones: Record<ZoneName, Rect | null>;
   /** Places of the pop-ups; none of them moves a zone. */
-  slots: { stack: Rect; preview: Rect | null; log: Rect; buddy: Rect };
+  slots: { stack: Rect; preview: Rect | null; log: Rect; buddy: Rect; message: Rect };
   stripColumns: number;
   rows: Record<RowName, Placed[]>;
   /** Rows so full that upright cards cover each other too. */
@@ -505,7 +505,14 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       more: null,
       logButton: rail.log,
     },
-    slots: { stack: rail.rail, preview: rail.rail, log: rail.rail, buddy: rail.rail },
+    slots: {
+      stack: rail.rail,
+      preview: rail.rail,
+      log: rail.rail,
+      buddy: rail.rail,
+      // the foot of our numbers box
+      message: rect(col.mp.x + 2, col.mp.y + col.mp.h - 40, col.mp.w - 4, 38),
+    },
     stripColumns,
     halfHand: false,
   };
@@ -539,13 +546,13 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(st.x, st.y, st.w * 0.2, st.h),
-      logButton: rect(st.x + st.w * 0.21, st.y, st.w * 0.09, st.h),
-      decklist: rect(st.x + st.w * 0.31, st.y, st.w * 0.1, st.h),
-      sideboard: rect(st.x + st.w * 0.42, st.y, st.w * 0.1, st.h),
-      menu: rect(st.x + st.w * 0.53, st.y, st.w * 0.1, st.h),
-      keep: rect(st.x + st.w * 0.64, st.y, st.w * 0.15, st.h),
-      phase: rect(st.x + st.w * 0.8, st.y, st.w * 0.2, st.h),
+      turn: rect(st.x, st.y, st.w * 0.12, st.h),
+      logButton: rect(st.x + st.w * 0.41, st.y, st.w * 0.08, st.h),
+      decklist: rect(st.x + st.w * 0.5, st.y, st.w * 0.08, st.h),
+      sideboard: rect(st.x + st.w * 0.59, st.y, st.w * 0.08, st.h),
+      menu: rect(st.x + st.w * 0.68, st.y, st.w * 0.08, st.h),
+      keep: rect(st.x + st.w * 0.77, st.y, st.w * 0.11, st.h),
+      phase: rect(st.x + st.w * 0.89, st.y, st.w * 0.11, st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
@@ -561,6 +568,7 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       preview: null,
       log: rect(B.x + B.w * 0.15, rows.oc.y, B.w * 0.7, rows.mc.y + rows.mc.h - rows.oc.y),
       buddy: rect(B.x, rows.ph.y - 4, B.w, rows.ph.h + 8),
+      message: rect(st.x + st.w * 0.13, st.y, st.w * 0.27, st.h),
     },
     stripColumns: 12,
     halfHand: false,
@@ -590,8 +598,8 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
       oppHand: rect(B.x + B.w - hand, rows.op.y, hand, rows.op.h),
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(B.x, rows.st.y, B.w * 0.48, rows.st.h),
-      phase: rect(B.x + B.w * 0.52, rows.st.y, B.w * 0.48, rows.st.h),
+      turn: rect(B.x, rows.st.y, B.w * 0.23, rows.st.h),
+      phase: rect(B.x + B.w * 0.77, rows.st.y, B.w * 0.23, rows.st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
@@ -613,6 +621,7 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
       preview: null,
       log: rect(B.x, rows.oc.y, B.w, rows.mc.y + rows.mc.h - rows.oc.y),
       buddy: rect(B.x, rows.st.y, B.w, rows.st.h + rows.ph.h + g),
+      message: rect(B.x + B.w * 0.24, rows.st.y, B.w * 0.52, rows.st.h),
     },
     stripColumns: 12,
     halfHand: false,
@@ -642,7 +651,8 @@ function phoneLandscape(B: Rect): Frame {
   const button = 44;
   const buttonsTop = B.y + B.h - main - button - g;
   const toolsTop = buttonsTop - button - g;
-  const rail = rect(x, B.y, right, toolsTop - g - B.y);
+  const message = rect(x, toolsTop - g - 34, right, 34);
+  const rail = rect(x, B.y, right, message.y - g - B.y);
   return {
     zones: {
       oppHand: rows.oh,
@@ -666,7 +676,7 @@ function phoneLandscape(B: Rect): Frame {
       decklist: null,
       sideboard: null,
     },
-    slots: { stack: rail, preview: rail, log: rail, buddy: rail },
+    slots: { stack: rail, preview: rail, log: rail, buddy: rail, message },
     stripColumns: strip.h / 6 >= 30 ? 2 : strip.h / 4 >= 26 ? 3 : 4,
     halfHand: true,
   };

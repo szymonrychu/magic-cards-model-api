@@ -33,9 +33,9 @@ function stopped(reason: string, board: Board): string {
   if (at) return `Stopped at ${at[1] ?? "the "}${stepWords(at[2])}`;
   // the stack is sent top first
   const top = board.stack[0]?.name;
-  if (top && reason === "the object you stopped before is about to resolve") return `Stopped: ${top} is about to resolve`;
-  if (top && reason === "something new is on the stack") return `Stopped: ${top} is on the stack`;
-  if (reason === "a decision is pending") return "Stopped: you have a choice to make";
+  if (top && reason === "the object you stopped before is about to resolve") return `Stopped: ${top} resolves next`;
+  if (top && reason === "something new is on the stack") return `Stopped: ${top} on stack`;
+  if (reason === "a decision is pending") return "Stopped: your choice";
   return `Stopped: ${reason}`;
 }
 

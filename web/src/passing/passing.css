@@ -14,10 +14,20 @@
   pointer-events: none;
 }
 .pass-status span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 499px) {
+  .pass-status {
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 1.1;
+    text-align: center;
+  }
+}
+.game-page:has(> .pass-status) .dock-rail {
+  max-height: var(--under-message);
 }
 .stack-actions {
   display: flex;

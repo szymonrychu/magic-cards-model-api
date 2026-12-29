@@ -40,6 +40,12 @@ export type ControllerOptions = {
 /** The questions answered by picking offered cards or targets. */
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
 const DOUBLE_CLICK_MS = 500;
+/** "2 Plains, Forest": equal names are counted. */
+function counted(names: string[]) {
+  const times = new Map<string, number>();
+  for (const name of names) times.set(name, (times.get(name) ?? 0) + 1);
+  return [...times].map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(", ");
+}
 /** A cost that can not be taken back. */
 const GIVES_UP = /sacrifice (this|it\b|~)|pay (\d+|x) life/i;
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
@@ -291,13 +297,14 @@ export function createController(options: ControllerOptions) {
     else {
       notePause(res);
       const names = (res.tapped || []).map((t) => t.name).filter(Boolean);
-      if (names.length) notify(`Tapped ${names.join(", ")}`);
+      if (names.length) notify(`Tapped ${counted(names as string[])}`);
     }
     await refresh();
   }
 
   function act(route: string, body: Record<string, unknown>, then: (res: Outcome) => unknown = settled) {
-    set({ concedeArmed: false });
+    // what was said before goes with the next action
+    set({ concedeArmed: false, notices: [] });
     // Nothing is acted on before there is a seat on a board.
     if (!you()) return;
     return send("POST", gamePath(route), body, then);
@@ -902,8 +909,8 @@ export function createController(options: ControllerOptions) {
       const possible = attacking ? combat.attackCandidates(b).length : combat.blockCandidates(b).length;
       if (possible && (!attacking || rules.stops().askAttackers)) return;
       autoCombat = generation;
-      notify(attacking ? "no attack (auto)" : "no blocks (auto)");
       await (attacking ? attack({}) : block({}));
+      notify(attacking ? "no attack (auto)" : "no blocks (auto)");
     } else if (generation !== null && generation !== autoForced) {
       autoForced = generation;
       await send("POST", gamePath("decide-forced"), { player: you(), generation }, async (res) => {

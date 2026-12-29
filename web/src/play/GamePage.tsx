@@ -54,7 +54,9 @@ function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: bo
     const at = layout.slots.stack;
     // a phone on its side is low: the strip takes the rail down to the main button
     const under = box.height < 500 ? layout.zones.main!.y - 4 : at.y + at.h;
-    return { rail: true, style: style({ ...at, y: at.y + head, h: under - at.y - head }) };
+    // a message shows above the buttons, and the strip gives it that room
+    const message = { "--under-message": `${layout.slots.message.y - 4 - at.y - head}px` };
+    return { rail: true, style: { ...style({ ...at, y: at.y + head, h: under - at.y - head }), ...message } };
   }
   const zones = layout.zones as Record<"oppCreatures" | "myCreatures" | "myLands" | "myHand", Rect>;
   const { oppCreatures, myCreatures, myLands, myHand } = zones;
@@ -71,14 +73,6 @@ function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: bo
   const right = keep && keep.y >= myHand.y - 2 ? box.width - keep.x + 4 : box.safe.right + 4;
   const side = { left: box.safe.left + 4, right };
   return { rail: false, style: { ...side, bottom: box.height - end, maxHeight: end - top } };
-}
-
-/** The opponent's card backs, which give their place to a message; on a phone
- * upright that row is a sliver, so as tall as their panel beside it. */
-function statusArea(box: BoardBox): Rect {
-  const { form, zones } = emptyLayout(box);
-  const backs = zones.oppHand!;
-  return form === "phone-portrait" ? { ...backs, y: zones.oppPanel!.y, h: zones.oppPanel!.h } : backs;
 }
 
 /** The places of the zones, which no card moves. */
@@ -234,7 +228,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         }}
       />
       {slots.arrows(props)}
-      {size && <PassStatus passing={passing} board={board} area={statusArea(size)} notices={state.notices} connection={state.connection} />}
+      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size).slots.message} notices={state.notices} connection={state.connection} />}
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
