@@ -398,3 +398,9 @@
 .strip-steps[hidden] {
   display: none;
 }
+@media (max-width: 499px) {
+  /* the card's name has its own line, so that it is not cut */
+  .dock:not(.dock-rail) .strip-title {
+    flex-basis: 100%;
+  }
+}

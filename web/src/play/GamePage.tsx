@@ -54,7 +54,10 @@ function dockStyle(box: BoardBox, pickable: (zone: Rect) => boolean, stacked: bo
     const free = pickable(myCreatures) ? oppCreatures : myCreatures;
     [top, end] = [free.y, free.y + free.h];
   }
-  const side = { left: box.safe.left + 4, right: box.safe.right + 4 };
+  // a phone's keep priority switch stays beside the strip
+  const keep = layout.zones.keep;
+  const right = keep && keep.y >= myHand.y - 2 ? box.width - keep.x + 4 : box.safe.right + 4;
+  const side = { left: box.safe.left + 4, right };
   return { rail: false, style: { ...side, bottom: box.height - end, maxHeight: end - top } };
 }
 

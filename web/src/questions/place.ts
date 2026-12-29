@@ -15,6 +15,7 @@ export interface Seen {
   hand?: Box;
   /** The row with the turn, the phase and the phase icons. */
   strip?: Box;
+  stack?: Box;
 }
 
 const overlap = (a: Box, b: Box) =>
@@ -23,7 +24,7 @@ const overlap = (a: Box, b: Box) =>
 
 /** The part of the screen a window may take: never the life totals, the counts
  * or the main button. On an upright phone it is our own lands and hand. */
-export function room({ view, panels, main, lands, hand, strip }: Seen): Box {
+export function room({ view, panels, main, lands, hand, strip, stack }: Seen): Box {
   if (view.w < 500 && view.h > view.w && lands && hand) {
     const y = strip ? strip.y + strip.h : lands.y;
     return { x: 0, y, w: view.w, h: hand.y + hand.h - y };
@@ -39,6 +40,8 @@ export function room({ view, panels, main, lands, hand, strip }: Seen): Box {
     if (main.x > view.w * 0.6) right = Math.min(right, main.x);
     else bottom = Math.min(bottom, main.y);
   }
+  // the stack stays whole beside it where enough is left
+  if (stack && stack.x > view.w / 2 && stack.x - left >= 360) right = Math.min(right, stack.x - 4);
   // a strip across the middle: the window lies on one side of it
   if (strip && strip.w > view.w * 0.35) {
     const above = strip.y - top;

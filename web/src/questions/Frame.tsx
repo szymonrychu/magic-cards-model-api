@@ -88,6 +88,7 @@ function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string 
         lands: boxes("[data-testid=my-lands]")[0],
         hand: boxes("[data-testid=my-hand]")[0],
         strip,
+        stack: boxes("[data-testid=stack-panel]")[0],
       });
       const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y)];
       next = {

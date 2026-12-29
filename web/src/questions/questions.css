@@ -322,6 +322,19 @@
   flex: none;
 }
 
+/* two lanes lie side by side, so that both are in sight on a low window */
+.question-sheet .lanes {
+  flex-direction: row;
+  align-items: stretch;
+}
+.question-sheet .lane {
+  flex: 1;
+  min-width: 0;
+}
+.question-sheet:has(.lanes) .question-prompt {
+  display: none;
+}
+
 /* the rule text shrinks first, the cards last */
 .question > .question-text {
   flex: 0 1000 auto;
