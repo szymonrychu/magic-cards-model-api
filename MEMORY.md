@@ -7,6 +7,12 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
+  before the key-shape check. Its log takes the blind redaction in every game, and a card id is
+  named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:
+  seen is matched by name over the whole game, so a face-down or hidden card sharing a name with
+  a public one, or turned up later, can be named in an earlier row. Only dreamers read the
+  documents, never a playing AI.
 - 2026-12-29 a stack object on the live board is an opaque panel, caption beside
   the card: a floating bare card read as a permanent on a phone, and a caption
   one card wide was cut off.

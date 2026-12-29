@@ -973,7 +973,7 @@ class ClaudeMatchManager:
         ]
         if baseline is not None:
             baseline = visibility.redact_snapshot(baseline, CALLER)
-        public = _visible_ids(game)
+        public = visible_ids(game)
 
         def seen_names(value: str) -> str | None:
             try:
@@ -1382,14 +1382,14 @@ def _to_move(game_id: str) -> str | None:
         return None
 
 
-def _visible_ids(game: Game | None) -> set[UUID]:
-    """Ids of the cards the caller's seat may name: the table's, and its own hand."""
+def visible_ids(game: Game | None, viewer: str = CALLER) -> set[UUID]:
+    """Ids of the cards `viewer` may name: the table's, and its own hand."""
     if game is None:
         return set()
     cards = [c for z in (Zone.BATTLEFIELD, Zone.EXILE) for c in game.shared_zones.get(z, [])]
     for player in game.players:
         cards += list(player.graveyard)
-        if player.username == CALLER:
+        if player.username == viewer:
             cards += list(player.hand)
     cards += list(game.stack)
     return {c.id for c in cards if not isinstance(c, CardState) or c.face_up}
