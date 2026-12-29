@@ -862,14 +862,17 @@ def marked(board: dict[str, Any]) -> dict[str, set[str]]:
     return {name: set(ids) for name, ids in board.get("hand_known_to_opponents", {}).items()}
 
 
-def two_turns_pass(client, game_id: str) -> None:
-    for name in ("alice", "bob"):
+def two_turns_pass(client, game_id: str, stock: tuple[str, ...] = ("alice", "bob")) -> None:
+    for name in stock:
         stage_library(client, game_id, name, ["Plains", "Island"])
     start = admin_view(client, game_id)["turns_taken"]
     for _ in range(80):
         board = admin_view(client, game_id)
         if board["turns_taken"] >= start + 2 and board["step"] == "precombat_main":
             return
+        if board["stack"]:
+            assert client.post(f"/api/games/{game_id}/resolve-top").status_code == 200
+            continue
         advanced = client.post(
             f"/api/games/{game_id}/advance", json={"player": board["active_player"]}
         ).json()
@@ -943,3 +946,15 @@ def test_a_private_look_marks_the_hand_while_and_after(client, game):
 
     mountain = str(card_in(game, "Mountain", "bob", Zone.HAND).id)
     assert marked(view(client, game, seats_for(game)["bob"])) == {"bob": {mountain}}
+
+
+def test_a_looked_at_library_card_is_marked_only_once_in_hand(client, game):
+    alice_baubles_bob(client, game, ["Counterspell", "Forest"])
+    top = str(card_in(game, "Counterspell", "bob", Zone.LIBRARY).id)
+    bob = seats_for(game)["bob"]
+    assert marked(view(client, game, bob)) == {}
+
+    two_turns_pass(client, game, stock=("alice",))
+
+    assert str(card_in(game, "Counterspell", "bob", Zone.HAND).id) == top
+    assert marked(view(client, game, bob)) == {"bob": {top}}
