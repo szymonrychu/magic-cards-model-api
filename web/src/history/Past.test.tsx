@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, test, vi } from "vitest";
+import { MatchList } from "./parts";
+import { NO_FILTERS, type PastGame } from "./model";
+import type { PastGames } from "./hooks";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  document.body.innerHTML = "";
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const id = (n: number) => String(n).repeat(32);
+const game = (n: number, over: Partial<PastGame> = {}) =>
+  ({
+    game_id: id(n),
+    match_id: null,
+    game_number: null,
+    match: null,
+    deck: { deck: "d", name: "Mine" },
+    opponent_deck: { deck: "o", name: "Theirs" },
+    outcome: "won",
+    player: "me",
+    opponent: "ai",
+    turns: 5,
+    finished_at: "2026-01-02T03:04:05Z",
+    ...over,
+  }) as PastGame;
+const inMatch = (n: number, number: number, status: "running" | "finished") =>
+  game(n, { match_id: `m${status}`, game_number: number, match: { best_of: 3, wins: 2, losses: 0, status } });
+
+async function open(results: PastGame[]) {
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = () => {};
+    HTMLDialogElement.prototype.close = () => {};
+  }
+  const past = { data: { results, total: results.length, decks: [], opponentDecks: [], filters: NO_FILTERS } };
+  const element = document.body.appendChild(document.createElement("div"));
+  root = createRoot(element);
+  await act(async () => root!.render(<MatchList past={past as unknown as PastGames} filters={NO_FILTERS} />));
+  const rows = [...element.querySelectorAll("[data-testid=past-row]")];
+  const review = async (row: Element) => {
+    await act(async () => [...row.querySelectorAll("button")].find((b) => b.textContent === "Review")!.click());
+    await act(async () => void (await new Promise((done) => setTimeout(done))));
+    return row.querySelector("dialog")!.textContent;
+  };
+  return { rows, review };
+}
+
+const links = (row: Element) => [...row.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+test("every game of a past row can be replayed, but none while its match runs", async () => {
+  const { rows } = await open([game(1), inMatch(3, 2, "finished"), inMatch(2, 1, "finished"), inMatch(4, 1, "running")]);
+  expect(rows.map(links)).toEqual([[`/${id(1)}/replay`], [`/${id(2)}/replay`, `/${id(3)}/replay`], []]);
+});
+
+test("Review loads the text when pressed, and says when there is none", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    const path = new URL(input, "http://localhost").pathname;
+    asked.push(path);
+    const json = (body: unknown) => new Response(JSON.stringify(body));
+    if (path.endsWith("/games/1/review")) return json({ text: "Mulligan more.", failed: false });
+    if (path.endsWith(`/games/${id(1)}/review`))
+      return json({ entries: [], ai_review_failures: [] });
+    return json({ games: [] });
+  });
+  const { rows, review } = await open([game(1), inMatch(2, 1, "running")]);
+  expect(asked.filter((path) => path.endsWith("/review"))).toEqual([]);
+  expect(await review(rows[1])).toContain("Mulligan more.");
+  expect(await review(rows[0])).toContain("There is no review of this game yet.");
+});
