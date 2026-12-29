@@ -14,13 +14,13 @@ import pytest
 from conftest import add_card, find, force_turn_position, state
 from magic_cards_model.machines import Step
 from magic_cards_model.machines.combat import Attack
-from magic_cards_model.models import Zone
+from magic_cards_model.models import Card, CardState, Zone
 from magic_cards_model.models.card_state import TargetKind, TargetRef
 from test_action_answer_size import stage_card
 from test_view_arrows import act, card, move, shock
 from test_view_facts import view
 
-from magic_cards_model_api import events_api, visibility
+from magic_cards_model_api import engine_api, events_api, scryfall, visibility
 from magic_cards_model_api.store import store
 
 ZONES = ("library", "hand", "graveyard", "sideboard")
@@ -401,3 +401,15 @@ def test_a_stop_signal_ends_an_open_stream_at_once(game, monkeypatch):
         signal.signal(signal.SIGINT, interrupt)
     # The server's own handler still runs.
     assert served == [signal.SIGTERM]
+
+
+def test_a_permanent_that_enters_tapped_is_created_tapped(client, game):
+    start = store.max_event_number(game)
+    with store.locked(game) as live:
+        entering = Card.model_validate(scryfall.fetch_card("Grizzly Bears"))
+        state_ = CardState(card=entering, controller="alice")
+        state_.tapped = True
+        engine_api.put_card_in_zone(live, state_, "alice", Zone.BATTLEFIELD, None)
+
+    (created,) = [e for e in read(client, game, after=start) if e["type"] == "created"]
+    assert created["tapped"] is True
