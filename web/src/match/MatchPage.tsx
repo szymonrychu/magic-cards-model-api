@@ -289,7 +289,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
             )}
           </div>
         </div>
-        <footer className="mt-bar">{actions}</footer>
+        <div className="mt-bar">{actions}</div>
       </>,
     );
   }
@@ -393,7 +393,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
             <div className="mt-go">{go}</div>
           </aside>
         ) : (
-          <footer className="mt-bar">
+          <div className="mt-bar">
             {choice}
             <div className="lb-row lb-wrap mt-tools">
               {reset}
@@ -401,7 +401,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
               {leaveMatch}
             </div>
             {go}
-          </footer>
+          </div>
         )}
       </div>
       {reviewSheet}
