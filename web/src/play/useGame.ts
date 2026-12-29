@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { eventSource } from "../events/stream";
 import { createController, type Controller, type ControllerOptions } from "../game/controller";
 import { localRules } from "../game/rules";
 import { resolveSeat } from "../game/seats";
@@ -19,6 +20,7 @@ export function useGame(gameId: string, extra: Partial<ControllerOptions> = {}):
         uid: seat.uid,
         aiUid: seat.aiUid,
         rules: localRules(localStorage),
+        source: eventSource(gameId, seat.uid),
         finger: () => matchMedia("(pointer: coarse)").matches,
         ...extra,
       });
