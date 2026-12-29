@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeckValidation, OwnDeck } from "../api/schema.gen";
 import { bundledText, checkDeck, ownDeck } from "./api";
-import { pastedSide, type Pasted } from "./model";
 
 export function useScreenBox() {
   const read = () => ({ width: window.innerWidth, height: window.innerHeight });
@@ -81,10 +80,12 @@ export function useOnline() {
 export type DeckText = { ref: string; text: string; own?: OwnDeck; error?: string };
 
 /** The list behind a deck ref; `version` asks for it again after a save. */
-export function useDeckText(ref: string | undefined, pasted: Pasted, version = 0): DeckText | null {
+export function useDeckText(ref: string | undefined, local: Record<string, string>, version = 0): DeckText | null {
+  const kept = ref ? local[ref] : undefined;
+  const stored = kept !== undefined;
   const [loaded, setLoaded] = useState<DeckText | null>(null);
   useEffect(() => {
-    if (!ref || pastedSide(ref)) return;
+    if (!ref || stored) return;
     let stale = false;
     const load = async (): Promise<DeckText> => {
       if (ref.startsWith("own:")) {
@@ -101,9 +102,8 @@ export function useDeckText(ref: string | undefined, pasted: Pasted, version = 0
     return () => {
       stale = true;
     };
-  }, [ref, version]);
-  const side = ref ? pastedSide(ref) : null;
-  if (side) return { ref: ref!, text: pasted[side] };
+  }, [ref, stored, version]);
+  if (stored) return { ref: ref!, text: kept };
   return loaded?.ref === ref ? loaded : null;
 }
 

@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, DRAFTS_KEY, FORM_KEY, loadPicks, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
+import { deckList, DRAFTS_KEY, FORM_KEY, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
 import { Cover, Modal, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -55,6 +55,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [won, setWon] = useState<Record<string, Tally> | null>(null);
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
+  const [again] = useState(() => loadAgain(localStorage));
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
@@ -84,7 +85,8 @@ export function Lobby({ buildId }: { buildId: string }) {
   }, [loadOwn]);
   useEffect(load, [load]);
 
-  const decks = deckList(bundled ?? [], own ?? [], pasted);
+  const decks = deckList(bundled ?? [], own ?? [], pasted, again);
+  const local = localTexts(pasted, again);
   const me = presentPick(decks, picks.me, "me", bundled !== null);
   const opp = presentPick(decks, picks.opp, "opp", bundled !== null);
   const ownState: OwnState = own ? "loaded" : own === null ? "anonymous" : failed.own ? "failed" : "loading";
@@ -101,7 +103,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       : undefined;
   const picked = { me, opp };
   const current = decks.find((d) => d.ref === shown) ?? picked[side];
-  const match = useMatch(me, opp, waiting, retry, pasted, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
+  const match = useMatch(me, opp, waiting, retry, local, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
 
   const pick = (to: Side, ref: string) => {
     const next = { ...picks, [to]: ref };
@@ -182,7 +184,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       key={current.ref}
       deck={current}
       won={won}
-      pasted={pasted}
+      local={local}
       picks={{ me: me?.ref ?? "", opp: opp?.ref ?? "" }}
       signedIn={!!own}
       draft={drafts[current.ref]}

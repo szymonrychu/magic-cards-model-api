@@ -18,6 +18,7 @@ const ROOTS = [
   "Places",
   "SeatPairsResponse",
   "PastGamesResponse",
+  "PastGameSetup",
   "StatisticsResponse",
   "MatchView",
   "MatchesResponse",

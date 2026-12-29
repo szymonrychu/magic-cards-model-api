@@ -121,6 +121,53 @@ def test_the_owner_replays_without_a_seat_uid(client: TestClient, login):
         store.delete(game_id)
 
 
+def test_the_lists_of_a_past_game_go_to_its_own_login_only(client: TestClient, login):
+    me, other = login(f"results-g-{RUN}"), login(f"results-h-{RUN}")
+    pasted = f"  # pasted\n{MINE}\n\nSideboard\n2 Mountain\n"
+    started = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "me", "decklist_text": pasted, "buddy": True},
+                {"username": "bot", "decklist_text": THEIRS, "ai": True},
+            ]
+        },
+        headers=me,
+    ).json()
+    game_id = started["game_id"]
+    url = f"/api/me/results/{game_id}"
+    _concede(client, game_id, started["seat_uids"]["me"])
+    store.delete(game_id)
+
+    setup = client.get(url, headers=me).json()
+    assert (setup["decklist"], setup["opponent_decklist"]) == (pasted, THEIRS)
+    assert (setup["player"], setup["opponent"], setup["opponent_ai"]) == ("me", "bot", True)
+    assert (setup["buddy"], setup["closed"]) == (True, None)
+    unknown = client.get("/api/me/results/nothing", headers=other)
+    refused = client.get(url, headers=other)
+    assert (refused.status_code, unknown.status_code) == (404, 404)
+    assert refused.json()["detail"].replace(game_id, "nothing") == unknown.json()["detail"]
+
+
+def test_a_running_match_keeps_the_opponents_list(client: TestClient, login):
+    me = login(f"results-i-{RUN}")
+    players = [
+        {"username": "me", "decklist_text": MINE},
+        {"username": "bot", "decklist_text": THEIRS, "ai": True},
+    ]
+    match = client.post("/api/matches", json={"players": players}, headers=me).json()
+    game_id = match["game_id"]
+    _concede(client, game_id, match["seat_uid"])
+
+    setup = client.get(f"/api/me/results/{game_id}", headers=me).json()
+    assert (setup["decklist"], setup["opponent_decklist"]) == (MINE, None)
+    assert "match runs" in setup["closed"]
+    client.post(f"/api/matches/{match['match_id']}/leave", headers=me)
+    assert (
+        client.get(f"/api/me/results/{game_id}", headers=me).json()["opponent_decklist"] == THEIRS
+    )
+
+
 def _row(n: int, **changes) -> GameResult:
     a, b, x = SeatDeck(None, "A", "a"), SeatDeck(None, "B", "b"), SeatDeck(None, None, "x")
     at = datetime.now(UTC) - timedelta(days=n) + timedelta(hours=1)

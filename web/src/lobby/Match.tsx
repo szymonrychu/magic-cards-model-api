@@ -3,7 +3,7 @@ import type { Places } from "../api/schema.gen";
 import { lobby } from "../logic/lobby";
 import { places as askPlaces, seatPairs, startGame, type ApiError } from "./api";
 import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./hooks";
-import type { DeckEntry, Pasted, Side } from "./model";
+import type { DeckEntry, Side } from "./model";
 import { Checks, Pips } from "./parts";
 
 export type Form = { name: string; opponent: string; seed: string; buddy: boolean; bo3: boolean };
@@ -23,13 +23,13 @@ export function useMatch(
   /** Why a picked deck is not there, and how to ask for it again. */
   waiting: string,
   retry: (() => void) | undefined,
-  pasted: Pasted,
+  local: Record<string, string>,
   form: Form,
   version: number,
   shown: boolean,
 ) {
-  const mine = useDeckText(me?.ref, pasted, version);
-  const theirs = useDeckText(opp?.ref, pasted, version);
+  const mine = useDeckText(me?.ref, local, version);
+  const theirs = useDeckText(opp?.ref, local, version);
   const myCheck = useCheck(mine?.text);
   const theirCheck = useCheck(theirs?.text);
   const online = useOnline();

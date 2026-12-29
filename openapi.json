@@ -11470,6 +11470,78 @@
         "title": "PastGame",
         "type": "object"
       },
+      "PastGameSetup": {
+        "description": "What New game needs to play a past game again.",
+        "properties": {
+          "buddy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buddy"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
+          },
+          "decklist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklist"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "opponent_ai": {
+            "title": "Opponent Ai",
+            "type": "boolean"
+          },
+          "opponent_decklist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent Decklist"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "opponent",
+          "opponent_ai",
+          "buddy",
+          "decklist",
+          "opponent_decklist",
+          "closed"
+        ],
+        "title": "PastGameSetup",
+        "type": "object"
+      },
       "PastGamesResponse": {
         "properties": {
           "decks": {
@@ -24899,6 +24971,49 @@
           }
         },
         "summary": "Past Games",
+        "tags": [
+          "results"
+        ]
+      }
+    },
+    "/api/me/results/{game_id}": {
+      "get": {
+        "description": "Both lists of one of the login's own past games. Another login's game is as unknown\nas one that never was.",
+        "operationId": "past_game_setup_api_me_results__game_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastGameSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Past Game Setup",
         "tags": [
           "results"
         ]

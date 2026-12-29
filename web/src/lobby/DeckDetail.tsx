@@ -3,12 +3,13 @@ import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts, changeDeck, copyDeck, createDeck, deleteDeck, type ApiError } from "./api";
 import { useCheck, useDeckText, useWidth } from "./hooks";
-import { parseDeck, pastedSide, recordText, stacks, total, type DeckEntry, type Draft, type Entry, type Facts, type Pasted, type Picks, type Side, type Tally } from "./model";
+import { parseDeck, pastedSide, recordText, stacks, total, type DeckEntry, type Draft, type Entry, type Facts, type Picks, type Side, type Tally } from "./model";
 import { Checks, Cover, Pips, Sure, Tag } from "./parts";
 
 type Props = {
   deck: DeckEntry;
-  pasted: Pasted;
+  /** The lists kept in this browser only, by deck ref. */
+  local: Record<string, string>;
   picks: Picks;
   signedIn: boolean;
   won: Record<string, Tally> | null;
@@ -22,9 +23,9 @@ type Props = {
   fold: boolean;
 };
 
-export function DeckDetail({ deck, pasted, picks, signedIn, draft, onDraft, onUse, onChanged, onForgetPasted, onPasted, fold, won }: Props) {
+export function DeckDetail({ deck, local, picks, signedIn, draft, onDraft, onUse, onChanged, onForgetPasted, onPasted, fold, won }: Props) {
   const [version, setVersion] = useState(0);
-  const loaded = useDeckText(deck.ref, pasted, version);
+  const loaded = useDeckText(deck.ref, local, version);
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [message, setMessage] = useState("");

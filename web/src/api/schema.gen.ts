@@ -830,6 +830,16 @@ export type PastGame = {
   "turns": number | null;
 };
 
+export type PastGameSetup = {
+  "buddy": boolean | null;
+  "closed": string | null;
+  "decklist": string | null;
+  "opponent": string;
+  "opponent_ai": boolean;
+  "opponent_decklist": string | null;
+  "player": string;
+};
+
 export type PastGamesResponse = {
   "decks": Array<ResultDeck>;
   "opponent_decks": Array<ResultDeck>;

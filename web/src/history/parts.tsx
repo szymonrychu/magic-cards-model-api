@@ -3,10 +3,11 @@ import { rememberSeat, gameAddress } from "../game/seats";
 import { bundledDecks, ownDecks, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
 import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
-import { deckList, FORM_KEY, PICKS_KEY, rematchPicks } from "../lobby/model";
+import { AGAIN, AGAIN_KEY, deckList, FORM_KEY, PICKS_KEY, rematchPick, type Again, type Picks, type Side } from "../lobby/model";
 import { Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
 import { Nav } from "../nav/Nav";
+import { pastGameSetup } from "./api";
 import { useBox } from "./hooks";
 import { deckNamer, matchRows, plural, when, type Filters, type MatchRow, type PastGame } from "./model";
 import type { PastGames } from "./hooks";
@@ -35,14 +36,29 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
 
 type Namer = ReturnType<typeof deckNamer>;
 
-/** Opens the lobby's New game with the decks and names of a single past game. */
+/** Opens the lobby's New game as a single past game was set up; the player starts it. */
 async function setUpAgain(game: PastGame) {
-  const [bundled, own] = await Promise.all([bundledDecks(), ownDecks()]);
-  const picks = rematchPicks(deckList(bundled, own ?? [], { me: "", opp: "" }), game.deck.deck, game.opponent_deck.deck);
-  if (!picks) throw new Error("A deck of this game is no longer among your decks. Choose the decks in New game.");
+  const setup = await pastGameSetup(game.game_id);
+  if (setup.closed) throw new Error(setup.closed);
+  const lists = { me: setup.decklist, opp: setup.opponent_decklist };
+  if (!lists.me || !lists.opp) throw new Error("The lists of this game are not stored, so it can not be played again.");
+  // without the kept decks the lists themselves are used
+  const [bundled, own] = await Promise.all([bundledDecks().catch(() => []), ownDecks().catch(() => null)]);
+  const decks = deckList(bundled, own ?? [], { me: "", opp: "" });
+  const picks = {} as Picks;
+  const again: Again = {};
+  for (const side of ["me", "opp"] as Side[]) {
+    const played = side === "me" ? game.deck : game.opponent_deck;
+    picks[side] = rematchPick(decks, played.deck, side);
+    if (picks[side] === AGAIN[side]) again[side] = { name: `${played.name ?? "Past list"} (rematch)`, text: lists[side]! };
+  }
+  localStorage.setItem(AGAIN_KEY, JSON.stringify(again));
   localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
   const form = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
-  localStorage.setItem(FORM_KEY, JSON.stringify({ ...form, name: game.player, opponent: game.opponent, bo3: false }));
+  localStorage.setItem(
+    FORM_KEY,
+    JSON.stringify({ ...form, name: setup.player, opponent: setup.opponent, buddy: setup.buddy ?? !!form.buddy, bo3: false }),
+  );
   location.assign("/#match");
 }
 

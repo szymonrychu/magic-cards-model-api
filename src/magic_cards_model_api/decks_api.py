@@ -31,7 +31,7 @@ limits, CR 103's start-of-game sequence) is enforced by the engine through
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -180,6 +180,7 @@ def boot_decklist_game(
     uids_by_player: dict[str, str] | None = None,
     on_the_play: str | None = None,
     random_first: bool = False,
+    buddies: Sequence[str] = (),
 ) -> tuple[str, dict[str, str], Match]:
     """Boot one game from `(username, decklist_text, ai)` seats.
 
@@ -232,6 +233,7 @@ def boot_decklist_game(
         # The seat of whoever started the game; `game.players` is in turn order.
         login_player=next((name for name, _, ai in players if not ai), None),
         players=[name for name, _, _ in players],
+        buddies=list(buddies),
         source="ui",
         seed=str(match.seed),
         **({"first_player": match.first_players[-1]} if on_the_play or random_first else {}),
@@ -409,6 +411,7 @@ def _boot_and_start(
             agents=agents,
             on_the_play=on_the_play,
             random_first=on_the_play is None and RANDOM_FIRST_PLAYER,
+            buddies=[advisor.player for advisor in advisors.values()],
         )
         if claim is not None and not claim(game_id, agents):
             store.delete(game_id)

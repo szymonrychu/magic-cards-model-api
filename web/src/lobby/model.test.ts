@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { deckList, loadPicks, parseDeck, presentPick, rematchPicks, problemText, recordText, records, stacks } from "./model";
+import { deckList, loadPicks, parseDeck, presentPick, rematchPick, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -111,8 +111,8 @@ test("an own deck not there yet is not replaced by another", () => {
   expect(presentPick(decks, "bundled:gone.txt", "me", true)?.name).toBe("Boros");
 });
 
-test("a rematch of a single game needs both lists still there", () => {
+test("a rematch picks the kept deck with that list, else the list of the game itself", () => {
   const decks = deckList([{ file: "a.txt", name: "A", fingerprint: "fa" } as never], [], { me: "", opp: "" });
-  expect(rematchPicks(decks, "fa", "fa")).toEqual({ me: "bundled:a.txt", opp: "bundled:a.txt" });
-  expect(rematchPicks(decks, "fa", "gone")).toBeNull();
+  expect(rematchPick(decks, "fa", "me")).toBe("bundled:a.txt");
+  expect(rematchPick(decks, "gone", "opp")).toBe("again:opp");
 });
