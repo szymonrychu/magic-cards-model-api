@@ -470,8 +470,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
-    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -479,10 +478,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("StackAbilityView", "activation"): _Reason(
         "known-gap", "triggered or activated, read by the new web UI (F5)"
     ),
-    ("StackAbilityView", "target_states"): _Reason(
-        "known-gap", "arrow state, read by the new web UI (F5)"
-    ),
-    ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
     ),
@@ -687,18 +682,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "how many time counters a suspend would start with; the special-action menu shows "
         "the cost and nothing else",
     ),
-    ("StackAbilityView", "target_refs"): _Reason(
-        "superseded",
-        "the stack row renders `targets`, the display-string list published beside it; "
-        "`target_refs` is the id-carrying form for a client that resolves its own names",
-    ),
-    ("DecisionAbilityView", "target_refs"): _Reason(
-        "superseded",
-        "the same pair as `StackAbilityView.target_refs` just above - an `ORDER_TRIGGERS` "
-        "entry carries neither (CR 603.3d's targeting happens after ordering), and a "
-        "`CHOOSE_TARGETS`-at-an-ability entry's row renders `targets`, the display-string "
-        "list, the same way the stack row does",
-    ),
     ("TargetRequirementView", "mode_text"): _Reason(
         "cosmetic",
         "a modal requirement's own mode text; `ui/targeting.js` labels the slot "
@@ -718,11 +701,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "cosmetic",
         "present only when a type-changing effect moved the type line; the browser shows "
         "the current `type_line` and never contrasts the two",
-    ),
-    ("_CardViewFields", "target_refs"): _Reason(
-        "superseded",
-        "the id-carrying form of `targets`, which is the display-string list the board and "
-        "the review timeline already render",
     ),
 }
 

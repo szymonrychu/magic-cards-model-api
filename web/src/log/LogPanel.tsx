@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { LogLine } from "./lines";
+import { shortName } from "./sentences";
 import "./log.css";
 
 export function Sentence({ line, show }: { line: LogLine; show(card: string): void }) {
@@ -10,7 +11,7 @@ export function Sentence({ line, show }: { line: LogLine; show(card: string): vo
           <span key={i}>{part}</span>
         ) : (
           <button key={i} type="button" className="card-name" onClick={() => show(part.card)}>
-            {part.card.split(",")[0]}
+            {shortName(part.card)}
           </button>
         ),
       )}

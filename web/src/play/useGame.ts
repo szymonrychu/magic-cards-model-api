@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { eventSource } from "../events/stream";
 import { createController, type Controller, type ControllerOptions } from "../game/controller";
 import { createServerPassing } from "../passing/server";
 import { createSettings, type Settings } from "../passing/settings";
@@ -25,6 +26,7 @@ export function useGame(gameId: string, extra: Partial<ControllerOptions> = {}):
         aiUid: seat.aiUid,
         rules: createServerPassing(gameId, seat.uid, settings),
         onRefused: () => settings.device().vibration && buzz(BUZZ.refused),
+        source: eventSource(gameId, seat.uid),
         finger: () => matchMedia("(pointer: coarse)").matches,
         ...extra,
       });

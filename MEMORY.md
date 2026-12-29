@@ -3757,3 +3757,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   log, seats list and the simulator's game tools, and `matches.withheld_seat` keeps an AI opponent's seat id out of
   the lobby row and the mint (that id would open everything; not under `MCM_TEST_USER`, for scripts/play/lan.py).
   The event stream needs no rule of its own. The AI's swaps and choice (B9) are its `match_sideboardings` row.
+- 2026-12-29 web/ arrows, motion and events (F5): both layers read card places from the DOM, not from React state, so they follow any layout change. The event stream only hints at motion and triggers a board read; polling stays at full rate because a change of priority raises no event. Motion is off under `navigator.webdriver` unless `mcm.motion` is set.

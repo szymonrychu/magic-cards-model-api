@@ -7,6 +7,7 @@ import { Toolbar } from "../menu/Menu";
 import { uiOf, useUi } from "../menu/ui";
 import { Status } from "../status/Status";
 import { withOtherZones } from "../status/zones";
+import { arrowSpecs, pointedAt } from "../arrows/specs";
 import { Board } from "../board/Board";
 import { computeLayout, layoutForm, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
@@ -47,7 +48,12 @@ const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
  * choices over our own rows. */
 function dockStyle(box: BoardBox, onBoard: boolean, stacked: boolean) {
   const layout = emptyLayout(box);
-  if (layout.form.endsWith("landscape")) return { rail: true, style: style(layout.slots.stack) };
+  // with a stack, its head with the number keeps a place above the question
+  if (layout.form.endsWith("landscape")) {
+    const at = layout.slots.stack;
+    const head = stacked ? 48 : 0;
+    return { rail: true, style: style({ ...at, y: at.y + head, h: at.h - head }) };
+  }
   const { zones, slots } = layout;
   const left = box.safe.left + 4;
   const right = box.safe.right + 4;
@@ -178,7 +184,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         playable={state.playable}
         order={state.order}
         marks={marks}
-        opened={Object.keys(marks).filter((id) => marks[id] === "chosen")}
+        opened={[...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
         face={settings.device().face}

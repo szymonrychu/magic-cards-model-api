@@ -58,6 +58,8 @@ export interface LayoutInput {
   oppHand: number;
   /** "auto": tiles on phones, whole cards elsewhere. */
   face?: Face | "auto";
+  /** Their hand face up, where the layout has room for it (the replay). */
+  openHand?: boolean;
 }
 
 export type ZoneName =
@@ -95,6 +97,8 @@ export interface Layout {
   lift: number;
   hand: Rect[];
   oppHand: Rect[];
+  /** `oppHand` places cards to read, not backs. */
+  oppOpen: boolean;
 }
 
 export const WHOLE_ASPECT = 88 / 63;
@@ -438,7 +442,10 @@ interface Frame {
   halfHand: boolean;
 }
 
-function deskLandscape(B: Rect, u: number, g: number): Frame {
+/** The height of their hand's row when its cards are to be read. */
+const openRow = (B: Rect) => clamp(B.h * 0.13, 70, MAX_CARD * WHOLE_ASPECT + 4);
+
+function deskLandscape(B: Rect, u: number, g: number, open: boolean): Frame {
   const narrow = B.w < 900;
   const left = narrow ? clamp(B.w * 0.14, 80, 120) : clamp(B.w * 0.11, 120, 17 * u);
   const right = narrow ? clamp(B.w * 0.2, 96, 180) : clamp(B.w * 0.2, 200, 1150);
@@ -452,7 +459,7 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
     ? labelRow + 2 + (stripColumns === 6 ? 68 : 40)
     : clamp(u * 4.2, 46, Math.max(46, B.h * 0.085));
   const rows = column(mid, g, [
-    ["oh", clamp(B.h * 0.05, 24, 120), "fixed"],
+    ["oh", open ? openRow(B) : clamp(B.h * 0.05, 24, 120), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1, "flex"],
     ["ph", track, "fixed"],
@@ -511,11 +518,11 @@ function floating(B: Rect, from: Rect, to: Rect, w: number): Rect {
   return rect(B.x + B.w - w, from.y, w, to.y + to.h - from.y);
 }
 
-function deskPortrait(B: Rect, u: number, g: number): Frame {
+function deskPortrait(B: Rect, u: number, g: number, open: boolean): Frame {
   const bar = clamp(B.h * 0.075, 56, 140);
   const rows = column(B, g, [
     ["op", bar, "fixed"],
-    ["oh", clamp(B.h * 0.035, 24, 90), "fixed"],
+    ["oh", open ? openRow(B) * 0.8 : clamp(B.h * 0.035, 24, 90), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1.45, "flex"],
     ["st", clamp(u * 1.8, 44, 64), "fixed"],
@@ -560,10 +567,15 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
   };
 }
 
-function phonePortrait(B: Rect, u: number, g: number): Frame {
+/** Under this height an upright phone has no row to spare for their hand. */
+const PHONE_OPEN = 620;
+
+function phonePortrait(B: Rect, u: number, g: number, open: boolean): Frame {
+  const room = open && B.h >= PHONE_OPEN;
   const bar = clamp(B.h * 0.075, 44, 72);
   const rows = column(B, g, [
     ["op", bar, "fixed"],
+    ...(room ? ([["oh", 60, "fixed"]] as [string, number, "fixed"][]) : []),
     ["ol", 0.8, "flex"],
     ["oc", 1.4, "flex"],
     ["st", clamp(u * 1.8, 20, 28), "fixed"],
@@ -579,8 +591,8 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
   const mp = rows.mp;
   return {
     zones: {
-      oppPanel: rect(B.x, rows.op.y, B.w - hand - g, rows.op.h),
-      oppHand: rect(B.x + B.w - hand, rows.op.y, hand, rows.op.h),
+      oppPanel: rect(B.x, rows.op.y, room ? B.w : B.w - hand - g, rows.op.h),
+      oppHand: room ? rows.oh : rect(B.x + B.w - hand, rows.op.y, hand, rows.op.h),
       oppLands: rows.ol,
       oppCreatures: rows.oc,
       turn: rect(B.x, rows.st.y, B.w * 0.48, rows.st.h),
@@ -677,13 +689,14 @@ export function computeLayout(input: LayoutInput): Layout {
     height - safe.top - safe.bottom - 2 * pad,
   );
   const g = Math.round(clamp(width * 0.004, 3, 12));
+  const open = !!input.openHand;
   const frame =
     form === "desk-landscape"
-      ? deskLandscape(B, u, g)
+      ? deskLandscape(B, u, g, open)
       : form === "desk-portrait"
-        ? deskPortrait(B, u, g)
+        ? deskPortrait(B, u, g, open)
         : form === "phone-portrait"
-          ? phonePortrait(B, u, g)
+          ? phonePortrait(B, u, g, open)
           : phoneLandscape(B);
   const zones = frame.zones;
   const creatureRow = zones.myCreatures!;
@@ -708,7 +721,9 @@ export function computeLayout(input: LayoutInput): Layout {
     Math.min(MAX_CARD, Math.floor(((mine.h - 4) * (frame.halfHand ? 1.8 : 1)) / aspect), Math.floor(mine.w / 3.2)),
   );
   const theirs = zones.oppHand!;
+  const oppOpen = open && form !== "phone-landscape" && (!phone || B.h >= PHONE_OPEN);
   const backW = Math.max(8, Math.min(Math.floor((theirs.h - 4) / WHOLE_ASPECT), Math.floor(theirs.w / 4)));
+  const openW = Math.min(MAX_CARD, Math.floor((theirs.h - 4) / aspect), Math.floor(theirs.w / 3.2));
   const placed = {
     oppLands: row("oppLands"),
     oppCreatures: row("oppCreatures"),
@@ -729,6 +744,7 @@ export function computeLayout(input: LayoutInput): Layout {
     squeezed: each((name) => placed[name].squeezed),
     lift,
     hand: strip(input.hand, mine, handW, aspect, 1.04),
-    oppHand: strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
+    oppOpen,
+    oppHand: oppOpen ? strip(input.oppHand, theirs, openW, aspect, 1.04) : strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
   };
 }

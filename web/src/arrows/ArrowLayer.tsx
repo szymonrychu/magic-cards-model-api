@@ -1,0 +1,315 @@
+/** All arrows in one SVG layer that takes no input. It reads where things are
+ * from the page, so arrows follow cards through every change of layout.
+ *
+ * Hook for the buddy (F8): any element with `data-buddy-arrow="<card id>"` gets
+ * a quiet arrow from itself to that card. */
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { Board } from "../api/types";
+import { motionSetting } from "../motion/setting";
+import { endElement, visibleBox } from "./dom";
+import { box, drawArrow, planArrow, planFree, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
+import { drawPlates, plateSources } from "./plates";
+import { keyOf, type Aim, type End, type Spec } from "./specs";
+import "./arrows.css";
+
+const KEEP = '.zone .card-name, .zone .card-stats b, .zone .chip, .card-count, .life, .mark, [class~="mana"], .panel-name';
+const NEVER = ".panel .life, .panel .pile > span";
+const GROW_MS = 420;
+
+interface Arrow extends Drawing {
+  plan: Plan;
+  big: boolean;
+}
+
+interface Found {
+  spec: Spec;
+  from: HTMLElement;
+  to: HTMLElement;
+  A: Box;
+  B: Box;
+}
+
+function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElement, plates: HTMLDivElement, input: () => { specs: Spec[]; aim: Aim | null; board: Board }) {
+  let signature = "";
+  let arrows: Arrow[] = [];
+  let aimed: Arrow | null = null;
+  let pointer: [number, number] | null = null;
+  let hover: string | null = null;
+  let focus: string | null = null;
+  let snapped: Element | null = null;
+  let frame = 0;
+  let growing = 0;
+  let drawn = new Set<string>();
+
+  const boxes = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((e) => {
+      const r = e.getBoundingClientRect();
+      return box(r.left - 1, r.top - 1, r.width + 2, r.height + 2);
+    });
+  const table = (): Table => ({
+    W: innerWidth,
+    H: innerHeight,
+    phone: Math.min(innerWidth, innerHeight) < 500,
+    keep: boxes(KEEP),
+    never: boxes(NEVER),
+    taken: [],
+  });
+
+  function request(found: Found, all: Found[]): Request {
+    const { spec } = found;
+    const to = keyOf(spec.to);
+    const from = keyOf(spec.from);
+    const siblings = all.filter((f) => keyOf(f.spec.to) === to).sort((a, b) => a.A.l - b.A.l);
+    const out = all.filter((f) => keyOf(f.spec.from) === from).sort((a, b) => a.B.t - b.B.t);
+    const row = found.from.matches("[data-stack-row], [data-stack-folded], [data-stack-head]");
+    return {
+      kind: spec.kind,
+      from: found.A,
+      to: found.B,
+      // a row is left towards the middle of the screen
+      side: row ? (found.A.l + found.A.w / 2 > innerWidth / 2 ? "left" : "right") : spec.kind === "block" || spec.kind === "attack" ? "face" : undefined,
+      i: siblings.indexOf(found),
+      n: siblings.length,
+      j: out.indexOf(found),
+      m: out.length,
+      edge: "player" in spec.to || "pile" in spec.to,
+      // a stack row is landed on near its left
+      prefer: found.to.matches("[data-stack-row]") ? [0.1, 0.5] : undefined,
+    };
+  }
+
+  function find(): Found[] {
+    const { specs, board } = input();
+    const you = board.you ?? "";
+    const quiet = [...root.querySelectorAll<HTMLElement>("[data-buddy-arrow]")].map((element) => ({
+      element,
+      spec: { from: { card: "buddy" } as End, to: { card: element.dataset.buddyArrow! } as End, kind: "buddy" as const },
+    }));
+    return [...specs.map((spec) => ({ spec, element: null as HTMLElement | null })), ...quiet].flatMap(({ spec, element }) => {
+      const from = element ?? endElement(root, spec.from, you, true);
+      const to = endElement(root, spec.to, you, false);
+      return from && to && from !== to ? [{ spec, from, to, A: visibleBox(from, root), B: visibleBox(to, root) }] : [];
+    });
+  }
+
+  function layout() {
+    const found = find();
+    const sources = plateSources(root);
+    const next = JSON.stringify([
+      innerWidth,
+      innerHeight,
+      found.map((f) => [f.spec, f.from.matches("[data-big-spell]"), f.A, f.B]),
+      found.length ? sources.map((s) => [s.textContent, s.getBoundingClientRect()]) : 0,
+    ]);
+    if (next === signature) return;
+    signature = next;
+    const ctx = table();
+    const crowded = ctx.phone && ctx.W > ctx.H && found.length > 5;
+    const reach = (f: Found) => Math.hypot(f.A.l + f.A.w / 2 - f.B.l - f.B.w / 2, f.A.t - f.B.t);
+    const ranked = crowded ? [...found].sort((a, b) => reach(a) - reach(b)) : [];
+    arrows = found.map((f, index) => {
+      const q = request(f, found);
+      // crowding on a lying phone: thinner, each at its own height
+      if (crowded) Object.assign(q, { thin: 0.67, lift: 0.15 + (2.1 * ranked.indexOf(f)) / (found.length - 1) });
+      const plan = planArrow(q, ctx);
+      ctx.taken.push([plan.tip[0], plan.tip[1], plan.hl]);
+      return { id: `${index}`, kind: f.spec.kind, broken: f.spec.broken, from: keyOf(f.spec.from), to: keyOf(f.spec.to), thin: q.thin, plan, big: f.from.matches("[data-big-spell]") };
+    });
+    const names = new Set(arrows.map((a) => `${a.from}>${a.to}`));
+    const fresh = new Set([...names].filter((n) => !drawn.has(n)));
+    drawn = names;
+    cancelAnimationFrame(growing);
+    if (fresh.size && motionSetting() !== "off") {
+      const start = performance.now();
+      const step = (now: number) => {
+        const x = Math.min(1, (now - start) / GROW_MS);
+        paint((arrow) => (fresh.has(`${arrow.from}>${arrow.to}`) ? 0.12 + 0.88 * (1 - (1 - x) ** 3) : 1));
+        if (x < 1) growing = requestAnimationFrame(step);
+      };
+      step(start);
+    } else paint(() => 1);
+    const bounds = [...under.querySelectorAll("g.ar"), ...over.querySelectorAll("g.ar")].map((g) => g.getBoundingClientRect());
+    drawPlates(plates, sources, (r) => bounds.some((q) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top));
+  }
+
+  function paint(grown: (arrow: Arrow) => number) {
+    const phone = Math.min(innerWidth, innerHeight) < 500;
+    const all = aimed ? [...arrows, aimed] : arrows;
+    for (const [svg, big] of [[under, false], [over, true]] as const) {
+      svg.innerHTML = all
+        .filter((a) => a.big === big)
+        .sort((a, b) => Number(b.kind === "buddy") - Number(a.kind === "buddy") || a.plan.g.z - b.plan.g.z)
+        .map((a) => drawArrow(a, a.plan, grown(a), phone))
+        .join("");
+    }
+    light();
+  }
+
+  /** The arrow from the source to the pointer, snapping to what may be chosen. */
+  function aim() {
+    const { aim, board } = input();
+    const was = aimed;
+    snapped?.classList.remove("is-snapped");
+    snapped = null;
+    aimed = null;
+    const aiming = !!aim?.legal.length;
+    // a finger that aims must not scroll the page under it
+    if (root.classList.contains("is-aiming") !== aiming) root.classList.toggle("is-aiming", aiming);
+    const source = aim && endElement(root, aim.from, board.you ?? "", true);
+    if (aim && pointer && aiming && source) {
+      const A = visibleBox(source, root);
+      const ctx = table();
+      const [x, y] = pointer;
+      let near = ctx.phone ? 18 : 30;
+      let hit: { element: HTMLElement; id: string; player: boolean } | null = null;
+      for (const id of aim.legal) {
+        const element = root.querySelector<HTMLElement>(`.zone [data-card-id="${CSS.escape(id)}"], [data-stack-row="${CSS.escape(id)}"], [data-player="${CSS.escape(id)}"]`);
+        if (!element) continue;
+        const r = visibleBox(element, root);
+        const outside = Math.hypot(Math.max(r.l - x, 0, x - r.r), Math.max(r.t - y, 0, y - r.b));
+        // of two that overlap, the one whose middle is nearer
+        const score = outside + Math.hypot(x - r.l - r.w / 2, y - r.t - r.h / 2) / 10000;
+        if (outside < near && (!hit || score < near)) {
+          near = score;
+          hit = { element, id, player: element.matches("[data-player]") };
+        }
+      }
+      // nothing to draw while the pointer still rests on the source
+      if (hit || x < A.l || x > A.r || y < A.t || y > A.b) {
+        const to = hit && visibleBox(hit.player ? (hit.element.closest(".panel") ?? hit.element) : hit.element, root);
+        const plan = hit ? planArrow({ kind: "mine", from: A, to: to!, i: 0, n: 1, j: 0, m: 1, edge: hit.player }, ctx) : planFree(A, pointer, ctx);
+        aimed = { id: "aim", kind: "mine", from: keyOf(aim.from), to: hit?.id ?? "", plan, big: false };
+        snapped = hit?.element ?? null;
+        snapped?.classList.add("is-snapped");
+      }
+    }
+    if (was || aimed) paint(() => 1);
+  }
+
+  function light() {
+    // while a target is chosen nothing dims, least of all the arrow being aimed
+    const key = input().aim?.legal.length ? null : (hover ?? focus);
+    const all = [...under.querySelectorAll<SVGGElement>("g.ar"), ...over.querySelectorAll<SVGGElement>("g.ar")];
+    const any = !!key && all.some((g) => g.dataset.from === key || g.dataset.to === key);
+    for (const g of all) {
+      const on = any && (g.dataset.from === key || g.dataset.to === key);
+      g.classList.toggle("hi", on);
+      g.classList.toggle("dim", any && !on);
+    }
+  }
+
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      layout();
+      aim();
+    });
+  };
+
+  const keyAt = (target: EventTarget | null) => {
+    const element = (target as Element | null)?.closest?.("[data-card-id], [data-player]") as HTMLElement | null;
+    return element ? (element.dataset.cardId ?? element.dataset.player ?? null) : null;
+  };
+  const listeners: [string, (event: PointerEvent) => void][] = [
+    [
+      "pointermove",
+      (e) => {
+        pointer = [e.clientX, e.clientY];
+        if (input().aim) schedule();
+      },
+    ],
+    [
+      "pointerdown",
+      (e) => {
+        pointer = [e.clientX, e.clientY];
+        if (input().aim) schedule();
+      },
+    ],
+    [
+      "pointerup",
+      (e) => {
+        // a lifted finger points at nothing
+        if (e.pointerType === "mouse") return;
+        pointer = null;
+        if (input().aim) schedule();
+      },
+    ],
+    [
+      "pointerover",
+      (e) => {
+        if (e.pointerType !== "mouse") return;
+        hover = keyAt(e.target);
+        light();
+      },
+    ],
+    [
+      "click",
+      (e) => {
+        const key = keyAt(e.target);
+        focus = key === focus ? null : key;
+        hover = null;
+        light();
+      },
+    ],
+  ];
+
+  return {
+    schedule,
+    start() {
+      for (const [name, listener] of listeners) addEventListener(name, listener as EventListener, true);
+      addEventListener("resize", schedule);
+      addEventListener("scroll", schedule, true);
+    },
+    stop() {
+      for (const [name, listener] of listeners) removeEventListener(name, listener as EventListener, true);
+      removeEventListener("resize", schedule);
+      removeEventListener("scroll", schedule, true);
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(growing);
+      snapped?.classList.remove("is-snapped");
+      root.classList.remove("is-aiming");
+    },
+  };
+}
+
+export function ArrowLayer({ board, specs, aim }: { board: Board; specs: Spec[]; aim: Aim | null }) {
+  const under = useRef<SVGSVGElement>(null);
+  const over = useRef<SVGSVGElement>(null);
+  const plates = useRef<HTMLDivElement>(null);
+  const input = useRef({ board, specs, aim });
+  const painter = useRef<ReturnType<typeof createPainter> | null>(null);
+
+  useLayoutEffect(() => {
+    input.current = { board, specs, aim };
+    painter.current?.schedule();
+  });
+
+  useEffect(() => {
+    const root = under.current!.closest<HTMLElement>(".game-page")!;
+    const own = createPainter(root, under.current!, over.current!, plates.current!, () => input.current);
+    painter.current = own;
+    own.start();
+    // the board lays itself out, and the big spell comes and goes, on their own
+    const observer = new MutationObserver((records) => {
+      if (records.some((r) => !(r.target as Element).closest?.(".arrow-layer, .toasts") && r.attributeName !== "data-snapped")) own.schedule();
+    });
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "data-form", "data-buddy-arrow"] });
+    own.schedule();
+    return () => {
+      observer.disconnect();
+      own.stop();
+    };
+  }, []);
+
+  return (
+    <>
+      <div className="arrow-layer" data-testid="arrows" aria-hidden="true">
+        <svg ref={under} />
+        <div ref={plates} />
+      </div>
+      <div className="arrow-layer from-big" aria-hidden="true">
+        <svg ref={over} />
+      </div>
+    </>
+  );
+}

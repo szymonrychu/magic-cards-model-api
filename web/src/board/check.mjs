@@ -6,74 +6,18 @@
  * With no url (or "-") it starts its own dev server; card pictures then need
  * the API, without it cards are drawn. Needs a Chromium already on the machine
  * (CHROME_BIN, Playwright's cache, or an installed Chrome). */
-/* global process, console, fetch, WebSocket, setTimeout, Buffer */
+/* global process, console, Buffer */
 /* global document, innerWidth, innerHeight, getComputedStyle, DOMMatrix */
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createServer } from "vite";
+import { openBrowser } from "./browser.mjs";
 
 const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 841x701 600x600 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
 const BOARDS = "early normal crowded states combat";
 // Fonts differ by machine: small boxes are checked again in a wide one.
 const WIDE = `* { font-family: Verdana, "DejaVu Sans", monospace !important; letter-spacing: 0.08em !important; }`;
 const [url = "-", shots, sizes, boards] = process.argv.slice(2);
-
-let server = null;
-let base = url;
-if (url === "-") {
-  server = await createServer({ logLevel: "silent", server: { host: "127.0.0.1", port: 0 } });
-  await server.listen();
-  base = `http://127.0.0.1:${server.httpServer.address().port}`;
-}
-
-function chromium() {
-  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  for (const root of [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")]) {
-    if (!existsSync(root)) continue;
-    for (const dir of readdirSync(root).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse()) {
-      for (const platform of readdirSync(join(root, dir))) {
-        for (const name of ["chrome-headless-shell", "headless_shell"]) {
-          const path = join(root, dir, platform, name);
-          if (existsSync(path)) return path;
-        }
-      }
-    }
-  }
-  const installed = [
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ].find((path) => existsSync(path));
-  if (installed) return installed;
-  throw new Error("no Chromium found, set CHROME_BIN");
-}
-
-const profile = mkdtempSync(join(tmpdir(), "board-check-"));
-const port = 9400 + (process.pid % 500);
-const browser = spawn(chromium(), [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-async function connect() {
-  for (let i = 0; i < 100; i++) {
-    try {
-      const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
-      if (target) {
-        const socket = new WebSocket(target.webSocketDebuggerUrl);
-        await new Promise((done, fail) => {
-          socket.onopen = done;
-          socket.onerror = fail;
-        });
-        return socket;
-      }
-    } catch {
-      /* not up yet */
-    }
-    await sleep(100);
-  }
-  throw new Error("Chromium did not answer");
-}
+const { base, send, run, errors, sleep, close } = await openBrowser(url);
 
 const MUST = [
   ...["my", "opp"].flatMap((s) => ["life", "library", "graveyard", "exile", "hand-count", "lands", "creatures", "hand"].map((n) => `${s}-${n}`)),
@@ -243,26 +187,8 @@ function inspect(must) {
   return out;
 }
 
-const socket = await connect();
-let sent = 0;
-const waiting = new Map();
-const errors = [];
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description);
-  waiting.get(message.id)?.(message);
-};
-const send = (method, params = {}) =>
-  new Promise((done, fail) => {
-    const id = ++sent;
-    waiting.set(id, (m) => (m.error ? fail(new Error(m.error.message)) : done(m.result)));
-    socket.send(JSON.stringify({ id, method, params }));
-  });
-const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
-
 let failures = 0;
 try {
-  await send("Runtime.enable");
   if (shots) mkdirSync(shots, { recursive: true });
   for (const size of (sizes || SIZES).split(/[ ,]+/)) {
     const [width, height] = size.split("x").map(Number);
@@ -294,10 +220,6 @@ try {
   for (const error of errors) console.log(`page error: ${error}`);
   console.log(failures || errors.length ? `${failures} failures, ${errors.length} page errors` : "OK");
 } finally {
-  socket.close();
-  browser.kill();
-  await server?.close();
-  await sleep(500);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  await close();
 }
 process.exitCode = failures || errors.length ? 1 : 0;
