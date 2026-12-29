@@ -11,7 +11,7 @@ const root = createRoot(document.getElementById("root")!);
 void config.loadConfig().then(() =>
   root.render(
     <StrictMode>
-      <App path={location.pathname} buildId={buildId} />
+      <App path={location.pathname} search={location.search} buildId={buildId} />
     </StrictMode>,
   ),
 );

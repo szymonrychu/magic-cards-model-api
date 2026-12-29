@@ -1,0 +1,11 @@
+.game-page {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+.dock {
+  position: fixed;
+  left: 10%;
+  right: 10%;
+  top: 40%;
+}
