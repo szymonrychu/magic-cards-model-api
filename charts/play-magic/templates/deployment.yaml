@@ -76,6 +76,9 @@ spec:
                   (dict "name" "GUIDES_REPO" "value" (printf "https://github.com/%s.git" .guides.repo))
                   (dict "name" "GUIDES_PATH" "value" .guides.path)
                   (dict "name" "GH_PAT" "valueFrom" (dict "secretKeyRef" .guides.tokenSecret))) }}
+            {{- if .documents.enabled }}
+            {{- $env = append $env (dict "name" "SEAT_DOCUMENTS" "value" "true") }}
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- tpl (toYaml $env) . | nindent 12 }}
