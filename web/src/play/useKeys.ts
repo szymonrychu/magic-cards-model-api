@@ -28,7 +28,7 @@ export function useKeys(controller: Controller, options: Options) {
     let tabbed = false;
     const run: Record<KeyCommand, () => unknown> = {
       main: () => controller.pressMain(),
-      passSomething: () => controller.passing.passUntil("something"),
+      passSomething: () => controller.passing.passThisTurn(),
       yes: () => controller.answer(true),
       no: () => controller.answer(false),
       cancelAll: () => controller.passing.cancelAll(),
@@ -49,7 +49,8 @@ export function useKeys(controller: Controller, options: Options) {
     };
     const down = (event: KeyboardEvent) => {
       if (event.key === "Tab") tabbed = true;
-      const typing = isTextField(event.target);
+      // a page of settings takes the keys, Esc included
+      const typing = isTextField(event.target) || !!document.querySelector("[data-settings]");
       if (!typing) hold(event, true);
       const onButton = tabbed && !!(event.target as HTMLElement).closest?.("button, a, input, label");
       const asked = command(event, { typing, onButton });

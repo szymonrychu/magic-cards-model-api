@@ -4,7 +4,7 @@ import type { Controller } from "../game/controller";
 import type { PassUntil } from "../game/rules";
 import { HELP } from "./keys";
 
-export type SheetName = "until" | "more" | "keys";
+export type SheetName = "until" | "more" | "keys" | "settings";
 
 function Sheet({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
   return (
@@ -24,7 +24,7 @@ function Sheet({ title, close, children }: { title: string; close(): void; child
 const UNTIL: [PassUntil, string][] = [
   ["something", "Until something happens"],
   ["end_of_turn", "Until end of turn"],
-  ["my_next_turn", "Until my next turn"],
+  ["my_turn", "Until my next turn"],
   ["stack_empty", "Until the stack is empty"],
 ];
 
@@ -67,6 +67,9 @@ export function Sheets({ name, open, controller, menu }: { name: SheetName; open
         <input type="checkbox" checked={controller.passing.keepPriority()} onChange={(e) => controller.passing.setKeepPriority(e.target.checked)} />
         Keep priority: {controller.passing.keepPriority() ? "on" : "off"}
       </label>
+      <button type="button" data-testid="open-settings" onClick={() => open("settings")}>
+        Settings
+      </button>
       <button type="button" onClick={() => open("keys")}>
         Keys
       </button>

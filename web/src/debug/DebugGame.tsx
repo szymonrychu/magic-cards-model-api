@@ -9,7 +9,7 @@ import { useGame } from "../play/useGame";
 import type { State } from "../game/store";
 
 export function DebugGame({ gameId }: { gameId: string }) {
-  const controller = useGame(gameId);
+  const controller = useGame(gameId)?.controller;
 
   return controller ? <Board controller={controller} /> : <p>Opening...</p>;
 }

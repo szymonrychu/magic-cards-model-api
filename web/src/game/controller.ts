@@ -4,7 +4,7 @@
 // one, an answer about a changed announcement is dropped, the same request is
 // not sent twice, and a paused question is remembered. Nothing here passes on
 // its own: the server does that (task B4, `rules.ts`).
-import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question, StackEntry } from "../api/types";
+import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question } from "../api/types";
 import { actions, type Action, type BeginExtra } from "../logic/actions";
 import { advice as adviceModel, config, http, type Advice } from "../logic/api";
 import { combat, type CombatDraft } from "../logic/combat";
@@ -31,6 +31,8 @@ export type ControllerOptions = {
   finger?: () => boolean;
   /** The keep priority key is held. */
   heldKeep?: () => boolean;
+  /** An action of ours was refused. */
+  onRefused?: () => void;
 };
 
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
@@ -122,18 +124,35 @@ export function createController(options: ControllerOptions) {
     void autoAnswer();
   }
 
+  /** By read: the ledger position known before it was asked, never newer than
+   * the board it brings. */
+  const askedAt = new Map<number, number | undefined>();
+  let shownSeq: number | undefined;
+
+  function shown(ticket: Ticket) {
+    shownSeq = askedAt.get(ticket.seq);
+    for (const seq of askedAt.keys()) if (seq <= ticket.seq) askedAt.delete(seq);
+    void rules.read?.();
+  }
+
   const sink: BoardSink = {
-    ticket: gate.ticket,
+    ticket() {
+      const ticket = gate.ticket();
+      askedAt.set(ticket.seq, rules.seq?.());
+      return ticket;
+    },
     board(ticket: Ticket, read: Board) {
       if (stopped || !gate.accept(ticket)) return false;
       set({ board: read, order: keepOrder(state().order, read) });
       settle(ticket.seq);
+      shown(ticket);
       onQuestion();
       return true;
     },
     unchanged(ticket: Ticket) {
       if (stopped || !gate.accept(ticket)) return;
       settle(ticket.seq);
+      shown(ticket);
       onQuestion();
     },
     since: () => state().log.lastSeq,
@@ -154,7 +173,7 @@ export function createController(options: ControllerOptions) {
   };
 
   const source = (options.source ?? pollingSource(gameId, uid))(sink);
-  const refresh = () => source.refresh();
+  const refresh = () => (rules.read ? rules.read().then(() => source.refresh()) : source.refresh());
 
   // ---- sending -----------------------------------------------------------
 
@@ -186,9 +205,9 @@ export function createController(options: ControllerOptions) {
       try {
         res = await http.api<T>(method, url, body);
       } catch (error) {
-        const failed = error as Error & { status?: number; body?: { expired?: boolean } };
+        const failed = error as Error & { status?: number; body?: { expired?: boolean; stale?: boolean } };
         // A question the server dropped is a refusal, not a broken connection.
-        if (failed.status !== 409 || failed.body?.expired !== true) {
+        if (failed.status !== 409 || !(failed.body?.expired === true || failed.body?.stale === true)) {
           if (failed instanceof http.AuthRequiredError) set({ connection: "signed out" });
           else {
             set({ connection: `error: ${failed.message}` });
@@ -197,7 +216,7 @@ export function createController(options: ControllerOptions) {
           return null;
         }
         res = failed.body as T;
-        set({ pause: null });
+        if (failed.body.expired) set({ pause: null });
       }
       if (stopped) return null;
       await then?.(res);
@@ -222,8 +241,14 @@ export function createController(options: ControllerOptions) {
   }
 
   /** What follows any answered action. */
+  /** Said aloud: the reason of a refused action. */
+  function refusal(reason: string | null | undefined) {
+    options.onRefused?.();
+    notify(reason);
+  }
+
   async function settled(res: Outcome) {
-    if (refused(res)) notify(res.reason);
+    if (refused(res)) refusal(res.reason);
     else {
       notePause(res);
       const names = (res.tapped || []).map((t) => t.name).filter(Boolean);
@@ -457,6 +482,8 @@ export function createController(options: ControllerOptions) {
   function begin(kind: Action["kind"], card: Card, extra: BeginExtra = {}) {
     closeMenu();
     const action = actions.begin(kind, card, extra);
+    // The server must not pass while the cast is being made.
+    if (rules.running()) void rules.stop();
     if (options.heldKeep?.() && !rules.stops().keepPriorityByDefault) action.holdPriority = true;
     castNumber += 1;
     set({ action, preview: null, concedeArmed: false });
@@ -555,11 +582,13 @@ export function createController(options: ControllerOptions) {
     const b = state().board!;
     const body = bodyOf(action, b);
     const number = castNumber;
+    const keep = action.holdPriority ?? (options.heldKeep?.() ? true : null);
+    if (keep !== null && keep !== rules.stops().keepPriorityByDefault) await rules.keepNext?.(keep);
     await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
       if (refused(res)) {
         const now = stillAsking(action, body, b);
         if (now) set({ action: { ...now, error: res.reason ?? null } });
-        return notify(res.reason);
+        return refusal(res.reason);
       }
       if (number === castNumber) set({ action: null, preview: null });
       await settled(res);
@@ -667,6 +696,7 @@ export function createController(options: ControllerOptions) {
     const card = findCard(cardId)?.card;
     const offer = ((card?.special_actions as Record<string, { x_minimum?: number } | undefined>) || {})[name];
     if (offer?.x_minimum !== undefined && offer.x_minimum !== null && x === undefined) {
+      if (rules.running()) void rules.stop();
       return set({ ask: { cardId, keyword: name, name: card!.name ?? "", minimum: offer.x_minimum } });
     }
     set({ ask: null });
@@ -761,7 +791,8 @@ export function createController(options: ControllerOptions) {
   async function autoAnswer() {
     const b = board();
     const pending = question();
-    if (!b || !uid || !mine(pending)) return;
+    // Not before the server said whether it answers, and never while it does.
+    if (!b || !uid || !mine(pending) || rules.ready?.() === false || rules.serverAnswers?.()) return;
     const generation = generationOf(pending);
     if (pending.kind === "declare_attackers" || pending.kind === "declare_blockers") {
       if (generation !== null && generation === autoCombat) return;
@@ -819,12 +850,20 @@ export function createController(options: ControllerOptions) {
 
   // ---- priority ----------------------------------------------------------
 
-  /** One priority, given up. */
-  function pass() {
+  /** One priority, given up, on the board it was pressed on: refused as stale,
+   * it is sent once more only when the board is unchanged. */
+  function pass(again = false): Promise<unknown> | undefined {
     const b = board();
     // A pass while a cast is announced moves the game on under it.
     if (!b || state().action || !priority.passButtonsFor(b).includes("pass")) return;
-    return act("actions/pass-priority", { player: you() }, async (res) => {
+    const seen = JSON.stringify(state().board);
+    const seq = shownSeq;
+    return act("actions/pass-priority", { player: you(), ...(seq === undefined ? {} : { expected_seq: seq }) }, async (res) => {
+      if ((res as Outcome & { stale?: boolean }).stale) {
+        await refresh();
+        if (!again && JSON.stringify(state().board) === seen) return pass(true);
+        return notify("the board moved, nothing was passed");
+      }
       if (!res.paused) return settled(res);
       notePause(res);
       await refresh();
@@ -873,14 +912,11 @@ export function createController(options: ControllerOptions) {
 
   const passing = {
     passUntil: (until: PassUntil) => ran(rules.passUntil(until)),
-    /** Every run and every yield. */
-    async cancelAll() {
-      for (const object of rules.stops().yieldTo) rules.toggleYield(object as StackEntry);
-      await rules.stop();
-    },
+    passThisTurn: () => ran(rules.passThisTurn()),
+    cancelAll: () => rules.cancelAll(),
     stackTriggers: () => ran(rules.stackTriggers()),
-    skipStops() {
-      rules.setFlag("autoPassNothing", true);
+    async skipStops() {
+      await rules.skipStops();
       notify("stops are skipped while there is nothing to do");
     },
     keepPriority: () => rules.stops().keepPriorityByDefault,
@@ -956,7 +992,8 @@ export function createController(options: ControllerOptions) {
     setDraft,
     decide,
     pregame,
-    pass,
+    pass: () => pass(),
+    notify,
     advance,
     main,
     pressMain,
