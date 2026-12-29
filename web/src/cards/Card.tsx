@@ -38,6 +38,9 @@ export function CardBack({ width, height, style }: { width: number; height: numb
   return <span className="card-back" aria-hidden="true" style={{ width, height, ...style }} />;
 }
 
+/** The width from which the name a card prints can be read. */
+const NAME_READS_AT = 180;
+
 export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate, tucked, visible }: CardProps) {
   const hidden = !card.face_up;
   const small = width < 90;
@@ -49,17 +52,17 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   const change = powerChange(card);
   // the next card hides the printed plate, or our name strip lies on it
   const covered = visible !== undefined && !tucked;
-  const showStats =
-    card.power != null &&
-    (face === "tile" || hidden || covered || !card.image || change.power || change.toughness || card.damage);
+  // every creature, whatever its picture prints and however it is turned
+  const showStats = card.power != null;
+  // a whole card drawn this small cannot be read: it carries our name strip too
+  const unread = face === "tile" || width < NAME_READS_AT;
   const fitted = tileName(card.name, width);
   // our strip on a whole card stays small beside what the card prints itself
   const name = face === "tile" ? fitted : { ...fitted, size: Math.min(fitted.size, Math.max(9, Math.round(width * 0.09))) };
   // The next card covers the right side of a tapped one, which is where the top
-  // of a card turns to. A tile's name goes to the bottom whenever it is tapped; a
-  // whole card gets a name strip and its chips there only when it is covered,
-  // above the line that names the artist.
-  const turned = card.tapped && !tucked && (face === "tile" || covered);
+  // of a card turns to, so a name strip goes to the bottom, above the line that
+  // names the artist.
+  const turned = card.tapped && !tucked && (unread || covered);
   const nameHeight = Math.ceil(name.size * 1.15) + 2;
   const statsHeight = showStats || corner ? Math.ceil(font * 1.6) + 2 : 0;
   const nameBottom = face === "tile" ? 0 : Math.ceil(height * 0.08);
@@ -130,7 +133,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
                 : [pictureUrl(card, size), pictureUrl(card, "normal")]
             }
           />
-          {(face === "tile" || turned) && (
+          {(unread || turned) && (
             <span className="card-name" style={{ fontSize: name.size, ...(turned && { top: "auto", bottom: nameBottom }) }}>
               {name.text}
             </span>
