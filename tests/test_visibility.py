@@ -521,3 +521,24 @@ def test_redact_paused_pending_keeps_card_details_for_the_decider_and_drops_it_f
 
     assert [entry["id"] for entry in for_decider["card_details"]] == ["ability-1", "ability-2"]
     assert set(for_opponent) == {"player", "kind", "prompt"}
+
+
+def test_another_seats_refused_rows_and_questions_name_no_card() -> None:
+    refused = {
+        "action": "cast",
+        "detail": {
+            "player": "bob",
+            "allowed": False,
+            "reason": "Duress is not an instant",
+            "card": "Duress",
+            "spell_face": "Duress",
+        },
+    }
+    asked = {
+        "action": "decide",
+        "detail": {"player": "bob", "allowed": True, "prompt": "cast Duress from your library"},
+    }
+    for row in (refused, asked):
+        seen = visibility.redact_log_entry(row, "alice")
+        assert seen is not None and "Duress" not in str(seen)
+        assert visibility.redact_log_entry(row, "bob")["detail"] == row["detail"]

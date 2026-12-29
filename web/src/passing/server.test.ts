@@ -142,3 +142,21 @@ test("preferences that could not be read put nothing into the game", async () =>
   await passing.read!();
   expect(puts).toEqual([]);
 });
+
+test("Stop does not wait behind a setting that hangs", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("/me/")) return reply({}, 404);
+    sent.push(init.method!);
+    if (init.method === "PUT") await new Promise(() => {});
+    return reply(viewOf({}));
+  });
+  const passing = createServerPassing("g", "u", createSettings("g", storageOf()));
+  await passing.read!();
+  sent.length = 0;
+  void passing.setSide("upkeep", "mine");
+  await soon();
+  void passing.stop();
+  await soon();
+  expect(sent).toEqual(["PUT", "DELETE"]);
+});

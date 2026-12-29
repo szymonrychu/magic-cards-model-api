@@ -108,3 +108,19 @@ test.each(cases)("%s", (_, before, row, after, sentence) => {
   ];
   expect(plain(sentences(rows, "you").get(2)!.parts)).toBe(sentence);
 });
+
+test("another seat's discard is told by its graveyard, and its refused tries not at all", () => {
+  const rows = [
+    { seq: 1, action: "create_game", snapshot: board({ hands: { you: [], practice: ["<hidden>", "<hidden>"] }, graveyards: { practice: [] } }) },
+    {
+      seq: 2,
+      action: "decide",
+      detail: { player: "practice", kind: "choose_cards", prompt: "", card_ids: ["a", "b"] },
+      snapshot: board({ graveyards: { practice: ["Plains", "Opt"] } }),
+    },
+    { seq: 3, action: "cast", detail: { player: "practice", allowed: false, reason: "" } },
+  ];
+  const lines = sentences(rows, "you");
+  expect(plain(lines.get(2)!.parts)).toBe("Practice discards Plains and Opt.");
+  expect(lines.get(3)!.parts).toEqual([]);
+});

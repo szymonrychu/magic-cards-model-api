@@ -939,6 +939,9 @@ def hides_script_run(entry: dict[str, Any], viewer: Viewer) -> bool:
     return not (isinstance(viewer, str) and player == viewer)
 
 
+_REFUSED_PUBLIC = ("player", "allowed", "kind", "stale", "offered")
+
+
 def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | None:
     """One log entry, as `viewer` may read it - or `None` when `viewer` may
     not read that the row exists at all.
@@ -975,6 +978,10 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
     The `zone`/`to_zone` card-blanking below only catches actions that record
     one of those keys alongside the card (`add_card`, `move_card`) - see the
     report for what is not covered.
+
+    **Another seat's refused attempts and questions.** For a real seat, another's
+    refused row keeps only what says that something was refused (`_REFUSED_PUBLIC`)
+    and a blank reason, and another's `decide` row loses the words of its question.
 
     **A seat's own words are its own.** Two more guards, on the same "every
     non-admin viewer, `uid`-less included" footing as `legal_actions_before`:
@@ -1039,6 +1046,15 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
     if detail_notices:
         entry["detail"] = {**entry["detail"], "notices": redact_notices(detail_notices, viewer)}
     if isinstance(viewer, str):  # a real seat - not admin, not "nobody"
+        detail = entry.get("detail") or {}
+        # Another seat's refused attempt never happened, and the engine's reason and
+        # whatever the request spelled out by name may name cards still hidden.
+        if not own and detail.get("allowed") is False:
+            kept = {k: detail[k] for k in _REFUSED_PUBLIC if k in detail}
+            entry["detail"] = {**kept, "reason": ""}
+        # A question's words may name what only its own seat may see.
+        elif not own and entry.get("action") == "decide" and "prompt" in detail:
+            entry["detail"] = {**detail, "prompt": ""}
         if entry.get("snapshot"):
             entry["snapshot"] = redact_snapshot(entry["snapshot"], viewer)
         # FD5 (2): `pre_state` is the same shape as `snapshot` (a game's very

@@ -882,6 +882,7 @@ export type PassingUpdate = {
   "order_identical_triggers"?: boolean | null;
   "skip_idle_stops"?: boolean | null;
   "stop_before"?: string | null;
+  "stop_before_on"?: boolean;
   "stops"?: Record<string, "mine" | "theirs" | "both"> | null;
   "yields"?: Array<Yield> | null;
 };

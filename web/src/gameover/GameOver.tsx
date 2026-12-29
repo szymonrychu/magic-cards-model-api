@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import { gameAddress, rememberSeat } from "../game/seats";
@@ -13,16 +13,19 @@ import "./gameover.css";
 type Match = { match_id: string; status: string; games: { game_id: string; game_number: number }[] };
 /** The match this game is in; null when it is a game on its own. */
 type InMatch = Match | null;
+const AGAIN_MS = 3000;
 
-async function findMatch(gameId: string): Promise<InMatch> {
+/** Undefined when it could not be read: that is not "no match". */
+async function findMatch(gameId: string): Promise<InMatch | undefined> {
   try {
     // a plain read: without a login there are no matches, and no sign-in to go to
     const response = await fetch(`${config.apiBase()}/me/matches`, { cache: "no-store" });
-    if (!response.ok) return null;
+    if (response.status === 401 || response.status === 404) return null;
+    if (!response.ok) return undefined;
     const { matches } = (await response.json()) as { matches: Match[] };
     return matches.find((m) => m.games.some((g) => g.game_id === gameId)) ?? null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -33,9 +36,13 @@ function open(seat: { gameId: string; uid: string | null; aiUid: string | null }
   location.assign(gameAddress(seat.gameId));
 }
 
+type Listed = { game_id: string; players: string[]; is_over: boolean; seats: Record<string, string> };
+/** The games there were before the first ask: a new one is the answer that got lost. */
+type Asked = { current: Set<string> | null };
+
 /** The same decks and settings again: a new match, or a new game when this
  * one was on its own. */
-async function rematch(board: Board, uid: string, match: InMatch) {
+async function rematch(board: Board, uid: string, match: InMatch, asked: Asked) {
   if (match) {
     const next = await http.api<{ game_id: string; seat_uid: string }>(
       "POST",
@@ -54,9 +61,19 @@ async function rematch(board: Board, uid: string, match: InMatch) {
       ...(s.agent ? { model: s.agent.model, effort: s.agent.effort } : {}),
     }));
   if (players.some((p) => !p.decklist_text)) throw new Error("the decks of this game can no longer be read");
-  const made = await http.api<{ game_id: string; seat_uids: Record<string, string> }>("POST", `${config.lobbyBase()}/games`, { players });
   const ai = players.find((p) => p.ai);
-  open({ gameId: made.game_id, uid: made.seat_uids[board.you!], aiUid: ai ? made.seat_uids[ai.username] : null });
+  const go = (gameId: string, uids: Record<string, string>) =>
+    open({ gameId, uid: uids[board.you!], aiUid: ai ? uids[ai.username] : null });
+  const { games } = await http.api<{ games: Listed[] }>("GET", `${config.lobbyBase()}/games`);
+  if (asked.current) {
+    const lost = games.find(
+      (g) => !asked.current!.has(g.game_id) && !g.is_over && g.seats[board.you!] && players.every((p) => g.players.includes(p.username)),
+    );
+    if (lost) return go(lost.game_id, lost.seats);
+  }
+  asked.current ??= new Set(games.map((g) => g.game_id));
+  const made = await http.api<{ game_id: string; seat_uids: Record<string, string> }>("POST", `${config.lobbyBase()}/games`, { players });
+  go(made.game_id, made.seat_uids);
 }
 
 export function GameOver({ controller, board }: { controller: Controller; board: Board }) {
@@ -66,8 +83,21 @@ export function GameOver({ controller, board }: { controller: Controller; board:
   const [error, setError] = useState<string | null>(null);
   const gameId = board.game_id;
   const seats = useSeats(controller);
+  const asked = useRef<Set<string> | null>(null);
   useEffect(() => {
-    void findMatch(gameId).then(setMatch);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const read = () =>
+      void findMatch(gameId).then((found) => {
+        if (gone) return;
+        if (found === undefined) timer = setTimeout(read, AGAIN_MS);
+        else setMatch(found);
+      });
+    read();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [gameId]);
 
   if (hidden) {
@@ -83,7 +113,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
   const again = () => {
     setBusy(true);
     setError(null);
-    rematch(board, controller.uid!, match ?? null).catch((failed: Error) => {
+    rematch(board, controller.uid!, match ?? null, asked).catch((failed: Error) => {
       setError(failed.message);
       setBusy(false);
     });

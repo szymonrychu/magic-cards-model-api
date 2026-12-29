@@ -41,12 +41,15 @@ export type ControllerOptions = {
 /** The questions answered by picking offered cards or targets. */
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
 const DOUBLE_CLICK_MS = 500;
+/** An action that has not answered by now is given up, never sent again. */
+export const SEND_MS = 15_000;
 /** "2 Plains, Forest": equal names are counted. */
 function counted(names: string[]) {
   const times = new Map<string, number>();
   for (const name of names) times.set(name, (times.get(name) ?? 0) + 1);
   return [...times].map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(", ");
 }
+const NO_ANSWER = "No answer. Look at the board before you try again.";
 /** A cost that can not be taken back. */
 const GIVES_UP = /sacrifice (this|it\b|~)|pay (\d+|x) life/i;
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
@@ -239,6 +242,7 @@ export function createController(options: ControllerOptions) {
     path: string,
     body?: Record<string, unknown>,
     then?: (res: T) => unknown,
+    unanswered?: () => void,
   ): Promise<T | null> {
     const url = withSeat(path);
     const key = `${method} ${url} ${JSON.stringify(body) ?? ""} ${generationOf(question())}`;
@@ -249,8 +253,10 @@ export function createController(options: ControllerOptions) {
     if (submission) set({ busy: state().busy + 1 });
     try {
       let res: T;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(NO_ANSWER)), SEND_MS)));
       try {
-        res = await http.api<T>(method, url, body);
+        res = await Promise.race([http.api<T>(method, url, body), late]);
       } catch (error) {
         const failed = error as Error & { status?: number; body?: { expired?: boolean; stale?: boolean } };
         // A question the server dropped is a refusal, not a broken connection.
@@ -260,10 +266,14 @@ export function createController(options: ControllerOptions) {
             set({ connection: `error: ${failed.message}` });
             notify(failed.message);
           }
+          unanswered?.();
+          if (failed.message === NO_ANSWER) await refresh();
           return null;
         }
         res = failed.body as T;
         if (failed.body.expired) set({ pause: null });
+      } finally {
+        clearTimeout(timer);
       }
       if (stopped) return null;
       await then?.(res);
@@ -600,7 +610,10 @@ export function createController(options: ControllerOptions) {
     if (asked.modes) query.set("modes", asked.modes.join(","));
     if (asked.x_value !== undefined) query.set("x_value", String(asked.x_value));
     if (asked.spell_face !== undefined) query.set("spell_face", asked.spell_face);
-    const affordance = await send<Affordance>("GET", gamePath(`affordances/${action.cardId}?${query}`));
+    const affordance = await send<Affordance>("GET", gamePath(`affordances/${action.cardId}?${query}`), undefined, undefined, () => {
+      const now = state().action;
+      if (now?.cardId === action.cardId) set({ action: { ...now, error: "The costs could not be read. Cancel and try again." } });
+    });
     if (!affordance) return;
     // Cancelled, another card, or X or a mode changed: that asked for its own.
     const now = state().action;
@@ -1091,7 +1104,7 @@ export function createController(options: ControllerOptions) {
 
   function passForAiSeat(player: string) {
     if (!aiUid) return;
-    return send("POST", http.withUid(gamePath("actions/pass-priority"), aiUid), { player }, settled);
+    return send("POST", http.withUid(gamePath("actions/pass-priority"), aiUid), { player, ...expected() }, settled);
   }
 
   function report(text: string) {
