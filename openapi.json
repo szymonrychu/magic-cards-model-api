@@ -2086,6 +2086,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -7081,6 +7092,38 @@
         "title": "ExilePileView",
         "type": "object"
       },
+      "GameEventView": {
+        "additionalProperties": true,
+        "description": "One line of `GET .../events` (`events_api`). The other keys depend on `type`\n(`events._diff`).",
+        "properties": {
+          "ledger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "ledger",
+          "type"
+        ],
+        "title": "GameEventView",
+        "type": "object"
+      },
       "GameLogResponse": {
         "description": "`GET .../log`'s response. `log` entries are left as `dict[str, Any]`\ndeliberately: `audit.entries`' `detail` payload is exactly as\nper-action-shaped as `ActionOutcome`'s own extra fields (T10's\n`audit.record(**keys)` writes whatever the calling route passed), and a\nlog entry additionally carries an optional full board `snapshot`\n(`serialize.snapshot`) - modelling either faithfully is a second task's\nworth of work this one does not need, since neither is one of the four\ncomponents T1 requires by name (the request models, `PendingDecision`,\nthe state view, the outcome shape).",
         "properties": {
@@ -7471,6 +7514,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -8967,6 +9021,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -9553,6 +9618,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -11241,6 +11317,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -12918,6 +13005,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -13504,6 +13602,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -14148,6 +14257,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -15900,6 +16020,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -17234,6 +17365,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -19096,7 +19238,7 @@
         "summary": "Delete Game"
       },
       "get": {
-        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
+        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`events`: `last_event`, where a page starts the event stream from this board.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
         "operationId": "get_game_api_games__game_id__get",
         "parameters": [
           {
@@ -21389,6 +21531,86 @@
           }
         },
         "summary": "Decide Forced"
+      }
+    },
+    "/api/games/{game_id}/events": {
+      "get": {
+        "description": "The game's events numbered above `after`, one JSON object per line, then every new\none as it is stored; `follow=false` ends after the stored ones. Cut to what `uid`\ncould see when each happened (`visibility.redact_event`).",
+        "operationId": "get_events_api_games__game_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "follow",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Follow",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameEventView"
+                }
+              }
+            },
+            "description": "A stream of these, one JSON object per line"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Events",
+        "tags": [
+          "events"
+        ]
       }
     },
     "/api/games/{game_id}/legal-actions": {

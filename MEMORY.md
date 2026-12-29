@@ -7,6 +7,11 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 (S-820) game events are derived in the repository (`events.Recorder`), so every
+  writer of the board is covered; only the app's store has `derives_events`, a bare repository
+  stores what it is handed. Each card reference stores who saw it then; a stream is cut per
+  viewer and no event is ever dropped, so numbers and counts say nothing. A look (a `Reveal`
+  with `viewers`) makes no event.
 - 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
   before the key-shape check. Its log takes the blind redaction in every game, and a card id is
   named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:

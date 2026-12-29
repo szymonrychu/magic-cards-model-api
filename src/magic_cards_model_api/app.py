@@ -48,6 +48,7 @@ from . import (
     decisions,
     decks_api,
     engine_api,
+    events_api,
     forced_decisions,
     game_access,
     handoff,
@@ -198,7 +199,9 @@ app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
     lifespan=results.with_fill(
-        seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+        events_api.lifespan(
+            seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+        )
     ),
 )
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
@@ -218,6 +221,7 @@ app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
 app.include_router(playable.router)
+app.include_router(events_api.router)
 app.include_router(undo_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
@@ -1635,6 +1639,7 @@ def get_game(
 
     `include` is a comma-separated list of extra blocks. `decklist` adds
     `decklists`, the caller's own decklist text.
+    `events`: `last_event`, where a page starts the event stream from this board.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1653,11 +1658,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents", "decklist"})
+    unknown = sorted(included - {"contents", "decklist", "events"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist', 'events'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1668,9 +1673,19 @@ def get_game(
         headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == tag and store.admin_key(game_id):
             return Response(status_code=304, headers=headers)
-        game = game_or_404(game_id)
         response.headers.update(headers)
-        view = state_view(game, game_id, include_contents="contents" in included)
+        # A command committed while the board is built moves the number: build again.
+        # The number is read first, so a board that never settles can only be newer
+        # than it says, never older: the page may see an event twice but loses none.
+        numbered = "events" in included
+        for _ in range(3):
+            last = store.max_event_number(game_id) if numbered else None
+            game = game_or_404(game_id)
+            view = state_view(game, game_id, include_contents="contents" in included)
+            if not numbered or store.max_event_number(game_id) == last:
+                break
+        if numbered:
+            view["last_event"] = last
         if "decklist" in included:
             view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)

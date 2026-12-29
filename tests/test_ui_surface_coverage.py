@@ -276,6 +276,7 @@ _SURFACES = {
     "player marks": schemas.PlayerMarksView,
     "game marks": schemas.GameMarksView,
     "playable now": schemas.PlayableResponse,
+    "game event": schemas.GameEventView,
     "own deck": user_decks.OwnDeck,
     "bundled deck facts": user_decks.BundledDeckFacts,
     "past games": api_results.PastGamesResponse,
@@ -459,7 +460,8 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
+    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -473,6 +475,9 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
+    ),
+    ("GameEventView", "ledger"): _Reason(
+        "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
     ),
     ("BundledDeckFacts", "file"): _Reason(
         "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
