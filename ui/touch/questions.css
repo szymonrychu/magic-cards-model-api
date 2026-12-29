@@ -95,6 +95,9 @@
 #question-bar .pick-step > .label { color: var(--warn); font-size: 14px; text-transform: none; letter-spacing: 0; }
 #question-bar .casting-strip .chip { min-height: 44px; border-radius: 9px; text-align: left; }
 #question-bar .slot-chip { padding-block: 0; }
+/* A chosen chip keeps its width: a bold one pushes its neighbour away from
+   the finger already on its way to it. */
+#question-bar .casting-strip .chip.on { font-weight: 400; }
 /* Sideways the targets are one row, below the own player box. */
 @media (max-height: 560px) and (orientation: landscape) {
   #question-bar > .picking { padding-right: 70px; }

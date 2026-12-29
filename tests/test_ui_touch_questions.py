@@ -258,6 +258,11 @@ def test_a_command_with_x_and_two_targets_is_cast_without_scrolling(
     touch_page.tap("#popover.card-view button.option")
     touch_page.wait("!!document.querySelector('#casting-strip .chip')")
     assert touch_page.js(_IN_SIGHT)
+    chips = (
+        "[...document.querySelectorAll('#casting-strip .chip')]"
+        ".map((e) => e.getBoundingClientRect().toJSON())"
+    )
+    unchosen = touch_page.js(chips)
 
     for choice in (".chip:nth-child(2)", ".chip:nth-child(3)", ".x-step input + button"):
         touch_page.tap(f"#casting-strip {choice}")
@@ -265,6 +270,8 @@ def test_a_command_with_x_and_two_targets_is_cast_without_scrolling(
     touch_page.tap("#casting-strip .x-step input + button")
     touch_page.wait("document.querySelector('[data-field=x]').value === '2'")
     assert touch_page.js(_IN_SIGHT)
+    # choosing moved no chip: a second tap may be aimed before the repaint
+    assert touch_page.js(chips) == unchosen
     _forward(touch_page, "Targets")
     touch_page.wait("document.querySelectorAll('.slot-chip').length === 2")
 
