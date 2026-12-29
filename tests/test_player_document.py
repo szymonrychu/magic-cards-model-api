@@ -201,3 +201,5 @@ def test_a_card_is_named_only_when_the_player_saw_it(client: TestClient) -> None
     assert row["card_names"] == {mine: "Swamp"}
     assert "card_names" not in visibility.redact_log_entry(row, "Morgan")
     assert 'discard "Swamp"' in (player_document.build(game_id, "Zelda") or "")
+    seat = {"uid": info["seat_uids"]["Morgan"]}
+    assert "card_names" not in client.get(f"/api/games/{game_id}/review", params=seat).text

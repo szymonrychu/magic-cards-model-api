@@ -956,7 +956,7 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
     """
     entry = dict(entry)
     if viewer is not ADMIN:
-        entry.pop("card_names", None)  # names by id of any zone (`audit.record`, sim games)
+        entry.pop("card_names", None)  # names by id of any zone (`audit.record`)
     detail_player = (entry.get("detail") or {}).get("player")
     # Fails closed, like `legal_actions_before` below: `viewer` has to be a
     # real seat *and* be this row's own actor. A `uid`-less read is
