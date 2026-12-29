@@ -568,6 +568,7 @@
     "moved_label": "top of your library",
     "options": [],
     "player": "alice",
+    "players": [],
     "prompt": "look at the top four cards; you may put one back on top",
     "source": "Devourer of Destiny",
     "source_card_id": "00000000-0000-0000-0000-000000000002",
@@ -601,6 +602,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 1,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "alice"
     },
     {
@@ -621,6 +623,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 0,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "bob"
     }
   ],

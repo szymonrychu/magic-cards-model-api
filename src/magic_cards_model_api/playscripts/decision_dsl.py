@@ -272,7 +272,7 @@ import copy
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from ..audit import SCRIPT_RUN_OFFERED_ACTION, SCRIPT_RUN_STARTED_ACTION
+from ..audit import SCRIPT_RUN_OFFERED_ACTION, SCRIPT_RUN_STARTED_ACTION, taken_back_seqs
 from .schema import (
     AMOUNT_DECISION_KINDS,
     CHOICE_DECISION_KINDS,
@@ -421,6 +421,7 @@ def decision_rows(
     #: dict itself, appended to `out` by reference, so mutating its own
     #: `dsl` in place is visible to every caller already holding `out`.
     fold_target: dict[str, Any] | None = None
+    gone = taken_back_seqs(rows)
 
     for index, entry in enumerate(rows):
         payload = _payload(entry)
@@ -513,7 +514,7 @@ def decision_rows(
             pre_active_player = row_active_player
         by_seq[row_seq] = {"state_view": row_state_view, "active_player": row_active_player}
 
-        if kind is None:
+        if kind is None or row_seq in gone:
             continue
         detail = payload.get("detail") or {}
         if detail.get("player") != seat and detail.get("seat") != seat:

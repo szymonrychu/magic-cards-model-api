@@ -1973,6 +1973,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -2086,6 +2100,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notices": {
             "items": {
               "additionalProperties": true,
@@ -2119,6 +2143,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -2252,6 +2290,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -3083,6 +3135,42 @@
           "decks"
         ],
         "title": "BundledDecksResponse",
+        "type": "object"
+      },
+      "CancelCastRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "CancelCastRequest",
         "type": "object"
       },
       "CandidateView": {
@@ -3931,6 +4019,17 @@
             ],
             "title": "Power"
           },
+          "prepared": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared"
+          },
           "printed_power": {
             "anyOf": [
               {
@@ -3979,6 +4078,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SpecialActionsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermanentStatusView"
               },
               {
                 "type": "null"
@@ -5047,6 +5156,17 @@
             ],
             "title": "Power"
           },
+          "prepared": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared"
+          },
           "printed_power": {
             "anyOf": [
               {
@@ -5095,6 +5215,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SpecialActionsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermanentStatusView"
               },
               {
                 "type": "null"
@@ -6340,6 +6470,29 @@
         "title": "DivisionView",
         "type": "object"
       },
+      "DungeonMarkView": {
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "name",
+          "room"
+        ],
+        "title": "DungeonMarkView",
+        "type": "object"
+      },
       "EndGameResponse": {
         "properties": {
           "advisors_invalidated": {
@@ -6545,6 +6698,27 @@
           "last_seq"
         ],
         "title": "GameLogResponse",
+        "type": "object"
+      },
+      "GameMarksView": {
+        "properties": {
+          "day_night": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "night"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Night"
+          }
+        },
+        "title": "GameMarksView",
         "type": "object"
       },
       "GameReviewResponse": {
@@ -6808,6 +6982,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -6910,6 +7098,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_decision": {
             "anyOf": [
               {
@@ -6930,6 +7128,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -7063,6 +7275,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -8149,6 +8375,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -8262,6 +8502,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_decision": {
             "anyOf": [
               {
@@ -8282,6 +8532,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -8426,6 +8690,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -8661,6 +8939,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -8763,6 +9055,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_decision": {
             "anyOf": [
               {
@@ -8783,6 +9085,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -8923,6 +9239,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -9925,6 +10255,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -10027,6 +10371,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "patched": {
             "title": "Patched",
             "type": "string"
@@ -10051,6 +10405,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -10184,6 +10552,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -10476,9 +10858,34 @@
             "title": "Player",
             "type": "string"
           },
+          "players": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Players"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality"
           },
           "source": {
             "anyOf": [
@@ -10556,6 +10963,129 @@
           "prompt"
         ],
         "title": "PendingDecisionView",
+        "type": "object"
+      },
+      "PermanentStatusView": {
+        "description": "The marks on a permanent (`serialize._status_view`). Each is left out\nwhen the permanent does not have it, and `CardView.status` when none.",
+        "properties": {
+          "class_level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Level"
+          },
+          "exerted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exerted"
+          },
+          "goaded_by": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goaded By"
+          },
+          "is_copy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Copy"
+          },
+          "loyalty_used": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loyalty Used"
+          },
+          "monstrous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monstrous"
+          },
+          "saddled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saddled"
+          },
+          "suspected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspected"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "unlocked_doors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlocked Doors"
+          }
+        },
+        "title": "PermanentStatusView",
         "type": "object"
       },
       "Places": {
@@ -10795,6 +11325,114 @@
         "title": "PlayPermissionView",
         "type": "object"
       },
+      "PlayableResponse": {
+        "description": "`GET .../playable` (`playable.get_playable`).",
+        "properties": {
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "playable": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Playable",
+            "type": "object"
+          }
+        },
+        "required": [
+          "last_seq",
+          "playable"
+        ],
+        "title": "PlayableResponse",
+        "type": "object"
+      },
+      "PlayerMarksView": {
+        "description": "One player's designations (`serialize._player_marks`), only those held.",
+        "properties": {
+          "citys_blessing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citys Blessing"
+          },
+          "dungeon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DungeonMarkView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extra_turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Turns"
+          },
+          "monarch": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monarch"
+          },
+          "ring_bearer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ring Bearer Id"
+          },
+          "ring_temptations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ring Temptations"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          }
+        },
+        "title": "PlayerMarksView",
+        "type": "object"
+      },
       "PlayerView": {
         "description": "One seat's own block (`serialize._player_view`). No `decklist` or\n`agent` field any more (2b's T8, map's S6): both were lobby-owned state\nread here on every state poll, the hot reverse seam the six-way cut\ncannot carry. Both moved to the lobby's own\n`GET /api/lobby/games/{id}/seats` (`decks_api.SeatDetail`), `decklist`\nredacted there per-viewer the same way it used to be redacted here - see\n`serialize._player_view`'s own docstring.",
         "properties": {
@@ -10857,6 +11495,16 @@
           "mana_pool": {
             "$ref": "#/components/schemas/ManaPoolView"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlayerMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "maximum_hand_size": {
             "title": "Maximum Hand Size",
             "type": "integer"
@@ -10875,6 +11523,17 @@
           "sideboard_count": {
             "title": "Sideboard Count",
             "type": "integer"
+          },
+          "starting_life": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Life"
           },
           "username": {
             "title": "Username",
@@ -11273,6 +11932,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -11386,6 +12059,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "paused": {
             "default": false,
             "title": "Paused",
@@ -11411,6 +12094,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -11544,6 +12241,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -11808,6 +12519,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -11910,6 +12635,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_decision": {
             "anyOf": [
               {
@@ -11930,6 +12665,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -12063,6 +12812,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -12400,6 +13163,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -12513,6 +13290,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notices": {
             "items": {
               "additionalProperties": true,
@@ -12546,6 +13333,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -12701,6 +13502,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -14067,6 +14882,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "drawn": {
             "title": "Drawn",
             "type": "boolean"
@@ -14169,6 +14998,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_decision": {
             "anyOf": [
               {
@@ -14189,6 +15028,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -14322,6 +15175,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -14963,6 +15830,17 @@
             ],
             "title": "Power"
           },
+          "prepared": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared"
+          },
           "printed_power": {
             "anyOf": [
               {
@@ -15011,6 +15889,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SpecialActionsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermanentStatusView"
               },
               {
                 "type": "null"
@@ -15202,6 +16090,20 @@
             ],
             "title": "Deciding For"
           },
+          "decklists": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklists"
+          },
           "destroyed": {
             "anyOf": [
               {
@@ -15329,6 +16231,16 @@
             "title": "Losers",
             "type": "array"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GameMarksView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notices": {
             "items": {
               "additionalProperties": true,
@@ -15362,6 +16274,20 @@
               }
             ],
             "title": "Phase"
+          },
+          "phased_out": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CardView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phased Out"
           },
           "play_permissions": {
             "additionalProperties": {
@@ -15495,6 +16421,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -16115,6 +17055,82 @@
         "title": "TurnFaceUpRequest",
         "type": "object"
       },
+      "UndoRequest": {
+        "additionalProperties": false,
+        "description": "Take back a mana ability: the newest of `card_id`, or the newest of all.",
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "UndoRequest",
+        "type": "object"
+      },
+      "UndoView": {
+        "description": "What the reading seat can take back now. `player` is whose it is, and\nthe one to name in the request (CR 723.5).",
+        "properties": {
+          "cancel": {
+            "title": "Cancel",
+            "type": "boolean"
+          },
+          "permanents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permanents",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "permanents",
+          "cancel"
+        ],
+        "title": "UndoView",
+        "type": "object"
+      },
       "UnlockDoorRequest": {
         "additionalProperties": false,
         "description": "CR 709.5e: pay the mana cost of a locked half (\"door\") of a Room\npermanent you control to unlock it - only in a main phase of your own\nturn with an empty stack (CR 709.5e). `door` names the half by its own\nprinted name (e.g. \"Ritual Chamber\").",
@@ -16376,6 +17392,7 @@
             "name": "name",
             "required": true,
             "schema": {
+              "maxLength": 200,
               "title": "Name",
               "type": "string"
             }
@@ -16388,7 +17405,8 @@
               "enum": [
                 "normal",
                 "small",
-                "art_crop"
+                "art_crop",
+                "large"
               ],
               "title": "Size",
               "type": "string"
@@ -16408,6 +17426,44 @@
                 }
               ],
               "title": "Face"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Token",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "colors",
+            "required": false,
+            "schema": {
+              "default": "",
+              "pattern": "^[WUBRG]{0,5}$",
+              "title": "Colors",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9X*+-]{1,4}/[0-9X*+-]{1,4}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pt"
             }
           }
         ],
@@ -16828,7 +17884,7 @@
         "summary": "Delete Game"
       },
       "get": {
-        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. The only one is\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
+        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
         "operationId": "get_game_api_games__game_id__get",
         "parameters": [
           {
@@ -17027,6 +18083,72 @@
           }
         },
         "summary": "Action Attack"
+      }
+    },
+    "/api/games/{game_id}/actions/cancel-cast": {
+      "post": {
+        "description": "Drop a cast that is waiting for a question before it is finished. The\ncommitted game was never touched by it.",
+        "operationId": "action_cancel_cast_api_games__game_id__actions_cancel_cast_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelCastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Cancel Cast"
       }
     },
     "/api/games/{game_id}/actions/cast": {
@@ -18117,6 +19239,72 @@
         "summary": "Action Turn Face Up"
       }
     },
+    "/api/games/{game_id}/actions/undo": {
+      "post": {
+        "description": "Take back a mana ability whose mana is unspent: the newest one of\n`card_id`, or the newest of all.",
+        "operationId": "action_undo_api_games__game_id__actions_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Undo"
+      }
+    },
     "/api/games/{game_id}/actions/unlock-door": {
       "post": {
         "description": "CR 709.5e - a Room's unlock cost: pay the mana cost of a locked half\n(\"door\") of a Room permanent you control to unlock it, only in a main\nphase of your own turn with an empty stack.",
@@ -19197,6 +20385,74 @@
           }
         },
         "summary": "Declare Plan"
+      }
+    },
+    "/api/games/{game_id}/playable": {
+      "get": {
+        "description": "Per card id, what `player` can do with it now, computed once per board\nnumber. Empty while they may not act. `uid` as for `legal-actions`.",
+        "operationId": "get_playable_api_games__game_id__playable_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player",
+            "required": true,
+            "schema": {
+              "title": "Player",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayableResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Playable",
+        "tags": [
+          "playable"
+        ]
       }
     },
     "/api/games/{game_id}/players/{username}": {

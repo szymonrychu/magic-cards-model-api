@@ -436,6 +436,9 @@ class PendingDecision:
     #: by username rather than card id, since a player has no id of their
     #: own to be named by. Empty for every other kind.
     players: tuple[str, ...] = ()
+    #: `choose_a_quality` only: what is being chosen (`Decision.quality`, a
+    #: `ChoiceKind` value), "" when the asker does not say.
+    quality: str = ""
     targets: tuple[dict[str, str], ...] = ()
     target_maximum: int | None = None
     #: The floor a mandatory target requirement carries (CR 601.2c, CR
@@ -609,6 +612,7 @@ class PendingDecision:
             # `players` field at all - the same fallback `moved_label`/
             # `card_labels` already take just below.
             players=tuple(getattr(decision, "players", ()) or ()),
+            quality=decision.quality,
             targets=tuple(_target_view(ref) for ref in decision.targets),
             target_maximum=decision.target_maximum,
             target_minimum=decision.target_minimum,
@@ -870,6 +874,8 @@ class PendingDecision:
         # kind's payload stays byte-identical: this key is absent, not empty,
         # when there is nothing to add, so nothing already reading `to_view`
         # sees a new key it did not ask for.
+        if self.quality:
+            view["quality"] = self.quality
         if self.abilities:
             view["card_details"] = [dict(entry) for entry in self.abilities]
         view.update(

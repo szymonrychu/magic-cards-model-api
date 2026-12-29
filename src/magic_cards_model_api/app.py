@@ -55,6 +55,7 @@ from . import (
     oidc,
     opening,
     page_serving,
+    playable,
     player_control,
     protocol,
     records,
@@ -65,6 +66,8 @@ from . import (
     seat_mcp,
     serialize,
     symbology,
+    undo,
+    undo_api,
     visibility,
 )
 from .action_rows import legal_action_rows
@@ -207,6 +210,8 @@ app.include_router(api_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
+app.include_router(playable.router)
+app.include_router(undo_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.
@@ -1064,6 +1069,7 @@ def _run_command(
             engine_api.stamp_exile_turns(game, result.game)
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
+            undo.committed(game_id, game, command, result, (seq,))
         else:
             assert result.pending is not None
             store.store_paused_command(game_id, command, result.tape, result.pending)
@@ -1289,6 +1295,10 @@ def _resume(
     """
     with store.locked(game_id) as game:
         commands.refuse_if_over(game, "decide")
+        # Read before the lock by the caller: a cancel may have won it since.
+        standing = store.paused_command(game_id)
+        if standing is None or standing[:2] != (command, tape):
+            raise ValueError("that question is no longer waiting: read the board and act again")
         legal_before = records.legal_actions_before(game, player, pending)
         try:
             result = commands.resume_command(game, command, tape, pending, answer)
@@ -1306,6 +1316,12 @@ def _resume(
             engine_api.stamp_exile_turns(game, result.game)
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
+            asked = (
+                audit.paused_rows(game_id, "activate", command.payload.get("player"))
+                if command.kind == "activate_ability"
+                else []
+            )
+            undo.committed(game_id, game, command, result, (*asked, seq))
         else:
             assert result.pending is not None
             store.store_paused_command(game_id, command, result.tape, result.pending)
@@ -1624,7 +1640,8 @@ def get_game(
 ) -> dict[str, Any] | Response:
     """The board, filtered to what `uid` may see (`visibility.py`).
 
-    `include` is a comma-separated list of extra blocks. The only one is
+    `include` is a comma-separated list of extra blocks. `decklist` adds
+    `decklists`, the caller's own decklist text.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1643,11 +1660,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents"})
+    unknown = sorted(included - {"contents", "decklist"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; the only one is 'contents'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1661,6 +1678,8 @@ def get_game(
         game = game_or_404(game_id)
         response.headers.update(headers)
         view = state_view(game, game_id, include_contents="contents" in included)
+        if "decklist" in included:
+            view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)
 
     # Never inside the pregame's last move. This route takes no game lock by

@@ -2385,6 +2385,25 @@ class CardFaceView(BaseModel):
     False) on every other face."""
 
 
+class PermanentStatusView(BaseModel):
+    """The marks on a permanent (`serialize._status_view`). Each is left out
+    when the permanent does not have it, and `CardView.status` when none."""
+
+    token: bool | None = None
+    is_copy: bool | None = None
+    goaded_by: list[str] | None = None
+    monstrous: bool | None = None
+    saddled: bool | None = None
+    suspected: bool | None = None
+    exerted: bool | None = None
+    class_level: int | None = None
+    """Only on a Class, level 1 included."""
+    unlocked_doors: list[str] | None = None
+    """A Room's unlocked doors, by face name (CR 709.5c)."""
+    loyalty_used: bool | None = None
+    """A loyalty ability of this permanent was activated this turn (CR 606.3)."""
+
+
 class _CardViewFields(BaseModel):
     """Every field a card view can carry. `CardView` requires the `id`;
     `ContentsCardView` is the same view that never names one."""
@@ -2439,6 +2458,8 @@ class _CardViewFields(BaseModel):
     printed_type_line: str | None = None
     printed_power: int | None = None
     printed_toughness: int | None = None
+    prepared: bool | None = None
+    status: PermanentStatusView | None = None
 
 
 class CardView(_CardViewFields):
@@ -2546,6 +2567,29 @@ class ManaPoolView(BaseModel):
     one entry per distinct effect. Same always-present shape as `restricted`."""
 
 
+class DungeonMarkView(BaseModel):
+    card_id: str
+    name: str
+    room: str
+
+
+class PlayerMarksView(BaseModel):
+    """One player's designations (`serialize._player_marks`), only those held."""
+
+    monarch: bool | None = None
+    citys_blessing: bool | None = None
+    speed: int | None = None
+    ring_temptations: int | None = None
+    ring_bearer_id: str | None = None
+    dungeon: DungeonMarkView | None = None
+    extra_turns: int | None = None
+    """Extra turns this player has waiting (CR 500.7)."""
+
+
+class GameMarksView(BaseModel):
+    day_night: Literal["day", "night"] | None = None
+
+
 class PlayerView(BaseModel):
     """One seat's own block (`serialize._player_view`). No `decklist` or
     `agent` field any more (2b's T8, map's S6): both were lobby-owned state
@@ -2557,6 +2601,9 @@ class PlayerView(BaseModel):
 
     username: str
     life: int
+    starting_life: int | None = None
+    """Optional only so a snapshot recorded before it existed still reads."""
+    marks: PlayerMarksView | None = None
     counters: dict[str, int]
     mana_pool: ManaPoolView
     hand_count: int
@@ -2671,6 +2718,11 @@ class PendingDecisionView(BaseModel):
     player: str
     kind: str
     prompt: str
+    players: list[str] | None = None
+    """`choose_players` only: the players to choose from."""
+    quality: str | None = None
+    """`choose_a_quality` only: what is being chosen ("color", "card_name",
+    "creature_type", ...), when the asker says."""
     generation: int | None = None
     source: str | None = None
     source_card_id: str | None = None
@@ -2779,6 +2831,28 @@ class ContentsEntryView(BaseModel):
     count: int
 
 
+class UndoRequest(BoardRead):
+    """Take back a mana ability: the newest of `card_id`, or the newest of all."""
+
+    player: str
+    card_id: UUID | None = None
+    reasoning: str | None = None
+
+
+class CancelCastRequest(BoardRead):
+    player: str
+    reasoning: str | None = None
+
+
+class UndoView(BaseModel):
+    """What the reading seat can take back now. `player` is whose it is, and
+    the one to name in the request (CR 723.5)."""
+
+    player: str
+    permanents: list[str]
+    cancel: bool
+
+
 class GameStateView(BaseModel):
     """The full board (`serialize.state_view`), as a viewer may see it after
     `visibility.redact_view` - see this section's own module-level note for
@@ -2836,11 +2910,19 @@ class GameStateView(BaseModel):
     sideboard_contents: dict[str, list[ContentsEntryView]] | None = None
     """Only with `?include=contents`: the sideboard, shaped like
     `library_contents`."""
+    decklists: dict[str, str] | None = None
+    """Only with `?include=decklist`: the decklist text the game was booted
+    from, cut to the viewer's own entry by redaction."""
+    phased_out: list[CardView] | None = None
+    """Phased-out permanents (CR 702.26); absent when there are none."""
+    marks: GameMarksView | None = None
+    """Designations of the game itself; absent when there are none."""
     winner: str | None = None
     drawn: bool
     losers: list[str]
     conceded: list[str]
     combat: CombatView
+    undo: dict[str, UndoView] | None = None
     you: str | None = None
     """Not set by `serialize.state_view` - `visibility.redact_view` stamps
     this onto the view for any non-`None` viewer, after every other field is
@@ -2849,6 +2931,14 @@ class GameStateView(BaseModel):
     """Set beside `you` by `visibility.redact_view`: every other player whose
     decisions `you` is making right now (CR 723.5). A priority held by, or a
     decision addressed to, any of them is `you`'s to act on; `[]` otherwise."""
+
+
+class PlayableResponse(BaseModel):
+    """`GET .../playable` (`playable.get_playable`)."""
+
+    last_seq: int
+    playable: dict[str, list[str]]
+    """Card id to the kinds of legal-actions row it has and can be paid for."""
 
 
 class NewGameResponse(GameStateView):

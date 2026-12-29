@@ -131,6 +131,11 @@ games = Table(
     # removed one used to be; `PostgresRepository.archived` is the single
     # accessor that looks past the filter. Added by revision `a2f6d9c31b57`.
     Column("archived_at", DateTime(timezone=True), nullable=True),
+    Column("match_id", String, nullable=True),
+    Column("game_number", Integer, nullable=True),
+    # username -> `play_records.SeatDeck` as a dict.
+    Column("seat_decks", JSONB(none_as_null=True), nullable=True),
+    Index("uq_games_match_id_game_number", "match_id", "game_number", unique=True),
 )
 
 records = Table(
@@ -247,6 +252,104 @@ seat_thoughts = Table(
     # `[{"time", "thinking", "tool": {"id", "name", "time"} | null}]`, credentials cut out.
     Column("thoughts", JSONB, nullable=False),
     Column("stored_at", DateTime(timezone=True), nullable=False),
+)
+
+matches = Table(
+    "matches",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("owner_user_id", String, nullable=True),
+    Column("best_of", Integer, nullable=False),
+    Column("seats", JSONB, nullable=False),
+    Column("options", JSONB, nullable=False),
+    Column("status", String, nullable=False),
+    Column("winner", String, nullable=True),
+    Column("held_pool", String, nullable=True),
+    Column("seen_at", DateTime(timezone=True), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("finished_at", DateTime(timezone=True), nullable=True),
+    Index("ix_matches_owner_user_id_created_at", "owner_user_id", "created_at"),
+)
+
+match_sideboardings = Table(
+    "match_sideboardings",
+    metadata,
+    Column("match_id", String, primary_key=True),
+    Column("game_number", Integer, primary_key=True),
+    Column("player", String, primary_key=True),
+    Column("decklist", Text, nullable=True),
+    Column("on_the_play", Boolean, nullable=True),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+user_decks = Table(
+    "user_decks",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("sub", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("fingerprint", String, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("deleted_at", DateTime(timezone=True), nullable=True),
+    Index("ix_user_decks_sub", "sub"),
+)
+
+game_results = Table(
+    "game_results",
+    metadata,
+    Column("game_id", String, primary_key=True),
+    Column("player", String, nullable=False),
+    Column("opponent", String, nullable=False),
+    Column("finished_at", DateTime(timezone=True), nullable=False),
+    Column("winner", String, nullable=True),
+    Column("drawn", Boolean, nullable=False),
+    Column("abandoned", Boolean, nullable=False),
+    Column("owner_user_id", String, nullable=True),
+    Column("match_id", String, nullable=True),
+    Column("game_number", Integer, nullable=True),
+    Column("deck_id", String, nullable=True),
+    Column("deck_name", String, nullable=True),
+    Column("deck_fingerprint", String, nullable=True),
+    Column("opponent_deck_id", String, nullable=True),
+    Column("opponent_deck_name", String, nullable=True),
+    Column("opponent_deck_fingerprint", String, nullable=True),
+    Column("ai_model", String, nullable=True),
+    Column("ai_effort", String, nullable=True),
+    Column("on_the_play", String, nullable=True),
+    Column("turns", Integer, nullable=True),
+    Column("started_at", DateTime(timezone=True), nullable=True),
+    Index("ix_game_results_owner_user_id_finished_at", "owner_user_id", "finished_at"),
+    Index("ix_game_results_match_id", "match_id"),
+)
+
+game_events = Table(
+    "game_events",
+    metadata,
+    # No `ForeignKey`, like `records`: events outlive the game.
+    Column("game_id", String, nullable=False),
+    Column("number", Integer, nullable=False),
+    Column("ledger_seq", Integer, nullable=True),
+    Column("payload", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("game_id", "number", name="pk_game_events"),
+)
+
+seat_runs = Table(
+    "seat_runs",
+    metadata,
+    Column("game_id", String, primary_key=True),
+    Column("player", String, primary_key=True),
+    Column("stops", JSONB, nullable=False),
+    Column("one_time_stops", JSONB, nullable=False),
+    Column("yields", JSONB, nullable=False),
+    Column("auto_answers", JSONB, nullable=False),
+    Column("keep_priority", Boolean, nullable=False),
+    Column("order_identical_triggers", Boolean, nullable=False),
+    Column("run", JSONB(none_as_null=True), nullable=True),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
 player_documents = Table(
