@@ -2011,6 +2011,54 @@ class TargetRefView(BaseModel):
     name: str
 
 
+class TargetStateView(BaseModel):
+    """Where one target of a stack object is now. `zone` and `owner` are null
+    for a player, a target that is gone, and a card that went where this viewer
+    may not know it."""
+
+    zone: str | None
+    owner: str | None
+    legal: bool
+    """CR 608.2b, as it would be judged now."""
+    amount: int | None = None
+    """This target's share of a divided effect (CR 601.2d)."""
+
+
+class AbilitySourceView(BaseModel):
+    """The object an ability on the stack came from (CR 113.7). `zone` is null
+    when it is gone; `id` and `zone` are null when it went where this viewer
+    may not know it."""
+
+    id: str | None
+    name: str
+    zone: str | None
+
+
+class ModeChoiceView(BaseModel):
+    """One chosen mode (CR 700.2), by its printed position."""
+
+    number: int
+    text: str | None = None
+
+
+class CastChoicesView(BaseModel):
+    """What was chosen while casting besides modes and X (CR 601.2b). Only
+    what was chosen is present."""
+
+    keyword: str | None = None
+    """The keyword whose cost was paid."""
+    kicked: int | None = None
+    replicated: int | None = None
+    casualty_paid: int | None = None
+    conspire_paid: int | None = None
+    offspring_paid: bool | None = None
+    blight_paid: bool | None = None
+    teamwork_paid: bool | None = None
+    waterbend_paid: bool | None = None
+    gift_promised_to: str | None = None
+    beheld_type: str | None = None
+
+
 class TargetRequirementView(BaseModel):
     """One targeting requirement's shape (`affordances._profile_view`'s
     `requirements` entries) - how many targets it wants and, for a modal
@@ -2482,6 +2530,11 @@ class StackSpellView(CardView):
     `kind` discriminator that tells it apart from `StackAbilityView`."""
 
     kind: Literal["spell"] = "spell"
+    is_copy: bool | None = None
+    modes: list[ModeChoiceView] | None = None
+    cast_choices: CastChoicesView | None = None
+    target_states: list[TargetStateView] | None = None
+    """Aligned with `target_refs`."""
 
 
 class StackAbilityView(BaseModel):
@@ -2498,6 +2551,12 @@ class StackAbilityView(BaseModel):
     targets: list[str]
     target_refs: list[TargetRefView]
     zone: Literal["stack"] = "stack"
+    target_states: list[TargetStateView] | None = None
+    """Aligned with `target_refs`."""
+    source: AbilitySourceView | None = None
+    activation: Literal["activated", "triggered"] | None = None
+    modes: list[ModeChoiceView] | None = None
+    x_value: int | None = None
 
 
 StackEntry = Annotated[StackSpellView | StackAbilityView, Field(discriminator="kind")]
@@ -2793,8 +2852,19 @@ class CombatAttackView(BaseModel):
     blockers: list[str]
 
 
+class AttackStateView(BaseModel):
+    """More about one attack of `CombatView.attacks`."""
+
+    blocked: bool
+    """CR 509.1h: stays true when every blocker has left combat."""
+    defender_kind: Literal["player", "planeswalker", "battle"] | None = None
+    """Absent when the defender is gone."""
+
+
 class CombatView(BaseModel):
     attacks: list[CombatAttackView]
+    attack_states: list[AttackStateView] | None = None
+    """Aligned with `attacks`."""
 
 
 class KnownLibraryCardView(BaseModel):

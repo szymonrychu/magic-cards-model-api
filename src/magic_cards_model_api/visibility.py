@@ -193,8 +193,11 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     # opponent's card here is never reachable, but building the map without
     # first guessing whose cards matter is simpler than trying to scope it.
     has_pending = view.get("pending_decision") is not None
-    card_lookup = _card_lookup(view) if has_pending else None
     seen = seen_by(view, viewer)
+    if "stack" in view:
+        # Before the card lookup, which hands stack entries to a decision.
+        view = {**view, "stack": [_redact_moved(entry, viewer, seen) for entry in view["stack"]]}
+    card_lookup = _card_lookup(view) if has_pending else None
     hidden_ids = _hidden_card_ids(view, viewer) if has_pending else None
     view = dict(view)
     view["hands"] = {
@@ -491,6 +494,7 @@ _FACE_DOWN_PUBLIC = (
     "keywords",
     "targets",
     "target_refs",
+    "target_states",
     "attached_to",
     "status",
 )
@@ -510,6 +514,38 @@ def _redact_facedown_object(
         # A door names a face of the hidden card.
         stub["status"] = {k: v for k, v in stub["status"].items() if k != "unlocked_doors"}
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
+
+
+#: What a viewer reads of a card that went where they may not know it.
+_MOVED_NAME = "a hidden card"
+
+
+def _redact_moved(
+    entry: dict[str, Any], viewer: Viewer, seen: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """A stack entry whose source or target now sits in a hidden zone says
+    neither where that is nor, for a target, which card it is (CR 400.2)."""
+
+    def keep(ref: dict[str, Any], **hidden: Any) -> dict[str, Any]:
+        if "lookers" not in ref:
+            return ref
+        shown = {key: value for key, value in ref.items() if key != "lookers"}
+        return shown if _looks(ref, viewer, seen) else {**shown, **hidden}
+
+    entry = dict(entry)
+    if "target_states" in entry:
+        pairs = list(zip(entry["target_refs"], entry["target_states"], strict=True))
+        entry["target_refs"] = [
+            {**ref, "name": _MOVED_NAME}
+            if "lookers" in state and not _looks(state, viewer, seen)
+            else ref
+            for ref, state in pairs
+        ]
+        entry["targets"] = [ref["name"] for ref in entry["target_refs"]]
+        entry["target_states"] = [keep(state, zone=None, owner=None) for _, state in pairs]
+    if "source" in entry:
+        entry["source"] = keep(entry["source"], zone=None, id=None)
+    return entry
 
 
 def _redact_cast_options(

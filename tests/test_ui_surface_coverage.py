@@ -443,12 +443,19 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("PlayerMarksView", "ring_temptations"): _Reason(
         "known-gap", "player mark, read by the new web UI (F3)"
     ),
-    ("PlayerMarksView", "speed"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
+    ("PlayerMarksView", "speed"): _Reason("known-gap", "player mark, read by the new web UI (F3)"),
+    ("GameMarksView", "day_night"): _Reason("known-gap", "game mark, read by the new web UI (F3)"),
+    # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
+    # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
+    # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
+    # from a same-named field `ui/` already reads need an entry.
+    ("StackAbilityView", "activation"): _Reason(
+        "known-gap", "triggered or activated, read by the new web UI (F5)"
     ),
-    ("GameMarksView", "day_night"): _Reason(
-        "known-gap", "game mark, read by the new web UI (F3)"
+    ("StackAbilityView", "target_states"): _Reason(
+        "known-gap", "arrow state, read by the new web UI (F5)"
     ),
+    ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
     ),
