@@ -740,6 +740,46 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         "what can be taken back now; the new web UI's task F4 reads it",
     ),
+    ("AffordancesResponse", "mandatory_costs"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "kind"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "key"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "description"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "minimum"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "maximum"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "count_is_x"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "candidates"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "choice_group"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "or_pay"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
 }
 
 

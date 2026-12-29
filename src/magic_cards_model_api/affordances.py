@@ -655,7 +655,7 @@ def candidates(
     if ability_index is None:
         text = _card_text(state.card)
     else:
-        ability = game.activated_abilities(state)[ability_index]
+        ability = next(iter(game.activated_abilities(state)[ability_index:]), None)
         text = getattr(ability, "effect", None) or getattr(ability, "text", "") or ""
     view = _profile_view(profile, mode_of, text)
     division = view["division"]

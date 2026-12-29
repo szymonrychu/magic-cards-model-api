@@ -1268,6 +1268,11 @@ class CastRequest(BoardRead):
     tapping: list[UUID] | None = None
     """Same shape, for a printed "tap ..." additional cost - Swallow Whole's
     "tap an untapped creature you control"."""
+    beholding: list[UUID] | None = None
+    """Same shape, for a mandatory "behold ..." additional cost (CR 701.4a)."""
+    revealing: list[UUID] | None = None
+    """Same shape, for a mandatory "reveal ..." additional cost; left out, the
+    engine asks."""
     optional_costs: list[OptionalCostChoice] | None = None
     """The optional additional costs this cast pays (CR 118.8, announced at
     CR 601.2b: "If the spell has alternative or additional costs that will be
@@ -1614,6 +1619,12 @@ class ActivateRequest(BoardRead):
     docstring). The off-battlefield path (`machines.keywords.
     off_zone_activation`) takes it too - Scrapheap Scrounger's graveyard
     ability exiles another creature card as its cost."""
+    tapping: list[UUID] | None = None
+    """Same shape, for a "Tap N untapped ... you control" cost of a
+    battlefield ability."""
+    revealing: list[UUID] | None = None
+    """Same shape, for a "Reveal ..." cost of a battlefield ability; left out,
+    the engine asks."""
     color: str | None = None
     """Color letter ("W", "U", "B", "R", "G", "C") chosen for a mana ability
     that offers one - an "any color" source or a dual land. Ignored by any
@@ -4272,6 +4283,28 @@ class ObjectCostsView(BaseModel):
     station: StationCostView | None = None
 
 
+class MandatoryCostView(BaseModel):
+    """One object-choosing part of a cost the announcement cannot skip
+    (`mandatory_costs.mandatory_costs`)."""
+
+    kind: str
+    key: str | None = None
+    """The request field that takes the chosen ids; ids of entries sharing a
+    field are sent as one list, in entry order. `optional_costs` means
+    `[{"keyword": "Blight", "choosing": [id]}]`. `None`: the request takes no
+    ids, the engine asks a decision."""
+    description: str
+    minimum: int
+    maximum: int
+    count_is_x: bool = False
+    """The count is the announced X; ask again with `x_value`."""
+    candidates: list[ObjectCostCandidateView]
+    choice_group: int | None = None
+    """Entries with the same number are alternatives: pay one of them."""
+    or_pay: str | None = None
+    """What is paid instead when nothing is named for the group."""
+
+
 class AffordancesResponse(TargetingProfileView):
     """`GET .../affordances/{card_id}` - `affordances.candidates`'s own
     `TargetingProfileView` fields plus its candidate list, and (for a cast,
@@ -4286,3 +4319,6 @@ class AffordancesResponse(TargetingProfileView):
     is `[]`, and this names why."""
     alternative_costs: list[AlternativeCostView] | None = None
     object_costs: ObjectCostsView | None = None
+    mandatory_costs: list[MandatoryCostView] | None = None
+    """Only for a caller who may act for `player`; absent when nothing is to
+    be chosen."""

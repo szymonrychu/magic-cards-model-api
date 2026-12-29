@@ -579,7 +579,10 @@ def test_a_divided_x_spell_in_hand_does_not_break_the_board(client, game):
     add_card(client, game, "Shatterskull Smashing", "alice", "hand")
     card = find(state(client, game)["hands"]["alice"], "Shatterskull Smashing")
 
-    for division in (card["cast"]["targeting"]["division"], affordances(client, game, card["id"])["division"]):
+    for division in (
+        card["cast"]["targeting"]["division"],
+        affordances(client, game, card["id"])["division"],
+    ):
         assert division == {
             "amount": None,
             "what": "damage",

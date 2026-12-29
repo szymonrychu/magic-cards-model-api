@@ -1646,6 +1646,21 @@
             ],
             "title": "Reasoning"
           },
+          "revealing": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealing"
+          },
           "sacrificing": {
             "anyOf": [
               {
@@ -1660,6 +1675,21 @@
               }
             ],
             "title": "Sacrificing"
+          },
+          "tapping": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tapping"
           },
           "targets": {
             "anyOf": [
@@ -2591,6 +2621,20 @@
               }
             ],
             "title": "Error"
+          },
+          "mandatory_costs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MandatoryCostView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandatory Costs"
           },
           "maximum": {
             "anyOf": [
@@ -4720,6 +4764,21 @@
             ],
             "title": "Alternative Cost"
           },
+          "beholding": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beholding"
+          },
           "card": {
             "anyOf": [
               {
@@ -4928,6 +4987,21 @@
               }
             ],
             "title": "Reasoning"
+          },
+          "revealing": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealing"
           },
           "sacrificing": {
             "anyOf": [
@@ -8615,6 +8689,81 @@
           "card_id"
         ],
         "title": "ManaSource",
+        "type": "object"
+      },
+      "MandatoryCostView": {
+        "description": "One object-choosing part of a cost the announcement cannot skip\n(`mandatory_costs.mandatory_costs`).",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectCostCandidateView"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "choice_group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice Group"
+          },
+          "count_is_x": {
+            "default": false,
+            "title": "Count Is X",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "integer"
+          },
+          "minimum": {
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "or_pay": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Or Pay"
+          }
+        },
+        "required": [
+          "kind",
+          "description",
+          "minimum",
+          "maximum",
+          "candidates"
+        ],
+        "title": "MandatoryCostView",
         "type": "object"
       },
       "ManualManaStepView": {
@@ -22076,6 +22225,22 @@
                 }
               ],
               "title": "Spell Face"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
             }
           }
         ],

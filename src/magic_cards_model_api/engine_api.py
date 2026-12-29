@@ -931,7 +931,14 @@ def cast_card(game: Game, req: CastRequest) -> Outcome:
 #: `Casting._printed_additional_costs` pools them by `ComponentKind` and hands
 #: each sentence as many as it needs, in the order the sentences print, so
 #: nothing here has to know which sentence wants which object.
-_PRINTED_ADDITIONAL_COST_FIELDS = ("sacrificing", "discarding", "exiling", "tapping")
+_PRINTED_ADDITIONAL_COST_FIELDS = (
+    "sacrificing",
+    "discarding",
+    "exiling",
+    "tapping",
+    "beholding",
+    "revealing",
+)
 
 
 def _announce_printed_additional_costs(game: Game, req: CastRequest, casting: Casting) -> None:
@@ -2142,6 +2149,8 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
             sacrificing=resolve_states(req.sacrificing),
             discarding=resolve_states(req.discarding),
             exiling=resolve_states(req.exiling),
+            tapping=resolve_states(req.tapping),
+            revealing=resolve_states(req.revealing),
             x_value=req.x_value or 0,
             targets=targets,
         )
