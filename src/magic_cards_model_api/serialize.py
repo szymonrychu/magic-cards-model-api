@@ -16,14 +16,16 @@ from magic_cards_model.machines.casting import (
     marker_cast_options,
 )
 from magic_cards_model.machines.combat import Keyword
+from magic_cards_model.machines.face_down_keywords import MERGED_PERMANENT_EFFECT
 from magic_cards_model.machines.keywords import cycling_abilities, cycling_activation
 from magic_cards_model.machines.layers import Characteristics, Layer
 from magic_cards_model.machines.layers.apply import _copied_values
+from magic_cards_model.machines.layers.registry import effects_for
 from magic_cards_model.machines.legal_actions import suspend_at_its_least_x
 from magic_cards_model.machines.turn import PHASE_OF
 from magic_cards_model.models import CardState, Game, Player, Supertype, Type, Zone
 from magic_cards_model.models.card import Layout
-from magic_cards_model.models.card_state import ExileMarker
+from magic_cards_model.models.card_state import ChoiceKind, ExileMarker
 from magic_cards_model.models.game import KnownCard
 from magic_cards_model.models.mana import ManaPool
 from magic_cards_model.models.token import is_token
@@ -659,6 +661,23 @@ def _back_face_up(state: CardState) -> str | None:
     return face.name
 
 
+def _copies_the_chosen(game: Game, state: CardState) -> bool:
+    """Under "enchanted creature is a copy of the chosen creature" (Metamorphic
+    Alteration), a static effect the continuous effect store never holds."""
+    return any(
+        isinstance(source, CardState)
+        and source.choice is not None
+        and source.choice.kind is ChoiceKind.OBJECT
+        and source.attachment is not None
+        and source.attachment.card_id == state.id
+        and any(
+            effect.modification.kind == "become_a_copy_of_object"
+            for effect in effects_for(source, 0, static_only=True)
+        )
+        for source in game.shared_zones.get(Zone.BATTLEFIELD, [])
+    )
+
+
 def _is_copy(game: Game, state: CardState) -> bool:
     """A copy of a spell, a token copy of a card, or a permanent under a
     "becomes a copy" effect (CR 707)."""
@@ -666,13 +685,18 @@ def _is_copy(game: Game, state: CardState) -> bool:
         return True
     if is_token(state) and state.card.layout not in (Layout.TOKEN, Layout.DOUBLE_FACED_TOKEN):
         return True
+    if _copies_the_chosen(game, state):
+        return True
     store = game.continuous_effects
     if not any(effect.layer is Layer.COPY for effect in store.effects):
         return False
     copies = [
         effect
         for effect in store.active(game)
-        if effect.layer is Layer.COPY and effect.modification.kind == "become_a_copy"
+        if effect.layer is Layer.COPY
+        and effect.modification.kind == "become_a_copy"
+        # CR 730.2a: a mutated creature is merged, not a copy.
+        and effect.description != MERGED_PERMANENT_EFFECT
     ]
     return _copied_values(state, copies) is not None
 
@@ -865,17 +889,6 @@ def _player_marks(game: Game, player: Player) -> dict[str, Any]:
     return {key: value for key, value in marks.items() if value}
 
 
-#: CR 708.2a: what a face-down permanent is, whatever card it hides.
-_FACE_DOWN_VALUES: dict[str, Any] = {
-    "type_line": "Creature",
-    "power": 2,
-    "toughness": 2,
-    "colors": [],
-    "mana_value": 0.0,
-    "keywords": [],
-}
-
-
 def _phased_out_views(game: Game, images: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
     """The phased-out permanents (CR 702.26b), which are in no zone list. They
     are not on the computed board, so each is read as printed, off the
@@ -883,18 +896,22 @@ def _phased_out_views(game: Game, images: dict[str, dict[str, str]]) -> list[dic
     hosts = {state.id: state for state in game.phased_out}
     views = []
     for state in game.phased_out:
-        view = _card_view(game, state.model_copy(update={"zone": Zone.LIBRARY}), images)
+        ghost = state.model_copy(update={"zone": Zone.LIBRARY})
+        view = _card_view(game, ghost, images)
         view["zone"] = Zone.BATTLEFIELD.value
+        computed = game.characteristics_of(ghost)
+        view["type_line"] = _type_line(computed.supertypes, computed.types, computed.subtypes)
         if not state.face_up:
-            view.update(_FACE_DOWN_VALUES, name=state.name)
+            # The copy is off the battlefield, where CR 708.5's controller is no looker.
+            view["lookers"] = sorted(may_look(game, state))
         view["controller"] = state.phased_out_under or view["controller"]
         view["abilities"] = []
-        status = _status_view(game, state.model_copy(update={"zone": Zone.LIBRARY}))
+        status = _status_view(game, ghost)
         if status:
             view["status"] = status
         if state.prepared:
             view["prepared"] = True
-        host = hosts.get(state.attachment)
+        host = hosts.get(state.attachment.card_id) if state.attachment else None
         if host is not None:
             view["attached_to"] = {"kind": "card", "id": str(host.id), "name": host.name}
         elif state.attachment is not None:

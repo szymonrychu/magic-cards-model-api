@@ -17129,6 +17129,7 @@
             "name": "name",
             "required": true,
             "schema": {
+              "maxLength": 200,
               "title": "Name",
               "type": "string"
             }
@@ -17180,6 +17181,7 @@
             "required": false,
             "schema": {
               "default": "",
+              "pattern": "^[WUBRG]{0,5}$",
               "title": "Colors",
               "type": "string"
             }
@@ -17191,6 +17193,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "pattern": "^[0-9X*+-]{1,4}/[0-9X*+-]{1,4}$",
                   "type": "string"
                 },
                 {

@@ -508,7 +508,9 @@ def _redact_facedown_object(
     stub = {key: card[key] for key in _FACE_DOWN_PUBLIC if key in card}
     if "status" in stub:
         # A door names a face of the hidden card.
-        stub["status"] = {k: v for k, v in stub["status"].items() if k != "unlocked_doors"}
+        status = {k: v for k, v in stub.pop("status").items() if k != "unlocked_doors"}
+        if status:
+            stub["status"] = status
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
 
 
