@@ -3,7 +3,7 @@ import type { Places } from "../api/schema.gen";
 import { lobby } from "../logic/lobby";
 import { places as askPlaces, seatPairs, startGame, type ApiError } from "./api";
 import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./hooks";
-import type { DeckEntry, Side } from "./model";
+import type { DeckEntry, Pasted, Side } from "./model";
 import { Checks, Pips } from "./parts";
 
 export type Form = { name: string; opponent: string; seed: string; buddy: boolean };
@@ -20,7 +20,7 @@ export type Match = ReturnType<typeof useMatch>;
 export function useMatch(
   me: DeckEntry | undefined,
   opp: DeckEntry | undefined,
-  pasted: string,
+  pasted: Pasted,
   form: Form,
   version: number,
   shown: boolean,

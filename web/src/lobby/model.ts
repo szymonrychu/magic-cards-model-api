@@ -18,24 +18,36 @@ export type DeckEntry = {
   fingerprint: string | null;
 };
 
-export const PASTED = "pasted";
+/** A list used without saving: each side keeps its own. */
+export const PASTED: Record<Side, string> = { me: "pasted", opp: "pasted:opp" };
+export const pastedSide = (ref: string): Side | null => (ref === PASTED.me ? "me" : ref === PASTED.opp ? "opp" : null);
+export type Pasted = Record<Side, string>;
 export const PICKS_KEY = "mcm.pick.v1";
 /** Both kept from the old lobby, so its picks and pasted list carry over. */
 const OLD_PICKS_KEY = "mcm.decks.v1";
-export const PASTED_KEY = "mcm.ownDeck.v1";
+export const PASTED_KEYS: Record<Side, string> = { me: "mcm.ownDeck.v1", opp: "mcm.ownDeck.opp.v1" };
 
 const DEFAULTS: Picks = { me: "bundled:boros_energy.txt", opp: "bundled:dimir_control.txt" };
 
-export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: string): DeckEntry[] {
+export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: Pasted): DeckEntry[] {
   const facts = (deck: { colors?: string[]; type?: string | null; cover_card?: string | null }) => ({
     colors: deck.colors ?? [],
     type: deck.type ?? null,
     cover: deck.cover_card ?? null,
   });
   return [
-    ...(pasted.trim()
-      ? [{ ref: PASTED, name: "Pasted list", own: true, colors: [], type: null, cover: null, valid: true, fingerprint: null }]
-      : []),
+    ...(["me", "opp"] as const)
+      .filter((side) => pasted[side].trim())
+      .map((side) => ({
+        ref: PASTED[side],
+        name: side === "me" ? "Pasted list" : "Pasted list, opponent",
+        own: true,
+        colors: [],
+        type: null,
+        cover: null,
+        valid: true,
+        fingerprint: null,
+      })),
     ...own.map((deck) => ({ ref: `own:${deck.id}`, name: deck.name, own: true, valid: deck.valid, fingerprint: deck.fingerprint, ...facts(deck) })),
     ...bundled.map((deck) => ({
       ref: `bundled:${deck.file}`,
@@ -60,7 +72,7 @@ export function loadPicks(storage: Storage | null): Picks {
   const fromOld = (side: Side, field: string) => (old[field] ? `bundled:${old[field]}` : DEFAULTS[side]);
   const now = read(PICKS_KEY);
   return {
-    me: now.me ?? (storage?.getItem(PASTED_KEY) ? PASTED : fromOld("me", "#you-bundled")),
+    me: now.me ?? (storage?.getItem(PASTED_KEYS.me) ? PASTED.me : fromOld("me", "#you-bundled")),
     opp: now.opp ?? fromOld("opp", "#ai-bundled"),
   };
 }

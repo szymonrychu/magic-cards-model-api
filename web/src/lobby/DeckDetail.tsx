@@ -3,20 +3,20 @@ import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts, changeDeck, copyDeck, createDeck, deleteDeck, type ApiError } from "./api";
 import { useCheck, useDeckText, useWidth } from "./hooks";
-import { parseDeck, PASTED, recordText, stacks, total, type DeckEntry, type Entry, type Facts, type Picks, type Side, type Tally } from "./model";
+import { parseDeck, pastedSide, recordText, stacks, total, type DeckEntry, type Entry, type Facts, type Pasted, type Picks, type Side, type Tally } from "./model";
 import { Checks, Cover, Pips, Sure, Tag } from "./parts";
 
 type Props = {
   deck: DeckEntry;
-  pasted: string;
+  pasted: Pasted;
   picks: Picks;
   signedIn: boolean;
   won: Record<string, Tally> | null;
   onUse: (side: Side) => void;
   /** The decks changed; `ref` is the one to show next. */
   onChanged: (ref?: string) => Promise<void>;
-  onForgetPasted: () => void;
-  onPasted: (text: string) => void;
+  onForgetPasted: (side: Side) => void;
+  onPasted: (side: Side, text: string) => void;
   fold: boolean;
 };
 
@@ -32,6 +32,7 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
   const name = draft.name ?? deck.name;
   const text = draft.text ?? loaded?.text ?? "";
   const own = loaded?.own;
+  const paste = pastedSide(deck.ref);
   const dirty = (draft.name !== undefined && draft.name !== deck.name) || (draft.text !== undefined && draft.text !== loaded?.text);
   const { check, error } = useCheck(text);
   const { main, side } = parseDeck(text);
@@ -120,17 +121,17 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
             </button>
           </>
         )}
-        {(own || deck.ref === PASTED) && (
+        {(own || paste) && (
           <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>
             {editing ? "Close list" : "Edit list"}
           </button>
         )}
-        {signedIn && loaded && deck.ref !== PASTED && (
+        {signedIn && loaded && !paste && (
           <button type="button" disabled={busy} onClick={copy}>
             {own ? "Copy" : "Copy to my decks"}
           </button>
         )}
-        {signedIn && deck.ref === PASTED && (
+        {signedIn && paste && (
           <button
             type="button"
             disabled={busy || !text.trim()}
@@ -145,13 +146,13 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
           </button>
         )}
         {own && <Sure label="Delete" sure="Delete it?" onSure={remove} />}
-        {deck.ref === PASTED && <Sure label="Forget" sure="Forget it?" onSure={onForgetPasted} />}
+        {paste && <Sure label="Forget" sure="Forget it?" onSure={() => onForgetPasted(paste)} />}
       </div>
       {editing && (
         <textarea
           aria-label="Decklist, then a line Sideboard, then the sideboard"
           value={text}
-          onChange={(e) => (deck.ref === PASTED ? onPasted(e.target.value) : setDraft({ ...draft, text: e.target.value }))}
+          onChange={(e) => (paste ? onPasted(paste, e.target.value) : setDraft({ ...draft, text: e.target.value }))}
         />
       )}
       {loaded?.error ? <p className="lb-note lb-err">{loaded.error}</p> : loaded && <Checks check={check} error={error} fold={fold} />}

@@ -107,7 +107,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
         {shown.length === 0 && <p className="lb-mute">No deck matches.</p>}
       </div>
       {pasting ? (
-        <Paste initial={pasted} onSave={onSave} onUse={onUse} onClose={() => setPasting(false)} fold={fold} />
+        <Paste key={side} initial={pasted} onSave={onSave} onUse={onUse} onClose={() => setPasting(false)} fold={fold} />
       ) : (
         <button type="button" data-testid="paste-open" onClick={() => setPasting(true)}>
           Upload or paste a list

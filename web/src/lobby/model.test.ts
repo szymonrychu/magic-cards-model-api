@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { loadPicks, parseDeck, problemText, recordText, records, stacks } from "./model";
+import { deckList, loadPicks, parseDeck, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -83,4 +83,9 @@ test("a problem shows no internals and keeps the line readable", () => {
     "No card is named Nope.",
   );
   expect(problemText({ message: "unrecognised decklist line: 'four Bolt'" })).toBe('This line can not be read: "four Bolt".');
+});
+
+test("each side keeps its own pasted list", () => {
+  const listed = deckList([], [], { me: "60 Mountain", opp: "60 Forest" });
+  expect(listed.map((d) => d.ref)).toEqual(["pasted", "pasted:opp"]);
 });

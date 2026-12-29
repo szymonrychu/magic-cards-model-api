@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, loadPicks, PASTED, PASTED_KEY, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side, type Tally } from "./model";
+import { deckList, loadPicks, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side, type Tally } from "./model";
 import { Cover, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -46,7 +46,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [own, setOwn] = useState<OwnDeck[] | null>(null);
   const [won, setWon] = useState<Record<string, Tally> | null>(null);
   const [error, setError] = useState("");
-  const [pasted, setPasted] = useState(() => stored(PASTED_KEY) ?? "");
+  const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
@@ -84,9 +84,9 @@ export function Lobby({ buildId }: { buildId: string }) {
     setForm(next);
     keep(FORM_KEY, JSON.stringify({ name: next.name, opponent: next.opponent, buddy: next.buddy }));
   };
-  const changePasted = (text: string) => {
-    setPasted(text);
-    keep(PASTED_KEY, text);
+  const changePasted = (to: Side, text: string) => {
+    setPasted((now) => ({ ...now, [to]: text }));
+    keep(PASTED_KEYS[to], text);
   };
   const choose = (to: Side) => {
     setSide(to);
@@ -128,11 +128,11 @@ export function Lobby({ buildId }: { buildId: string }) {
         })
       }
       onUse={(text) => {
-        changePasted(text);
-        pick(side, PASTED);
-        show(PASTED);
+        changePasted(side, text);
+        pick(side, PASTED[side]);
+        show(PASTED[side]);
       }}
-      pasted={pasted}
+      pasted={pasted[side]}
       fold={phone}
       won={won}
     />
@@ -148,8 +148,8 @@ export function Lobby({ buildId }: { buildId: string }) {
       signedIn={own !== null}
       onUse={(to) => pick(to, current.ref)}
       onChanged={changed}
-      onForgetPasted={() => {
-        changePasted("");
+      onForgetPasted={(of) => {
+        changePasted(of, "");
         setShown(undefined);
         go("decks");
       }}
