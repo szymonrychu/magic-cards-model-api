@@ -1258,7 +1258,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "where to go instead of a STEP, under the rules of the player's own "
             "buttons: something (the next of your `stops`, something new on the "
-            "stack, an attack, a decision; never an own turn played away), "
+            "stack, an attack, a decision; a new own turn with none ticked, at its start), "
             "my_turn, end_of_turn or stack_empty"
         ),
     )
@@ -2330,7 +2330,9 @@ def run(argv: list[str] | None = None) -> int:
             except ValueError as exc:
                 print(f"--resume is not JSON: {exc}")
                 return 1
-            until, problem = autopass_destination(args.until, args.step, args.whose_turn, resumed)
+            until, step, whose_turn, problem = autopass_destination(
+                args.until, args.step, args.whose_turn, resumed
+            )
             if problem:
                 print(problem)
                 return 1
@@ -2342,8 +2344,8 @@ def run(argv: list[str] | None = None) -> int:
             result = pass_until(
                 seat,
                 until=until,
-                until_step=args.step,
-                whose_turn=args.whose_turn,
+                until_step=step,
+                whose_turn=whose_turn,
                 stop_on_stack=not args.no_stop_on_stack,
                 stop_when_attacked=args.stop_when_attacked,
                 stop_when_you_can_attack=args.stop_when_you_can_attack,

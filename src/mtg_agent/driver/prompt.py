@@ -1450,10 +1450,11 @@ to do until some later point.
 `pass_until` is the same verb run to a destination:
 
 - `until="something"` - the default for "nothing to do". It ends at your next
-  ticked stop, something new on the stack, an attack on you or a decision, and
-  never plays your own turn away. `set_stops` once for windows you always want,
-  e.g. {{"declare_attackers": "both", "end_step": "theirs"}}; they stay for the
-  game.
+  ticked stop, something new on the stack, an attack on you or a decision; on a
+  new turn of yours with nothing ticked in it, at its start. `set_stops`
+  replaces the whole set, which stays for the game, so keep your main phases in
+  it: {{"precombat_main": "mine", "postcombat_main": "mine",
+  "declare_attackers": "both", "end_step": "theirs"}}.
 - `until="my_turn"` to sit out their turn, stops ignored; `"end_of_turn"` for
   this turn's end step; `"stack_empty"` to let a stack resolve.
 - `step="precombat_main"` (with `whose_turn`) for one exact step, the NEXT

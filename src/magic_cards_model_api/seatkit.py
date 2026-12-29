@@ -1561,6 +1561,15 @@ ADVISE_WAKE_REASON = (
 )
 
 #: The same, for a call that recorded no proposal (a pass, a refusal, a draft).
+ADVISE_NO_STOPS = (
+    "you are an advisor: the stops belong to the seat you advise, and only that seat "
+    "reads or sets them"
+)
+
+NO_OWN_MAIN_STOP = (
+    "no own main phase is ticked: `something` can run past your land drop and main-phase casts"
+)
+
 ADVISE_NOTHING_PROPOSED = (
     "nothing was proposed or performed: see outcome. Nothing has moved - it is "
     "still their move, and you still hold no priority of your own"
@@ -1951,11 +1960,20 @@ class Seat:
 
     def stops(self) -> dict[str, Any]:
         """The steps this seat has ticked, `{"stops": {step: side}}`."""
+        if self.advise:
+            return {"allowed": False, "reason": ADVISE_NO_STOPS}
         return self.call_json("GET", f"/api/games/{self.game_id()}/stops")
 
     def set_stops(self, stops: dict[str, str]) -> dict[str, Any]:
         """Replace them all; a step left out is off."""
-        return self.call_json("PUT", f"/api/games/{self.game_id()}/stops", {"stops": stops})
+        if self.advise:
+            return {"allowed": False, "reason": ADVISE_NO_STOPS}
+        answer = self.call_json("PUT", f"/api/games/{self.game_id()}/stops", {"stops": stops})
+        ticked = answer.get("stops")
+        mains = ("precombat_main", "postcombat_main")
+        if ticked is not None and not any(ticked.get(s) in ("mine", "both") for s in mains):
+            answer["warning"] = NO_OWN_MAIN_STOP
+        return answer
 
     def call_json(
         self,
@@ -4588,34 +4606,46 @@ AUTOPASS_UNTIL = ("something", "my_turn", "end_of_turn", "stack_empty", "step")
 
 def autopass_destination(
     until: str, step: str, whose_turn: str, resume: dict[str, Any] | None
-) -> tuple[str, str | None]:
-    """`(until, problem)` for one call's arguments. Neither `until` nor `step`
-    given continues the run `resume` names."""
-    until = until or ("step" if step else str((resume or {}).get("until") or ""))
+) -> tuple[str, str, str, str | None]:
+    """`(until, step, whose_turn, problem)` for one call's arguments. Neither
+    `until` nor `step` given continues the run `resume` names."""
+    if not (until or step) and resume:
+        until = str(resume.get("until") or "")
+        # A run to a step names no `until`.
+        if not until and "whose_turn" in resume:
+            step = str(resume.get("step") or "")
+            whose_turn = whose_turn if whose_turn != "mine" else resume["whose_turn"]
+    until = until or ("step" if step else "")
+    problem = None
     if not until:
-        return "", (
+        problem = (
             f"say where to stop: `until` ({', '.join(AUTOPASS_UNTIL[:-1])}) or a `step` to run to"
         )
-    if until not in AUTOPASS_UNTIL:
-        return until, (
-            f"'{until}' is not a destination. Legal values: {', '.join(AUTOPASS_UNTIL)}."
-        )
-    if until == "step":
-        if not step:
-            return until, "until='step' needs a `step`"
-        return until, autopass_target_error(step, whose_turn)
-    if step:
-        return until, f"until='{until}' takes no `step`: drop one of the two"
-    if whose_turn != "mine":
-        return until, f"until='{until}' takes no `whose_turn`: that names whose `step`"
-    return until, None
+    elif until not in AUTOPASS_UNTIL:
+        problem = f"'{until}' is not a destination. Legal values: {', '.join(AUTOPASS_UNTIL)}."
+    elif until == "step":
+        problem = autopass_target_error(step, whose_turn) if step else "until='step' needs a `step`"
+    elif step:
+        problem = f"until='{until}' takes no `step`: drop one of the two"
+    elif whose_turn != "mine":
+        problem = f"until='{until}' takes no `whose_turn`: that names whose `step`"
+    return until, step, whose_turn, problem
+
+
+#: What a run has seen and done, kept when the next call changes its destination.
+_CARRIED_OVER = ("known_stack_ids", "auto_passed", "auto_answered")
+
+
+def _carried_over(resume: dict[str, Any] | None) -> dict[str, Any]:
+    return {key: resume[key] for key in _CARRIED_OVER if key in (resume or {})}
 
 
 def start_destination(
     resume: dict[str, Any] | None, state: dict[str, Any], until: str
 ) -> dict[str, Any]:
     """The `resume` token of a run that is not to a step: the one handed back
-    for this destination, or a fresh one stamped from the board."""
+    for this destination, or a fresh one stamped from the board. What another
+    destination's run had not yet seen stays unseen."""
     if resume and resume.get("until") == until:
         return dict(resume)
     from . import seat_rules
@@ -4624,6 +4654,7 @@ def start_destination(
         "until": until,
         **seat_rules.origin(state),
         "known_stack_ids": [obj.get("id") for obj in (state.get("stack") or [])],
+        **_carried_over(resume),
     }
 
 
@@ -4712,8 +4743,8 @@ def resume_autopass(
     rather than the token, so a caller that changes its destination mid-run
     gets the new one; every other field is the token's.
     """
-    if not resume:
-        return start_autopass(state, until_step, whose_turn)
+    if not resume or "until" in resume:
+        return {**start_autopass(state, until_step, whose_turn), **_carried_over(resume)}
     run = dict(resume)
     run["step"] = until_step
     run["whose_turn"] = whose_turn

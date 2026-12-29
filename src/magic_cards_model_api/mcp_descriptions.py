@@ -385,13 +385,13 @@ act in (DSL-first: see `arm`).
 
 Where to, one of:
 - `until="something"`: your default for "nothing to do". Ends at a ticked stop (`set_stops`), a \
-new stack object, an attack on you or a decision; never plays your own turn away.
+new stack object, attack or decision; a new turn of yours with no stop ticked, at its start.
 - `until="my_turn"`: your next turn, ticked stops ignored. `"end_of_turn"`: this turn's end \
 step. `"stack_empty"`: the stack has resolved. The other stops of "something" apply to all three.
 - `step` alone: that step (NEXT occurrence if you are in it) - upkeep, draw, precombat_main, \
 beginning_of_combat, declare_attackers, declare_blockers, first_strike_damage (first of two \
 damage steps, `state.first_strike_damage_step`), combat_damage, end_of_combat, \
-postcombat_main, end_step. `whose_turn`: "mine" (default; CR 723 controlled turns count), \
+postcombat_main, end_step. `whose_turn`: "mine" (default; not a turn you control, CR 723), \
 "opponent", "any".
 
 `finished: true`: a stop, named in `stopped_because`. `finished: false`: the opponent holds \
@@ -427,9 +427,9 @@ passes. One applying stops the run, first in `scripts.applicable` with `armed: t
 `opposing_archetype`/`inputs` as for run_script.""",
     "set_stops": """\
 Your stops: the steps `pass_until(until="something")` ends at, kept for the whole game. `stops` \
-maps a step (as for `pass_until`'s `step`) to "mine", "theirs" or "both" turns and replaces them \
-all; a step left out is off, {} is none. Leave `stops` out to read them. A run already going \
-follows the change from its next window.""",
+maps a step (as for `pass_until`'s `step`) to "mine", "theirs" or "both" and replaces the whole \
+set (keep your main phases); a step left out is off, {} is none. Leave `stops` out to read them. \
+A run already going follows the change from its next window.""",
     "run_script": """\
 Run one of your play scripts: its moves in order, then the one `next` script that applies. \
 DSL-first: write and run a play-script for any multi-step or repetitive sequence (a mana loop: a \
