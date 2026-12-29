@@ -1,17 +1,19 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { rememberSeat, gameAddress } from "../game/seats";
 import { bundledDecks, ownDecks, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
 import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
 import { AGAIN, AGAIN_KEY, deckList, FORM_KEY, PICKS_KEY, rematchPick, type Again, type Picks, type Side } from "../lobby/model";
 import { usePractice } from "../lobby/hooks";
-import { Sure } from "../lobby/parts";
+import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
+import { replayPath } from "../match/route";
 import { Nav } from "../nav/Nav";
-import { pastGameSetup } from "./api";
+import { pastGameSetup, reviewOf } from "./api";
 import { useBox } from "./hooks";
 import { deckNamer, matchRows, plural, when, type Filters, type MatchRow, type PastGame } from "./model";
 import type { PastGames } from "./hooks";
+import "../lobby/lobby.css";
 import "./history.css";
 
 /** The navigation around a page: a bottom bar on an upright phone, else on top. */
@@ -78,6 +80,67 @@ async function matchAgain(matchId: string) {
   location.assign(gameAddress(made.game_id!));
 }
 
+function ReviewText({ game }: { game: PastGame }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    reviewOf(game).then(
+      (r) => setSaid(r.text ?? (r.failed ? "No review of this game could be written." : "There is no review of this game.")),
+      (e: Error) => setSaid(`Could not load the review: ${e.message}`),
+    );
+  }, [game]);
+  return said === null ? <p className="hi-mute">Loading...</p> : <p className="hi-review">{said}</p>;
+}
+
+/** Looking back at a row's games: nothing here starts anything. */
+function Look({ row }: { row: MatchRow }) {
+  const [open, setOpen] = useState(false);
+  const several = row.games.length > 1;
+  const number = (game: PastGame, i: number) => game.game_number ?? i + 1;
+  const close = () => setOpen(false);
+  return (
+    <>
+      {row.match?.status !== "running" && (
+        <span className="hi-replays">
+          {several && <span className="hi-mute hi-small">Replay</span>}
+          {row.games.map((game, i) => (
+            <a
+              key={game.game_id}
+              className="hi-button"
+              href={replayPath(game.game_id)}
+              aria-label={several ? `Replay game ${number(game, i)}` : undefined}
+            >
+              {several ? number(game, i) : "Replay"}
+            </a>
+          ))}
+        </span>
+      )}
+      <button type="button" onClick={() => setOpen(true)}>
+        Review
+      </button>
+      {open && (
+        <Modal label="Review" onClose={close}>
+          <div className="lb-sheet">
+            <div className="lb-row lb-sheet-head">
+              <b className="lb-grow">Review</b>
+              <button type="button" onClick={close}>
+                Close
+              </button>
+            </div>
+            <div className="lb-sheet-body lb-scroll hi-col">
+              {row.games.map((game, i) => (
+                <section key={game.game_id}>
+                  {several && <h3>Game {number(game, i)}</h3>}
+                  <ReviewText game={game} />
+                </section>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -94,23 +157,26 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   };
   return (
     <div className="hi-actions">
-      {row.match?.status === "running" ? (
-        <Sure
-          label="Leave match"
-          sure="Leave it?"
-          onSure={() => run(() => leaveMatch(game.match_id!).then(() => (setBusy(false), onChanged())))}
-        />
-      ) : busy ? (
-        <button type="button" disabled>
-          Starting...
-        </button>
-      ) : row.match ? (
-        <Sure label="Rematch" sure="Start it?" onSure={() => run(() => matchAgain(game.match_id!))} />
-      ) : (
-        <button type="button" onClick={() => run(() => setUpAgain(game))}>
-          Rematch
-        </button>
-      )}
+      <Look row={row} />
+      <span className="hi-start">
+        {row.match?.status === "running" ? (
+          <Sure
+            label="Leave match"
+            sure="Leave it?"
+            onSure={() => run(() => leaveMatch(game.match_id!).then(() => (setBusy(false), onChanged())))}
+          />
+        ) : busy ? (
+          <button type="button" disabled>
+            Starting...
+          </button>
+        ) : row.match ? (
+          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => matchAgain(game.match_id!))} />
+        ) : (
+          <button type="button" onClick={() => run(() => setUpAgain(game))}>
+            Rematch
+          </button>
+        )}
+      </span>
       {message && (
         <p className="hi-note" role="alert">
           {message}

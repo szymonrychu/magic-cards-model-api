@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
-import { bundledDecks, createDeck, deckRecords, ownDecks } from "./api";
+import { bundledDecks, createDeck, deckRecords, lastDeck, ownDecks } from "./api";
 import { DeckDetail } from "./DeckDetail";
 import { DeckPicker } from "./DeckPicker";
 import { Resume } from "../games/GameItem";
@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, DRAFTS_KEY, FORM_KEY, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
+import { AGAIN, deckList, DRAFTS_KEY, FORM_KEY, hasPick, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, rematchPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
 import { Cover, Modal, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -57,6 +57,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
   const [again] = useState(() => loadAgain(localStorage));
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
+  const [last, setLast] = useState<string | null>(null);
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
   const [drafts, setDrafts] = useState(loadDrafts);
@@ -84,9 +85,29 @@ export function Lobby({ buildId }: { buildId: string }) {
     deckRecords().then(setWon, (e: Error) => setError(e.message));
   }, [loadOwn]);
   useEffect(load, [load]);
+  // only picks the deck and its caption: nothing waits for it
+  useEffect(() => void lastDeck().then(setLast, () => {}), []);
+  /** Until then the newest result may still choose the deck. */
+  const untouched = useRef(true);
+  useEffect(() => {
+    const touch = () => void (untouched.current = false);
+    window.addEventListener("pointerdown", touch, true);
+    window.addEventListener("keydown", touch, true);
+    return () => {
+      window.removeEventListener("pointerdown", touch, true);
+      window.removeEventListener("keydown", touch, true);
+    };
+  }, []);
 
   const decks = deckList(bundled ?? [], own ?? [], pasted, again);
   const local = localTexts(pasted, again);
+  const played = last ? rematchPick(decks, last, "me") : AGAIN.me;
+  useEffect(() => {
+    if (screen !== "home") untouched.current = false;
+    if (!untouched.current || played === AGAIN.me || hasPick(localStorage)) return;
+    untouched.current = false;
+    setPicks((now) => ({ ...now, me: played }));
+  }, [screen, played]);
   const me = presentPick(decks, picks.me, "me", bundled !== null);
   const opp = presentPick(decks, picks.opp, "opp", bundled !== null);
   const ownState: OwnState = own ? "loaded" : own === null ? "anonymous" : failed.own ? "failed" : "loading";
@@ -106,9 +127,9 @@ export function Lobby({ buildId }: { buildId: string }) {
   const match = useMatch(me, opp, waiting, retry, local, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
 
   const pick = (to: Side, ref: string) => {
-    const next = { ...picks, [to]: ref };
-    setPicks(next);
-    keep(PICKS_KEY, JSON.stringify(next));
+    setPicks({ ...picks, [to]: ref });
+    // only what the player picked: a deck only shown is not a pick
+    keep(PICKS_KEY, JSON.stringify({ ...JSON.parse(stored(PICKS_KEY) ?? "{}"), [to]: ref }));
   };
   const changeForm = (next: Form) => {
     setForm(next);
@@ -249,7 +270,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       <section className="lb-hero lb-panel" data-testid="hero">
         {me && <Cover deck={me} />}
         <div className="lb-grow">
-          <p className="lb-mute lb-small">Last played deck</p>
+          <p className="lb-mute lb-small">{last && me?.fingerprint === last ? "Last played deck" : "Your deck"}</p>
           <h2>{me?.name ?? "..."}</h2>
           {!me && <p className="lb-small">{missingDeck(picks.me, ownState, failed.bundled)}</p>}
           {me && (

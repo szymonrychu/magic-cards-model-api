@@ -383,6 +383,24 @@ main.hi-app.hi-phone {
   gap: 0.5em;
   margin-left: auto;
 }
+.hi-replays {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.hi-replays .hi-button {
+  min-width: var(--tap);
+}
+.hi-start {
+  margin-left: 0.6em;
+}
+.hi-app .hi-start button {
+  border-color: var(--act);
+  color: var(--act);
+}
+.hi-review {
+  white-space: pre-wrap;
+}
 .hi-app button.lb-bad {
   border-color: var(--down);
   color: #f5c96b;
