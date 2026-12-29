@@ -108,3 +108,11 @@
   width: min(360px, 48vw) !important;
   height: calc(100dvh - 8px - var(--safe-top) - var(--safe-bottom)) !important;
 }
+/* lying on a phone it opens by itself over the board, so it ends above the hand */
+@media (max-height: 500px) {
+  .since-left {
+    top: calc(4px + var(--safe-top));
+    transform: translateX(-50%);
+    max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+  }
+}

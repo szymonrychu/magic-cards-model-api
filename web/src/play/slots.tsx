@@ -80,7 +80,7 @@ export const defaultSlots: GameSlots = {
     if (!passing) return undefined;
     const allowed = (step: string) => {
       if (!NO_STOP.includes(step)) return true;
-      controller.notify("no stop there: nobody gets priority in it");
+      controller.notify("no stop there: no priority");
       return false;
     };
     return {
