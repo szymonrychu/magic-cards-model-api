@@ -76,12 +76,15 @@ function piles(entries: Entry[], threshold: number, opened: Set<string>): Entry[
   });
 }
 
+/** The cards of their hand to draw face up: all of it while we control them
+ * (the server then sends the hand), else those we know. */
 export function knownInHand(view: GameView): CardView[] {
   const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
   const opp = view.players.find((p) => p !== me);
   if (!opp) return [];
-  return (view.known_cards?.[me.username]?.hand ?? [])
-    .filter((card) => card.owner === opp.username)
+  const sent = view.hands[opp.username] ?? [];
+  const known = sent.length ? sent : (view.known_cards?.[me.username]?.hand ?? []).filter((card) => card.owner === opp.username);
+  return [...known]
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .slice(0, opp.hand_count);
 }
