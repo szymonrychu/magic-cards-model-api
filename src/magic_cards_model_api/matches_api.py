@@ -86,6 +86,8 @@ class MatchView(MatchSummary):
     """The opponent's choice, once it has one."""
     decklist: str | None
     """The human's 60 and 15 for the next game."""
+    registered_decklist: str
+    """The human's 60 and 15 as the match was started with."""
     ai_answer: match_ai.Answer | None
     """Between games against an AI: whether its swaps and choice are still awaited, here, or
     given up (it keeps its deck and plays first)."""
@@ -265,6 +267,7 @@ def _view(match: Match) -> dict[str, Any]:
         "on_the_play": None,
         "opponent_on_the_play": None,
         "decklist": None,
+        "registered_decklist": mine.decklist,
         "ai_answer": None,
     }
     if view["status"] == "between":
