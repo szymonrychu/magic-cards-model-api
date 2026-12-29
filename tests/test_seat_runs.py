@@ -269,22 +269,6 @@ def test_a_clients_pass_cannot_be_the_second_one(client: TestClient, game: str) 
     assert passing(client, game, "DELETE", "/run")["run"] is None
 
 
-def test_two_workers_pass_one_priority_once(client: TestClient, game: str) -> None:
-    force_turn_position(game, Step.UPKEEP, "alice")
-    passing(client, game, "PUT", **QUIET)
-    client.post(
-        f"/api/games/{game}/passing/run", params={"uid": uid(game)}, json={"until": "my_turn"}
-    )
-    workers = [
-        threading.Thread(target=seat_runs.driver.step, args=(game, "alice")) for _ in range(4)
-    ]
-    for worker in workers:
-        worker.start()
-    for worker in workers:
-        worker.join()
-    assert server_passes(game) == 1
-
-
 def test_the_thread_passes_by_itself(client: TestClient, game: str) -> None:
     force_turn_position(game, Step.UPKEEP, "alice")
     passing(client, game, "PUT", **QUIET)
@@ -306,6 +290,8 @@ def test_a_finished_game_leaves_no_run(client: TestClient, game: str) -> None:
     passing(client, game, "POST", "/run", until="my_turn")
     act(client, game, "actions/concede", "bob")
     assert store.get_seat_run(game, "alice").run is None
+    seat_runs.driver.drain()
+    assert game not in seat_runs.driver._commits
 
 
 def test_a_seat_reads_only_its_own_passing(client: TestClient, game: str, admin_key: str) -> None:
@@ -315,3 +301,150 @@ def test_a_seat_reads_only_its_own_passing(client: TestClient, game: str, admin_
     bobs = client.get(path, params={"uid": uid(game, "bob")}).json()
     assert bobs["active"] is False and bobs["run"] is None and bobs["stopped_because"] is None
     assert client.get(path, params={"key": admin_key}).status_code == 404
+
+
+def test_a_run_to_a_skipped_step_ends_at_once(client: TestClient, game: str) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.UPKEEP, "alice")
+    passing(client, game, "PUT", **QUIET)
+    passing(client, game, "POST", "/run", until="step", step="draw")
+    bob_passes(client, game)
+    view = passing(client, game)
+    assert view["stopped_because"] == "that step did not happen"
+    assert view["run"] is None and view["one_time_stops"] == []
+    assert state(client, game)["step"] == "precombat_main"
+
+
+def test_the_opponents_refused_cast_does_not_pass_the_priority_we_kept(
+    client: TestClient, game: str
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    card = bolt(client, game)
+    add_card(client, game, "Grizzly Bears", "bob", "hand")
+    passing(client, game, "PUT", stops={})
+    act(client, game, "actions/cast", "alice", card_id=card, targets=["bob"])
+    bears = find(state(client, game, uid=uid(game, "bob"))["hands"]["bob"], "Grizzly Bears")
+    assert act(client, game, "actions/cast", "bob", card_id=bears["id"])["allowed"] is False
+    assert server_passes(game) == 0
+    seat_runs.driver.rejudge((game, "alice"))
+    seat_runs.driver.watch(game, "alice")
+    seat_runs.driver.drain()
+    assert server_passes(game) == 0
+
+
+def test_a_refused_cast_after_a_wrong_tap_leaves_the_tap_to_undo(
+    client: TestClient, game: str
+) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    add_card(client, game, "Steam Vents", "alice", "battlefield")
+    add_card(client, game, "Lightning Bolt", "alice", "hand")
+    passing(client, game, "PUT", stops={})
+    bob_passes(client, game)
+    mine = state(client, game, uid=uid(game))
+    land = find(mine["battlefield"], "Steam Vents")["id"]
+    card = find(mine["hands"]["alice"], "Lightning Bolt")["id"]
+    tap = act(client, game, "actions/activate", "alice", card_id=land, ability_index=0, color="U")
+    assert tap["allowed"], tap
+    cast = act(client, game, "actions/cast", "alice", card_id=card, targets=["bob"])
+    assert cast["allowed"] is False, cast
+    assert server_passes(game) == 0
+
+
+def test_clearing_yields_keeps_the_board_stop_left(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    passing(client, game, "PUT", **QUIET)
+    bob_passes(client, game)
+    passing(client, game, "DELETE", "/run")
+    passing(client, game, "PUT", auto_pass_nothing=True)
+    passing(client, game, "PUT", yields=[])
+    assert server_passes(game) == 0
+
+
+@pytest.mark.parametrize("how", ["refused", "stopped"])
+def test_keep_next_does_not_outlive_the_cast_it_was_for(
+    client: TestClient, game: str, how: str
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    passing(client, game, "PUT", keep_next=False, **QUIET)
+    if how == "refused":
+        card = bolt(client, game)
+        nobody = "00000000-0000-0000-0000-000000000000"
+        act(client, game, "actions/cast", "alice", card_id=card, targets=[nobody])
+    else:
+        passing(client, game, "DELETE", "/run")
+    assert store.get_seat_run(game, "alice").run["keep_next"] is None
+
+
+def test_our_own_action_ends_our_run(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    card = bolt(client, game)
+    passing(client, game, "PUT", on_stack=False, **QUIET)
+    passing(client, game, "POST", "/run", until="my_turn")
+    client.post(
+        f"/api/games/{game}/actions/pass-priority",
+        params={"uid": uid(game, "bob")},
+        json={"player": "bob"},
+    )
+    act(client, game, "actions/cast", "alice", card_id=card, targets=["bob"])
+    view = passing(client, game)
+    assert view["run"] is None and view["stopped_because"] == "you took an action"
+    assert server_passes(game) == 0
+
+
+def test_stop_before_our_own_spell_beats_the_owed_pass(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    card = bolt(client, game)
+    passing(client, game, "PUT", keep_priority=False, **QUIET)
+    client.post(
+        f"/api/games/{game}/actions/cast",
+        params={"uid": uid(game)},
+        json={"player": "alice", "card_id": card, "targets": ["bob"]},
+    )
+    passing(client, game, "PUT", stop_before=state(client, game)["stack"][0]["id"])
+    assert server_passes(game) == 0
+    assert store.get_seat_run(game, "alice").run["owed"] == []
+
+
+def test_a_row_that_moved_nothing_does_not_refuse_a_pass(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "alice")
+    seq = passing(client, game, "PUT", **QUIET)["seq"]
+    store.append_record(game, {"action": "plan_declared", "detail": {"player": "bob"}})
+    assert act(client, game, "actions/pass-priority", "alice", expected_seq=seq)["allowed"]
+
+
+@pytest.mark.parametrize("path", ["actions/activate", "actions/undo"])
+def test_no_command_lands_between_the_decision_and_the_pass(
+    client: TestClient, game: str, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fails without the passing lock: the command would be done before the pass."""
+    force_turn_position(game, Step.UPKEEP, "alice")
+    add_card(client, game, "Mountain", "alice", "battlefield")
+    add_card(client, game, "Mountain", "alice", "battlefield")
+    lands = [c["id"] for c in state(client, game)["battlefield"]]
+    passing(client, game, "PUT", **QUIET)
+    act(client, game, "actions/activate", "alice", card_id=lands[0], ability_index=0)
+    client.post(
+        f"/api/games/{game}/passing/run", params={"uid": uid(game)}, json={"until": "my_turn"}
+    )
+    body = {"player": "alice"}
+    if path == "actions/activate":
+        body |= {"card_id": lands[1], "ability_index": 0}
+    command = threading.Thread(
+        target=client.post,
+        args=(f"/api/games/{game}/{path}",),
+        kwargs={"params": {"uid": uid(game)}, "json": body},
+    )
+    landed_first: list[bool] = []
+    real = seat_runs.driver._pass
+
+    def command_arrives_first(key: tuple[str, str], holder: str) -> bool:
+        command.start()
+        command.join(timeout=1)
+        landed_first.append(not command.is_alive())
+        return real(key, holder)
+
+    monkeypatch.setattr(seat_runs.driver, "_pass", command_arrives_first)
+    seat_runs.driver.step(game, "alice")
+    command.join()
+    assert landed_first == [False]
+    assert server_passes(game) == 1

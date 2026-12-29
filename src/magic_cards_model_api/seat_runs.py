@@ -19,7 +19,7 @@ from typing import Any
 
 from magic_cards_model.models import Game, Zone
 
-from . import baseline_seat, commands, player_control, records, seat_rules
+from . import baseline_seat, commands, engine_api, player_control, records, seat_rules
 from .board_scope import read_on_one_board
 from .play_records import SeatRun
 from .repository import GameUnloadable
@@ -110,8 +110,9 @@ class Driver:
         self._guard = threading.Lock()
         self._watched: dict[tuple[str, str], int] = {}
         self._dirty: set[tuple[str, str]] = set()
-        #: Per seat, the stack it last judged for an idle pass, and on which board.
-        self._seen: dict[tuple[str, str], tuple[Any, set[str]]] = {}
+        #: Per seat, for idle passes: the board last judged, its stack, and the stack
+        #: that counted as already seen there.
+        self._seen: dict[tuple[str, str], tuple[Any, set[str], set[str]]] = {}
         #: Per seat, the question it last tried to answer: one try, so that a refusal
         #: (a row in the ledger, which wakes us) cannot repeat for ever.
         self._tried: dict[tuple[str, str], int] = {}
@@ -140,8 +141,8 @@ class Driver:
     def rejudge(self, key: tuple[str, str]) -> None:
         """Look at the board again for an idle pass: a yield was just added."""
         with self._guard:
-            _, seen = self._seen.get(key, (None, set()))
-            self._seen[key] = (None, seen)
+            _, last, seen = self._seen.get(key, (None, set(), set()))
+            self._seen[key] = (None, last, seen)
 
     def load(self) -> None:
         for row in store.running_seat_runs():
@@ -224,6 +225,36 @@ class Driver:
                 "number it was pressed on (expected_seq)"
             )
 
+    def woken(self, game_id: str) -> None:
+        with self._guard:
+            self._dirty.update(key for key in self._watched if key[0] == game_id)
+        self._wake.set()
+
+    def drop_keep_next(self, game_id: str, player: str) -> None:
+        """The one cast `keep_next` was for is not going to happen."""
+        row = self.active_row(game_id, player)
+        if row is not None and row.run["keep_next"] is not None:
+            store.update_seat_run(game_id, player, run={**row.run, "keep_next": None})
+
+    def acted(self, game_id: str, player: str | None, game: Game) -> None:
+        """A seat's own command, other than a pass, ends its run (Magic Online)."""
+        if player is None:
+            return
+        seat = player_control.decider(game, player)
+        row = self.active_row(game_id, seat)
+        if row is not None and row.run["goal"] is not None:
+            run = {**row.run, "goal": None, "stopped_because": "you took an action"}
+            store.update_seat_run(game_id, seat, run=run)
+
+    def forget(self, game_id: str) -> None:
+        """Drop what is kept in memory for a game nothing can change any more."""
+        with self._guard:
+            self._locks.pop(game_id, None)
+            self._commits.pop(game_id, None)
+            for kept in (self._seen, self._tried):
+                for key in [key for key in kept if key[0] == game_id]:
+                    del kept[key]
+
     def committed(
         self, game_id: str, kind: str, player: str | None, before: Game | None, after: Game
     ) -> None:
@@ -246,9 +277,9 @@ class Driver:
                     seat,
                     run={**row.run, "keep_next": None, "owed": [] if keep else new},
                 )
-        with self._guard:
-            self._dirty.update(key for key in self._watched if key[0] == game_id)
-        self._wake.set()
+        self.woken(game_id)
+        if after.is_over:
+            self.forget(game_id)
 
     # -- one step -----------------------------------------------------------
 
@@ -280,6 +311,8 @@ class Driver:
             if game.is_over or player not in names or player in store.ai_players(game_id):
                 store.update_seat_run(game_id, player, run=None)
                 self._unwatch(key)
+                if game.is_over:
+                    self.forget(game_id)
                 return
             if game.turn is None:
                 return
@@ -311,7 +344,7 @@ class Driver:
             fired = seat_rules.fired_stop(state, one_time)
             if fired is not None and not state["pending_decision"]:
                 one_time.pop(fired)
-            save(goal=None, stopped_because=reason, held=signature_of(state))
+            save(goal=None, owed=[], stopped_because=reason, held=signature_of(state))
 
         pending = state["pending_decision"]
         if pending is not None:
@@ -329,6 +362,11 @@ class Driver:
 
         holder = state["priority_holder"]
         on_stack = [obj["id"] for obj in state["stack"]]
+        fired = seat_rules.fired_stop(state, one_time)
+        # A one-time stop beats the pass a cast owes.
+        if run["owed"] and fired is not None:
+            halt(seat_rules.stop_message(one_time[fired], state))
+            return
         if run["owed"]:
             owed, run["owed"] = run["owed"], []
             if set(owed) & set(on_stack):
@@ -369,15 +407,19 @@ class Driver:
         if run["held"] == signature:
             save()
             return
-        if seat_rules.fired_stop(state, one_time) is not None:
-            halt("a one-time stop")
+        if fired is not None:
+            halt(seat_rules.stop_message(one_time[fired], state))
             return
-        judged_on, seen = self._seen.get(key, (None, set()))
+        judged_on, last, seen = self._seen.get(key, (None, set(), set()))
         board = (self._commits.get(game_id, 0), signature)
         if judged_on == board:
             save()
             return
-        self._seen[key] = (board, set(on_stack))
+        # Another look at the same stack judges it as the first did: our own object
+        # does not become an old one by being looked at again.
+        if set(on_stack) != last:
+            seen = last
+        self._seen[key] = (board, set(on_stack), seen)
         top = state["stack"][0] if state["stack"] else None
         yielded = top is not None and seat_rules.is_yielded(top, columns["yields"])
         save()
@@ -457,9 +499,12 @@ class Driver:
                     )
             return result.get("allowed") is not False
         if kind == "may":
-            answer = next((a for a in row.auto_answers if a["name"] == asked.source), None)
-            if answer is not None:
-                body["accept"] = answer["answer"]
+            game = store.get(game_id)
+            stack = light_view(game, game_id, player)["stack"]
+            text = stack[0].get("text") if stack else None
+            accept = seat_rules.auto_answer(row.auto_answers, asked.source, text)
+            if accept is not None:
+                body["accept"] = accept
         elif kind == "order_triggers" and row.order_identical_triggers:
             if len({(a.source_name, a.text) for a in asked.abilities}) == 1:
                 body["order"] = [str(a.id) for a in asked.abilities]
@@ -486,23 +531,44 @@ class Driver:
 driver = Driver()
 
 
+def _allowed(outcome: Any) -> bool:
+    return not isinstance(outcome, engine_api.Outcome) or outcome.allowed
+
+
 def guarded_command(run: Callable[..., Any]) -> Callable[..., Any]:
     """`app._run_command` under the game's passing lock."""
 
     @functools.wraps(run)
     def wrapper(game_id: str, kind: str, request: Any, **kwargs: Any) -> Any:
+        player = getattr(request, "player", None)
         with driver.lock(game_id):
             if kind == "pass_priority":
                 driver.check_client_pass(game_id, request)
-            outcome = run(game_id, kind, request, **kwargs)
+            if getattr(request, "dry_run", False):
+                return run(game_id, kind, request, **kwargs)
+
+            def refused(game: Game | None) -> None:
+                if game is not None and player is not None and kind in _STACK_ACTIONS:
+                    driver.drop_keep_next(game_id, player_control.decider(game, player))
+                driver.woken(game_id)
+
+            try:
+                outcome = run(game_id, kind, request, **kwargs)
+            except Exception:
+                refused(store.get(game_id))
+                raise
             result, before = outcome[0], outcome[1]
-            if result.status is commands.RunStatus.COMPLETED and not getattr(
-                request, "dry_run", False
-            ):
-                player = getattr(request, "player", None)
+            completed = result.status is commands.RunStatus.COMPLETED
+            # A refusal changed nothing, so it must never lead to a pass.
+            if completed and not _allowed(result.outcome):
+                refused(before)
+                return outcome
+            if completed:
                 driver.committed(game_id, kind, player, before, result.game)
-            elif result.status is commands.RunStatus.PAUSED:
-                driver.committed(game_id, "paused", None, None, before)
+            else:
+                driver.woken(game_id)
+            if kind != "pass_priority":
+                driver.acted(game_id, player, before)
             return outcome
 
     return wrapper
@@ -517,14 +583,11 @@ def guarded_resume(resume: Callable[..., Any]) -> Callable[..., Any]:
             before = store.get(game_id)
             outcome = resume(game_id, command, *args, **kwargs)
             result = outcome[0]
-            done = result.status is commands.RunStatus.COMPLETED
-            driver.committed(
-                game_id,
-                command.kind if done else "paused",
-                command.payload.get("player"),
-                before,
-                result.game if done else before,
-            )
+            if result.status is not commands.RunStatus.COMPLETED:
+                driver.woken(game_id)
+            elif _allowed(result.outcome):
+                player = command.payload.get("player")
+                driver.committed(game_id, command.kind, player, before, result.game)
             return outcome
 
     return wrapper

@@ -181,3 +181,40 @@ def test_the_idle_window() -> None:
     assert not rules.idle_window(own, set())
     assert rules.idle_window(own, {"a"})
     assert rules.idle_window(board(stack=[spell("a")]), set())
+
+
+@pytest.mark.parametrize(
+    ("set_at", "now", "missed"),
+    [
+        ("upkeep", board(step="precombat_main"), True),
+        ("end_step", board(step="end_step", turns_taken=5), False),
+        ("postcombat_main", board(step="end_step"), False),
+        ("end_step", board(step="precombat_main", turn_number=4, turns_taken=7), True),
+        ("upkeep", board(step="precombat_main", active_player="bob", turns_taken=6), False),
+    ],
+)
+def test_a_step_stop_whose_step_did_not_happen_is_reached(set_at, now, missed) -> None:
+    stop = {**rules.origin(board(step=set_at)), "from": set_at, "step": "draw", "side": "mine"}
+    stop["left"] = True
+    assert (rules.fired_stop(now, [stop]) == 0) is missed
+    if missed:
+        assert rules.stop_message(stop, now) == "that step did not happen"
+
+
+def test_key_2_runs_past_ticked_stops_and_plain_until_something_does_not() -> None:
+    columns = settings(mine=["declare_attackers"])
+    state = board(step="declare_attackers")
+    plain = goal(board())
+    assert rules.stop_reason(state, plain, columns, []) == "stop at your declare attackers"
+    assert rules.stop_reason(state, {**plain, "this_turn": True}, columns, []) is None
+    stop = {"object_id": "a"}
+    stacked = board(stack=[spell("a")])
+    this_turn = {**goal(stacked), "this_turn": True}
+    assert rules.stop_reason(stacked, this_turn, columns, [stop]) is not None
+
+
+def test_an_automatic_answer_is_for_one_effect() -> None:
+    answers = [{"name": "Charm", "text": "draw a card?", "answer": True}]
+    assert rules.auto_answer(answers, "Charm", "draw a card?") is True
+    assert rules.auto_answer(answers, "Charm", "lose 2 life?") is None
+    assert rules.auto_answer(answers, "Other", "draw a card?") is None

@@ -285,3 +285,21 @@ def test_a_cast_spell_is_not_cancelled(client, game) -> None:
     refused = cancel(client, game)
     assert refused["allowed"] is False and "already cast" in refused["reason"], refused
     assert state(client, game)["pending_decision"] is not None
+
+
+def test_a_cancelled_cast_takes_its_keep_next_with_it(client, game) -> None:
+    ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    client.put(
+        f"/api/games/{game}/passing",
+        params={"uid": uid(game, "alice")},
+        json={"keep_next": False},
+    )
+    activate(client, game, ids["Swamp"])
+    paused = client.post(
+        f"/api/games/{game}/actions/cast",
+        json={"player": "alice", "card": "Test Rites", "sacrificing": [ids["Test Phoenix"]]},
+    ).json()
+    assert paused["paused"] is True, paused
+    assert cancel(client, game)["allowed"] is True
+    assert store.get_seat_run(game, "alice").run["keep_next"] is None

@@ -27,6 +27,8 @@ STOP_STEPS = (
     "end_step",
 )
 
+_ORDER = ("untap", *STOP_STEPS, "cleanup")
+
 _BOOLEANS = {
     "on_stack": ("onStack", True),
     "at_own_attack": ("askAttackers", True),
@@ -179,18 +181,41 @@ def attacked_now(state: dict[str, Any]) -> bool:
     return state.get("active_player") != me
 
 
+def _missed(stop: dict[str, Any], state: dict[str, Any]) -> bool:
+    """Whether this turn went past the stop's step without the board ever being there
+    (a skipped draw, no attack and so no blockers, no first striker)."""
+    now, target = _ORDER.index(position(state)), _ORDER.index(stop["step"])
+    return now > target and (stop["turn"] != turn_of(state) or _ORDER.index(stop["from"]) < target)
+
+
+def stop_message(stop: dict[str, Any], state: dict[str, Any]) -> str:
+    if "object_id" in stop:
+        return "the object you stopped before is about to resolve"
+    if stop["step"] != position(state):
+        return "that step did not happen"
+    return f"stop at {position(state).replace('_', ' ')}"
+
+
+def auto_answer(answers: list[dict[str, Any]], name: str, text: str | None) -> bool | None:
+    """The stored always-yes or always-no for one effect: the card asking and the text of
+    the object resolving (`None` for a spell, and with nothing on the stack)."""
+    for answer in answers:
+        if answer["name"] == name and answer.get("text") == text:
+            return answer["answer"]
+    return None
+
+
 def fired_stop(state: dict[str, Any], one_time: list[dict[str, Any]]) -> int | None:
-    """The index of the one-time stop this board reaches."""
+    """The index of the one-time stop this board reaches, or has gone past."""
     stack = state.get("stack") or []
     mine = state.get("active_player") == state["you"]
     for index, stop in enumerate(one_time):
         if "object_id" in stop:
             if stack and stack[0]["id"] == stop["object_id"]:
                 return index
-        elif (
-            stop["step"] == position(state)
-            and stop["side"] in ("both", "mine" if mine else "theirs")
-            and not _at_origin(stop, state)
+        elif stop["side"] in ("both", "mine" if mine else "theirs") and (
+            (stop["step"] == position(state) and not _at_origin(stop, state))
+            or _missed(stop, state)
         ):
             return index
     return None
@@ -214,8 +239,9 @@ def stop_reason(
     one_time: list[dict[str, Any]],
 ) -> str | None:
     """Why the run `goal` must end on this board, or `None`. `settings` is the
-    `seat_runs` columns. Ticked stops count for `until: something` only; the other
-    destinations run past them, and one-time stops count for all.
+    `seat_runs` columns. Ticked stops count for `until: something` without `this_turn`
+    only (Magic Online's key 2 runs past them, as the destinations do); one-time stops
+    count for all.
 
     A decision addressed to somebody else is not a stop (the owner's ruling); the caller
     does not pass while one stands."""
@@ -235,14 +261,13 @@ def stop_reason(
         return "something new is on the stack"
     fired = fired_stop(state, one_time)
     if fired is not None:
-        if "object_id" in one_time[fired]:
-            return "the object you stopped before is about to resolve"
-        return f"stop at {position(state).replace('_', ' ')}"
+        return stop_message(one_time[fired], state)
     reached = _reached(state, goal)
     if reached is not None:
         return reached
     mine = state.get("active_player") == state["you"]
     side = stops["mine" if mine else "theirs"]
-    if goal["until"] == "something" and position(state) in side and not _at_origin(goal, state):
+    ticked = goal["until"] == "something" and not goal.get("this_turn")
+    if ticked and position(state) in side and not _at_origin(goal, state):
         return f"stop at {'your' if mine else 'their'} {position(state).replace('_', ' ')}"
     return None

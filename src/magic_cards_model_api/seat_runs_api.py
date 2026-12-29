@@ -46,6 +46,8 @@ class Yield(RequestModel):
 class AutoAnswer(RequestModel):
     name: str
     """The card asking a yes-or-no question."""
+    text: str | None = None
+    """The `text` of the stack object resolving; spells have none."""
     answer: bool
 
 
@@ -179,13 +181,23 @@ def put_passing(game_id: str, req: PassingUpdate, uid: str | None = None) -> dic
     with seat_runs.driver.lock(game_id):
         columns, run, one_time = _open(game_id, player)
         sent = req.model_dump(exclude_none=True)
+        old_yields = columns["yields"]
         columns = seat_rules.apply_settings(columns, sent)
         if "keep_next" in sent:
             run = {**run, "keep_next": sent["keep_next"]}
         if "stop_before" in sent:
             one_time = [*one_time, {"object_id": sent["stop_before"]}]
-        if "yields" in sent:
-            # "Always yield to this" passes it now, also on a board a stop left standing.
+        stack = (
+            seat_runs.light_view(store.get(game_id), game_id, player)["stack"]
+            if "yields" in sent
+            else []
+        )
+        # "Always yield to this" passes it now, also where a stop left it.
+        if (
+            stack
+            and seat_rules.is_yielded(stack[0], columns["yields"])
+            and not seat_rules.is_yielded(stack[0], old_yields)
+        ):
             run = {**run, "held": None}
             seat_runs.driver.rejudge((game_id, player))
         return _save(game_id, player, columns, run, one_time)
@@ -207,7 +219,8 @@ def start_run(game_id: str, req: RunRequest, uid: str | None = None) -> dict[str
             "passes": 0,
         }
         if req.until == "step":
-            stop = {**seat_rules.origin(state), "step": req.step, "side": req.side}
+            mark = seat_rules.origin(state)
+            stop = {**mark, "from": mark["step"], "step": req.step, "side": req.side}
             one_time = [s for s in one_time if s.get("step") != req.step] + [stop]
             # A step stop's `step` is where it fires, not where it was set.
             stop["left"] = seat_rules.position(state) != req.step
@@ -222,5 +235,6 @@ def stop_run(game_id: str, uid: str | None = None) -> dict[str, Any]:
     with seat_runs.driver.lock(game_id):
         columns, run, _ = _open(game_id, player)
         state = seat_runs.light_view(store.get(game_id), game_id, player)
-        run = {**run, "goal": None, "owed": [], "held": seat_runs.signature_of(state)}
+        run = {**run, "goal": None, "owed": [], "keep_next": None}
+        run["held"] = seat_runs.signature_of(state)
         return _save(game_id, player, columns, {**run, "stopped_because": None}, [])
