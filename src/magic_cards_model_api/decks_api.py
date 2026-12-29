@@ -62,6 +62,10 @@ from .store import known_players, new_seat_uids, player_for_advisor_uid, store
 
 router = APIRouter(prefix="/api/lobby", tags=["lobby"], route_class=game_access.GameAccessRoute)
 
+#: A lobby game with no chooser draws its first player. The older tests turn this off, as
+#: they script their games by seat order.
+RANDOM_FIRST_PLAYER = True
+
 #: The lobby's one dependency on the api component, for now an in-process
 #: call (`api_client.py`'s own docstring). Module-level so a test can swap it
 #: the way `store.py`'s singleton is swapped, without every call site taking
@@ -404,7 +408,7 @@ def _boot_and_start(
             owner_user_id=owner_user_id,
             agents=agents,
             on_the_play=on_the_play,
-            random_first=on_the_play is None,
+            random_first=on_the_play is None and RANDOM_FIRST_PLAYER,
         )
         if claim is not None and not claim(game_id, agents):
             store.delete(game_id)

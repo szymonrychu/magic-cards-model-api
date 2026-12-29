@@ -123,7 +123,7 @@ class ResultFacts:
     owner_user_id: str | None
     lobby: bool
     players: list[str]
-    """In the order the game was asked for."""
+    """In seat order."""
     ai_players: frozenset[str]
     decklists: dict[str, str]
     seat_decks: dict[str, SeatDeck]

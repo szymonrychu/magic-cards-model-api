@@ -1803,9 +1803,7 @@ class PostgresRepository:
         return ResultFacts(
             owner_user_id=row.owner_user_id,
             lobby=row.ui_game,
-            players=list((create.detail or {}).get("players") or row.players or ())
-            if create
-            else list(row.players or ()),
+            players=list(row.players or ()),
             ai_players=frozenset(row.ai_players or ()),
             decklists=dict(row.decklists or {}),
             seat_decks={name: SeatDeck(**deck) for name, deck in (row.seat_decks or {}).items()},

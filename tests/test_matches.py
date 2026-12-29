@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from oidc_testkit import ISSUER, bearer_header, generate_keypair, jwks, token
 from postgres_store_testkit import postgres_store
 
-from magic_cards_model_api import audit, matches_api
+from magic_cards_model_api import audit, decks_api, matches_api, user_decks
 from magic_cards_model_api.app import app
 from magic_cards_model_api.store import store
 
@@ -46,6 +46,11 @@ PLAYERS = [
     {"username": "me", "decklist_text": MINE},
     {"username": "bot", "decklist_text": THEIRS, "ai": True},
 ]
+
+
+@pytest.fixture(autouse=True)
+def _drawn_first_player(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(decks_api, "RANDOM_FIRST_PLAYER", True)
 
 
 def _ok(response) -> dict:
@@ -141,6 +146,12 @@ def test_a_match_from_game_one_to_a_rematch(client: TestClient, login):
     stats = _ok(client.get("/api/me/statistics", headers=me))
     assert stats["matches"] == {"matches": 1, "wins": 1}
     assert stats["on_the_play"]["games"] + stats["on_the_draw"]["games"] == 3
+    # Sideboarding does not split a deck: all three games are the registered one.
+    for key, text in (("by_deck", MINE), ("by_opponent_deck", THEIRS)):
+        assert [(d["deck"], d["games"]) for d in stats[key]] == [(user_decks.fingerprint(text), 3)]
+    rows = _ok(client.get("/api/me/results", headers=me))["results"]
+    finished = {"best_of": 3, "status": "finished", "wins": 2, "losses": 1}
+    assert [row["match"] for row in rows] == [finished] * 3
     listed = _ok(client.get("/api/me/matches", headers=me))["matches"]
     assert [(m["status"], len(m["games"])) for m in listed] == [("won", 3)]
 
@@ -169,6 +180,32 @@ def test_a_drawn_game_leaves_the_choice_and_does_not_count(client: TestClient, l
     assert (match["status"], match["next_game_number"]) == ("between", 5)
 
 
+def test_the_login_keeps_its_seat_when_the_practice_opponent_starts_game_two(
+    client: TestClient, login
+):
+    me = login("practice")
+    players = [PLAYERS[0], {"username": "practice-opponent", "decklist_text": THEIRS}]
+    match = _ok(client.post("/api/matches", json={"players": players}, headers=me))
+    _concede(client, match["game_id"], "me")
+    url = f"/api/matches/{match['match_id']}"
+    body = {"game_number": 2, "on_the_play": False}
+    match = _ok(client.put(f"{url}/play-or-draw", json=body, headers=me))
+    match = _next(client, match, me)
+    assert _first_player(match["game_id"]) == "practice-opponent"
+    _concede(client, match["game_id"], "practice-opponent")
+
+    match = _read(client, match, me)
+    assert (match["player"], match["wins"], match["losses"]) == ("me", 1, 1)
+    rows = _ok(client.get("/api/me/results", headers=me))["results"]
+    assert (rows[0]["player"], rows[0]["outcome"], rows[0]["on_the_play"]) == ("me", "won", False)
+    assert rows[0]["match"] == {"best_of": 3, "status": "running", "wins": 1, "losses": 1}
+
+    _ok(client.post(f"{url}/leave", headers=me))
+    again = _ok(client.post(f"{url}/rematch", headers=me))
+    create = next(e for e in audit.entries(again["game_id"]) if e["action"] == "create_game")
+    assert create["detail"]["login_player"] == "me" == again["player"]
+
+
 def test_single_games_start_with_either_player(client: TestClient):
     first = set()
     for seed in range(12):
@@ -189,6 +226,8 @@ def test_leaving_abandons_the_match_and_keeps_finished_games(client: TestClient,
     left = _ok(client.post(f"/api/matches/{match['match_id']}/leave", params={"uid": uid}))
     assert (left["status"], left["losses"]) == ("abandoned", 1)
     assert [g["outcome"] for g in left["games"]] == ["lost", "abandoned"]
+    rows = _ok(client.get("/api/me/results", headers=me))["results"]
+    assert {row["match"]["status"] for row in rows} == {"abandoned"}
     assert store.get(match["game_id"]) is None
     assert _ok(client.get("/api/me/statistics", headers=me))["matches"]["matches"] == 0
 

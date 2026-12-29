@@ -457,6 +457,11 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
     ),
+    ("PastGame", "match"): _Reason(
+        "known-gap",
+        "F10 (web/ history) shows best of three, status and score (`best_of`, `status`, `wins`,"
+        " `losses`); the old ui/ has no past matches page",
+    ),
     ("MatchTally", "wins"): _Reason(
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",

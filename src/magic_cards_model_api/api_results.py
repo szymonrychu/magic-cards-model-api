@@ -23,6 +23,13 @@ class ResultDeck(BaseModel):
     name: str | None
 
 
+class PastMatch(BaseModel):
+    best_of: int
+    status: Literal["running", "finished", "abandoned"]
+    wins: int
+    losses: int
+
+
 class PastGame(BaseModel):
     game_id: str
     player: str
@@ -38,6 +45,9 @@ class PastGame(BaseModel):
     on_the_play: bool | None
     match_id: str | None
     game_number: int | None
+    match: PastMatch | None
+    """The match as a whole, so that one still running does not read as won or lost;
+    `None` for a single game."""
 
 
 class PastGamesResponse(BaseModel):
@@ -147,8 +157,10 @@ def past_games(
     found = results.select(rows, deck=deck, opponent_deck=opponent_deck, days=days)
     if outcome is not None:
         found = [r for r in found if results.outcome(r) == outcome]
+    page = found[offset : offset + limit]
+    standings = {m: matches.standing(m) for m in {r.match_id for r in page} if m}
     return {
-        "results": [_past_game(r) for r in found[offset : offset + limit]],
+        "results": [{**_past_game(r), "match": standings.get(r.match_id)} for r in page],
         "total": len(found),
         "decks": _options([r.deck for r in rows]),
         "opponent_decks": _options([r.opponent_deck for r in rows]),

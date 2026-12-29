@@ -139,6 +139,22 @@ def without_words_of(opponent: str, redact: Redact) -> Redact:
     return cut
 
 
+def standing(match_id: str) -> dict[str, Any] | None:
+    """Where a match stands, from its player's side."""
+    match = store.get_match(match_id)
+    if match is None:
+        return None
+    played = games(match_id)
+    match = refresh(match, played)
+    won = wins(played)
+    return {
+        "best_of": match.best_of,
+        "status": {"playing": "running", "over": "finished"}.get(match.status, match.status),
+        "wins": won[player_seat(match).player],
+        "losses": won[opponent_seat(match).player],
+    }
+
+
 def tally(
     owner_user_id: str,
     *,

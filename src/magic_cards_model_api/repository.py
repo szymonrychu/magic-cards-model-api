@@ -2178,10 +2178,7 @@ class InMemoryRepository:
             return ResultFacts(
                 owner_user_id=ended.owner_user_id if ended else self._owner_user_id.get(game_id),
                 lobby=game_id in self._ui_games or game_id in self._archived_ui,
-                players=list(
-                    details.get("create_game", ({}, None))[0].get("players")
-                    or (player.username for player in game.players)
-                ),
+                players=[player.username for player in game.players],
                 ai_players=frozenset(
                     ended.ai_players if ended else self._ai_players.get(game_id, ())
                 ),

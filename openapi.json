@@ -11345,6 +11345,16 @@
             ],
             "title": "Game Number"
           },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PastMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match_id": {
             "anyOf": [
               {
@@ -11425,7 +11435,8 @@
           "ai_effort",
           "on_the_play",
           "match_id",
-          "game_number"
+          "game_number",
+          "match"
         ],
         "title": "PastGame",
         "type": "object"
@@ -11465,6 +11476,39 @@
           "opponent_decks"
         ],
         "title": "PastGamesResponse",
+        "type": "object"
+      },
+      "PastMatch": {
+        "properties": {
+          "best_of": {
+            "title": "Best Of",
+            "type": "integer"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "finished",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "best_of",
+          "status",
+          "wins",
+          "losses"
+        ],
+        "title": "PastMatch",
         "type": "object"
       },
       "PatchCard": {
