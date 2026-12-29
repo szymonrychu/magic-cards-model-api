@@ -3750,8 +3750,9 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (S-820 B7) a lobby game gets its `game_results` row in `_record_game_over`, or in `reset_game` as
   abandoned; `results.fill` adds the missed ones at start. Play/draw counts only games whose `create_game`
   ledger row carries `first_player`: whatever picks the starter at random or by choice must write it.
-- 2026-12-29 (S-820 B8) a lobby game draws its first player at random and writes `first_player`; `ResultFacts.players`
-  is the order asked for (from the `create_game` row), so the human is still found first. A match (`matches.py`) keeps
-  no score: its games do, and `matches.refresh` stores the end lazily. While it runs, `matches.closed_opponent` gates
-  review, frames, log, seats list, mint and the lobby's seat uids: a new route that can show the opponent's cards
-  (B3 events) must ask it too. The AI's swaps and choice (B9) are its `match_sideboardings` row.
+- 2026-12-29 (S-820 B8) a lobby game draws its first player at random and writes `first_player`; the human is found
+  by `login_player` (`ResultFacts.players` stays in board order). A match (`matches.py`) keeps no score: its games
+  do, and `matches.refresh` stores the end lazily. While it runs, `matches.closed_opponent` gates review, frames,
+  log, seats list and the simulator's game tools, and `matches.withheld_seat` keeps an AI opponent's seat id out of
+  the lobby row and the mint (that id would open everything; not under `MCM_TEST_USER`, for scripts/play/lan.py).
+  The event stream needs no rule of its own. The AI's swaps and choice (B9) are its `match_sideboardings` row.
