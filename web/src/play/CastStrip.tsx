@@ -175,7 +175,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen }: C
                 checked={action.holdPriority ?? controller.passing.keepPriority()}
                 onChange={(e) => cast.holdPriority(e.target.checked)}
               />
-              keep priority
+              Keep priority
             </label>
           )}
           {compact && (

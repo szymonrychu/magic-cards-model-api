@@ -3,6 +3,11 @@
   --fg: #e6e8ee;
   --muted: #8b93a7;
   color-scheme: dark;
+  /* read through variables, so that a check can set what Playwright has not */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 body {
@@ -13,7 +18,7 @@ body {
 }
 
 main {
-  padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem;
+  padding: max(1rem, var(--safe-top)) 1rem 1rem;
   overflow-wrap: anywhere;
 }
 

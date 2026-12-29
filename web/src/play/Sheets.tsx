@@ -65,7 +65,7 @@ export function Sheets({ name, open, controller, menu }: { name: SheetName; open
       {menu}
       <label>
         <input type="checkbox" checked={controller.passing.keepPriority()} onChange={(e) => controller.passing.setKeepPriority(e.target.checked)} />
-        keep priority
+        Keep priority: {controller.passing.keepPriority() ? "on" : "off"}
       </label>
       <button type="button" onClick={() => open("keys")}>
         Keys

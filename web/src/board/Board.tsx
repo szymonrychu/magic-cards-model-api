@@ -178,12 +178,12 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
           type="button"
           className={`button side-button keep${props.keepPriority ? " is-on" : ""}`}
           data-testid="keep-priority"
-          aria-label="Keep priority"
           aria-pressed={props.keepPriority}
-          style={{ ...place(zones.keep), fontSize: fitText("Keep off", zones.keep, Math.min(font, 24)) }}
+          // three lines: the words and the state, "priority" the widest
+          style={{ ...place(zones.keep), fontSize: Math.max(9, Math.min(font, 18, Math.floor((zones.keep.w - 6) / 5), Math.floor(zones.keep.h / 3.6))) }}
           onClick={() => props.onKeepPriority!(!props.keepPriority)}
         >
-          {props.keepPriority ? "Keep on" : "Keep off"}
+          <span>Keep</span> <span>priority</span> <b>{props.keepPriority ? "ON" : "OFF"}</b>
         </button>
       )}
       <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />

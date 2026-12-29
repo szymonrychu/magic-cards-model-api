@@ -12,9 +12,11 @@ export function CardMenu({ menu, choose, close }: { menu: Menu; choose(key: stri
     // above the card when there is room, else below it, always on the screen
     const above = card ? card.y - own.height - 6 : (innerHeight - own.height) / 2;
     const y = above >= 6 || !card ? above : card.bottom + 6;
+    const safe = getComputedStyle(document.querySelector(".safe-probe")!);
+    const inset = (value: string) => (parseFloat(value) || 0) + 6;
     setAt({
-      left: Math.max(6, Math.min(x, innerWidth - own.width - 6)),
-      top: Math.max(6, Math.min(y, innerHeight - own.height - 6)),
+      left: Math.max(inset(safe.paddingLeft), Math.min(x, innerWidth - own.width - inset(safe.paddingRight))),
+      top: Math.max(inset(safe.paddingTop), Math.min(y, innerHeight - own.height - inset(safe.paddingBottom))),
     });
   }, [menu.cardId, menu.items]);
   return (

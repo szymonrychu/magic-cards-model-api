@@ -2,8 +2,19 @@
   position: fixed;
   inset: 0;
   color: #eee;
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* an iPhone: no selection and no callout on a long press, no zoom on a
+     double tap */
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.game-page img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 .game-page button {
   font: inherit;
@@ -57,6 +68,12 @@
 .question input[type="number"] {
   width: 5em;
   min-width: 0;
+}
+/* under 16px Safari zooms the page into a field that gets the focus */
+.game-page input,
+.game-page select,
+.game-page textarea {
+  font-size: 16px;
 }
 @media (pointer: coarse) {
   .strip button,
@@ -192,7 +209,7 @@
   border: 1px solid #888;
   border-radius: 10px;
   background: #171c25;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
 }
 .card-menu {
@@ -209,7 +226,7 @@
 }
 .sheet {
   left: 50%;
-  bottom: 12px;
+  bottom: calc(12px + var(--safe-bottom));
   transform: translateX(-50%);
   width: min(420px, calc(100vw - 24px));
   box-sizing: border-box;
@@ -257,7 +274,7 @@
   transform: translate(-50%, -50%);
   width: max-content;
   max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
+  max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
   box-sizing: border-box;
   overflow: auto;
 }
@@ -368,4 +385,19 @@
   gap: 6px;
   align-items: center;
   min-height: 36px;
+}
+/* a narrow rail: the title takes the lines it needs */
+.dock-rail .strip-title {
+  flex-wrap: wrap;
+}
+.dock-rail .strip-title strong,
+.dock-rail .strip-cost {
+  white-space: normal;
+}
+.dock-rail .strip.is-compact .strip-step {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.dock-rail .strip.is-compact {
+  overflow: auto;
 }

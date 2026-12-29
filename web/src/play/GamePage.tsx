@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
 import { Board } from "../board/Board";
 import { computeLayout, type Rect } from "../board/layout";
-import { useBoardBox } from "../board/useBoardBox";
+import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
@@ -29,27 +29,29 @@ export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slo
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
-/** Where the strip and the questions go: the side rail when lying, over the
- * phase strip (and the rows, for choices not made on the board) when upright. */
-function dockStyle(width: number, height: number, onBoard: boolean) {
-  const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
-  const layout = computeLayout({ width, height, rows: empty, hand: 0, oppHand: 0 });
+/** Where the strip and the questions go: the side rail when lying. Upright,
+ * the turn and phase row and the hand are never covered: while the board is
+ * picked from, over the opponent's rows and short of the stack; for the other
+ * choices over our own rows. */
+function dockStyle(box: BoardBox, onBoard: boolean, stacked: boolean) {
+  const layout = emptyLayout(box);
   if (layout.form.endsWith("landscape")) return { rail: true, style: style(layout.slots.stack) };
-  const { zones } = layout;
-  const band = zones.turn!.y;
+  const { zones, slots } = layout;
+  const left = box.safe.left + 4;
+  const right = box.safe.right + 4;
   if (onBoard) {
-    // the phase strip and what is beside it; no card is under it
-    return { rail: false, style: { left: 4, right: 4, top: band, maxHeight: zones.strip!.y + zones.strip!.h - band + 110 } };
+    const top = zones.oppLands!.y;
+    const beside = stacked ? box.width - slots.stack.x + 4 : right;
+    return { rail: false, style: { left, right: beside, top, maxHeight: zones.turn!.y - top } };
   }
-  const top = zones.oppLands!.y;
   const bottom = zones.myLands!.y + zones.myLands!.h;
-  return { rail: false, style: { left: 4, right: 4, bottom: height - bottom, maxHeight: bottom - top } };
+  return { rail: false, style: { left, right, bottom: box.height - bottom, maxHeight: bottom - zones.myCreatures!.y } };
 }
 
-/** The row of the turn and phase labels: a message there hides no number. */
-function phaseTop(width: number, height: number): number {
+/** The places of the zones, which no card moves. */
+function emptyLayout(box: BoardBox) {
   const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
-  return computeLayout({ width, height, rows: empty, hand: 0, oppHand: 0 }).zones.phase!.y;
+  return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0 });
 }
 
 function Table({ controller, slots, held }: { controller: Controller; slots: GameSlots; held: Held }) {
@@ -114,7 +116,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const asked = action ? null : controller.asked();
   const pickOnBoard = action ? picking(action) : declaring || asked?.controls.some((c) => c.type === "targets");
   const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
-  const dock = size && dockStyle(size.width, size.height, !!pickOnBoard && !opened);
+  const dock = size && dockStyle(size, !!pickOnBoard && !opened, board.stack.length > 0);
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
 
@@ -185,7 +187,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
               controller={controller}
               board={board}
               state={state}
-              compact={!dock.rail && picking(action)}
+              compact={(!dock.rail || size!.height < 500) && picking(action)}
               open={opened}
               onOpen={(open) => setStripOpen({ id: action.cardId, open })}
             />
@@ -234,7 +236,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         </div>
       )}
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
-      <Toasts notices={state.notices} connection={state.connection} top={size ? phaseTop(size.width, size.height) : 4} />
+      <Toasts notices={state.notices} connection={state.connection} top={size ? emptyLayout(size).zones.oppLands!.y : 4} />
     </div>
   );
 }
