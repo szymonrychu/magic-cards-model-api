@@ -881,6 +881,9 @@ async function refreshAffordance() {
   if (action.kind === "cast" && !A.modesReady(action)) return;
   const affordance = await send("GET", gamePath(`affordances/${action.cardId}?${query}`));
   if (affordance === null) return;
+  // X or a mode changed meanwhile: that change has asked for its own answer.
+  const now = store.get().action;
+  if (now && JSON.stringify(A.affordanceQuery(now)) !== JSON.stringify(q)) return;
   store.set((s) => (s.action && s.action.cardId === action.cardId ? { action: A.withAffordance(s.action, affordance) } : {}));
   await previewAndMaybeFire();
 }
@@ -2632,7 +2635,7 @@ async function main() {
       refreshAffordance();
     },
     onSetX: (n) => {
-      store.set((s) => ({ action: A.setX(s.action, n) }));
+      store.set((s) => ({ action: s.action && A.setX(s.action, n) }));
       refreshAffordance();
     },
     onChooseColor: (c) => {
@@ -2680,6 +2683,7 @@ async function main() {
       previewAndMaybeFire();
     },
     onFocusSlot,
+    onPicking: (picking) => store.set((s) => ({ action: { ...s.action, picking } })),
     onSetShare: (id, n) => store.set((s) => ({ action: A.setShare(s.action, id, n) })),
     onDone: () => {
       store.set((s) => ({ action: A.markDone(s.action) }));

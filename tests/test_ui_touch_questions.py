@@ -200,3 +200,84 @@ def test_the_folded_cast_bar_uncovers_the_own_lands(
     land = "#mtg-board .card[data-card-id='alice-l4']"
     touch_page.tap(land)
     touch_page.wait(f'document.querySelector("{land}").classList.contains("chosen")')
+
+
+_MODES = {
+    "instruction": "Choose two",
+    "minimum": 2,
+    "maximum": 2,
+    "options": [
+        {"number": 1, "text": "Target player creates X 0/1 Eldrazi Spawn creature tokens."},
+        {"number": 2, "text": "Target player scries X, then draws a card."},
+        {"number": 3, "text": "Exile target creature with mana value X or less."},
+        {"number": 4, "text": "Exile up to X target cards from graveyards."},
+    ],
+}
+_IN_SIGHT = """[...document.querySelectorAll(
+    '.strip-head, .strip-actions, .casting-strip .chip, .x-step')]
+  .filter((e) => e.getClientRects().length)
+  .every((e) => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2;
+    return [r.y + 4, r.bottom - 4].every((y) => e.contains(document.elementFromPoint(x, y))); })"""
+
+
+def _forward(page: TouchPage, text: str) -> None:
+    """Taps the bar's one button that goes on, once it says `text` and can be used."""
+    button = "#casting-strip .strip-actions .primary:not(:disabled)"
+    page.wait(f"document.querySelector('{button}')?.textContent === '{text}'")
+    page.tap(button)
+
+
+@pytest.mark.parametrize("size", [(390, 664), (844, 340)])
+def test_a_command_with_x_and_two_targets_is_cast_without_scrolling(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    size: tuple[int, int],
+) -> None:
+    state = _crowded_state()
+    spell = state["hands"]["alice"][0]
+    spell["cast"] = {"targeting": {"targets_anything": True}, "needs_x": True, "modes": _MODES}
+    affordance = {
+        "targets_anything": True,
+        "understood": True,
+        "requirements": [
+            {"phrase": "target player", "count": 1, "minimum": 1, "mode": 2},
+            {"phrase": "target creature", "count": 1, "minimum": 1, "mode": 3},
+        ],
+        "candidates": [
+            {"kind": "player", "id": "alice", "requirements": [0]},
+            {"kind": "card", "id": "bob-c4", "requirements": [1]},
+        ],
+    }
+    monkeypatch.setitem(harness._READS, f"{GAME}/affordances/{spell['id']}", affordance)
+    _open(touch_page, monkeypatch, size, hands=state["hands"])
+    touch_page.tap(f"#my-hand .card[data-card-id='{spell['id']}']")
+    touch_page.wait("!!document.querySelector('#popover.card-view:not([hidden])')")
+    touch_page.tap("#popover.card-view button.option")
+    touch_page.wait("!!document.querySelector('#casting-strip .chip')")
+    assert touch_page.js(_IN_SIGHT)
+
+    for choice in (".chip:nth-child(2)", ".chip:nth-child(3)", ".x-step input + button"):
+        touch_page.tap(f"#casting-strip {choice}")
+        touch_page.wait("!document.body.classList.contains('busy')")
+    touch_page.tap("#casting-strip .x-step input + button")
+    touch_page.wait("document.querySelector('[data-field=x]').value === '2'")
+    assert touch_page.js(_IN_SIGHT)
+    _forward(touch_page, "Targets")
+    touch_page.wait("document.querySelectorAll('.slot-chip').length === 2")
+
+    you, creature = ".player-badge:not(.opp)", "#mtg-board .card[data-card-id='bob-c4']"
+    touch_page.tap(you)
+    touch_page.wait(f"document.querySelector('{you}').classList.contains('chosen')")
+    touch_page.tap(creature)
+    touch_page.wait(f'document.querySelector("{creature}").classList.contains("chosen")')
+    assert touch_page.js(_IN_SIGHT)
+    assert _box(touch_page, "#question-bar")[1] >= _box(touch_page, you)[3] - 2
+
+    casts = f"{GAME}/actions/cast"
+    assert all(body.get("dry_run") for path, body in touch_page.posts if path == casts)
+    touch_page.posts.clear()
+    _forward(touch_page, "Cast")
+    assert _answers(touch_page) == [casts]
+    body = touch_page.posts[0][1]
+    assert (body["modes"], body["x_value"]) == ([2, 3], 2)
+    assert body["targets"] == ["alice", "bob-c4"]

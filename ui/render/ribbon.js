@@ -65,6 +65,7 @@ import {
   additionalCosts,
   clampX,
   faceBeingCast,
+  modesReady,
   needsExplicitFire,
   needsX,
   optionalCostOffer,
@@ -537,6 +538,9 @@ function renderRestrictedMana(app) {
  * text is kept on `strip.__xDraft`, outside the store, to survive repaints.
  * Typing over a confirmed X withdraws it at once, so nothing can be sent with
  * a number the box no longer shows.
+ *
+ * On a touch screen nothing with an X fires by itself (`needsExplicitFire`),
+ * so there is no "Set X": two step buttons set it, and so does leaving the box.
  */
 function renderXInput(card, action, handlers, rows, strip) {
   if (!needsX(action)) return null;
@@ -564,6 +568,8 @@ function renderXInput(card, action, handlers, rows, strip) {
     },
   };
   if (high !== null) attrs.max = String(high);
+  const touch = touchUi();
+  if (touch) attrs.onChange = () => confirm();
   const input = h("input", attrs);
   const confirm = () => {
     const x = input.value === "" ? null : clampX(Number(input.value), range);
@@ -571,12 +577,19 @@ function renderXInput(card, action, handlers, rows, strip) {
     strip.__xDraft = undefined;
     if (x !== stored) handlers.onSetX((stored = x));
   };
+  const stepBy = (by) => () => {
+    input.value = String(Math.max(0, Number(input.value) + by));
+    confirm();
+  };
   const step = h(
     "div",
-    { class: "tray-step" },
+    { class: "tray-step x-step" },
     h("div", { class: "label" }, "Announce X"),
+    touch && h("button", { type: "button", "aria-label": "Lower X", onClick: stepBy(-1) }, "-"),
     input,
-    h("button", { type: "button", onClick: confirm }, "Set X")
+    touch
+      ? h("button", { type: "button", "aria-label": "Raise X", onClick: stepBy(1) }, "+")
+      : h("button", { type: "button", onClick: confirm }, "Set X")
   );
   if (range) {
     step.appendChild(
@@ -810,10 +823,14 @@ function renderSlotChips(action, handlers) {
   // the exact same helper, so the highlighted slot here is always the slot
   // a board click actually fills.
   const active = targetSlotIndex(action);
+  const touch = touchUi();
+  const next = active >= 0 ? `Next: ${action.slots[active].label}` : "All targets chosen";
+  // A finger-sized chip has no room to repeat what a chosen target is for.
+  const purpose = (slot) => (touch ? (slot.mode ? `Mode ${slot.mode}: ` : "") : `${slot.label}: `);
   return h(
     "div",
-    { class: "tray-step" },
-    h("div", { class: "label" }, `Targets (${flatten(action.slots).length})`),
+    { class: "tray-step pick-step" },
+    h("div", { class: "label" }, touch ? next : `Targets (${flatten(action.slots).length})`),
     h(
       "div",
       { class: "chip-row" },
@@ -821,7 +838,7 @@ function renderSlotChips(action, handlers) {
         h(
           "div",
           { class: `chip slot-chip ${i === active ? "active-slot" : ""}`, onClick: () => handlers.onFocusSlot(i) },
-          h("span", {}, slot.targets.length ? `${slot.label}: ${slot.targets.map((id) => handlers.nameOf(id)).join(", ")}` : slot.label),
+          h("span", {}, slot.targets.length ? `${purpose(slot)}${slot.targets.map((id) => handlers.nameOf(id)).join(", ")}` : slot.label),
           ...slot.targets.map((id) =>
             h(
               "button",
@@ -848,7 +865,7 @@ function renderShareSteppers(action, handlers) {
   const division = action.affordance.division;
   return h(
     "div",
-    { class: "tray-step" },
+    { class: "tray-step pick-step" },
     h("div", { class: "label" }, `Divide ${division.amount}${division.what ? ` ${division.what}` : ""}`),
     h(
       "div",
@@ -953,6 +970,35 @@ function stripInput(node, field) {
   return null;
 }
 
+/** Touch screens: whether the bar shows only the targets, so that the board
+ * they are on is free. `asked` counts the steps above them: with none, or with
+ * only modes and all of them chosen, there is nothing to stay for. */
+function pickingTargets(action, asked) {
+  if (!touchUi() || !action.slots.length || !choicesMade(action)) return false;
+  if (action.picking !== null) return action.picking;
+  const modes = action.kind === "cast" && action.card.cast?.modes;
+  return !asked || (asked === 1 && Boolean(modes) && action.modes.length === modes.maximum);
+}
+
+/** Modes and X, which the targets depend on (CR 601.2b before 601.2c). */
+function choicesMade(action) {
+  return modesReady(action) && !(needsX(action) && action.xValue === null);
+}
+
+/** The buttons of the touch bar. One of them always goes forward: on to the
+ * targets, or the cast itself; it is there but disabled until it can. */
+function touchActions(action, asked, picking, title, handlers, unlessTyping) {
+  const button = (label, onClick, enabled = true) =>
+    h("button", { class: "primary", disabled: !enabled, onClick: unlessTyping(onClick) }, label);
+  if (action.slots.length && asked && !picking) {
+    return [button("Targets", () => handlers.onPicking(true), choicesMade(action))];
+  }
+  const back = picking && asked ? [h("button", { onClick: () => handlers.onPicking(false) }, "Back")] : [];
+  if (!needsExplicitFire(action) && !action.error) return back;
+  // `onDone` also ends an "up to" choice, so it is both Done and Cast here.
+  return [...back, button(title, handlers.onDone, readyToFire({ ...action, done: true }))];
+}
+
 function renderCastingStrip(el, app, handlers) {
   const action = app.action;
   const over = app.state.winner || app.state.drawn;
@@ -998,6 +1044,7 @@ function renderCastingStrip(el, app, handlers) {
   const restrictedStep = renderRestrictedMana(app);
   if (restrictedStep) el.appendChild(restrictedStep);
 
+  const above = el.childNodes.length;
   const modeStep = renderModeChips(card, action, handlers, app.symbols);
   if (modeStep) el.appendChild(modeStep);
 
@@ -1030,8 +1077,12 @@ function renderCastingStrip(el, app, handlers) {
   const xStep = renderXInput(card, action, handlers, rows, el);
   if (xStep) el.appendChild(xStep);
 
+  const asked = el.childNodes.length - above;
+  const picking = pickingTargets(action, asked);
+  if (touchUi()) el.classList.toggle("picking", picking);
+
   const slotsStep = renderSlotChips(action, handlers);
-  if (slotsStep) el.appendChild(slotsStep);
+  if (slotsStep && (picking || !touchUi() || !asked)) el.appendChild(slotsStep);
 
   const sharesStep = renderShareSteppers(action, handlers);
   if (sharesStep) el.appendChild(sharesStep);
@@ -1045,7 +1096,9 @@ function renderCastingStrip(el, app, handlers) {
   const unlessTyping = (fn) => () => {
     if (el.__xDraft === undefined) fn();
   };
-  if (!action.done && action.slots.some(slotIsOpen)) {
+  if (touchUi()) {
+    actions.append(...touchActions(action, asked, picking, title, handlers, unlessTyping));
+  } else if (!action.done && action.slots.some(slotIsOpen)) {
     actions.appendChild(h("button", { onClick: unlessTyping(handlers.onDone) }, "Done"));
   }
 
@@ -1061,11 +1114,11 @@ function renderCastingStrip(el, app, handlers) {
   // and there was no way to try again short of cancelling the whole
   // announcement and rebuilding it. A refusal is exactly the moment the
   // player needs the button.
-  if (readyToFire(action) && (needsExplicitFire(action) || action.error)) {
+  if (!touchUi() && readyToFire(action) && (needsExplicitFire(action) || action.error)) {
     actions.appendChild(h("button", { class: "primary", onClick: unlessTyping(handlers.onCast) }, title));
   }
 
-  if (action.kind === "cast" || (ability && !ability.is_mana_ability)) {
+  if (!(picking && asked) && (action.kind === "cast" || (ability && !ability.is_mana_ability))) {
     actions.appendChild(
       h(
         "label",
@@ -1076,7 +1129,7 @@ function renderCastingStrip(el, app, handlers) {
           checked: action.holdPriority ?? app.stops.keepPriorityByDefault !== false,
           onChange: (e) => handlers.onHoldPriority(e.target.checked),
         }),
-        " keep priority (CR 117.3c)"
+        touchUi() ? " keep priority" : " keep priority (CR 117.3c)"
       )
     );
   }

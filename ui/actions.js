@@ -9,6 +9,7 @@ import {
   slotsFromAffordance,
   unfill,
 } from "./targeting.js";
+import { touchUi } from "./touch.js";
 import { manaSources, pin, unpin } from "./mana.js";
 
 function castHints(card) {
@@ -173,6 +174,9 @@ export function begin(kind, card, extra) {
     // player touches it, meaning "follow `stops.keepPriorityByDefault`".
     holdPriority: null,
     done: false,
+    // Touch screens: the bar shows the targets (`true`) or the other choices
+    // (`false`); `null` leaves it to `render/ribbon.js`'s `pickingTargets`.
+    picking: null,
   };
 }
 
@@ -228,6 +232,7 @@ export function toggleMode(action, n) {
   return {
     ...action,
     modes: modes.sort((a, b) => a - b),
+    picking: null,
     slots: [],
     affordance: null,
     pendingTargets: [],
@@ -569,7 +574,10 @@ function hasChoosableAltCost(action) {
  */
 export function needsExplicitFire(action) {
   return Boolean(
-    action.pinned.length > 0 ||
+    // A finger sets X one step at a time and picks modes one by one: the
+    // first legal moment is rarely the announcement that was meant.
+    (touchUi() && (needsX(action) || (action.kind === "cast" && castHints(action.card).modes))) ||
+      action.pinned.length > 0 ||
       (action.affordance && action.affordance.division) ||
       action.slots.some(isUnboundedSlot) ||
       hasChoosableAltCost(action) ||
