@@ -51,7 +51,8 @@ export function planPermanent(card: Card, action: Action | null, board: Board): 
   }
   if (action || pending?.kind === "choose_targets") {
     const isCandidate = Boolean(action?.affordance?.candidates.some((c) => c.id === card.id));
-    if (action && card.controller === seat && hasMana && !isCandidate) return { kind: "pin" };
+    const taps = action?.kind === "crew" || action?.kind === "station";
+    if (action && !taps && card.controller === seat && hasMana && !isCandidate) return { kind: "pin" };
     return { kind: "target", id: card.id };
   }
   if (card.controller === seat && board.active_player === seat && pending?.kind === "declare_attackers") {

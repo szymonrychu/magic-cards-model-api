@@ -13,7 +13,8 @@
 .safe-probe {
   position: absolute;
   visibility: hidden;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top, env(safe-area-inset-top)) var(--safe-right, env(safe-area-inset-right))
+    var(--safe-bottom, env(safe-area-inset-bottom)) var(--safe-left, env(safe-area-inset-left));
 }
 .table > * {
   position: absolute;
@@ -257,4 +258,45 @@
   align-items: center;
   overflow: hidden;
   z-index: 10;
+}
+.board .card,
+.board .life {
+  touch-action: none;
+}
+button.life {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.life.is-candidate {
+  outline: 3px dashed #ffd34d;
+}
+.life.is-chosen {
+  outline: 4px solid #ffd34d;
+}
+.zone.hand.has-raised {
+  overflow: visible;
+  z-index: 8;
+}
+.button.keep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1px;
+}
+.button.keep b {
+  padding: 0 0.4em;
+  border-radius: 0.8em;
+  background: #555;
+}
+.button.keep.is-on {
+  border-color: #8ef0ac;
+}
+.button.keep.is-on b {
+  background: #63e08a;
+  color: #08210f;
 }

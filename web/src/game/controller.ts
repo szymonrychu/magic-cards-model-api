@@ -4,7 +4,7 @@
 // one, an answer about a changed announcement is dropped, the same request is
 // not sent twice, and a paused question is remembered. Nothing here passes on
 // its own: the server does that (task B4, `rules.ts`).
-import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question } from "../api/types";
+import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question, StackEntry } from "../api/types";
 import { actions, type Action, type BeginExtra } from "../logic/actions";
 import { advice as adviceModel, config, http, type Advice } from "../logic/api";
 import { combat, type CombatDraft } from "../logic/combat";
@@ -14,8 +14,10 @@ import { mana } from "../logic/mana";
 import { menus, type MenuItem, type PermanentMenuPlan } from "../logic/menus";
 import { priority } from "../logic/priority";
 import { targeting } from "../logic/targeting";
+import { mainAction } from "./main";
+import { keepOrder } from "./order";
 import { planHandCard, planPermanent, planPin, planPinnedAbility, type PinPlan } from "./plans";
-import { localRules, type PassRules } from "./rules";
+import { localRules, type PassRules, type PassUntil } from "./rules";
 import { pollingSource, type BoardSink, type SourceFactory } from "./source";
 import { createGate, createStore, emptyState, type State, type Ticket } from "./store";
 
@@ -27,6 +29,8 @@ export type ControllerOptions = {
   rules?: PassRules;
   /** The player uses a finger: an X or a mode then waits for Cast. */
   finger?: () => boolean;
+  /** The keep priority key is held. */
+  heldKeep?: () => boolean;
 };
 
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
@@ -122,7 +126,7 @@ export function createController(options: ControllerOptions) {
     ticket: gate.ticket,
     board(ticket: Ticket, read: Board) {
       if (stopped || !gate.accept(ticket)) return false;
-      set({ board: read });
+      set({ board: read, order: keepOrder(state().order, read) });
       settle(ticket.seq);
       onQuestion();
       return true;
@@ -141,6 +145,11 @@ export function createController(options: ControllerOptions) {
     },
     connection(text: string) {
       if (!stopped && text !== state().connection) set({ connection: text });
+    },
+    playable(ticket: Ticket, playable: Record<string, string[]>) {
+      if (stopped || !gate.current(ticket)) return false;
+      set({ playable });
+      return true;
     },
   };
 
@@ -337,6 +346,10 @@ export function createController(options: ControllerOptions) {
   }
 
   function tapPermanent(card: Card, how: { direct?: boolean }) {
+    // Tapping a source again takes back what it was tapped for.
+    if (!state().action && !question() && card.tapped && undoable()?.permanents.includes(card.id!)) {
+      return undo(card.id!);
+    }
     const plan = planPermanent(card, state().action, board()!);
     if (plan.kind === "pin") return pinForCast(card);
     if (plan.kind === "pin_decision") return pinForQuestion(card);
@@ -444,6 +457,7 @@ export function createController(options: ControllerOptions) {
   function begin(kind: Action["kind"], card: Card, extra: BeginExtra = {}) {
     closeMenu();
     const action = actions.begin(kind, card, extra);
+    if (options.heldKeep?.() && !rules.stops().keepPriorityByDefault) action.holdPriority = true;
     castNumber += 1;
     set({ action, preview: null, concedeArmed: false });
     return action;
@@ -460,16 +474,24 @@ export function createController(options: ControllerOptions) {
     return readAffordance();
   }
 
-  function beginActivate(card: Card, index: number) {
-    let action = begin("activate", card, { abilityIndex: index });
+  function beginActivate(card: Card, index: number, color?: string): unknown {
     const colors = mana.colorChoices(card, index);
-    if (colors.length === 1) {
-      action = actions.chooseColor(action, colors[0]);
+    // Which colour is asked before anything is sent: an ability with nothing
+    // else to choose would otherwise fire without it.
+    if (color === undefined && colors.length > 1 && card.abilities?.[index]?.is_mana_ability) {
+      return openMenu(card, menus.manaMenuItems(colors), (key) =>
+        beginActivate(card, index, key.slice("colour:".length)),
+      );
+    }
+    let action = begin("activate", card, { abilityIndex: index });
+    const chosen = color ?? (colors.length === 1 ? colors[0] : undefined);
+    if (chosen !== undefined) {
+      action = actions.chooseColor(action, chosen);
       set({ action });
     }
     const own = card.abilities![index];
     const nothingToAsk =
-      colors.length <= 1 && !(own.targeting as { targets_anything?: boolean })?.targets_anything && !own.needs_x;
+      (colors.length <= 1 || chosen !== undefined) && !(own.targeting as { targets_anything?: boolean })?.targets_anything && !own.needs_x;
     if (!actions.needsChoices(card, index) || nothingToAsk) return previewAndMaybeFire();
     return readAffordance();
   }
@@ -583,6 +605,9 @@ export function createController(options: ControllerOptions) {
     setShare: (id: string, n: number) => withAction((a) => set({ action: actions.setShare(a, id, n) })),
     holdPriority: (hold: boolean) => withAction((a) => set({ action: { ...a, holdPriority: hold } })),
     done: () => withAction((a) => (set({ action: actions.markDone(a) }), fire())),
+    /** Another half or face of the card being cast. */
+    chooseFace: (spellFace: string | null) =>
+      withAction((a) => beginCast(a.card, { spellFace, fromZone: a.fromZone })),
     fire,
   };
 
@@ -757,6 +782,41 @@ export function createController(options: ControllerOptions) {
     }
   }
 
+  // ---- undo --------------------------------------------------------------
+
+  /** What this seat can take back now. */
+  const undoable = () => Object.values(state().board?.undo ?? {})[0] ?? null;
+
+  function undo(cardId?: string) {
+    const entry = undoable();
+    if (!entry?.permanents.length) return;
+    return act("actions/undo", { player: entry.player, ...(cardId ? { card_id: cardId } : {}) });
+  }
+
+  function cancelCast() {
+    const entry = undoable();
+    if (!entry?.cancel) return;
+    set({ decisionDraft: {} });
+    return act("actions/cancel-cast", { player: entry.player });
+  }
+
+  /** Esc: the innermost thing that is open. */
+  function escape() {
+    if (state().menu) return closeMenu();
+    if (state().ask) return set({ ask: null });
+    if (state().action) return cancel();
+    if (undoable()?.cancel) return cancelCast();
+    set({ combatDraft: {}, pendingBlocker: null, concedeArmed: false });
+  }
+
+  /** A land tapped for its first mana, with no menu. */
+  function tapMana(id: string) {
+    const card = state().board?.battlefield.find((c) => c.id === id);
+    const first = card && mana.manaAbilities(card)[0];
+    if (!card || !first || card.tapped || state().action || question()) return tapCard(id, { direct: true });
+    return beginActivate(card, first.index, mana.colorChoices(card, first.index)[0] ?? "");
+  }
+
   // ---- priority ----------------------------------------------------------
 
   /** One priority, given up. */
@@ -773,6 +833,66 @@ export function createController(options: ControllerOptions) {
 
   function advance() {
     return act("advance", { player: you() });
+  }
+
+  function main() {
+    const b = board();
+    return b ? mainAction(b, state(), rules.running() !== null, asked()) : null;
+  }
+
+  function pressMain() {
+    const button = main();
+    if (!button || button.disabled) return;
+    const you_ = you();
+    switch (button.run) {
+      case "stop":
+        return rules.stop();
+      case "keep":
+        return pregame.mulligan(false, (state().decisionDraft.bottom as string[] | undefined) ?? []);
+      case "opening":
+        return pregame.openingHandFinish();
+      case "attack":
+        return attack();
+      case "block":
+        return block();
+      case "decide":
+        return decide();
+      case "fire":
+        return cast.done();
+      case "advance":
+        return advance();
+      case "pass":
+        return you_ ? pass() : undefined;
+    }
+  }
+
+  async function ran(result: Promise<{ ok: boolean; reason?: string }>) {
+    const answer = await result;
+    if (!answer.ok) notify(answer.reason);
+  }
+
+  const passing = {
+    passUntil: (until: PassUntil) => ran(rules.passUntil(until)),
+    /** Every run and every yield. */
+    async cancelAll() {
+      for (const object of rules.stops().yieldTo) rules.toggleYield(object as StackEntry);
+      await rules.stop();
+    },
+    stackTriggers: () => ran(rules.stackTriggers()),
+    skipStops() {
+      rules.setFlag("autoPassNothing", true);
+      notify("stops are skipped while there is nothing to do");
+    },
+    keepPriority: () => rules.stops().keepPriorityByDefault,
+    setKeepPriority: (on: boolean) => rules.setFlag("keepPriorityByDefault", on),
+  };
+
+  /** Yes or no to the question standing. */
+  function answer(yes: boolean) {
+    const view = asked();
+    if (!view) return;
+    if (yes) return decide();
+    if (view.secondary) return decide(view.secondary.answer);
   }
 
   /** Two calls: the first arms, the second concedes. */
@@ -838,6 +958,15 @@ export function createController(options: ControllerOptions) {
     pregame,
     pass,
     advance,
+    main,
+    pressMain,
+    passing,
+    answer,
+    undo,
+    undoable,
+    cancelCast,
+    escape,
+    tapMana,
     concede,
     approveAdvice,
     passForAiSeat,
