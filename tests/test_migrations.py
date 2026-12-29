@@ -528,6 +528,7 @@ def test_head_creates_sim_claude_matches() -> None:
                 "game_id",
                 "decks",
                 "seed",
+                "counts_for_scores",
                 "seats",
                 "status",
                 "error",
