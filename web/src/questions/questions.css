@@ -214,20 +214,24 @@
 }
 .lanes {
   display: flex;
-  flex-direction: column;
-  gap: 0.5em;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  overflow: auto;
 }
 .lane {
+  box-sizing: border-box;
+  flex: none;
   min-height: 4em;
-  padding: 0.3em;
+  padding: 5px;
   border: 1px dashed #7a869e;
   border-radius: 8px;
 }
 .lane ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em;
-  margin: 0.3em 0 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -235,7 +239,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2em;
+  gap: 2px;
 }
 .question button.lane-card {
   position: relative;
@@ -250,7 +254,13 @@
 }
 .lane-steps {
   display: flex;
-  gap: 0.2em;
+  gap: 2px;
+  width: 100%;
+}
+.question .lane-steps button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
 }
 @media (max-width: 499px) and (orientation: portrait) {
   .question-layer.is-sheet {
@@ -287,6 +297,9 @@
   .question-layer.is-sheet {
     justify-content: flex-end;
   }
+  .question-sheet .question-text.is-named {
+    max-height: 1.3em;
+  }
   /* as tall as what it holds: the rows below stay in sight */
   .question-layer.is-sheet {
     align-items: flex-start;
@@ -305,20 +318,6 @@
   .question .question-text:not(.is-named) {
     display: none;
   }
-  .question-sheet .lanes {
-    flex-direction: row;
-    align-items: stretch;
-  }
-  .question-sheet .lane {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    padding: 0.2em;
-  }
-  .question-sheet .lane ol {
-    gap: 0.3em;
-    margin-top: 0.1em;
-  }
   .question button.lane-card {
     touch-action: pan-y;
   }
@@ -334,15 +333,7 @@
   flex: none;
 }
 
-/* two lanes lie side by side, so that both are in sight on a low window */
-.question-sheet .lanes {
-  flex-direction: row;
-  align-items: stretch;
-}
-.question-sheet .lane {
-  flex: 1;
-  min-width: 0;
-}
+/* two lanes lie side by side, and the prompt says nothing they do not */
 .question-sheet:has(.lanes) .question-prompt {
   display: none;
 }
@@ -394,5 +385,18 @@
   /* the button says what to do */
   .question-bar .question-hint {
     display: none;
+  }
+}
+
+/* a window of cards is as large as they need */
+@media (min-width: 500px) {
+  .question-sheet:has(.grid, .lanes) {
+    width: max-content;
+    min-width: min(30em, 100%);
+    max-width: 100%;
+  }
+  .question-sheet:has(.grid, .lanes) > p {
+    width: 0;
+    min-width: 100%;
   }
 }

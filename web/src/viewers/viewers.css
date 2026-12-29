@@ -16,7 +16,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.5em;
-  width: min(96%, 90em);
+  width: max-content;
+  min-width: min(28em, 96%);
+  max-width: 96%;
   max-height: 96%;
   padding: 0.7em;
   border: 1px solid #5a6780;
@@ -66,9 +68,6 @@
 .columns > section {
   flex: none;
 }
-.columns .grid {
-  flex-direction: column;
-}
 .grid-box {
   display: flex;
   flex-direction: column;
@@ -80,9 +79,10 @@
   gap: 0.5em;
 }
 .grid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   justify-content: center;
+  align-content: start;
+  overflow: auto;
   gap: 8px;
   margin: 0;
   padding: 4px;

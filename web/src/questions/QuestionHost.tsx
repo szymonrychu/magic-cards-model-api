@@ -166,6 +166,9 @@ function Asked({ controller, state, board, question }: AskedProps) {
   );
 }
 
+/** Only a place in a library keeps an order, and not a random one. */
+const inOrder = (label: string) => /\b(top|bottom)\b/i.test(label) && !/random/i.test(label);
+
 /** What the lane sorter shows. */
 function sorter(controller: Controller, board: Board, question: Question, view: ViewModel, draft: DecisionDraft) {
   const items = new Map((question.cards ?? []).map((id) => [id, itemOf(board, question, id)]));
@@ -179,7 +182,7 @@ function sorter(controller: Controller, board: Board, question: Question, view: 
     }
     return {
       items,
-      lanes: [{ key: "order", label: "Resolves first to last", ids: order }],
+      lanes: [{ key: "order", label: "Resolves first to last", ids: order, ordered: true }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ order: decisions.placeInList(order, id, at) }),
     };
   }
@@ -187,15 +190,15 @@ function sorter(controller: Controller, board: Board, question: Question, view: 
     const { order } = given;
     return {
       items,
-      lanes: [{ key: "order", label: "First to last", ids: order }],
+      lanes: [{ key: "order", label: "First to last", ids: order, ordered: true }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ card_ids: decisions.placeInList(order, id, at) }),
     };
   }
   const split = view.controls[0] as Extract<Control, { type: "split" }>;
   const moved = (draft.moved as string[] | undefined) ?? [];
   const lanes: Lane[] = [
-    { key: "kept", label: split.keptLabel, ids: split.order },
-    { key: "moved", label: split.movedLabel, ids: moved },
+    { key: "kept", label: split.keptLabel, ids: split.order, ordered: inOrder(split.keptLabel) },
+    { key: "moved", label: split.movedLabel, ids: moved, ordered: inOrder(split.movedLabel) },
   ];
   return {
     items,
