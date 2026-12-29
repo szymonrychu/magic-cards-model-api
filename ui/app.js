@@ -881,8 +881,25 @@ async function refreshAffordance() {
   if (action.kind === "cast" && !A.modesReady(action)) return;
   const affordance = await send("GET", gamePath(`affordances/${action.cardId}?${query}`));
   if (affordance === null) return;
+  // X or a mode changed meanwhile: that change has asked for its own answer.
+  const now = store.get().action;
+  if (now && JSON.stringify(A.affordanceQuery(now)) !== JSON.stringify(q)) return;
   store.set((s) => (s.action && s.action.cardId === action.cardId ? { action: A.withAffordance(s.action, affordance) } : {}));
   await previewAndMaybeFire();
+}
+
+/** The current action, if it still asks what `body` asked for `action`: not
+ * cancelled, and changed at most in what is never sent (keep priority, the
+ * focused slot). `app` is the one `body` was built from, so a board poll in
+ * between does not count. A refusal of anything else is stale: writing it would
+ * bring the old announcement back. */
+function stillAsking(app, action, body) {
+  const now = store.get().action;
+  const same =
+    now &&
+    A.endpointFor(now) === A.endpointFor(action) &&
+    JSON.stringify(actionRequestBody({ ...app, action: now }, you())) === JSON.stringify(body);
+  return same ? now : null;
 }
 
 async function previewAndMaybeFire() {
@@ -893,11 +910,12 @@ async function previewAndMaybeFire() {
     store.set({ preview: null });
     return;
   }
-  const body = { ...actionRequestBody(app, you()), dry_run: true };
-  const probe = await send("POST", gamePath(A.endpointFor(action)), body);
+  const body = actionRequestBody(app, you());
+  const probe = await send("POST", gamePath(A.endpointFor(action)), { ...body, dry_run: true });
   if (probe === null) return;
   if (probe.allowed === false) {
-    store.set({ action: { ...action, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
+    const now = stillAsking(app, action, body);
+    if (now) store.set({ action: { ...now, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
     return;
   }
   store.set({ preview: { tapped: probe.tapped || [] } });
@@ -906,8 +924,9 @@ async function previewAndMaybeFire() {
 }
 
 // `needsExplicitFire` lives in actions.js (Task 15 moved it there so the
-// ribbon's Cast button and this loop agree): pinned mana, a division, or an
-// "up to"/unbounded slot waits for the player's Cast or Done.
+// ribbon's Cast button and this loop agree): pinned mana, a division, an
+// "up to"/unbounded slot, or on a touch screen an X or a cast with modes waits
+// for the player's Cast or Done.
 
 // Exported for `tests/test_ui_app.py` only - same reason `store` is (its own
 // comment above): a real, awaited drive of the keep-priority default against
@@ -922,7 +941,8 @@ export async function fire() {
   const res = await send("POST", gamePath(A.endpointFor(action)), body);
   if (res === null) return;
   if (refused(res)) {
-    store.set({ action: { ...action, error: res.reason } });
+    const now = stillAsking(app, action, body);
+    if (now) store.set({ action: { ...now, error: res.reason } });
     toast(res.reason);
     return;
   }
@@ -2632,15 +2652,15 @@ async function main() {
       refreshAffordance();
     },
     onSetX: (n) => {
-      store.set((s) => ({ action: A.setX(s.action, n) }));
+      store.set((s) => ({ action: s.action && A.setX(s.action, n) }));
       refreshAffordance();
     },
     onChooseColor: (c) => {
-      store.set((s) => ({ action: A.chooseColor(s.action, c) }));
+      store.set((s) => ({ action: s.action && A.chooseColor(s.action, c) }));
       previewAndMaybeFire();
     },
     onChooseAltCost: (i) => {
-      store.set((s) => ({ action: A.chooseAltCost(s.action, i) }));
+      store.set((s) => ({ action: s.action && A.chooseAltCost(s.action, i) }));
       previewAndMaybeFire();
     },
     onTogglePitch: (id) => {
@@ -2680,14 +2700,16 @@ async function main() {
       previewAndMaybeFire();
     },
     onFocusSlot,
+    onPicking: (picking) => store.set((s) => ({ action: s.action && { ...s.action, picking } })),
     onSetShare: (id, n) => store.set((s) => ({ action: A.setShare(s.action, id, n) })),
     onDone: () => {
-      store.set((s) => ({ action: A.markDone(s.action) }));
+      // A second tap can land after the answer cleared the action.
+      store.set((s) => ({ action: s.action && A.markDone(s.action) }));
       fire();
     },
     onCast: () => fire(),
     onCancel: cancel,
-    onHoldPriority: (hold) => store.set((s) => ({ action: { ...s.action, holdPriority: hold } })),
+    onHoldPriority: (hold) => store.set((s) => ({ action: s.action && { ...s.action, holdPriority: hold } })),
     onDecisionDraft,
     onDecide: decide,
     onVerb: (verb) => {

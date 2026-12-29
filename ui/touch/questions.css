@@ -47,58 +47,76 @@
 }
 
 /* The low bar: the cast in progress and the small question. Over the board and
-   left of the rail, under the Panel (34). */
+   left of the rail, under the Panel (34). The boxes in it scroll, never the
+   bar: it is invisible, so what it cut off seemed to slip behind the cards. */
 #question-bar {
   position: fixed;
   z-index: 33;
   left: calc(8px + var(--safe-left));
   right: calc(var(--rail-w, 56px) + 16px + var(--safe-right));
   bottom: calc(8px + var(--safe-bottom));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: start;
-  align-items: start;
-  gap: 6px;
+}
+#question-bar > div {
+  position: static;
+  max-width: none;
   max-height: 50dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-#question-bar > div {
-  grid-column: 1;
-  position: static;
-  min-width: 0;
-  max-width: none;
-  overflow: visible;
   padding: 8px 10px;
   background: var(--bg-raised);
   border: 1px solid var(--warn);
   border-radius: 9px;
   box-shadow: var(--shadow);
 }
+/* The announcement: the modes, X and costs need no board behind them and get
+   the height; `.picking` leaves the targets alone in the bar. The name and the
+   buttons stay in sight while the rest scrolls between them. */
 #question-bar > .casting-strip {
   flex-direction: row;
   flex-wrap: wrap;
-  align-items: center;
+  gap: 6px 10px;
+  max-height: calc(100dvh - var(--strip-h, 28px) - var(--bar-foot, 8px) - 8px - var(--safe-top) - var(--safe-bottom));
+  padding-block: 0;
   border-color: var(--accent);
 }
+#question-bar > .casting-strip.picking { row-gap: 2px; max-height: 50dvh; }
+#question-bar .picking > .tray-step:not(.restricted-mana, .pick-step) { display: none; }
 #question-bar .strip-head,
-#question-bar .casting-strip > .error { flex-basis: 100%; }
-#question-bar .strip-actions { flex: 1; align-self: center; }
+#question-bar .strip-actions { position: sticky; z-index: 1; background: var(--bg-raised); }
+#question-bar .strip-head { top: 0; flex: 1 0 100%; padding: 8px 70px 0 0; }
+#question-bar .strip-actions { bottom: 0; flex: 1 0 auto; align-self: end; justify-content: flex-end; padding-bottom: 8px; }
+#question-bar .strip-actions label { order: -1; margin-right: auto; }
+#question-bar .casting-strip > .error { order: -1; flex-basis: 100%; }
+#question-bar .strip-head { order: -1; }
 #question-bar .tray-step { margin: 0; }
+#question-bar .tray-step:not(.x-step, .pick-step) { flex: 1 0 100%; }
+#question-bar .x-step { display: flex; align-items: center; gap: 6px; }
+#question-bar .pick-step { min-width: 0; padding-bottom: 8px; }
+#question-bar .pick-step > .label { color: var(--warn); font-size: 14px; text-transform: none; letter-spacing: 0; }
+#question-bar .casting-strip .chip { min-height: 44px; border-radius: 9px; text-align: left; }
+#question-bar .slot-chip { padding-block: 0; }
+/* A chosen chip keeps its width: a bold one pushes its neighbour away from
+   the finger already on its way to it. */
+#question-bar .casting-strip .chip.on { font-weight: 400; }
+/* Sideways the targets are one row, below the own player box. */
+@media (max-height: 560px) and (orientation: landscape) {
+  #question-bar > .picking { padding-right: 70px; }
+  #question-bar .picking > .strip-head { display: none; }
+  #question-bar .picking > .pick-step { padding-top: 4px; }
+}
 #question-bar .decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-#question-bar .decision h3 { flex-basis: 100%; margin: 0; }
+#question-bar .decision h3 { flex-basis: 100%; min-height: 36px; margin: 0; padding-right: 60px; } /* beside Hide */
 #question-bar button,
 #question-bar input:not([type="checkbox"]) { min-height: 44px; min-width: 44px; }
 #question-bar button { font-size: 14px; }
 #question-bar input[type="number"] { width: 80px; }
 #question-bar label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 body.busy #question-bar button { opacity: 0.55; }
-#question-fold { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 0; }
+#question-fold { position: absolute; z-index: 2; top: 0; right: 0; }
 #question-bar:not(:has(> div:not([hidden]))),
 #game.replaying #question-bar { display: none; }
 /* Folded: only the button, under the top line, so the bottom is free. */
 #question-bar.folded {
-  display: block;
   top: calc(var(--safe-top) + var(--strip-h, 28px) + 4px);
   bottom: auto;
   left: 50%;
@@ -106,6 +124,7 @@ body.busy #question-bar button { opacity: 0.55; }
   translate: -50% 0;
 }
 #question-bar.folded > div { display: none; }
+#question-bar.folded > #question-fold { position: static; }
 
 /* The decision window: in the middle, not dragged. */
 .decision-window {

@@ -57,6 +57,9 @@
 }
 .player-badge.opp.active::after { border-color: var(--opp); }
 
+/* The zones take up most of the box: a tap for the player goes to the player. */
+.player-badge.targetable .zone-count { pointer-events: none; }
+
 /* The number an attacker and its blockers share. */
 .block-number {
   position: absolute;
@@ -220,6 +223,7 @@
   }
   /* the low bar of a cast or a small question stands on this one */
   #game #question-bar:not(.folded) {
+    --bar-foot: 56px;
     left: calc(4px + var(--safe-left));
     right: calc(4px + var(--safe-right));
     bottom: calc(56px + var(--safe-bottom));
