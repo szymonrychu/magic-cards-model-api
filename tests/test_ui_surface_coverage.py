@@ -422,15 +422,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
     ),
-    ("BundledDeckFacts", "file"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
-    ),
-    ("DeckFacts", "cover_card"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) draws it; the old lobby shows no decks"
-    ),
-    ("OwnDeck", "updated_at"): _Reason(
-        "known-gap", "F9 (web/ lobby and own decks) sends it back when it saves a deck"
-    ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "

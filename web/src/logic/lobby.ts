@@ -1,4 +1,5 @@
 import * as raw from "../../../ui/lobby_model.js";
+import type { Places } from "../api/schema.gen";
 import type { LobbyGame } from "../api/types";
 
 export type SavedGame = { gameId: string; uid: string | null; aiUid: string | null; endedAt?: string };
@@ -15,6 +16,7 @@ export type LobbyRow = {
 
 export const lobby = raw as unknown as {
   shortGameId(gameId: string): string;
+  waitPopupModel(places: Places): { text: string; detail: string };
   relativeTime(iso: string, now?: number): string;
   seatEntry(seat: { username: string; decklistText: string; ai: boolean; buddy?: boolean }): object;
   seatsFromRow(row: LobbyGame, savedUid: string | null): { me: string | null; myUid: string | null; aiUid: string | null };

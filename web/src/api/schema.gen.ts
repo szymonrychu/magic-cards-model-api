@@ -236,6 +236,18 @@ export type BlockedCastView = {
   "zone": string;
 };
 
+export type BundledDeckFacts = {
+  "colors"?: Array<string>;
+  "cover_card"?: string | null;
+  "file": string;
+  "name": string;
+  "type"?: string | null;
+};
+
+export type BundledDeckFactsResponse = {
+  "decks": Array<BundledDeckFacts>;
+};
+
 export type CandidateView = {
   "controller"?: string | null;
   "id": string;
@@ -442,6 +454,11 @@ export type DecisionAbilityView = {
   "zone"?: string | null;
 };
 
+export type DeckProblem = {
+  "card"?: string | null;
+  "message": string;
+};
+
 export type DeckSupportClause = {
   "outcome": string;
   "reason": string;
@@ -452,6 +469,15 @@ export type DeckSupportWarning = {
   "card": string;
   "clauses": Array<DeckSupportClause>;
   "status": "silent" | "notice" | "unaudited";
+};
+
+export type DeckValidation = {
+  "errors": Array<DeckProblem>;
+  "mainboard_size"?: number | null;
+  "sideboard_size"?: number | null;
+  "support_warnings"?: Array<DeckSupportWarning>;
+  "valid": boolean;
+  "warnings": Array<DeckProblem>;
 };
 
 export type DelveCostView = {
@@ -663,6 +689,27 @@ export type OptionalCostView = {
   "understood"?: boolean;
 };
 
+export type OwnDeck = {
+  "colors"?: Array<string>;
+  "cover_card"?: string | null;
+  "created_at": string;
+  "errors": Array<DeckProblem>;
+  "id": string;
+  "mainboard_size"?: number | null;
+  "name": string;
+  "sideboard_size"?: number | null;
+  "support_warnings"?: Array<DeckSupportWarning>;
+  "text"?: string | null;
+  "type"?: string | null;
+  "updated_at": string;
+  "valid": boolean;
+  "warnings": Array<DeckProblem>;
+};
+
+export type OwnDecksResponse = {
+  "decks": Array<OwnDeck>;
+};
+
 export type PendingDecisionView = {
   "affirmative_is_legal"?: boolean | null;
   "amount"?: number | null;
@@ -704,6 +751,15 @@ export type PermanentStatusView = {
   "suspected"?: boolean | null;
   "token"?: boolean | null;
   "unlocked_doors"?: Array<string> | null;
+};
+
+export type Places = {
+  "minutes"?: number | null;
+  "places"?: number | null;
+  "reason"?: "full" | "no_buddy" | "weekly_limit" | null;
+  "resets_at"?: string | null;
+  "running"?: number | null;
+  "turn"?: number | null;
 };
 
 export type PlayPermissionView = {
@@ -778,6 +834,16 @@ export type RestrictedManaView = {
 export type RestrictionView = {
   "text": string;
   "understood": boolean;
+};
+
+export type SeatPair = {
+  "effort": string;
+  "model": string;
+};
+
+export type SeatPairsResponse = {
+  "pairs": Array<SeatPair>;
+  "sessions": boolean;
 };
 
 export type SpecialActionEntry = {
