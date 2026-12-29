@@ -85,7 +85,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
               <tr key={deck.ref} className={deck.ref === current ? "lb-on" : ""}>
                 <td>
                   <button type="button" data-testid={`deck-${deck.ref}`} aria-current={deck.ref === current} onClick={() => onPick(deck.ref)}>
-                    <span className="lb-cut">{deck.name}</span>
+                    <span>{deck.name}</span>
                     {deck.own && <span className="lb-mute lb-small"> yours</span>}
                     {!deck.valid && <span className="lb-small lb-problem"> has problems</span>}
                     {deck.ref === picks.me && <span className="lb-tag">me</span>}

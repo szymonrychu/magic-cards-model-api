@@ -434,11 +434,9 @@ main.lobby-app.lb-phone {
 }
 .lb-table td button {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35em;
-}
-.lb-table td button > :not(.lb-cut) {
-  flex: none;
 }
 .lb-table th button {
   color: var(--mute);
