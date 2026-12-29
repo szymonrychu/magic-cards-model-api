@@ -7,6 +7,7 @@ import importlib.resources
 import logging
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 from .guides import GuideLibrary, parse_decklist
@@ -109,15 +110,9 @@ def decks_root() -> Path:
     return guides_root() / (os.environ.get("GUIDES_PATH") or "")
 
 
-def clone_guides() -> None:
-    """A read-only copy of the deck guides, cloned once and brought up to date on every later
-    call; a failed update keeps the old copy. Never raises: a seat without one plays from its
-    decklist. The token goes to git through the environment only, and nothing git says is
-    logged."""
-    token, root = (os.environ.get("GH_PAT") or "").strip(), guides_root()
-    cloned = (root / ".git").is_dir()
-    if not token or (not cloned and (decks_root() / "decks").is_dir()):
-        return
+def _git(*commands: list[str]) -> None:
+    """Run git with the guides token, which goes to it through the environment only."""
+    token = (os.environ.get("GH_PAT") or "").strip()
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     env = {
         **os.environ,
@@ -125,6 +120,32 @@ def clone_guides() -> None:
         "GIT_CONFIG_KEY_0": "http.extraHeader",
         "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
     }
+    for command in commands:
+        subprocess.run(["git", *command], env=env, check=True, capture_output=True, timeout=120)
+
+
+def register_from_branch(game_id: str, uid: str, decklist: str, branch: str) -> int:
+    """Register the deck's scripts as an unmerged branch of the guides holds them, for a
+    simulator match that tries them; 0 when there are none or git fails."""
+    repo = os.environ.get("GUIDES_REPO") or GUIDES_REPO
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            _git(["clone", "--quiet", "--depth", "1", "--branch", branch, repo, tmp])
+            root = Path(tmp) / (os.environ.get("GUIDES_PATH") or "")
+            return register(game_id, uid, decklist, root=root, repo=Path(tmp))
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("plays branch failed (%s)", type(exc).__name__)
+        return 0
+
+
+def clone_guides() -> None:
+    """A read-only copy of the deck guides, cloned once and brought up to date on every later
+    call; a failed update keeps the old copy. Never raises: a seat without one plays from its
+    decklist. Nothing git says is logged."""
+    token, root = (os.environ.get("GH_PAT") or "").strip(), guides_root()
+    cloned = (root / ".git").is_dir()
+    if not token or (not cloned and (decks_root() / "decks").is_dir()):
+        return
     repo = os.environ.get("GUIDES_REPO") or GUIDES_REPO
     commands = [["clone", "--quiet", "--depth", "1", repo, str(root)]]
     if cloned:
@@ -133,8 +154,7 @@ def clone_guides() -> None:
             ["-C", str(root), "reset", "--quiet", "--hard", "FETCH_HEAD"],
         ]
     try:
-        for command in commands:
-            subprocess.run(["git", *command], env=env, check=True, capture_output=True, timeout=120)
+        _git(*commands)
     except (OSError, subprocess.SubprocessError) as exc:
         logger.warning("deck guides update failed (%s)", type(exc).__name__)
 

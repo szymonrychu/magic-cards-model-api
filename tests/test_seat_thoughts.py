@@ -139,3 +139,50 @@ def test_what_arrived_before_a_read_error_is_kept() -> None:
     client = OperatorClient("http://operator", "ai", lambda _: POOL_TOKEN, operator)
 
     assert client.events("pool", "s1") == [kept]
+
+
+def test_the_document_is_noted_after_the_thinking_was_kept(client: TestClient) -> None:
+    """Also when the thinking could not be read; never for a buddy."""
+    steps: list[str] = []
+
+    class Operator:
+        def events(self, pool: str, name: str) -> list[dict]:
+            steps.append("events")
+            raise httpx.ConnectError("down")
+
+        def stop(self, pool: str, name: str) -> None:
+            steps.append("stop")
+
+    seats = session_seats.SessionSeats(
+        Operator(),  # type: ignore[arg-type]
+        {},
+        brief=lambda *_: "",
+        probe=session_seats.probe_game,
+        uid_of=session_seats.seat_uid,
+        game_left=lambda game_id, player: steps.append(f"{game_id} {player}"),
+    )
+    seats._stop_session("pool", {"name": "s1", "uid": "u1", "key": "seat/g1/alice"})
+    seats._stop_session("pool", {"name": "s2", "uid": "u2", "key": "buddy/g1/bob"})
+    assert steps == ["events", "g1 alice", "stop", "stop"]
+
+
+def test_a_document_that_could_not_be_noted_is_noted_on_the_next_tick() -> None:
+    told: list[str] = []
+
+    def game_left(game_id: str, player: str) -> None:
+        told.append(player)
+        if len(told) == 1:
+            raise OSError("down")
+
+    seats = session_seats.SessionSeats(
+        None,  # type: ignore[arg-type]
+        {},
+        brief=lambda *_: "",
+        probe=session_seats.probe_game,
+        uid_of=session_seats.seat_uid,
+        game_left=game_left,
+    )
+    seats._tell_left("g1", "alice")
+    seats.tick()
+    seats.tick()
+    assert told == ["alice", "alice"]
