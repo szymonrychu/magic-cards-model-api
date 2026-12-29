@@ -2086,6 +2086,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -7413,6 +7424,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -8831,6 +8853,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -9417,6 +9450,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -10888,6 +10932,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -12566,6 +12621,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -13152,6 +13218,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -13796,6 +13873,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -15516,6 +15604,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -16850,6 +16949,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -18626,7 +18736,7 @@
         "summary": "Delete Game"
       },
       "get": {
-        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
+        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`events`: `last_event`, where a page starts the event stream from this board.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
         "operationId": "get_game_api_games__game_id__get",
         "parameters": [
           {

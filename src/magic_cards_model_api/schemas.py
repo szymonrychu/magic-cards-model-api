@@ -3001,6 +3001,9 @@ class GameStateView(BaseModel):
     """Designations of the game itself; absent when there are none."""
     winner: str | None = None
     drawn: bool
+    last_event: int | None = None
+    """Only with `?include=events`: the number of the newest event (`events_api`) this
+    board is known to hold; the page streams from it (`?after=`)."""
     losers: list[str]
     conceded: list[str]
     combat: CombatView
