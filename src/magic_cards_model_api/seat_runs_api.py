@@ -48,6 +48,8 @@ class AutoAnswer(RequestModel):
     """The card asking a yes-or-no question."""
     text: str | None = None
     """The `text` of the stack object resolving; spells have none."""
+    prompt: str
+    """The question's `prompt`."""
     answer: bool
 
 
@@ -217,6 +219,7 @@ def start_run(game_id: str, req: RunRequest, uid: str | None = None) -> dict[str
             "this_turn": req.this_turn,
             "known": [obj["id"] for obj in state["stack"]],
             "passes": 0,
+            "target": req.step if req.until == "step" else None,
         }
         if req.until == "step":
             mark = seat_rules.origin(state)

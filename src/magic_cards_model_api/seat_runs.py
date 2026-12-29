@@ -49,7 +49,14 @@ _STACK_ACTIONS = frozenset(
 
 
 def fresh_state() -> dict[str, Any]:
-    return {"goal": None, "owed": [], "keep_next": None, "held": None, "stopped_because": None}
+    return {
+        "goal": None,
+        "owed": [],
+        "keep_next": None,
+        "held": None,
+        "stopped_because": None,
+        "judged": None,
+    }
 
 
 def columns_of(row: SeatRun) -> dict[str, Any]:
@@ -99,6 +106,14 @@ def signature_of(state: dict[str, Any]) -> list[Any]:
         state["priority_holder"],
         [obj["id"] for obj in state["stack"]],
     ]
+
+
+def _stored_judgement(run: dict[str, Any]) -> tuple[Any, set[str], set[str]]:
+    """What the last process judged; its count of commands starts over at 0."""
+    if not run.get("judged"):
+        return None, set(), set()
+    signature, last, seen = run["judged"]
+    return (0, signature), set(last), set(seen)
 
 
 class Driver:
@@ -331,6 +346,7 @@ class Driver:
         ]
         if run["goal"] is not None:
             run["goal"] = seat_rules.mark_left(run["goal"], state)
+        one_time = seat_rules.drop_missed(one_time, state, run["goal"])
         columns = columns_of(row)
         if run["held"] != signature_of(state):
             run["held"] = None
@@ -410,7 +426,7 @@ class Driver:
         if fired is not None:
             halt(seat_rules.stop_message(one_time[fired], state))
             return
-        judged_on, last, seen = self._seen.get(key, (None, set(), set()))
+        judged_on, last, seen = self._seen.get(key) or _stored_judgement(run)
         board = (self._commits.get(game_id, 0), signature)
         if judged_on == board:
             save()
@@ -420,6 +436,8 @@ class Driver:
         if set(on_stack) != last:
             seen = last
         self._seen[key] = (board, set(on_stack), seen)
+        # Kept with the row, so a restart does not look at the same board as a new one.
+        run["judged"] = [signature, on_stack, sorted(seen)]
         top = state["stack"][0] if state["stack"] else None
         yielded = top is not None and seat_rules.is_yielded(top, columns["yields"])
         save()
@@ -502,7 +520,7 @@ class Driver:
             game = store.get(game_id)
             stack = light_view(game, game_id, player)["stack"]
             text = stack[0].get("text") if stack else None
-            accept = seat_rules.auto_answer(row.auto_answers, asked.source, text)
+            accept = seat_rules.auto_answer(row.auto_answers, asked.source, text, asked.prompt)
             if accept is not None:
                 body["accept"] = accept
         elif kind == "order_triggers" and row.order_identical_triggers:
@@ -550,6 +568,8 @@ def guarded_command(run: Callable[..., Any]) -> Callable[..., Any]:
             def refused(game: Game | None) -> None:
                 if game is not None and player is not None and kind in _STACK_ACTIONS:
                     driver.drop_keep_next(game_id, player_control.decider(game, player))
+                if game is not None and kind != "pass_priority":
+                    driver.acted(game_id, player, game)
                 driver.woken(game_id)
 
             try:

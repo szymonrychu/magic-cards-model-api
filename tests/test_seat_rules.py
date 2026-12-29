@@ -213,8 +213,9 @@ def test_key_2_runs_past_ticked_stops_and_plain_until_something_does_not() -> No
     assert rules.stop_reason(stacked, this_turn, columns, [stop]) is not None
 
 
-def test_an_automatic_answer_is_for_one_effect() -> None:
-    answers = [{"name": "Charm", "text": "draw a card?", "answer": True}]
-    assert rules.auto_answer(answers, "Charm", "draw a card?") is True
-    assert rules.auto_answer(answers, "Charm", "lose 2 life?") is None
-    assert rules.auto_answer(answers, "Other", "draw a card?") is None
+def test_an_automatic_answer_is_for_one_question_of_one_effect() -> None:
+    answers = [{"name": "Charm", "text": "t", "prompt": "draw a card?", "answer": True}]
+    assert rules.auto_answer(answers, "Charm", "t", "draw a card?") is True
+    assert rules.auto_answer(answers, "Charm", "t", "lose 2 life?") is None
+    assert rules.auto_answer(answers, "Charm", "other", "draw a card?") is None
+    assert rules.auto_answer(answers, "Other", "t", "draw a card?") is None

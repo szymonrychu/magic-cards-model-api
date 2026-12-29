@@ -196,13 +196,33 @@ def stop_message(stop: dict[str, Any], state: dict[str, Any]) -> str:
     return f"stop at {position(state).replace('_', ' ')}"
 
 
-def auto_answer(answers: list[dict[str, Any]], name: str, text: str | None) -> bool | None:
-    """The stored always-yes or always-no for one effect: the card asking and the text of
-    the object resolving (`None` for a spell, and with nothing on the stack)."""
+def auto_answer(
+    answers: list[dict[str, Any]], name: str, text: str | None, prompt: str
+) -> bool | None:
+    """The stored always-yes or always-no for one question of one effect: the card asking,
+    the text of the object resolving (`None` for a spell, and with nothing on the stack)
+    and the question's own prompt."""
     for answer in answers:
-        if answer["name"] == name and answer.get("text") == text:
+        if (answer["name"], answer.get("text"), answer.get("prompt")) == (name, text, prompt):
             return answer["answer"]
     return None
+
+
+def drop_missed(
+    one_time: list[dict[str, Any]], state: dict[str, Any], goal: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """A step the turn went past ends only the run that asked for it (`goal["target"]`);
+    left over from an earlier run, its stop is dropped."""
+    side = "mine" if state.get("active_player") == state["you"] else "theirs"
+    target = goal.get("target") if goal else None
+    return [
+        stop
+        for stop in one_time
+        if "object_id" in stop
+        or stop["step"] == target
+        or stop["side"] not in ("both", side)
+        or not _missed(stop, state)
+    ]
 
 
 def fired_stop(state: dict[str, Any], one_time: list[dict[str, Any]]) -> int | None:

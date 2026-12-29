@@ -448,3 +448,44 @@ def test_no_command_lands_between_the_decision_and_the_pass(
     command.join()
     assert landed_first == [False]
     assert server_passes(game) == 1
+
+
+def test_a_left_over_stop_does_not_end_a_later_run(client: TestClient, game: str) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.UPKEEP, "alice")
+    passing(client, game, "PUT", **QUIET)
+    path, mine = f"/api/games/{game}/passing/run", {"uid": uid(game)}
+    client.post(path, params=mine, json={"until": "step", "step": "draw"})
+    client.post(path, params=mine, json={"until": "end_of_turn"})
+    seat_runs.driver.drain()
+    bob_passes(client, game)
+    view = passing(client, game)
+    assert state(client, game)["step"] == "precombat_main"
+    assert view["stopped_because"] is None and view["one_time_stops"] == []
+
+
+def test_our_own_refused_click_ends_our_run(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    card = bolt(client, game)
+    passing(client, game, "PUT", **QUIET)
+    passing(client, game, "POST", "/run", until="my_turn")
+    act(client, game, "actions/cast", "alice", card_id=card, targets=["bob"])
+    view = passing(client, game)
+    assert view["run"] is None and view["stopped_because"] == "you took an action"
+
+
+def test_a_wrong_tap_is_not_passed_away_by_a_restart(
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    add_card(client, game, "Steam Vents", "alice", "battlefield")
+    add_card(client, game, "Lightning Bolt", "alice", "hand")
+    passing(client, game, "PUT", stops={})
+    bob_passes(client, game)
+    land = find(state(client, game)["battlefield"], "Steam Vents")["id"]
+    act(client, game, "actions/activate", "alice", card_id=land, ability_index=0, color="U")
+    restarted = seat_runs.Driver()
+    monkeypatch.setattr(seat_runs, "driver", restarted)
+    restarted.load()
+    restarted.drain()
+    assert server_passes(game) == 0
