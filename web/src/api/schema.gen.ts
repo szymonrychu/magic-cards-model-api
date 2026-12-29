@@ -251,6 +251,7 @@ export type BundledDeckFacts = {
   "colors"?: Array<string>;
   "cover_card"?: string | null;
   "file": string;
+  "fingerprint": string;
   "name": string;
   "type"?: string | null;
 };
@@ -736,6 +737,7 @@ export type OwnDeck = {
   "cover_card"?: string | null;
   "created_at": string;
   "errors": Array<DeckProblem>;
+  "fingerprint": string;
   "id": string;
   "mainboard_size"?: number | null;
   "name": string;

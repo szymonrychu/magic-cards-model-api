@@ -14,6 +14,8 @@ export type DeckEntry = {
   type: string | null;
   cover: string | null;
   valid: boolean;
+  /** What statistics group this list by; a pasted list has none here. */
+  fingerprint: string | null;
 };
 
 export const PASTED = "pasted";
@@ -32,14 +34,15 @@ export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: st
   });
   return [
     ...(pasted.trim()
-      ? [{ ref: PASTED, name: "Pasted list", own: true, colors: [], type: null, cover: null, valid: true }]
+      ? [{ ref: PASTED, name: "Pasted list", own: true, colors: [], type: null, cover: null, valid: true, fingerprint: null }]
       : []),
-    ...own.map((deck) => ({ ref: `own:${deck.id}`, name: deck.name, own: true, valid: deck.valid, ...facts(deck) })),
+    ...own.map((deck) => ({ ref: `own:${deck.id}`, name: deck.name, own: true, valid: deck.valid, fingerprint: deck.fingerprint, ...facts(deck) })),
     ...bundled.map((deck) => ({
       ref: `bundled:${deck.file}`,
       name: deck.name,
       own: false,
       valid: true,
+      fingerprint: deck.fingerprint,
       ...facts(deck),
     })),
   ];
@@ -74,16 +77,9 @@ export type Tally = { games: number; wins: number };
 /** Under this many games the spec gives no numbers. */
 export const ENOUGH_GAMES = 5;
 
-/** The statistics group equal lists and name each group, so a deck's record is
- * the sum of the groups that carry its name. */
-export function records(groups: (Tally & { name: string | null })[]): Record<string, Tally> {
-  const found: Record<string, Tally> = {};
-  for (const { name, games, wins } of groups) {
-    if (name === null) continue;
-    const sum = found[name] ?? { games: 0, wins: 0 };
-    found[name] = { games: sum.games + games, wins: sum.wins + wins };
-  }
-  return found;
+/** Each list's record by fingerprint, so it survives a rename. */
+export function records(groups: (Tally & { deck: string | null })[]): Record<string, Tally> {
+  return Object.fromEntries(groups.flatMap(({ deck, games, wins }) => (deck === null ? [] : [[deck, { games, wins }]])));
 }
 
 export function recordText(tally: Tally | undefined, long = false): string {
@@ -108,7 +104,7 @@ export function problemText({ card, message }: { card?: string | null; message: 
 export function filterDecks(decks: DeckEntry[], filter: DeckFilter, won: Record<string, Tally> = {}): DeckEntry[] {
   // decks without enough games sort below every rate
   const rate = (deck: DeckEntry) => {
-    const t = won[deck.name];
+    const t = won[deck.fingerprint ?? ""];
     return t && t.games >= ENOUGH_GAMES ? t.wins / t.games : -1;
   };
   const key = (deck: DeckEntry) =>

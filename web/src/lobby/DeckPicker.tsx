@@ -99,7 +99,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
                   <Pips colors={deck.colors} />
                 </td>
                 <td className="lb-cut">{deck.type}</td>
-                {won && <td className="lb-small lb-mute">{deck.ref !== "pasted" && recordText(won[deck.name])}</td>}
+                {won && <td className="lb-small lb-mute">{deck.fingerprint && recordText(won[deck.fingerprint])}</td>}
               </tr>
             ))}
           </tbody>

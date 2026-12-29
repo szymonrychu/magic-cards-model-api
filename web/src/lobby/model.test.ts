@@ -69,14 +69,13 @@ test("start sends both decks, the AI at Sonnet high, keeps both seats and asks f
   expect(JSON.parse(kept.getItem("mcm.games.v1")!)).toEqual([{ gameId: "abc", uid: "u1", aiUid: "u2" }]);
 });
 
-test("a deck's record sums its groups and stays silent under five games", () => {
+test("a deck's record stays silent under five games", () => {
   const won = records([
-    { name: "Boros", games: 3, wins: 2 },
-    { name: "Boros", games: 2, wins: 1 },
-    { name: "Dimir", games: 4, wins: 4 },
+    { deck: "a", games: 5, wins: 3 },
+    { deck: "b", games: 4, wins: 4 },
   ]);
-  expect(recordText(won.Boros, true)).toBe("Won 3 of 5 games (60%)");
-  expect(recordText(won.Dimir)).toBe("not enough games");
+  expect(recordText(won.a, true)).toBe("Won 3 of 5 games (60%)");
+  expect(recordText(won.b)).toBe("not enough games");
 });
 
 test("a problem shows no internals and keeps the line readable", () => {

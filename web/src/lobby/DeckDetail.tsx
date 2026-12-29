@@ -94,9 +94,9 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
             <Tag>{deck.own ? "yours" : "bundled"}</Tag>
             {dirty && <span className="lb-unsaved">not saved</span>}
           </div>
-          {won && deck.ref !== PASTED && (
+          {won && deck.fingerprint && (
             <p className="lb-small" data-testid="deck-record">
-              {recordText(won[deck.name], true)}
+              {recordText(won[deck.fingerprint], true)}
             </p>
           )}
         </div>

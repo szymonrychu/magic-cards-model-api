@@ -3245,6 +3245,10 @@
             "title": "File",
             "type": "string"
           },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3263,7 +3267,8 @@
         },
         "required": [
           "file",
-          "name"
+          "name",
+          "fingerprint"
         ],
         "title": "BundledDeckFacts",
         "type": "object"
@@ -10671,6 +10676,10 @@
             "title": "Errors",
             "type": "array"
           },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -10754,6 +10763,7 @@
           "warnings",
           "id",
           "name",
+          "fingerprint",
           "created_at",
           "updated_at"
         ],

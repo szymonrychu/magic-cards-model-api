@@ -217,3 +217,32 @@ def test_the_login_keeps_its_seat_when_the_practice_opponent_starts(
         assert client.get(f"{url}/frames/{seq}", headers=me).json()["you"] == "me"
     finally:
         store.delete(game_id)
+
+
+def test_a_renamed_deck_keeps_its_record_and_an_edited_one_does_not(client: TestClient, login):
+    me = login(f"results-f-{RUN}")
+    deck = client.post("/api/me/decks", json={"name": "Old", "text": MINE}, headers=me).json()
+    started = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "me", "deck_id": deck["id"]},
+                {"username": "bot", "decklist_text": THEIRS, "ai": True},
+            ]
+        },
+        headers=me,
+    ).json()
+    game_id, uid = started["game_id"], started["seat_uids"]["me"]
+    url = f"/api/me/decks/{deck['id']}"
+    try:
+        _concede(client, game_id, uid)
+        change = {"name": "New", "text": MINE, "updated_at": deck["updated_at"]}
+        renamed = client.put(url, json=change, headers=me).json()
+        by_deck = client.get("/api/me/statistics", headers=me).json()["by_deck"]
+        assert [d["deck"] for d in by_deck] == [renamed["fingerprint"]]
+        change = {"name": "New", "text": THEIRS, "updated_at": renamed["updated_at"]}
+        edited = client.put(url, json=change, headers=me).json()
+        assert edited["fingerprint"] != renamed["fingerprint"]
+    finally:
+        client.delete(url, headers=me)
+        store.delete(game_id)
