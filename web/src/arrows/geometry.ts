@@ -171,6 +171,9 @@ const BENDS = [0, 1, -1, 2.2, -2.2];
 /** Tried as well when nothing else keeps clear of life and counts. */
 const WIDE_BENDS = [4, -4, 6.5, -6.5, 10, -10, 15, -15];
 const OVER_TEXT = 100_000;
+const CROOKED = 5_000;
+/** The most a curve turns between two of the 24 pieces it is judged by. */
+const SHARPEST = 0.6;
 
 /** Whether the segment from p to q passes through the box. */
 function crosses(p: Point, q: Point, l: number, t: number, r: number, b: number): boolean {
@@ -190,11 +193,16 @@ function crosses(p: Point, q: Point, l: number, t: number, r: number, b: number)
   return true;
 }
 
+/** The ribbon's width at the target end. */
+const ribbon = (kind: Kind, hl: number, phone: boolean) => Math.max(phone ? 4.5 : 0, hl * (kind === "block" ? 0.4 : 0.43));
+/** How thick it is: the side walls under it. */
+const thickness = (width: number) => Math.min(6, Math.max(1.2, width * 0.34));
+
 /** Whether the ribbon or the head of this curve would lie over a life total or a count. */
 function overText(g: Curve, kind: Kind, hl: number, thin: number, never: Box[], phone: boolean): boolean {
   if (!never.length) return false;
-  const width = Math.max(phone ? 9.5 : 0, hl * (kind === "block" ? 0.6 : 0.66)) * thin;
-  const depth = Math.min(11, Math.max(2, width * 0.34));
+  const width = ribbon(kind, hl, phone) * thin;
+  const depth = thickness(width);
   const head = headAt(g, 1, kind, hl);
   const hp = head.poly;
   if (never.some((b) => hits(hp, b) || hits(hp.map(([x, y]): Point => [x, y + depth]), b))) return true;
@@ -222,13 +230,31 @@ function border(B: Box): Point[] {
   ]);
 }
 
+/** Whether the drawn curve leaves the board, or turns on itself instead of
+ * running in one sweep. */
+function crooked(g: Curve, hl: number): boolean {
+  let last: Point = g.a;
+  let way: number | null = null;
+  for (let i = 1; i <= 24; i++) {
+    const m = arc(g, i / 24);
+    if (m.x < hl / 2 || m.x > g.W - hl / 2 || m.y < 2 || m.y > g.H - 2) return true;
+    const length = Math.hypot(m.x - last[0], m.y - last[1]);
+    if (length < 1) continue;
+    const heading = Math.atan2(m.y - last[1], m.x - last[0]);
+    if (way !== null && Math.abs(Math.atan2(Math.sin(heading - way), Math.cos(heading - way))) > SHARPEST) return true;
+    way = heading;
+    last = [m.x, m.y];
+  }
+  return false;
+}
+
 /** Choose where to land: inside the target (or on its border), the head clear of
  * names and numbers, fanned beside its siblings, and nothing over life or counts. */
 export function planArrow(q: Request, table: Table): Plan {
   const { W, H, keep, never, taken, phone } = table;
   const { from: A, to: B, kind, i, n } = q;
   const small = Math.min(B.w, B.h);
-  const base = clamp(small * 0.36, phone ? 14 : 16, Math.max(phone ? 18 : 20, Math.min(W, H) * 0.032));
+  const base = clamp(small * 0.27, phone ? 10.5 : 12, Math.max(phone ? 13.5 : 15, Math.min(W, H) * 0.024));
   const centre: Point = [B.l + B.w / 2, B.t + B.h / 2];
   const spread = n > 1 ? i - (n - 1) / 2 : 0;
   // on a border: the point of it nearest to the source
@@ -240,7 +266,7 @@ export function planArrow(q: Request, table: Table): Plan {
   const places: Point[] = q.edge ? border(B) : PLACES.flatMap((fx) => PLACES.map((fy): Point => [B.l + B.w * fx, B.t + B.h * fy]));
   const aim = q.edge ? pref : centre;
   let best: Plan | null = null;
-  const search = (sc: number, bends: number[]) => {
+  const search = (sc: number, bends: number[], sweep: number) => {
     const hl = base * sc * (kind === "buddy" ? 0.8 : 1);
     const a = edgePoint(A, aim, q.side, q.j, q.m);
     const dist = Math.hypot(aim[0] - a[0], aim[1] - a[1]);
@@ -254,7 +280,9 @@ export function planArrow(q: Request, table: Table): Plan {
     const bend0 = q.side === "left" || q.side === "right" ? Math.min(dist * 0.22, hl * 3) : n > 1 ? fan : dist * 0.07;
     for (const zk of q.lift ? [1, 0.8, 1.25, 0.15] : [1, 0.55, 1.5, 0.15]) {
       for (const bk of bends) {
-        const g: Curve = { a, b: [0, 0], n: [nx, ny], bend: bend0 + bk * hl * 1.4, z: z0 * zk, D: 2.4 * Math.max(W, H), W, H };
+        // a sideways sweep too large for its length folds back on itself
+        const most = Math.max(hl * 2, dist * sweep);
+        const g: Curve = { a, b: [0, 0], n: [nx, ny], bend: clamp(bend0 + bk * hl * 1.4, -most, most), z: z0 * zk, D: 2.4 * Math.max(W, H), W, H };
         for (const tip of places) {
           const d = Math.hypot(tip[0] - pref[0], tip[1] - pref[1]) / base;
           let cost = d * 14 + (zk === 1 ? 0 : q.lift ? 5 : zk === 1.5 ? 8 : zk === 0.55 ? 18 : 45) + Math.abs(bk) * 4 + (1 - sc) * 120;
@@ -272,6 +300,8 @@ export function planArrow(q: Request, table: Table): Plan {
             if (q.edge && m.x > B.l && m.x < B.r && m.y > B.t && m.y < B.b) cost += 200;
           }
           if (best && cost >= best.cost) continue;
+          if (crooked(g, hl)) cost += CROOKED;
+          if (best && cost >= best.cost) continue;
           if (overText(g, kind, hl, q.thin ?? 1, never, phone)) cost += OVER_TEXT;
           if (!best || cost < best.cost) best = { cost, g: { ...g, b: [tip[0], tip[1]] }, hl, tip };
         }
@@ -279,12 +309,12 @@ export function planArrow(q: Request, table: Table): Plan {
     }
   };
   for (const sc of [1, 0.82, 0.66, 0.54]) {
-    search(sc, BENDS);
+    search(sc, BENDS, 0.3);
     if (best!.cost < 300) break;
   }
   for (const sc of [0.82, 0.54]) {
     if (best!.cost < OVER_TEXT) break;
-    search(sc, WIDE_BENDS);
+    search(sc, WIDE_BENDS, 0.9);
   }
   return best!;
 }
@@ -294,7 +324,7 @@ export function planFree(from: Box, at: Point, table: Table): Plan {
   const { W, H, phone } = table;
   const a = edgePoint(from, at, undefined, 0, 1);
   const d = Math.hypot(at[0] - a[0], at[1] - a[1]);
-  const hl = phone ? 16 : clamp(Math.min(W, H) * 0.026, 20, 40);
+  const hl = phone ? 12 : clamp(Math.min(W, H) * 0.02, 15, 30);
   const g: Curve = {
     a,
     b: at,
@@ -335,7 +365,7 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
     te -= 0.008;
   }
   const N = 36;
-  const W0 = (quiet ? hl * 0.3 : Math.max(phone ? 9.5 : 0, hl * (kind === "block" ? 0.6 : 0.66))) * (q.thin ?? 1);
+  const W0 = (quiet ? hl * 0.22 : ribbon(kind, hl, phone)) * (q.thin ?? 1);
   const L: Point[] = [], R: Point[] = [], M: Point[] = [], shadow: Point[] = [];
   const info: { x: number; y: number; dx: number; dy: number; wd: number }[] = [];
   for (let i = 0; i <= N; i++) {
@@ -354,7 +384,7 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
     shadow.push([m.gx + m.z * 0.22, m.gy + m.z * 0.3]);
   }
   const body = L.concat(R.slice().reverse());
-  const depth = quiet || q.broken ? 0 : clamp(W0 * 0.34, 2, 11);
+  const depth = quiet || q.broken ? 0 : thickness(W0);
   const gid = `g-${escape(q.id)}`;
   const hp = head.poly;
   const tip = hp[0];
@@ -383,16 +413,17 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
       deco += line(
         [[a.x + px * s - a.dx * s, a.y + py * s - a.dy * s], [a.x, a.y], [a.x - px * s - a.dx * s, a.y - py * s - a.dy * s]],
         "#ffe3cf",
-        Math.max(1.4, W0 * 0.2),
+        Math.max(0.9, W0 * 0.18),
+        'stroke-opacity=".7"',
       );
     }
   }
   if (!q.broken && kind === "block") {
-    deco = line(M.slice(2), "#2b1c00", Math.max(2.4, W0 * 0.32), 'stroke-linecap="round"') + line(M.slice(2), "#fffdf0", Math.max(1, W0 * 0.14), 'stroke-linecap="round"');
+    deco = line(M.slice(2), "#2b1c00", Math.max(1.8, W0 * 0.32), 'stroke-linecap="round"') + line(M.slice(2), "#fffdf0", Math.max(0.7, W0 * 0.13), 'stroke-opacity=".8" stroke-linecap="round"');
   }
   if (!q.broken && kind === "attack") {
-    const w = Math.max(1.6, W0 * 0.2);
-    deco = line(M, "#f4e6ff", w, `stroke-dasharray="${rnd(w)} ${rnd(W0 * 0.7)}" stroke-linecap="round"`);
+    const w = Math.max(0.9, W0 * 0.18);
+    deco = line(M, "#f4e6ff", w, `stroke-dasharray="${rnd(w)} ${rnd(W0 * 1.1)}" stroke-opacity=".65" stroke-linecap="round"`);
   }
   const down = (a: Point[]) => a.map(([x, y]): Point => [x, y + depth]);
   const sw = Math.max(0.8, hl * 0.05);
@@ -403,7 +434,7 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
     `<stop offset="0" stop-color="${c.dark}"/><stop offset=".42" stop-color="${c.mid}"/><stop offset="1" stop-color="${c.lite}"/></linearGradient>`;
   // the shadow on the table
   s +=
-    `<g opacity="${quiet ? 0.14 : 0.22}" class="ar-shadow">` +
+    `<g opacity="${quiet ? 0.1 : 0.15}" class="ar-shadow">` +
     line(shadow, "#000", W0 * 0.9, 'stroke-linecap="round"') +
     poly(hp.map(([x, y]): Point => [x + hl * 0.14, y + hl * 0.22]), "#000") +
     "</g>";
@@ -419,7 +450,7 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
       s += poly(L.slice(i, to).concat(R.slice(i, to).reverse()), `url(#${gid})`, `stroke="${c.dark}" stroke-width="${rnd(sw)}"`);
     }
   } else {
-    s += poly(body, `url(#${gid})`) + poly(lit.concat(M.slice().reverse()), "#fff", 'opacity=".22"');
+    s += poly(body, `url(#${gid})`) + poly(lit.concat(M.slice().reverse()), "#fff", 'opacity=".16"');
     s += line(lit, "#fff", sw, 'stroke-opacity=".75" stroke-linejoin="round"') + line(litL ? R : L, c.dark, sw, 'stroke-linejoin="round"');
   }
   s += deco + poly(f1, lit1 ? c.lite : c.mid) + poly(f2, lit1 ? c.mid : c.lite);

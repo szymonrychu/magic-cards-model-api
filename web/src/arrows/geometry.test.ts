@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { box, planArrow, type Table } from "./geometry";
+import { box, drawArrow, planArrow, type Table } from "./geometry";
 
 describe("an arrow's landing", () => {
   it("leaves its source's edge and lands on its target, apart from its sibling", () => {
@@ -18,5 +18,19 @@ describe("an arrow's landing", () => {
       return plan.tip;
     });
     expect(Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1])).toBeGreaterThan(10);
+  });
+
+  it("many attackers on the right reach a target on the left without leaving the board", () => {
+    const table: Table = { W: 1280, H: 720, phone: false, keep: [], never: [], taken: [] };
+    const to = box(300, 520, 80, 110);
+    for (let i = 0; i < 8; i++) {
+      const from = box(560 + i * 90, 160, 80, 110);
+      const plan = planArrow({ kind: "attack", from, to, i, n: 8, j: 0, m: 1 }, table);
+      table.taken.push([...plan.tip, plan.hl]);
+      const drawn = drawArrow({ id: "a", kind: "attack", from: "a", to: "b" }, plan, 1, false);
+      const xs = [...drawn.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => Number(m[1]));
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(1280);
+    }
   });
 });
