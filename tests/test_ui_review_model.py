@@ -473,6 +473,15 @@ def test_a_reflection_written_after_the_result_is_found_and_marked_as_such() -> 
     assert found["afterTheResult"] is True
 
 
+def test_a_reflection_of_four_answers_reads_as_one_text() -> None:
+    detail = {"player": "bob", "decided": "a", "worst_decision": "b", "surprised": "c"}
+    rows = [entry(1, "game_reflection", detail={**detail, "differently": "d"})]
+    assert call("m.reflectionOf(rev)", rev=review(rows, []))["text"] == (
+        "What decided the game: a\nMy worst decision: b\n"
+        "What surprised me: c\nWhat I would do differently: d"
+    )
+
+
 def test_a_reflection_the_endpoint_carries_itself_is_used_when_present() -> None:
     rev = review([entry(1, "cast")], [])
     rev["reflection"] = {

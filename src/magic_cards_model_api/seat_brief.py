@@ -13,7 +13,7 @@ from .guides import GuideLibrary, parse_decklist
 from .matchup_card import render_matchup_card
 from .seat_scripts import register
 from .store import store
-from .visibility import SIM_OWNER
+from .visibility import SCORED_GAMES, SIM_OWNER
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +69,10 @@ PLAY_EXAMPLES = (
 )
 NOTE_PARAGRAPH = """## When the game is over
 
-As soon as an answer shows a winner or a draw, call `post_reflection` once with what decided
-the game, in a few sentences, then stop. Never put your uid in it."""
+As soon as an answer shows a winner or a draw, call `post_reflection` once, then stop. Answer
+each of its four arguments in a sentence or two: `decided` (what decided the game),
+`worst_decision` (your worst decision), `surprised` (what surprised you) and `differently`
+(what you would do differently). Never put your uid in them."""
 #: What the matchup cards may take of the whole brief, shared when two branches are offered.
 CARDS_CAP_BYTES = 11 * 1024
 
@@ -162,6 +164,8 @@ def build(uid: str, game_id: str, player: str, role: str = "seat") -> str:
             extra.append(SCRIPTS_PARAGRAPH.format(examples=examples))
         if store.owner_user_id(game_id) != SIM_OWNER:
             extra.append(NOTE_PARAGRAPH)
+    if role == "seat" and game_id in SCORED_GAMES:
+        extra.append(NOTE_PARAGRAPH)
     return "\n\n".join(
         part
         for part in (

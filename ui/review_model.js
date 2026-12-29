@@ -505,6 +505,20 @@ export function perspectiveOf(review) {
   return best || ((review && review.players) || [])[0] || null;
 }
 
+const LOOK_BACK = [
+  ["decided", "What decided the game"],
+  ["worst_decision", "My worst decision"],
+  ["surprised", "What surprised me"],
+  ["differently", "What I would do differently"],
+];
+
+/** What a reflection row says: a session seat's four answers, or one free text. */
+export function reflectionText(detail) {
+  const answers = LOOK_BACK.filter(([key]) => detail[key]);
+  if (answers.length) return answers.map(([key, label]) => `${label}: ${detail[key]}`).join("\n");
+  return detail.text || detail.reflection || detail.narrative || "";
+}
+
 /** The post-game write-up, if this review carries one at all - `null` for
  * every game today (see `REFLECTION_ACTIONS`). It is labelled
  * `afterTheResult` because that is the whole point of separating it: it was
@@ -535,7 +549,7 @@ export function reflectionOf(review) {
   for (const entry of [...entries].reverse()) {
     if (!REFLECTION_ACTIONS.includes(entry.action)) continue;
     const detail = entry.detail || {};
-    const text = detail.text || detail.reflection || detail.narrative || entry.reasoning || "";
+    const text = reflectionText(detail) || entry.reasoning || "";
     if (!text) continue;
     return {
       text,

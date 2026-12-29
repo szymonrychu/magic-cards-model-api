@@ -4837,11 +4837,20 @@ def declare_reflection(game_id: str, req: ReflectionIn) -> dict[str, Any]:
     reflection carries nothing hidden by the time it is legal to write one:
     the rule is about who may speak in a seat's name, not about what is said.
     """
+    seq = record_reflection(game_id, req.player, req.uid, text=req.text)
+    return {"recorded": True, "log_seq": seq, "player": req.player}
+
+
+def record_reflection(game_id: str, player: str, uid: str, **answers: str) -> int:
+    """The gate and the ledger row of a reflection: the driver's free `text`, or a session
+    seat's four answers (`seat_mcp.post_reflection_note`)."""
     archived = store.archived(game_id)
     if archived is None:
         raise KeyError(f"no game {game_id}")
-    if archived.seat_uids.get(req.uid) != req.player:
+    if archived.seat_uids.get(uid) != player:
         raise KeyError("that uid is not that seat in this game")
+    if not visibility.takes_reflection(game_id, archived.owner_user_id):
+        raise HTTPException(status_code=403, detail="this match does not count for scores")
     if not _post_game(archived, _gate_entries(archived)):
         raise HTTPException(
             status_code=409,
@@ -4851,13 +4860,7 @@ def declare_reflection(game_id: str, req: ReflectionIn) -> dict[str, Any]:
                 "game that has not ended"
             ),
         )
-    seq = audit.record(
-        game_id,
-        audit.REFLECTION_ACTION,
-        player=req.player,
-        text=req.text,
-    )
-    return {"recorded": True, "log_seq": seq, "player": req.player}
+    return audit.record(game_id, audit.REFLECTION_ACTION, player=player, **answers)
 
 
 @app.post(

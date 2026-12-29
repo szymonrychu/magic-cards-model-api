@@ -959,8 +959,8 @@ class GameRepository(Protocol):
 
     def put_sim_claude_match(self, row: dict[str, Any]) -> None:
         """Insert or replace the `sim_claude_matches` row keyed on
-        `row["match_id"]`. `row` holds exactly the 13 column names;
-        datetimes are timezone-aware."""
+        `row["match_id"]`. `row` holds exactly the column names of
+        `sim_claude_matches`; datetimes are timezone-aware."""
         ...
 
     def get_sim_claude_match(self, match_id: str) -> dict[str, Any] | None:

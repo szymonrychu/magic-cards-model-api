@@ -233,6 +233,10 @@ def _said(detail: dict[str, Any], reason_max: int | None, scrub: Callable[[str],
         ("because", prediction.get("because")),
         ("advice", detail.get("summary")),
         ("report", detail.get("text")),
+        ("decided", detail.get("decided")),
+        ("worst decision", detail.get("worst_decision")),
+        ("surprised by", detail.get("surprised")),
+        ("differently", detail.get("differently")),
     )
     return "".join(_why(value, reason_max, scrub, label) for label, value in fields)
 

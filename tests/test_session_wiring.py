@@ -80,7 +80,8 @@ def test_a_lobby_seat_gets_its_decks_scripts_and_files_one_note(
     script = store.scripts(game_id, uids["bot"])["scripts"][0]["id"]
     assert not listed.is_error and script in listed.content[0].text
 
-    note = {"player_uid": uids["bot"], "text": f"Lost to speed. {uids['bot']}"}
+    note = {"player_uid": uids["bot"], "decided": f"Lost to speed. {uids['bot']}"}
+    note |= {"worst_decision": "a", "surprised": "b", "differently": "c"}
     early = _call(server, "s-bot", "post_reflection", note)
     assert early.content[0].text.startswith("refused") and "in progress" in early.content[0].text
     _concede_you(server, game_id, uids)
@@ -88,7 +89,9 @@ def test_a_lobby_seat_gets_its_decks_scripts_and_files_one_note(
     assert foreign.is_error
     assert _call(server, "s-bot", "post_reflection", note).content[0].text == "filed"
     assert _call(server, "s-bot", "post_reflection", note).content[0].text.startswith("refused")
-    assert [r["text"] for r in _rows(game_id, "game_reflection")] == ["Lost to speed. <redacted>"]
+    assert [r["decided"] for r in _rows(game_id, "game_reflection")] == [
+        "Lost to speed. <redacted>"
+    ]
     store.delete(game_id)
 
 

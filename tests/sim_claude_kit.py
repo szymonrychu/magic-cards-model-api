@@ -107,6 +107,7 @@ class FakeRegistry:
         self.players: dict[str, str] = {}  # uid -> player
         self.pregame: list[tuple[Any, ...]] = []
         self.fail_player: str | None = None
+        self.released: set[str] = set()  # uids the registry no longer holds
 
     def start(self, **kw: Any) -> dict[str, Any]:
         self.started.append(kw)
@@ -120,7 +121,12 @@ class FakeRegistry:
             "job": f"mtg-seat-{kw['game_id'][:8]}-{kw['uid'][:8]}",
         }
 
-    def status(self, uid: str) -> dict[str, Any]:
+    def mechanism(self, uid: str) -> str | None:
+        return None if uid in self.released else "session"
+
+    def status(self, uid: str) -> dict[str, Any] | None:
+        if uid in self.released:
+            return None
         state = self.states.get(self.players.get(uid, ""), self.state)
         return {"uid": uid, "mechanism": "session", "state": state, "job": uid}
 

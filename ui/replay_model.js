@@ -28,6 +28,7 @@ import {
   ADVICE_ACTION,
   ADVICE_APPROVED_ACTION,
   REFLECTION_ACTIONS,
+  reflectionText,
   AI_REVIEW_ACTIONS,
   ROUTINE_ACTIONS,
   frameState,
@@ -279,7 +280,7 @@ export function logMessages(review, steps) {
       continue;
     }
     if (REFLECTION_ACTIONS.includes(entry.action)) {
-      const text = detail.text || detail.reflection || detail.narrative || entry.reasoning || "";
+      const text = reflectionText(detail) || entry.reasoning || "";
       push(entry, "reflection", detail.player, "Reflection", text);
       continue;
     }

@@ -688,13 +688,21 @@ def advisor_uid(game_id: str, player: str) -> str | None:
     return next((uid for uid, advisor in advisors if advisor.player == player), None)
 
 
+def takes_note(game_id: str) -> bool:
+    """A lobby game or a match that counts for scores."""
+    from .store import store
+    from .visibility import SCORED_GAMES, takes_reflection
+
+    listed = game_id in store.ui_games() or game_id in SCORED_GAMES  # a match is not listed
+    return listed and takes_reflection(game_id, store.owner_user_id(game_id))
+
+
 def note_pending(game_id: str, player: str) -> bool:
-    """A lobby AI seat that has not filed its note yet; never a simulator match's."""
+    """An AI seat that has not filed its note yet, in a game that takes one."""
     from . import audit
     from .store import store
-    from .visibility import SIM_OWNER
 
-    if game_id not in store.ui_games() or store.owner_user_id(game_id) == SIM_OWNER:
+    if not takes_note(game_id):
         return False
     return player in store.ai_players(game_id) and not any(
         row["payload"].get("action") == audit.REFLECTION_ACTION
@@ -775,7 +783,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         buddy_pool=env.get("SEAT_BUDDY_POOL") or BUDDY_POOL,
         buddy_brief=partial(seat_brief.build, role="advisor"),
         after=after,
-        note_pending=note_pending if lobby else None,
+        note_pending=note_pending,
         read_pool=pool_reader(namespace),
     )
 

@@ -76,6 +76,15 @@ def resolve_viewer(game_id: str, uid: str | None) -> Viewer:
 #: The owner of a simulator match's game (`sim/claude.py`): its seat tools tell a live seat
 #: nothing about the other one beyond the table.
 SIM_OWNER = "sim:claude"
+#: Simulator matches started with `counts_for_scores`, by game id (in memory, as the matches are).
+SCORED_GAMES: set[str] = set()
+
+
+def takes_reflection(game_id: str, owner: str | None) -> bool:
+    """A simulator match takes a look back only when it counts for scores."""
+    return owner != SIM_OWNER or game_id in SCORED_GAMES
+
+
 #: Detail keys of the other seat's row that a blind game keeps, and the card references among them.
 _BLIND_KEYS = frozenset(
     {"player", "players", "allowed", "accepted", "outcome", "take", "winner", "drawn"}

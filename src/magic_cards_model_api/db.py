@@ -221,6 +221,7 @@ sim_claude_matches = Table(
     Column("game_id", String, nullable=True),
     Column("decks", JSONB, nullable=False),
     Column("seed", BigInteger, nullable=False),
+    Column("counts_for_scores", Boolean, nullable=False, server_default="false"),
     # `{"a": {"model", "effort"}, "b": {...}}`.
     Column("seats", JSONB, nullable=False),
     # starting | running | stalled | done | deadline | failed | cancelled.
