@@ -576,9 +576,11 @@ export type LegalActionsResponse = {
 };
 
 export type LobbyGameSummary = {
+  "active_player"?: string | null;
   "advisors"?: Record<string, string>;
   "agents": Record<string, AgentSettings>;
   "created_at"?: string | null;
+  "decks"?: Record<string, string>;
   "game_id": string;
   "is_over": boolean;
   "phase"?: string | null;

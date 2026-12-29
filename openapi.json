@@ -8214,6 +8214,17 @@
       },
       "LobbyGameSummary": {
         "properties": {
+          "active_player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Player"
+          },
           "advisors": {
             "additionalProperties": {
               "type": "string"
@@ -8239,6 +8250,14 @@
               }
             ],
             "title": "Created At"
+          },
+          "decks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Decks",
+            "type": "object"
           },
           "game_id": {
             "title": "Game Id",
