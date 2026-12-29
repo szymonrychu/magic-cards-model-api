@@ -9,6 +9,7 @@ The chart creates no storage and no Secrets. Needed beforehand:
 - CNPG cluster `mtg-database` (gives Secret `mtg-database-app`), used by the pre-upgrade migration Job
 - PVCs `mtg-scryfall-cache` and `mtg-agent-memory`
 - Secrets `regcred`, `mtg-agent`, `mtg-decks-git`; optional `mtg-ops`, `mtg-sim`
+- with `playerDocuments.enabled`: Secret `play-magic-rag-writer`, key `client_secret`
 
 Secret keys: `mtg-agent` one of `CLAUDE_CODE_OAUTH_TOKEN` (a `claude setup-token`) or
 `ANTHROPIC_API_KEY`; `mtg-decks-git` `GH_PAT` (fine-grained, `mtg-decks` only, Contents

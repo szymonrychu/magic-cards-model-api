@@ -7,6 +7,12 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
+  before the key-shape check. Its log takes the blind redaction in every game, and a card id is
+  named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:
+  seen is matched by name over the whole game, so a face-down or hidden card sharing a name with
+  a public one, or turned up later, can be named in an earlier row. Only dreamers read the
+  documents, never a playing AI.
 - 2026-12-29 a stack object on the live board is an opaque panel, caption beside
   the card: a floating bare card read as a permanent on a phone, and a caption
   one card wide was cut off.
@@ -3732,3 +3738,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (S-805) `post_reflection` takes four answers (detail `decided`, `worst_decision`, `surprised`, `differently`); old rows and the driver's `POST .../reflection` keep `text`. A sim match takes one only with `counts_for_scores`; the reaper then waits up to `NOTE_SECONDS` before it stops the seat and deletes the game.
 - 2026-12-29 web/: typescript stays 6.0.x (typescript-eslint 8 refuses 7). `MCM_UI=web` serves web/dist and fails at start without it; a missing path with a suffix or under `assets/` is a 404, other paths under a game are the page. The Docker context COPY needs a real ../magic-cards-model, not the worktree symlink.
 - 2026-12-29 web/ controller (`web/src/game`): no page access, imports the `ui/` logic modules through `web/src/logic`. It never passes on its own (no pass loop, no owed pass after a paused cast, no pass with keep priority off): the server does that (B4, `game/rules.ts` is the seam). `api/schema.gen.ts` is generated from openapi.json (`npm run types`) and the UI field guard skips it. `needsExplicitFire` takes the finger flag from its caller, so `ui/actions.js` imports no page code.
+- 2026-12-29 (S-805) uploads to any-rag (`player_upload.py`): the row in `player_documents` is written when the seat's Session stops and carries the game kind, because a match leaves `SCORED_GAMES` at its cleanup. A game that ended before `playerDocuments.since` gets no row: after the release a restart meets old Sessions again (decision 2778). any-rag gives a `meta` part to the file part before it, so their order counts.

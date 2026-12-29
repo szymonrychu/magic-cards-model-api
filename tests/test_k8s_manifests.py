@@ -21,6 +21,17 @@ def test_the_default_opponent_and_the_buddy_run_sonnet_high() -> None:
     assert (buddy["model"], buddy["effort"]) == ("sonnet", "high")
 
 
+def test_the_chart_sets_every_variable_the_uploads_need() -> None:
+    from magic_cards_model_api.player_upload import Settings
+
+    template = (CHART / "templates/deployment.yaml").read_text()
+    names = [line.split()[-1] for line in template.splitlines() if "name: PLAYER_RAG_" in line]
+    env = {**dict.fromkeys(names, "x"), "PLAYER_RAG_SINCE": "2027-01-01T00:00:00Z"}
+    assert set(env) == set(names) and Settings.from_env(env) is not None
+    values = yaml.safe_load((CHART / "values.yaml").read_text())["playerDocuments"]
+    assert values["enabled"] is False
+
+
 def test_seat_job_carries_no_dead_git_committer_vars() -> None:
     """FD6 (5), fb3-parity.md item 10: `gitwork.identity` overrides the
     COMMITTER from `MTG_ROLE`, so `GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL`
