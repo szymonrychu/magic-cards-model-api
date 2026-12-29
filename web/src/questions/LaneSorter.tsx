@@ -32,6 +32,8 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
     const slot = under?.closest<HTMLElement>("[data-at]");
     onMove(d.id, lane.dataset.lane!, slot ? Number(slot.dataset.at) : lane.querySelectorAll("[data-at]").length);
   };
+  // the browser took the finger to scroll
+  const cancel = () => (drag.current = null);
   const tap = (id: string, lane: string) => () => {
     const dragged = drag.current?.moved;
     drag.current = null;
@@ -65,6 +67,7 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
                     onPointerDown={down(id)}
                     onPointerMove={move}
                     onPointerUp={up}
+                    onPointerCancel={cancel}
                     onClick={tap(id, lane.key)}
                     onKeyDown={keys(id, lane, at)}
                   >

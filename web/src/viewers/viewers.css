@@ -5,6 +5,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: var(--safe-top, env(safe-area-inset-top)) var(--safe-right, env(safe-area-inset-right))
+    var(--safe-bottom, env(safe-area-inset-bottom)) var(--safe-left, env(safe-area-inset-left));
+  box-sizing: border-box;
   background: rgba(0, 0, 0, 0.55);
   font-size: clamp(14px, 0.75vw, 26px);
 }
@@ -13,8 +16,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.5em;
-  width: min(94vw, 90em);
-  max-height: 90dvh;
+  width: min(96%, 90em);
+  max-height: 96%;
   padding: 0.7em;
   border: 1px solid #5a6780;
   border-radius: 12px;
@@ -37,6 +40,8 @@
 .grid-filter input,
 .grid-filter select {
   font: inherit;
+  font-size: max(16px, 1em);
+  touch-action: manipulation;
   min-height: 2.6em;
   border: 1px solid #5a6780;
   border-radius: 8px;
@@ -45,7 +50,13 @@
 }
 .viewer > .grid-box,
 .viewer > .columns {
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+.viewer-layer input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 .columns {
   display: flex;

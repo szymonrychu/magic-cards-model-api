@@ -37,19 +37,24 @@ function usePlace(bar: boolean, keep: string[], beside: string | null | undefine
     const outside = (selector: string) => [...document.querySelectorAll(selector)].filter((e) => !e.closest(".question-layer, .viewer-layer"));
     const boxes = (selector: string) => outside(selector).map(boxOf).filter((b) => b.w > 0);
     const view = { w: innerWidth, h: innerHeight };
+    // the insets the layer is padded by: nothing goes under a notch or the home bar
+    const pad = getComputedStyle(element.parentElement!.querySelector(".safe-insets")!);
+    const inset = (side: string) => parseFloat(pad.getPropertyValue(`padding-${side}`)) || 0;
+    const safe = { x: inset("left"), y: inset("top"), w: view.w - inset("left") - inset("right"), h: view.h - inset("top") - inset("bottom") };
+    const within = (b: Box): Box => ({ ...b, x: b.x - safe.x, y: b.y - safe.y });
     let next: NonNullable<typeof at>;
     if (bar) {
       const cards = outside("[data-card-id]");
       const anchor = beside ? cards.find((e) => e.getAttribute("data-card-id") === beside) : undefined;
       const kept = cards.filter((e) => keep.includes(e.getAttribute("data-card-id")!));
       const spot = place(
-        view,
+        { w: safe.w, h: safe.h },
         { w: element.offsetWidth, h: element.offsetHeight },
-        [...kept.map(boxOf), ...boxes("[data-testid=menu]")].filter((b) => b.w > 0),
-        boxes(AVOID),
-        anchor && boxOf(anchor),
+        [...kept.map(boxOf), ...boxes("[data-testid=menu]")].filter((b) => b.w > 0).map(within),
+        boxes(AVOID).map(within),
+        anchor && within(boxOf(anchor)),
       );
-      next = { left: spot.x, top: spot.y };
+      next = { left: spot.x + safe.x, top: spot.y + safe.y };
     } else {
       const free = room({
         view,
@@ -58,7 +63,13 @@ function usePlace(bar: boolean, keep: string[], beside: string | null | undefine
         lands: boxes("[data-testid=my-lands]")[0],
         hand: boxes("[data-testid=my-hand]")[0],
       });
-      next = { left: free.x, top: free.y, width: free.w, height: free.h };
+      const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y)];
+      next = {
+        left,
+        top,
+        width: Math.min(free.x + free.w, safe.x + safe.w) - left,
+        height: Math.min(free.y + free.h, safe.y + safe.h) - top,
+      };
     }
     setAt((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, [bar, keep, beside]);
@@ -87,6 +98,7 @@ export function Frame({ mode, title, text, prompt, folded, onFold, keep = [], be
   if (folded) {
     return (
       <div className="question-layer">
+        <div className="safe-insets" aria-hidden="true" />
         <section ref={ref} className="question question-folded" style={style} aria-label={title} data-testid="decision-window">
           <button type="button" data-testid="decision-unfold" onClick={() => onFold(false)}>
             Answer: {title}
@@ -96,7 +108,8 @@ export function Frame({ mode, title, text, prompt, folded, onFold, keep = [], be
     );
   }
   return (
-    <div className={`question-layer${mode === "sheet" ? " is-sheet" : ""}`} style={mode === "sheet" && at ? at : undefined}>
+    <div className={`question-layer${mode === "sheet" ? " is-sheet" : ""}`} style={mode === "sheet" ? (at ?? undefined) : undefined}>
+      <div className="safe-insets" aria-hidden="true" />
       <section
         ref={ref}
         className={`question question-${mode}`}

@@ -1,4 +1,5 @@
-/** Development only: each saved question on the board, `?kind=<kind>`. */
+/** Development only: each saved question on the board, `?kind=<kind>`, or a
+ * card viewer over it, `?viewer=<zone>`. */
 import { StrictMode, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { Board as View } from "../api/types";
@@ -7,11 +8,13 @@ import type { GameView } from "../cards/types";
 import { createController } from "../game/controller";
 import { localRules } from "../game/rules";
 import { questionMarks } from "./marks";
+import { CardViewers, type ViewerZone } from "../viewers/CardViewers";
 import { QuestionHost } from "./QuestionHost";
 import "../style.css";
 
 const payloads = import.meta.glob<{ default: View }>("./payloads/*.json", { eager: true });
 const kind = new URLSearchParams(location.search).get("kind") ?? "may";
+const viewer = new URLSearchParams(location.search).get("viewer") as ViewerZone | null;
 const saved = payloads[`./payloads/${kind}.json`].default;
 
 const controller = createController({
@@ -40,7 +43,11 @@ function Page() {
         onMain={marks?.main?.onMain}
         onCard={(id) => void controller.tapCard(id)}
       />
-      <QuestionHost controller={controller} />
+      {viewer ? (
+        <CardViewers controller={controller} request={{ zone: viewer, player: board.you! }} onClose={() => {}} />
+      ) : (
+        <QuestionHost controller={controller} />
+      )}
     </>
   );
 }
