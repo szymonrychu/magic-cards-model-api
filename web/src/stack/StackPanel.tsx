@@ -10,7 +10,10 @@ import { usePlacement } from "./usePlacement";
 import { facts, picture, targetWords, textOf, whose, type StackObject } from "./words";
 import "./stack.css";
 
-export interface StackPanelProps extends SlotProps {
+export interface StackPanelProps extends Omit<SlotProps, "controller"> {
+  controller?: SlotProps["controller"];
+  /** Read only: no actions, and a tap on a row shows it. */
+  inspect?: (id: string) => void;
   rowActions?: (object: StackObject) => ReactNode;
   footerActions?: ReactNode;
 }
@@ -20,7 +23,7 @@ function Art({ src }: { src: string | null }) {
   return src && src !== failed ? <img className="stack-art" src={src} alt="" draggable={false} onError={() => setFailed(src)} /> : <span className="stack-art" />;
 }
 
-export function StackPanel({ controller, board, state, rowActions, footerActions }: StackPanelProps) {
+export function StackPanel({ controller, inspect, board, state, rowActions, footerActions }: StackPanelProps) {
   const ref = useRef<HTMLElement | null>(null);
   const hold = useCallback((element: HTMLElement | null) => {
     ref.current = element;
@@ -85,7 +88,7 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
                 data-card-id={object.id}
                 data-stack-row={object.id}
                 // a row that can be chosen is chosen, whatever the panel's size
-                onClick={() => (small() && !state.action && marks[object.id!] !== "candidate" ? setOpenedFor(stacked) : controller.tapTarget(object.id!))}
+                onClick={() => (small() && !state.action && marks[object.id!] !== "candidate" ? setOpenedFor(stacked) : (inspect ?? controller!.tapTarget)(object.id!))}
               >
                 <Art src={picture(object, board, "art_crop")} />
                 <span className="stack-words">
@@ -101,9 +104,11 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
           );
         })}
       </ol>
-      <footer>
-        {footerActions}
-      </footer>
+      {!inspect && (
+        <footer>
+          {footerActions}
+        </footer>
+      )}
     </section>
   );
 }

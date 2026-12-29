@@ -11,11 +11,11 @@ export interface Notice {
   text: string;
 }
 
-/** The one message of the page: a lost connection, else what was just refused or
+/** The one message of the page: what was just refused or
  * done, else the run, a one-time stop or why passing stopped. Only a run stays;
  * the rest goes after a few seconds. It takes no tap and has a place of its own,
  * over no card of the game. */
-export function PassStatus({ passing, board, area, notices, connection }: { passing: ServerPassing | null; board: Board; area: Rect; notices: Notice[]; connection: string }) {
+export function PassStatus({ passing, board, area, notices }: { passing: ServerPassing | null; board: Board; area: Rect; notices: Notice[] }) {
   const view = passing?.view() ?? null;
   // Why it stopped is news where it stopped: gone once the game moves on.
   const reason = view?.stopped_because ?? null;
@@ -38,15 +38,14 @@ export function PassStatus({ passing, board, area, notices, connection }: { pass
     const timer = setTimeout(() => setSeen(after), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [after]);
-  const lost = connection !== "ok" && connection !== "idle";
   const notice = last && last.id > gone ? last.text : null;
   // a run says where it goes; without one the newest news is the last line
-  const text = lost ? connection : (notice ?? (view?.run ? lines[0] : after === seen ? null : after));
+  const text = notice ?? (view?.run ? lines[0] : after === seen ? null : after);
   if (!text) return null;
   return (
     <p
       className="pass-status"
-      data-testid={lost ? "connection" : notice ? "toast" : "pass-status"}
+      data-testid={notice ? "toast" : "pass-status"}
       role="status"
       style={{ left: area.x, top: area.y, width: area.w, minHeight: area.h }}
     >

@@ -1,0 +1,64 @@
+.sheet.game-over {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.game-over p,
+.game-over dl {
+  margin: 0;
+}
+.game-over dl {
+  display: flex;
+  justify-content: center;
+  gap: 2em;
+}
+.game-over dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+.game-over .error {
+  color: #ffab8f;
+}
+.over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.over-actions > * {
+  flex: 1 1 8em;
+}
+.sheet.game-over .primary {
+  background: #2f9c56;
+  border-color: #8ef0ac;
+  font-weight: 700;
+}
+.result-chip {
+  position: fixed;
+  z-index: 26;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  padding: 6px 18px;
+  border: 2px solid #8ef0ac;
+  border-radius: 22px;
+  background: #171c25;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+@media (max-height: 500px) {
+  .sheet.game-over {
+    width: min(600px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+    gap: 4px;
+  }
+  .game-over dd {
+    font-size: 1.2rem;
+  }
+  .over-actions > * {
+    flex: 1 1 6em;
+  }
+}

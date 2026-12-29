@@ -31,7 +31,7 @@ const UNTIL: [PassUntil, string][] = [
   ["stack_empty", "Until the stack is empty"],
 ];
 
-export function Sheets({ name, open, controller, menu, view }: { name: SheetName; open(name: SheetName | null): void; controller: Controller; menu: ReactNode; view(zone: "decklist" | "sideboard"): void }) {
+export function Sheets({ name, open, controller, menu, title, toolbar }: { name: SheetName; open(name: SheetName | null): void; controller: Controller; menu: ReactNode; title: string; toolbar: boolean }) {
   const close = () => open(null);
   const then = (run: () => unknown) => () => {
     // the window is gone before what it asked for is checked
@@ -67,24 +67,22 @@ export function Sheets({ name, open, controller, menu, view }: { name: SheetName
   }
   const armed = controller.getState().concedeArmed;
   return (
-    <Sheet title="More" close={close}>
+    <Sheet title={title} close={close}>
       {menu}
-      <button type="button" data-testid="more-decklist" onClick={then(() => view("decklist"))}>
-        Our decklist
-      </button>
-      <button type="button" data-testid="more-sideboard" onClick={then(() => view("sideboard"))}>
-        Our sideboard
-      </button>
       <button type="button" data-testid="open-settings" onClick={() => open("settings")}>
         Settings
       </button>
       <button type="button" onClick={() => open("keys")}>
         Keys
       </button>
-      <button type="button" data-testid="concede" onClick={() => controller.concede()}>
-        {armed ? "Concede: confirm" : "Concede"}
-      </button>
-      <a href="/">Lobby</a>
+      {!toolbar && (
+        <>
+          <button type="button" data-testid="concede" onClick={() => controller.concede()}>
+            {armed ? "Concede: confirm" : "Concede"}
+          </button>
+          <a href="/">Lobby</a>
+        </>
+      )}
     </Sheet>
   );
 }

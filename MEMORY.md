@@ -3763,3 +3763,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   A match holds its places in `matches.held_pool` (comma list: seat pool, buddy pool), freed lazily by
   `matches.holding`; `places` counts a held one only while the match has no seat in that pool.
 - 2026-12-29 web/ game page: the main button gives the answer of a question (`QuestionHost mainGives`, the window has no confirm of its own; standalone it keeps one). Mandatory costs live in `web/src/game/costs.ts`, not in `ui/actions.js`: the affordance is read before a cast only when the card prints a cost (`printsCost`), so a plain spell still fires at once.
+- 2026-12-29 (S-820 F8) web/ `.card-name` belongs to the card face (`cards.css`, absolute); a text link to a card needs its own class (`log-card`). The live log hides the opponent's hand, so `sentences.ts` treats `<hidden>` as no name.

@@ -4,8 +4,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
 import type { CardView, GameView } from "../cards/types";
 import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
+import { Extras } from "../menu/Extras";
+import { noticeCount, Toolbar } from "../menu/Menu";
+import { uiOf, useUi } from "../menu/ui";
+import { AiBadge } from "../status/AiBadge";
+import { controlNote } from "../status/control";
+import { useConnection } from "../status/useConnection";
+import { seenZones, withOtherZones } from "../status/zones";
 import { Board } from "../board/Board";
-import { computeLayout, type Rect } from "../board/layout";
+import { computeLayout, layoutForm, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { Controller } from "../game/controller";
@@ -39,7 +46,9 @@ export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slo
   return game ? <Table controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
 }
 
-const WINDOWS = ".viewer-layer, .zoom-layer, .big-preview, [data-testid=sheet], [data-testid=phase-menu], [data-testid=card-menu], [data-settings]";
+// on a phone the log lies over the board
+const WINDOWS =
+  ".viewer-layer, .zoom-layer, .big-preview, .sheet, .since-left, [data-testid=phase-menu], [data-testid=card-menu], [data-settings], .form-phone-portrait .log-panel, .form-phone-landscape .log-panel";
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
@@ -85,6 +94,8 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const passing = usePassing(controller, settings);
   useHaptics(controller, settings);
+  const ui = useUi(controller);
+  const connection = useConnection(state.connection);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
@@ -99,10 +110,6 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   /** The cast whose every step the player opened or closed. */
   const [stripOpen, setStripOpen] = useState<{ id: string; open: boolean } | null>(null);
 
-  const closeSheet = (next: SheetName | null) => {
-    if (!next) controller.disarm();
-    setSheet(next);
-  };
   const play = (id: string) => {
     setRaised(null);
     void controller.tapCard(id, { direct: true });
@@ -119,14 +126,20 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
       if (preview) setPreview(null);
       else if (menu) controller.closeMenu();
       else if (stepMenu) setStepMenu(null);
-      else if (sheet) closeSheet(null);
+      else if (sheet) setSheet(null);
       else if (viewing) setViewing(null);
+      else if (uiOf(controller).close()) return;
       else if (controller.asked() && !folded) controller.fold(true);
       else if (raised) setRaised(null);
       else void controller.escape();
     },
     help: () => setSheet("keys"),
   });
+
+  // a concede armed in the menu does not outlive it
+  useEffect(() => {
+    if (sheet !== "more") controller.disarmConcede();
+  }, [controller, sheet]);
 
   const board: GameBoard | null = controller.board();
   if (!board) {
@@ -185,6 +198,10 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const dragged = gestures.drag && findCard(board, gestures.drag.id);
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;
   const hidden = [...board.battlefield, ...board.exile].filter((c) => !c.face_up && c.card_name && c.owner === me);
+  const form = size && layoutForm(size.width, size.height);
+  const phone = !!form?.startsWith("phone");
+  // a large lying screen has the toolbar: concede, report and lobby in reach
+  const toolbar = form === "desk-landscape";
   const stack = slots.stack(props);
   const phase = slots.phase({ ...props, menu: setStepMenu });
 
@@ -195,7 +212,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         {board.game_id}
       </span>
       <Board
-        view={asked ? (asked.view as unknown as GameView) : drafted(board, state)}
+        view={withOtherZones((asked ? asked.view : drafted(board, state)) as GameBoard) as unknown as GameView}
         playable={asked?.playable ?? state.playable}
         order={state.order}
         marks={marks}
@@ -207,7 +224,11 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         onMain={back?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}
-        onZone={(player, zone) => (zone === "graveyard" || zone === "exile") && setViewing({ zone, player })}
+        onZone={(player, zone) => {
+          // a zone with cards we have seen shows them
+          if (seenZones(board)[player]?.includes(zone as "hand")) uiOf(controller).set({ dialog: "seen", seen: { username: player, zone } });
+          else if (zone === "graveyard" || zone === "exile") setViewing({ zone, player });
+        }}
         onDecklist={() => setViewing({ zone: "decklist", player: me })}
         onSideboard={() => setViewing({ zone: "sideboard", player: me })}
         onPhase={phase?.tap}
@@ -219,16 +240,26 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         // while a cast is open its strip has the switch for that cast
         onKeepPriority={action ? undefined : controller.passing.setKeepPriority}
         onMore={() => setSheet("more")}
+        moreNew={noticeCount(state) > ui.noticesSeen}
         onMenu={() => setSheet("more")}
+        onLog={() => uiOf(controller).set({ log: !ui.log })}
+        notices={noticeCount(state)}
+        onNotices={() => uiOf(controller).set({ dialog: "notices" })}
+        turnNote={controlNote(board)}
+        phaseNote={connection}
+        oppBadge={controller.aiUid ? <AiBadge controller={controller} board={board} /> : null}
+        seen={seenZones(board)}
         slots={{
           stack,
           preview: hovered && wide ? <CardPreview card={hovered} width={Math.min(300, size!.width * 0.18)} /> : null,
           buddy: slots.buddy(props),
           log: slots.log(props),
+          menu: toolbar ? <Toolbar controller={controller} state={state} more={() => setSheet("more")} /> : null,
         }}
       />
       {slots.arrows(props)}
-      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size).slots.message} notices={state.notices} connection={state.connection} />}
+      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size).slots.message} notices={state.notices} />}
+      <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
@@ -262,7 +293,23 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
       {slots.viewers({ ...props, open: viewing, close: () => setViewing(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && sheet !== "settings" && <Sheets name={sheet} open={closeSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
+      {sheet && sheet !== "settings" && (
+        <Sheets
+          name={sheet}
+          open={setSheet}
+          controller={controller}
+          title={phone ? "More" : "Menu"}
+          toolbar={toolbar}
+          menu={slots.menu({
+            ...props,
+            settings,
+            close: () => setSheet(null),
+            logInList: phone,
+            decks: size && !emptyLayout(size).zones.decklist ? (zone) => setViewing({ zone, player: me }) : undefined,
+            report: !toolbar,
+          })}
+        />
+      )}
       {sheet === "settings" && <SettingsPage controller={controller} settings={settings} close={() => setSheet(null)} />}
       {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (

@@ -7,10 +7,15 @@ import { MotionLayer } from "../motion/MotionLayer";
 import { BigSpell } from "../stack/BigSpell";
 import { StackPanel } from "../stack/StackPanel";
 import type { Board } from "../api/types";
+import type { Settings } from "../passing/settings";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
 import { QuestionHost } from "../questions/QuestionHost";
 import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
+import { LogPanel } from "../log/LogPanel";
+import { logLines } from "../log/lines";
+import { MenuItems } from "../menu/Menu";
+import { uiOf } from "../menu/ui";
 import { StackFooterActions, StackRowActions } from "../passing/StackActions";
 import { serverOf } from "../passing/server";
 
@@ -29,6 +34,17 @@ export interface PhaseActions {
 /** The steps nobody gets priority in. */
 const NO_STOP = ["untap", "cleanup"];
 
+/** What the More list of this page's form has to hold itself. */
+export interface MenuOptions {
+  settings: Settings;
+  close(): void;
+  logInList: boolean;
+  /** No Deck and Side buttons on the board. */
+  decks?: (zone: "decklist" | "sideboard") => void;
+  /** Report is on no button of the board. */
+  report: boolean;
+}
+
 export type GameSlots = {
   /** The window of the question standing (F6). */
   questions: (props: SlotProps) => ReactNode;
@@ -42,7 +58,7 @@ export type GameSlots = {
   /** Buddy, log and game menu (F8). */
   buddy: (props: SlotProps) => ReactNode;
   log: (props: SlotProps) => ReactNode;
-  menu: (props: SlotProps) => ReactNode;
+  menu: (props: SlotProps & MenuOptions) => ReactNode;
 };
 
 export const defaultSlots: GameSlots = {
@@ -74,6 +90,13 @@ export const defaultSlots: GameSlots = {
     };
   },
   buddy: () => null,
-  log: () => null,
-  menu: () => null,
+  log: ({ controller, board, state }) =>
+    uiOf(controller).get().log ? (
+      <LogPanel
+        lines={logLines(state.log.entries, board.you ?? "")}
+        show={(card) => uiOf(controller).set({ card })}
+        close={() => uiOf(controller).set({ log: false })}
+      />
+    ) : null,
+  menu: (props) => <MenuItems {...props} />,
 };

@@ -46,6 +46,23 @@ export interface BoardProps {
   /** Direct buttons on a large screen; a phone has them in More. */
   onDecklist?: () => void;
   onSideboard?: () => void;
+  /** How many engine notices there are, and where a tap goes. */
+  notices?: number;
+  onNotices?: () => void;
+  /** Something in More has not been seen. */
+  moreNew?: boolean;
+  /** What the turn or the phase label says instead of its usual words. */
+  turnNote?: { long: string; short: string };
+  phaseNote?: string;
+  /** At the opponent's name or numbers. */
+  oppBadge?: ReactNode;
+  /** Zones with cards the player has seen, by username. */
+  seen?: Record<string, Zone[]>;
+  /** Read only use: when given (null too) none of the game's buttons is drawn,
+   * and this lies where they were. */
+  controls?: ReactNode;
+  /** Their hand face up where the layout has room, for a finished game. */
+  openHand?: boolean;
 }
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -78,6 +95,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
     height,
     safe,
     face: props.face,
+    openHand: props.openHand,
     hand: model.hand.length,
     oppHand: model.oppHand,
     rows: {
@@ -95,6 +113,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
   const phone = layout.form.startsWith("phone");
   const [guard] = useState(pressGuard);
   const meaning = props.mainButton.meaning ?? props.mainButton.label;
+  const readOnly = props.controls !== undefined;
   const raisedHand = model.hand.some((entry) => entry.card.id === props.raised);
   return (
     <div className={`table form-${layout.form}`} data-form={layout.form} style={{ fontSize: font }}>
@@ -111,6 +130,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
             exiled={exiled(player.username)}
             dayNight={side === "my" ? view.marks?.day_night : undefined}
             onZone={props.onZone}
+            badge={side === "opp" ? props.oppBadge : null}
+            seen={props.seen?.[player.username]}
             onPlayer={props.onPlayer}
             mark={props.marks?.[player.username]}
           />
@@ -118,9 +139,24 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       })}
 
       <div className="zone zone-opp" role="group" data-testid="opp-hand" aria-label={`${model.opp.username} hand, ${model.oppHand} cards`} style={place(zones.oppHand!)}>
-        {layout.oppHand.map((r, i) => (
-          <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />
-        ))}
+        {layout.oppOpen
+          ? (view.hands[model.opp.username] ?? []).map((card, i) => {
+              const r = layout.oppHand[i];
+              const next = layout.oppHand[i + 1];
+              return r ? (
+                <Card
+                  key={card.id}
+                  card={card}
+                  face={layout.face}
+                  width={r.w}
+                  height={r.h}
+                  style={{ left: r.x, top: r.y }}
+                  visible={next && next.x < r.x + r.w - 2 ? next.x - r.x : undefined}
+                  onActivate={props.onCard}
+                />
+              ) : null;
+            })
+          : layout.oppHand.map((r, i) => <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />)}
       </div>
 
       <Row name="oppLands" testid="opp-lands" label="Their lands" layout={layout} entries={model.rows.oppLands} onCard={props.onCard} />
@@ -128,11 +164,17 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       <Row name="myCreatures" testid="my-creatures" label="Your creatures and permanents" layout={layout} entries={model.rows.myCreatures} onCard={props.onCard} />
       <Row name="myLands" testid="my-lands" label="Your lands" layout={layout} entries={model.rows.myLands} onCard={props.onCard} />
 
-      <div className={`label turn ${mine ? "mine" : "theirs"}`} data-testid="turn" style={labelStyle(zones.turn!, font, "Their turn")}>
-        {zones.turn!.w < font * 7 ? (mine ? "Yours" : "Theirs") : mine ? "Your turn" : "Their turn"}
-      </div>
-      <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, stepName(step))}>
-        {stepName(step)}
+      {props.turnNote ? (
+        <div className={`label turn noted ${mine ? "mine" : "theirs"}`} data-testid="turn" title={props.turnNote.long} style={{ ...place(zones.turn!), fontSize: Math.max(10, Math.min(font, zones.turn!.h * 0.4, 14)) }}>
+          {phone ? props.turnNote.short : props.turnNote.long}
+        </div>
+      ) : (
+        <div className={`label turn ${mine ? "mine" : "theirs"}`} data-testid="turn" style={labelStyle(zones.turn!, font, "Their turn")}>
+          {zones.turn!.w < font * 7 ? (mine ? "Yours" : "Theirs") : mine ? "Your turn" : "Their turn"}
+        </div>
+      )}
+      <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, props.phaseNote ?? stepName(step))}>
+        {props.phaseNote ? <span data-testid="connection" role="status">{props.phaseNote}</span> : stepName(step)}
       </div>
       <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} onHold={props.onPhaseHold} onMenu={props.onPhaseMenu} />
 
@@ -164,52 +206,66 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
         })}
       </div>
 
-      <button
-        type="button"
-        className="button main-button"
-        data-testid="main-button"
-        disabled={props.mainButton.disabled}
-        style={{ ...place(zones.main!), fontSize: fitText(props.mainButton.label, zones.main!, font * 1.5) }}
-        onPointerDown={() => guard.press(meaning)}
-        onPointerCancel={guard.drop}
-        onKeyDown={guard.drop}
-        onClick={() => guard.accept(meaning) && props.onMain?.()}
-      >
-        {props.mainButton.label}
-      </button>
-      {props.onUndo && <SideButton area={zones.undo} font={font} testid="undo" text="Undo" onClick={props.onUndo} />}
-      {props.onKeepPriority && zones.keep && (
-        <button
-          type="button"
-          className={`button side-button keep${props.keepPriority ? " is-on" : ""}`}
-          data-testid="keep-priority"
-          aria-pressed={props.keepPriority}
-          // three lines: the words and the state, "priority" the widest
-          style={{ ...place(zones.keep), fontSize: Math.max(9, Math.min(font, 18, Math.floor((zones.keep.w - 6) / 5), Math.floor(zones.keep.h / 3.6))) }}
-          onClick={() => props.onKeepPriority!(!props.keepPriority)}
-        >
-          <span>Keep</span> <span>priority</span> <b>{props.keepPriority ? "ON" : "OFF"}</b>
-        </button>
-      )}
-      <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
-      <SideButton area={zones.more} font={font} testid="more" text="More" onClick={props.onMore} />
-      {props.onDecklist && <SideButton area={zones.decklist} font={font} testid="decklist" text="Deck" onClick={props.onDecklist} />}
-      {props.onSideboard && <SideButton area={zones.sideboard} font={font} testid="sideboard" text="Side" onClick={props.onSideboard} />}
-      <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />
-      {zones.menu && props.slots?.menu ? (
-        <div className="slot" data-slot="menu" style={place(zones.menu)}>
-          {props.slots.menu}
-        </div>
-      ) : (
-        <SideButton area={phone ? null : zones.menu} font={font} testid="menu" text="Menu" onClick={props.onMenu} />
+      {!readOnly && (
+        <>
+          <button
+            type="button"
+            className="button main-button"
+            data-testid="main-button"
+            disabled={props.mainButton.disabled}
+            style={{ ...place(zones.main!), fontSize: fitText(props.mainButton.label, zones.main!, font * 1.5) }}
+            onPointerDown={() => guard.press(meaning)}
+            onPointerCancel={guard.drop}
+            onKeyDown={guard.drop}
+            onClick={() => guard.accept(meaning) && props.onMain?.()}
+          >
+            {props.mainButton.label}
+          </button>
+          {props.onUndo && <SideButton area={zones.undo} font={font} testid="undo" text="Undo" onClick={props.onUndo} />}
+          {props.onKeepPriority && zones.keep && (
+            <button
+              type="button"
+              className={`button side-button keep${props.keepPriority ? " is-on" : ""}`}
+              data-testid="keep-priority"
+              aria-pressed={props.keepPriority}
+              // three lines: the words and the state, "priority" the widest
+              style={{ ...place(zones.keep), fontSize: Math.max(9, Math.min(font, 18, Math.floor((zones.keep.w - 6) / 5), Math.floor(zones.keep.h / 3.6))) }}
+              onClick={() => props.onKeepPriority!(!props.keepPriority)}
+            >
+              <span>Keep</span> <span>priority</span> <b>{props.keepPriority ? "ON" : "OFF"}</b>
+            </button>
+          )}
+          <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
+          <SideButton area={zones.more} font={font} testid="more" text="More" fresh={props.moreNew} onClick={props.onMore} />
+          {props.onDecklist && <SideButton area={zones.decklist} font={font} testid="decklist" text="Deck" onClick={props.onDecklist} />}
+          {props.onSideboard && <SideButton area={zones.sideboard} font={font} testid="sideboard" text="Side" onClick={props.onSideboard} />}
+          <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />
+          {!!props.notices && <SideButton area={zones.notices} font={font} testid="notices-chip" text={`Notices (${props.notices})`} onClick={props.onNotices} />}
+          {zones.menu && props.slots?.menu ? (
+            <div className="slot" data-slot="menu" style={place(zones.menu)}>
+              {props.slots.menu}
+            </div>
+          ) : (
+            <SideButton area={phone ? null : zones.menu} font={font} testid="menu" text="Menu" onClick={props.onMenu} />
+          )}
+        </>
       )}
 
       <Slot name="preview" area={layout.slots.preview} content={props.slots?.stack ? null : props.slots?.preview} />
       <Slot name="stack" area={layout.slots.stack} content={props.slots?.stack} />
       <Slot name="buddy" area={layout.slots.buddy} content={props.slots?.buddy} />
       <Slot name="log" area={layout.slots.log} content={props.slots?.log} />
+      <Slot name="controls" area={around([zones.main, zones.passUntil, zones.more, zones.undo, zones.keep])} content={props.controls} />
     </div>
   );
+}
+
+/** The box around the buttons' places. */
+function around(areas: (Rect | null | undefined)[]): Rect {
+  const found = areas.filter((r) => !!r);
+  const x = Math.min(...found.map((r) => r.x));
+  const y = Math.min(...found.map((r) => r.y));
+  return { x, y, w: Math.max(...found.map((r) => r.x + r.w)) - x, h: Math.max(...found.map((r) => r.y + r.h)) - y };
 }
 
 /** The largest size at which the words, wrapped, fit the button. */
@@ -225,11 +281,11 @@ function labelStyle(area: Rect, font: number, text: string): CSSProperties {
   return { ...place(area), fontSize: Math.max(10, Math.min(font * 1.2, area.h * 0.7, (area.w - 6) / (text.length * 0.6))) };
 }
 
-function SideButton({ area, font, testid, text, onClick }: { area: Rect | null; font: number; testid: string; text: string; onClick?: () => void }) {
+function SideButton({ area, font, testid, text, fresh, onClick }: { area: Rect | null; font: number; testid: string; text: string; fresh?: boolean; onClick?: () => void }) {
   return area ? (
     <button
       type="button"
-      className="button side-button"
+      className={`button side-button${fresh ? " is-new" : ""}`}
       data-testid={testid}
       style={{ ...place(area), fontSize: fitText(text, area, Math.min(font, 24)) }}
       onClick={onClick}

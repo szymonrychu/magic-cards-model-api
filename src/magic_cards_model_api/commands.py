@@ -717,6 +717,18 @@ def _notice_source(game: Game, source_id: UUID | None) -> tuple[str | None, str 
     return card.zone.value, card.controller_or_owner
 
 
+def _notice_payload(kind: str, item: Any) -> dict[str, Any]:
+    """One notice's own fields under the engine's list name as `"kind"`. A
+    model with a `kind` of its own (`TargetingNotice`) keeps it as
+    `notice_kind`, or it would overwrite the list name."""
+    fields = item.model_dump(mode="json")
+    own_kind = fields.pop("kind", None)
+    payload: dict[str, Any] = {"kind": kind, **fields}
+    if own_kind is not None:
+        payload["notice_kind"] = own_kind
+    return payload
+
+
 def _new_notices(game: Game, before: dict[str, int]) -> list[dict[str, Any]]:
     """Every notice appended to any of `game`'s 25 lists since `before` was
     taken, as `{"kind": <the engine's own list name>, **notice.model_dump
@@ -734,7 +746,7 @@ def _new_notices(game: Game, before: dict[str, int]) -> list[dict[str, Any]]:
     for name in _NOTICE_LIST_NAMES:
         items = getattr(game, name)
         for item in items[before[name] :]:
-            payload = {"kind": name, **item.model_dump(mode="json")}
+            payload = _notice_payload(name, item)
             if name == "opening_hand_notices":
                 # `OpeningHandNotice` (`machines/opening_hand.py`) carries no
                 # `source_id` at all to look up - but CR 103.6's whole

@@ -1,0 +1,89 @@
+.buddy {
+  position: fixed;
+  z-index: 24;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(300px, 50vw);
+  padding: 8px 10px;
+  border: 2px solid #c9a7ff;
+  border-radius: 12px;
+  background: #211a33;
+  color: #f2ecff;
+  font-size: 14px;
+  line-height: 1.25;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.buddy::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #211a33;
+  border: solid #c9a7ff;
+  transform: rotate(45deg);
+}
+.buddy.tail-down::after {
+  left: calc(var(--at) - 8px);
+  bottom: -8px;
+  border-width: 0 2px 2px 0;
+}
+.buddy.tail-up::after {
+  left: calc(var(--at) - 8px);
+  top: -8px;
+  border-width: 2px 0 0 2px;
+}
+.buddy.tail-right::after {
+  top: calc(var(--at) - 8px);
+  right: -8px;
+  border-width: 2px 2px 0 0;
+}
+.buddy.tail-left::after {
+  top: calc(var(--at) - 8px);
+  left: -8px;
+  border-width: 0 0 2px 2px;
+}
+.buddy-words {
+  max-height: 34vh;
+  overflow: auto;
+}
+.buddy p {
+  margin: 4px 0 0;
+  opacity: 0.85;
+}
+.buddy-actions {
+  display: flex;
+  gap: 6px;
+}
+.buddy button {
+  flex: 1;
+  min-height: 36px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+  font: inherit;
+}
+.buddy button.primary {
+  border-color: #8ef0ac;
+  background: #2f9c56;
+  font-weight: 700;
+}
+.buddy button:disabled {
+  opacity: 0.5;
+}
+@media (pointer: coarse) {
+  .buddy button {
+    min-height: 44px;
+  }
+}
+@media (max-height: 500px), (max-width: 500px) {
+  .buddy {
+    width: min(232px, 60vw);
+    font-size: 13px;
+  }
+  .buddy-words {
+    max-height: 22vh;
+  }
+}
