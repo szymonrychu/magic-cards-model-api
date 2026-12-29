@@ -80,6 +80,8 @@ _SEATS = (CALLER, RIVAL)
 _PREFIX_LEN = 8
 #: Seat states in which nothing plays the opponent any more.
 _DEAD_STATES = frozenset({"gone", "error"})
+#: The branches the player dreamer pushes (`scripts/dream_guides.py` of the guides repo).
+_PLAYS_BRANCH = re.compile(r"dream/[a-z0-9-]{1,100}")
 #: Statuses that hold the match slot; every other status is in `TERMINAL`.
 _LIVE = ("starting", "running", "stalled")
 TERMINAL = frozenset({"done", "deadline", "failed", "cancelled"})
@@ -140,6 +142,7 @@ class _ClaudeMatch:
     opponent: tuple[str, str]  # (model, effort)
     first: str  # the seat that takes the first turn
     counts_for_scores: bool = False
+    plays_branch: str | None = None  # the unmerged guides branch the opponent's scripts come from
     over_since: float | None = None  # clock time the reaper first saw the game over
     game_id: str | None = None  # set once the background boot has booted the game
     uids: dict[str, str] = field(default_factory=dict)  # seat -> uid; credentials
@@ -216,6 +219,7 @@ class ClaudeMatchManager:
         on_the_play: str | None = None,
         seed: int | None = None,
         counts_for_scores: bool = False,
+        plays_branch: str | None = None,
     ) -> dict[str, Any]:
         if missing := session_seats.missing_settings(os.environ):
             raise SimRefused(
@@ -224,6 +228,10 @@ class ClaudeMatchManager:
             )
         if on_the_play not in (None, ME, OPPONENT):
             raise SimRefused('on_the_play must be "me", "opponent" or null (random).')
+        if plays_branch is not None and not _PLAYS_BRANCH.fullmatch(plays_branch):
+            raise SimRefused("plays_branch must be a dream/<name> branch of the deck guides.")
+        if plays_branch is not None and counts_for_scores:
+            raise SimRefused("A match that tries a plays_branch cannot count for scores.")
         try:
             label_me, text_me = resolve_deck(deck)
             label_opponent, text_opponent = resolve_deck(opponent_deck)
@@ -245,6 +253,7 @@ class ClaudeMatchManager:
             settings,
             first,
             counts_for_scores,
+            plays_branch,
             uids={CALLER: uid},
         )
         with self._lock:
@@ -323,7 +332,7 @@ class ClaudeMatchManager:
 
     def _boot(self, match: _ClaudeMatch, texts: dict[str, str]) -> str | None:
         """The slow half of `start`. Returns `None` once the opponent runs, else the reason."""
-        from magic_cards_model_api import ai_pregame
+        from magic_cards_model_api import ai_pregame, seat_brief
         from magic_cards_model_api.agent_settings import AgentSettings
         from magic_cards_model_api.decks_api import boot_decklist_game
 
@@ -357,6 +366,10 @@ class ClaudeMatchManager:
                 visibility.SCORED_GAMES.add(game_id)
             if match.status != "starting":
                 return "abandoned"  # the start deadline passed; the caller cleans up
+        if match.plays_branch and not seat_brief.register_from_branch(
+            game_id, by_name[RIVAL], texts[RIVAL], match.plays_branch
+        ):
+            return "plays_branch holds no play scripts for opponent_deck, or cannot be read."
         # The opponent's pregame backstop: a seat that exits after its keep would otherwise
         # leave the game in PREGAME_ACTIONS until the deadline. The caller's seat is its own.
         ai_pregame.start(game_id, [RIVAL])
@@ -973,7 +986,7 @@ class ClaudeMatchManager:
         ]
         if baseline is not None:
             baseline = visibility.redact_snapshot(baseline, CALLER)
-        public = _visible_ids(game)
+        public = visible_ids(game)
 
         def seen_names(value: str) -> str | None:
             try:
@@ -1382,14 +1395,14 @@ def _to_move(game_id: str) -> str | None:
         return None
 
 
-def _visible_ids(game: Game | None) -> set[UUID]:
-    """Ids of the cards the caller's seat may name: the table's, and its own hand."""
+def visible_ids(game: Game | None, viewer: str = CALLER) -> set[UUID]:
+    """Ids of the cards `viewer` may name: the table's, and its own hand."""
     if game is None:
         return set()
     cards = [c for z in (Zone.BATTLEFIELD, Zone.EXILE) for c in game.shared_zones.get(z, [])]
     for player in game.players:
         cards += list(player.graveyard)
-        if player.username == CALLER:
+        if player.username == viewer:
             cards += list(player.hand)
     cards += list(game.stack)
     return {c.id for c in cards if not isinstance(c, CardState) or c.face_up}

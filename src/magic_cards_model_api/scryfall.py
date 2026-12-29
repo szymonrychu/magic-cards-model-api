@@ -288,13 +288,23 @@ def fetch_card(name: str) -> dict[str, Any]:
 def fetch_token(name: str, colors: str, pt: str | None) -> dict[str, Any]:
     """A token printing called `name`, preferring the one with these colour
     letters and power/toughness. Cached apart from the cards."""
-    path = cache_dir() / f"token-{slug(name)}-{slug(colors)}-{slug(pt or '')}.json"
+    stats_key = (pt or "").replace("*", "s").replace("+", "p").replace("/", "_")
+    path = cache_dir() / f"token-{slug(name)}-{colors}-{stats_key}.json"
+    missing = f"Scryfall has no token called {name!r}"
     if path.exists():
-        return json.loads(path.read_text())
+        held = json.loads(path.read_text())
+        if held is None:
+            raise CardNotFound(missing)
+        return held
     wanted = name.replace('"', "")
-    found = _get("/cards/search", {"q": f'!"{wanted}" t:token'}).get("data") or []
+    try:
+        found = _get("/cards/search", {"q": f'!"{wanted}" t:token'}).get("data") or []
+    except CardNotFound:
+        # A real "no such token" only: any other `ScryfallError` is asked again.
+        found = []
     if not found:
-        raise CardNotFound(f"Scryfall has no token called {name!r}")
+        path.write_text("null\n")
+        raise CardNotFound(missing)
 
     def fits(raw: dict[str, Any]) -> bool:
         stats = f"{raw.get('power')}/{raw.get('toughness')}" if "power" in raw else None

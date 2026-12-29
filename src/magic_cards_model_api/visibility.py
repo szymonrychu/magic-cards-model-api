@@ -111,7 +111,7 @@ def redact_blind_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, A
         if redacted.get("action") in _BLIND_OPAQUE:
             detail = {k: v for k, v in detail.items() if k == "player"}
         else:
-            public = _public_names(entry.get("snapshot") or {})
+            public = public_names(entry.get("snapshot") or {})
             detail = {
                 k: _public_refs(v, public) if k in _BLIND_REFS else v
                 for k, v in detail.items()
@@ -120,7 +120,7 @@ def redact_blind_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, A
     return {**redacted, "detail": detail}
 
 
-def _public_names(snapshot: dict[str, Any]) -> str:
+def public_names(snapshot: dict[str, Any]) -> str:
     """Everything a snapshot shows the whole table, as one text to search."""
     snapshot = redact_snapshot(snapshot, "")
     words = [*(snapshot.get("life") or {}), *(snapshot.get("battlefield") or [])]
@@ -512,7 +512,9 @@ def _redact_facedown_object(
     stub = {key: card[key] for key in _FACE_DOWN_PUBLIC if key in card}
     if "status" in stub:
         # A door names a face of the hidden card.
-        stub["status"] = {k: v for k, v in stub["status"].items() if k != "unlocked_doors"}
+        status = {k: v for k, v in stub.pop("status").items() if k != "unlocked_doors"}
+        if status:
+            stub["status"] = status
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
 
 
@@ -996,7 +998,7 @@ def redact_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, Any] | 
     """
     entry = dict(entry)
     if viewer is not ADMIN:
-        entry.pop("card_names", None)  # names by id of any zone (`audit.record`, sim games)
+        entry.pop("card_names", None)  # names by id of any zone (`audit.record`)
     detail_player = (entry.get("detail") or {}).get("player")
     # Fails closed, like `legal_actions_before` below: `viewer` has to be a
     # real seat *and* be this row's own actor. A `uid`-less read is

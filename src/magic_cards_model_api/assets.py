@@ -46,10 +46,10 @@ from __future__ import annotations
 import mimetypes
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import Response
 
 from . import scryfall, symbology
@@ -124,12 +124,12 @@ def _serve(upstream_url: str) -> Response:
 
 @router.get("/card-art")
 def card_art(
-    name: str,
+    name: Annotated[str, Query(max_length=200)],
     size: ImageSize,
     face: str | None = None,
     token: bool = False,
-    colors: str = "",
-    pt: str | None = None,
+    colors: Annotated[str, Query(pattern="^[WUBRG]{0,5}$")] = "",
+    pt: Annotated[str | None, Query(pattern=r"^[0-9X*+-]{1,4}/[0-9X*+-]{1,4}$")] = None,
 ) -> Response:
     raw = scryfall.fetch_token(name, colors, pt) if token else scryfall.fetch_card(name)
     url = scryfall.image_uris(scryfall.face_of(raw, face)).get(size)

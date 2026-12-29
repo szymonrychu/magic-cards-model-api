@@ -47,6 +47,9 @@ def get_playable(
 ) -> Any:
     """Per card id, what `player` can do with it now, computed once per board
     number. Empty while they may not act. `uid` as for `legal-actions`."""
+    # The tag before the board: a command between the two must not leave old
+    # rows under the new tag (`revision.etag`).
+    tag = revision.etag(store, game_id, player, {"playable"})
     last_seq = audit.last_seq(game_id)
     game = store.get(game_id)
     if game is None:
@@ -58,7 +61,6 @@ def get_playable(
         and not (isinstance(viewer, str) and player_control.may_decide_for(game, viewer, player))
     ):
         raise ValueError(f"that uid does not open {player}'s seat")
-    tag = revision.etag(store, game_id, player, {"playable"})
     headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
     if request.headers.get("if-none-match") == tag:
         return Response(status_code=304, headers=headers)
