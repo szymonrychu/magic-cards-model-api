@@ -31,6 +31,7 @@ limits, CR 103's start-of-game sequence) is enforced by the engine through
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -44,6 +45,7 @@ from . import (
     audit,
     game_access,
     lobby,
+    matches,
     oidc,
     places,
     session_seats,
@@ -52,7 +54,7 @@ from . import (
 from .agent_settings import AgentSettings, Effort
 from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
-from .play_records import UserDeck
+from .play_records import SeatDeck, UserDeck
 from .repository import RECENT_RECORDS_WINDOW, Advisor, GameUnloadable
 from .schemas import DeckSupportWarning, DeckText, RequestModel, Username
 from .sim.config import SimLimits
@@ -172,6 +174,8 @@ def boot_decklist_game(
     owner_user_id: str | None,
     agents: dict[str, AgentSettings] | None = None,
     uids_by_player: dict[str, str] | None = None,
+    on_the_play: str | None = None,
+    random_first: bool = False,
 ) -> tuple[str, dict[str, str], Match]:
     """Boot one game from `(username, decklist_text, ai)` seats.
 
@@ -194,7 +198,12 @@ def boot_decklist_game(
     from there through `POST /api/games/{id}/pregame/...` - see `opening.py`
     for why this used to be a background thread and why it must not be one.
     """
-    match = load_deck_into_game([(name, text) for name, text, _ in players], seed=seed)
+    match = load_deck_into_game(
+        [(name, text) for name, text, _ in players],
+        seed=seed,
+        on_the_play=on_the_play,
+        random_first=random_first,
+    )
     game = match.games[-1]
     game_id = store.create(game, owner_user_id=owner_user_id)
     uids = new_seat_uids(game)
@@ -219,6 +228,7 @@ def boot_decklist_game(
         players=[name for name, _, _ in players],
         source="ui",
         seed=str(match.seed),
+        **({"first_player": match.first_players[-1]} if on_the_play or random_first else {}),
     )
     return game_id, {name: uid for uid, name in uids.items()}, match
 
@@ -252,11 +262,41 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     does not grow without bound; ending one from the lobby frees a slot.
     """
     user = oidc.current_user(request)
+    decks = own_deck_texts(req, request)
+    return start_lobby_game(req, user.sub if user is not None else None, decks)
+
+
+def own_deck_texts(req: NewUiGame, request: Request) -> dict[str, SeatDeck]:
+    """Put the text of each named own deck into `req`; what the game keeps about each."""
     own: dict[str, UserDeck] = {}
     for index, player in enumerate(req.players):
         if player.deck_id is not None:
             deck = own[player.username] = user_decks.own_deck(request, player.deck_id)
             req.players[index] = player.model_copy(update={"decklist_text": deck.text})
+    return {
+        player.username: user_decks.seat_deck(player.decklist_text, own.get(player.username))
+        for player in req.players
+    }
+
+
+class SlotTaken(Exception):
+    """Another request made this game of the match; the one booted here is gone."""
+
+
+Claim = Callable[[str, dict[str, AgentSettings]], bool]
+
+
+def start_lobby_game(
+    req: NewUiGame,
+    owner_user_id: str | None,
+    seat_decks: dict[str, SeatDeck],
+    *,
+    on_the_play: str | None = None,
+    claim: Claim | None = None,
+) -> dict[str, Any]:
+    """Check the decks and the places, then boot and start one lobby game. Without
+    `on_the_play` the first player is random. `claim` gets the booted game before anything
+    is started for it, and may refuse it (`SlotTaken`)."""
     problems: dict[str, Any] = {}
     # Flow 6 (W2): the same `validate_decklist` call this route already made
     # per player, before booting anything, already answers `support_warnings`
@@ -320,8 +360,9 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     with places.hold(wanted, buddies) as answer:
         if answer.reason:
             raise HTTPException(status_code=409, detail=answer.model_dump())
-        owner = user.sub if user is not None else None
-        return _boot_and_start(req, owner, agents, advisors, support_warnings, own)
+        return _boot_and_start(
+            req, owner_user_id, agents, advisors, support_warnings, seat_decks, on_the_play, claim
+        )
 
 
 def _boot_and_start(
@@ -330,7 +371,9 @@ def _boot_and_start(
     agents: dict[str, AgentSettings],
     advisors: dict[str, Advisor],
     support_warnings: dict[str, Any],
-    own: dict[str, UserDeck],
+    seat_decks: dict[str, SeatDeck],
+    on_the_play: str | None,
+    claim: Claim | None,
 ) -> dict[str, Any]:
     """Create the game in a lobby slot and start its AI seats and buddies."""
     # M8: reserve-then-create, never create-then-reserve. `reserve_slot`
@@ -358,16 +401,13 @@ def _boot_and_start(
             seed=req.seed,
             owner_user_id=owner_user_id,
             agents=agents,
+            on_the_play=on_the_play,
+            random_first=on_the_play is None,
         )
-        store.register_seat_decks(
-            game_id,
-            {
-                player.username: user_decks.seat_deck(
-                    player.decklist_text, own.get(player.username)
-                )
-                for player in req.players
-            },
-        )
+        if claim is not None and not claim(game_id, agents):
+            store.delete(game_id)
+            raise SlotTaken
+        store.register_seat_decks(game_id, seat_decks)
         if advisors:
             store.register_advisors(game_id, advisors)
         store.attach(token, game_id)
@@ -615,6 +655,9 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
         elif owner is not None and not seats:
             continue
         is_over = bool(summary["is_over"]) if summary else False
+        if is_over and (opponent := matches.closed_opponent(game_id)) is not None:
+            # Its uid would open the opponent's hand of a match still running.
+            seats = {n: u for n, u in seats.items() if n != opponent or u in mine}
         games.append(
             {
                 "game_id": game_id,
@@ -877,7 +920,9 @@ def game_seats(game_id: str, uid: str | None = None) -> dict[str, Any]:
     # `reveal_all` is gated on the same `operator`/`own_block` resolution
     # every other credential check on this route already uses, never widened
     # past it.
-    reveal_all = game.is_over and (operator or own_block is not None)
+    reveal_all = game.is_over and (
+        operator or (own_block is not None and not matches.closed_to(game_id, own_block))
+    )
     seats = []
     for seat_uid, player in store.seat_uids(game_id).items():
         status = ai_seat.registry.status(seat_uid)
