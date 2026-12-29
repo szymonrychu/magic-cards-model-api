@@ -135,6 +135,36 @@ function inspect(must) {
       }
     }
   }
+  // every art tile keeps the start of its name in sight: marks take clicks here so that they count as cover
+  const seen = document.head.appendChild(document.createElement("style"));
+  seen.textContent = ".card *, .card-count { pointer-events: auto !important; }";
+  for (const plate of document.querySelectorAll("[data-testid] .card-tile .card-name")) {
+    // offset sizes are the plate's own, before any turn: the text runs along the width
+    const turned = !!plate.closest(".is-tapped");
+    const r = plate.getBoundingClientRect();
+    const hidden = [0.05, 0.12, 0.19, 0.26, 0.33].filter((at) => {
+      const x = turned ? r.left + r.width / 2 : r.left + r.width * at;
+      const y = turned ? r.top + r.height * at : r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return !hit || !plate.contains(hit);
+    });
+    if (hidden.length) fail(`${name(plate)}: name plate covered at ${hidden.length} of 5 points`);
+  }
+  // and its power/toughness is in sight and clear of the name
+  for (const stats of document.querySelectorAll("[data-testid] .card-tile .card-stats b")) {
+    const card = stats.closest(".card");
+    const plate = card.querySelector(".card-name");
+    const r = stats.getBoundingClientRect();
+    const p = plate?.getBoundingClientRect();
+    if (p && r.left < p.right - 0.5 && p.left < r.right - 0.5 && r.top < p.bottom - 0.5 && p.top < r.bottom - 0.5) {
+      fail(`${name(card)}: power/toughness on the name`);
+    }
+    if (card.classList.contains("is-tapped") && !card.closest("[data-squeezed]")) {
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || hit.closest(".card") !== card) fail(`${name(card)}: power/toughness covered`);
+    }
+  }
+  seen.remove();
   // no name or power/toughness of an upright card on the table lies under another card
   for (const e of document.querySelectorAll("[data-testid$=-creatures]:not([data-squeezed]) .card:not(.is-tapped):not(.is-phased) > .card-stats b")) {
     const r = e.getBoundingClientRect();

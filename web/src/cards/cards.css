@@ -54,6 +54,13 @@
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.86);
 }
+.card-tile.is-tapped:not(.is-tucked) .card-name {
+  top: auto;
+  bottom: 0;
+}
+.card-tile.is-tucked .card-name {
+  top: 0;
+}
 .card-face-down {
   display: flex;
   align-items: center;

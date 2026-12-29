@@ -216,6 +216,7 @@ function Row({ name, testid, label, layout, entries, onCard }: RowProps) {
           entry={entry}
           at={layout.rows[name][i]}
           face={layout.face}
+          squeezed={layout.squeezed[name]}
           lift={entry.flags.attacking || entry.flags.blocking ? toMiddle : 0}
           onCard={onCard}
         />
@@ -225,12 +226,13 @@ function Row({ name, testid, label, layout, entries, onCard }: RowProps) {
 }
 
 /** A card with what is tucked behind it, or a pile. */
-function Stacked({ entry, at, face, lift, onCard }: { entry: Entry; at: Placed; face: Face; lift: number; onCard?: (id: string) => void }) {
+function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at: Placed; face: Face; lift: number; squeezed: boolean; onCard?: (id: string) => void }) {
   const turned = entry.card.tapped ? " is-tapped" : "";
   return (
     <div
       className="stacked"
-      style={{ left: at.x, top: at.y, width: at.w, height: at.h, zIndex: entry.card.tapped ? 1 : 2, transform: lift ? `translateY(${lift}px)` : undefined }}
+      style={{ left: at.x, top: at.y, width: at.w, height: at.h, // a squeezed row stacks in order, so that every card keeps its left side
+        zIndex: entry.card.tapped || squeezed ? 1 : 2, transform: lift ? `translateY(${lift}px)` : undefined }}
     >
       {[...at.backs].reverse().map((p, i) => (
         <span key={i} className={`pile-back${turned}`} aria-hidden="true" style={{ left: p.x, top: p.y, width: at.cardW, height: at.cardH }} />
@@ -247,6 +249,7 @@ function Stacked({ entry, at, face, lift, onCard }: { entry: Entry; at: Placed; 
             height={at.cardH}
             style={{ left: p.x, top: p.y }}
             onActivate={onCard}
+            tucked
           />
         ))}
       <Card
@@ -259,7 +262,15 @@ function Stacked({ entry, at, face, lift, onCard }: { entry: Entry; at: Placed; 
         onActivate={onCard}
       />
       {entry.ids.length > 1 && (
-        <span className="card-count" aria-hidden="true" style={{ fontSize: Math.max(10, Math.round(at.cardW * 0.14)) }}>
+        <span
+          className="card-count"
+          aria-hidden="true"
+          style={{
+            fontSize: Math.max(10, Math.round(at.cardW * 0.14)),
+            // a tapped tile's name runs down its left side
+            ...(face === "tile" && entry.card.tapped && { left: Math.round(at.cardW * 0.2) + 4, bottom: "auto", top: 0 }),
+          }}
+        >
           x{entry.ids.length}
         </span>
       )}

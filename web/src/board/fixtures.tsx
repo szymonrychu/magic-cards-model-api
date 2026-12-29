@@ -12,7 +12,7 @@ import "../style.css";
 function Preview({ card }: { card: CardView }) {
   return (
     <div className="preview" ref={fit}>
-      <Card card={card} face="whole" size="large" width={MAX_CARD} height={Math.round(MAX_CARD * WHOLE_ASPECT)} />
+      <Card card={{ ...card, tapped: false }} face="whole" size="large" width={MAX_CARD} height={Math.round(MAX_CARD * WHOLE_ASPECT)} />
     </div>
   );
 }

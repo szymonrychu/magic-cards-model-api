@@ -15,6 +15,8 @@ export interface CardProps {
   /** The picture of a whole card; the preview asks for `large`. */
   size?: PictureSize;
   onActivate?: (id: string) => void;
+  /** Lies behind another card, which leaves only its top edge in sight. */
+  tucked?: boolean;
 }
 
 /** A picture that steps down to the next source, then gives way to the drawn card. */
@@ -31,18 +33,24 @@ export function CardBack({ width, height, style }: { width: number; height: numb
   return <span className="card-back" aria-hidden="true" style={{ width, height, ...style }} />;
 }
 
-export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate }: CardProps) {
+export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate, tucked }: CardProps) {
   const hidden = !card.face_up;
   const small = width < 90;
   const font = Math.max(8, Math.round(width * 0.11));
   // as many as fit between the name and the power and toughness
-  const room = Math.max(1, Math.min(small ? 3 : 5, Math.floor((height * 0.5) / (font * 1.3))));
   const marks = hidden && !card.card_name ? [] : chips(card, flags);
   const corner = cornerCounter(card);
   const change = powerChange(card);
   const showStats =
     card.power != null && (face === "tile" || hidden || change.power || change.toughness || card.damage);
   const name = tileName(card.name, width);
+  // The next card covers the right side of a tapped one, which is where the top
+  // of a tile turns to: its name goes to the bottom, power and toughness above it.
+  const turnedTile = face === "tile" && card.tapped && !tucked;
+  const nameHeight = Math.ceil(name.size * 1.15) + 2;
+  // as many chips as fit between the name and the power and toughness
+  const space = turnedTile ? height * 0.74 - nameHeight - font * 1.5 : height * 0.5;
+  const room = Math.max(1, Math.min(small ? 3 : 5, Math.floor(space / (font * 1.3))));
   const classes = [
     "card",
     `card-${face}`,
@@ -51,6 +59,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
     flags.attacking && "is-attacking",
     flags.blocking && "is-blocking",
     flags.playable && "is-playable",
+    tucked && "is-tucked",
   ]
     .filter(Boolean)
     .join(" ");
@@ -102,7 +111,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
         </span>
       )}
       {(showStats || corner) && (
-        <span className="card-stats">
+        <span className="card-stats" style={turnedTile ? { bottom: nameHeight + 2 } : undefined}>
           {corner ? (
             <b className="card-corner">{corner.value}</b>
           ) : (
