@@ -1085,6 +1085,7 @@ export type SeatPair = {
 
 export type SeatPairsResponse = {
   "pairs": Array<SeatPair>;
+  "practice"?: boolean;
   "sessions": boolean;
 };
 

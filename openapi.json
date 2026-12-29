@@ -17160,6 +17160,11 @@
             "title": "Pairs",
             "type": "array"
           },
+          "practice": {
+            "default": false,
+            "title": "Practice",
+            "type": "boolean"
+          },
           "sessions": {
             "title": "Sessions",
             "type": "boolean"
@@ -25639,7 +25644,7 @@
     },
     "/api/matches/{match_id}/rematch": {
       "post": {
-        "description": "A new match with the same decks and settings, against the AI model fixed now. Asked\nagain while that one runs, it answers with it.",
+        "description": "A new match with the same decks and settings, the AI's model and effort too. Asked\nagain while that one runs, it answers with it.",
         "operationId": "rematch_api_matches__match_id__rematch_post",
         "parameters": [
           {

@@ -395,3 +395,14 @@ def test_two_requests_at_once_start_one_next_game_on_postgres(monkeypatch, login
         assert len(ids) == 2 and len(set(ids)) == 1
         assert [n for n, _ in repo.match_games(match["match_id"])] == [1, 2]
         assert repo.live_ui_games() == ids[:1]  # the other boot left nothing live
+
+
+def test_a_rematch_keeps_the_ai_model_and_effort(client: TestClient, login):
+    me = login("again")
+    players = [PLAYERS[0], {**PLAYERS[1], "model": "claude-opus-5-5", "effort": "low"}]
+    match = _ok(client.post("/api/matches", json={"players": players}, headers=me))
+    url = f"/api/matches/{match['match_id']}"
+    _ok(client.post(f"{url}/leave", headers=me))
+    again = _ok(client.post(f"{url}/rematch", headers=me))
+    agent = store.agent_settings(again["game_id"])["bot"]
+    assert (agent.model, agent.effort) == ("claude-opus-5-5", "low")

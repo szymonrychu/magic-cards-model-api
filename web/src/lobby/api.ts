@@ -15,7 +15,7 @@ import { rememberSeat } from "../game/seats";
 import { config, http } from "../logic/api";
 import { lobby } from "../logic/lobby";
 import { matchesOf, rememberMatch } from "./matches";
-import { records, type Facts, type GameRow, type Tally } from "./model";
+import { records, type Facts, type GameRow, type Pair, type Tally } from "./model";
 
 export type Http = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 export type ApiError = Error & { status?: number; detail?: unknown };
@@ -87,8 +87,7 @@ export function cardFacts(name: string): Promise<Facts | null> {
 }
 
 export const places = (buddy: boolean) => call<Places>("GET", `${lobbyApi()}/places${buddy ? "?buddy=true" : ""}`);
-export const seatPairs = () =>
-  call<SeatPairsResponse>("GET", `${lobbyApi()}/seat-pairs`);
+export const seatPairs = () => call<SeatPairsResponse>("GET", `${lobbyApi()}/seat-pairs`);
 
 export async function games(storage: Storage | null): Promise<GameRow[]> {
   const saved = lobby.loadSavedGames(storage);
@@ -148,20 +147,19 @@ export type Start = {
   buddy: boolean;
   bo3?: boolean;
   seed: string;
-  /** The server's pairs; the AI plays Sonnet at high effort where it is listed. */
-  pairs: { model: string; effort: string }[];
+  /** The AI's model and effort; the server picks without. */
+  pair?: Pair;
 };
 
 /** Creates the game against the AI, or a best of three and its first game,
  * keeps the seats and answers the game's id. */
 export async function startGame(storage: Storage | null, start: Start, request: Http = call): Promise<string> {
   const player = (seat: Start["me"]) => (seat.deckId ? { deck_id: seat.deckId } : { decklist_text: seat.text });
-  const pair = start.pairs.find((p) => p.model.includes("sonnet") && p.effort === "high");
   const seed = Number.parseInt(start.seed, 10);
   const body = {
     players: [
       { username: start.me.name, ai: false, ...player(start.me), ...(start.buddy && { buddy: true }) },
-      { username: start.opp.name, ai: true, ...player(start.opp), ...pair },
+      { username: start.opp.name, ai: true, ...player(start.opp), ...start.pair },
     ],
     ...(Number.isNaN(seed) ? {} : { seed }),
   };

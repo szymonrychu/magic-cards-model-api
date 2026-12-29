@@ -619,6 +619,15 @@ main.lobby-app.lb-phone {
   display: flex;
   flex-direction: column;
   gap: 0.3em;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lb-ai legend {
+  padding: 0;
+  margin-bottom: 0.4em;
+  font-weight: 700;
 }
 .lb-ai > div {
   display: grid;
@@ -626,17 +635,50 @@ main.lobby-app.lb-phone {
   align-items: center;
   gap: 0.3em;
 }
-.lobby-app .lb-ai button {
-  padding: 0;
+.lb-ai > p {
+  margin: 0;
+}
+/* The radio lies unseen over its label, so that it takes the tap and the keys. */
+.lb-ai label {
+  position: relative;
+  display: flex;
+}
+.lb-ai input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lb-ai input + span {
+  flex: 1;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #6d6f66;
+  border-radius: 8px;
+  background: #2b2d28;
   white-space: nowrap;
   font-size: 0.95em;
 }
-.lobby-app .lb-ai button[aria-pressed="true"] {
+.lb-ai input:checked + span {
   border: 2px solid #d5d5cd;
   background: #55574f;
   color: #fff;
   font-weight: 700;
-  opacity: 1;
+}
+.lb-ai input:disabled {
+  cursor: default;
+}
+.lb-ai input:disabled + span {
+  opacity: 0.4;
+}
+.lb-ai input:focus-visible + span {
+  outline: 2px solid #ffd34d;
+  outline-offset: 1px;
 }
 .lb-switches {
   display: flex;
