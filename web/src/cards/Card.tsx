@@ -22,6 +22,9 @@ export interface CardProps {
   tucked?: boolean;
   /** When the next card covers its right side: the width left in sight. */
   visible?: number;
+  /** When the card before covers its left side on the table: the width of it
+   * out of sight, which of a tapped card is its bottom. */
+  hidden?: number;
 }
 
 /** A picture that steps down to the next source, then gives way to the drawn card. */
@@ -53,8 +56,8 @@ export const nameLine = () => Math.ceil(nameSize() * 1.15);
 /** The width from which the name a card prints can be read. */
 const NAME_READS_AT = 180;
 
-export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate, tucked, visible }: CardProps) {
-  const hidden = !card.face_up;
+export function Card({ card, width, height, face, flags = {}, style, size = "normal", onActivate, tucked, visible, hidden: behind = 0 }: CardProps) {
+  const faceDown = !card.face_up;
   const small = width < 90;
   // capped, so that a large preview is not covered more than a card on the board
   const font = Math.max(8, Math.min(16, Math.round(width * 0.11)));
@@ -62,65 +65,66 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   const marks = chips(card, flags);
   const corner = cornerCounter(card);
   const change = powerChange(card);
-  // the next card hides the printed plate, or our name strip lies on it
-  const covered = visible !== undefined && !tucked;
+  // the next card hides the printed plate
+  const covered = visible !== undefined && !tucked && !card.tapped;
+  // the card before lies on an upright card's left side, on a tapped one's bottom
+  const lo = card.tapped ? 0 : behind;
+  const cut = card.tapped && !tucked ? behind : 0;
+  // across, only this much of the card is in sight
+  const span = (covered ? visible : width) - lo;
+  const narrow = span < width;
   // every creature, whatever its picture prints and however it is turned
   const showStats = card.power != null;
-  // a whole card drawn this small cannot be read: it carries our name strip too
-  const unread = face === "tile" || width < NAME_READS_AT;
-  // The next card covers the right side of a tapped one, which is where the top
-  // of a card turns to, so a name strip goes to the bottom, above the line that
-  // names the artist.
-  const turned = card.tapped && !tucked && (unread || covered);
+  // a whole card drawn this small, or covered, cannot be read: it carries our name strip too
+  const named = face === "tile" || width < NAME_READS_AT || covered || behind > 0;
   const statsHeight = showStats || corner ? Math.ceil(font * 1.6) + 2 : 0;
-  const nameBottom = face === "tile" ? 0 : Math.ceil(height * 0.08);
   const plate = Math.max(String(card.power ?? "").length + String(card.toughness ?? "").length + 1, card.damage ? String(card.damage).length + 1 : 0);
   // power and toughness beside the damage, if the card is wide enough for both
   const plateSize = Math.max(10, font * 1.2);
   const both = (String(card.power ?? "").length + String(card.toughness ?? "").length + 1 + String(card.damage ?? "").length + 1) * plateSize * CHAR + plateSize + 6;
   const wide = showStats && !!card.damage && both > width * 0.96 - 2;
   // a covered card stacks its damage and its power and toughness at the left
-  const statRows = wide || (covered && !turned && card.damage) ? 2 : 1;
-  const title = hidden ? card.card_name : card.name;
+  const statRows = wide || (covered && card.damage) ? 2 : 1;
+  const title = card.face_up ? card.name : card.card_name;
   const letters = nameSize();
   const line = nameLine();
   const measure = measureName(letters);
   // A tucked card shows only its top edge. Else two lines take no room that the
-  // power and toughness or a chip needs: a turned card has less, a covered one
-  // only what the next card leaves in sight.
-  const two = nameBottom + 2 * line + 2 + statRows * statsHeight;
+  // power and toughness or a chip needs.
   const chip = marks.length ? font * 1.3 : 0;
-  const most = !tucked && two + chip <= height * (turned ? 0.74 : 0.97) && (!(turned && covered) || two <= visible) ? 2 : 1;
+  const most = !tucked && height * 0.03 + line * 2 + 4 + statRows * statsHeight + chip + cut <= height ? 2 : 1;
   // the card's border, the strip's 96% and its padding
-  const room = Math.floor((width - 2) * 0.96 - 2);
-  let lines = title ? fitName(title, room, most, measure) : [];
-  let stripWidth: number | undefined;
-  if (title && covered && !turned) {
-    const part = Math.floor(visible - (width - 2) * 0.02 - 1);
-    const narrow = fitName(title, part - 2, most, measure);
-    if (shown(narrow, part - 2, measure) > shown(lines, part - 2, measure)) {
-      lines = narrow;
-      stripWidth = part;
+  let lines = title ? fitName(title, Math.floor((width - 2) * 0.96 - 2), most, measure) : [];
+  // where the strip lies when not across the whole card
+  let place: { left?: number; width: number } | undefined;
+  if (title && lo) {
+    place = { left: lo, width: span };
+    lines = fitName(title, span - 4, most, measure);
+  } else if (title && covered) {
+    const seen = Math.floor(visible - (width - 2) * 0.02 - 1);
+    const short = fitName(title, seen - 2, most, measure);
+    if (shown(short, seen - 2, measure) > shown(lines, seen - 2, measure)) {
+      lines = short;
+      place = { width: seen };
     }
   }
   const nameHeight = Math.max(1, lines.length) * line + 2;
-  const above = nameBottom + nameHeight + statRows * statsHeight;
-  const chipsBelow = turned && covered;
-  const stacked = covered && !turned ? height * 0.72 - statRows * statsHeight : height * 0.5;
-  // upright chips start below a strip at the top
+  // upright chips start below the strip
   const chipsFrom = height * (face === "tile" ? 0.26 : 0.16);
-  const chipsTop = unread && !turned ? Math.max(chipsFrom, Math.ceil(height * 0.03) + nameHeight + 1) : chipsFrom;
-  const under = chipsTop > chipsFrom || wide ? height - chipsTop - statRows * statsHeight : height;
-  const space = chipsBelow ? visible - above : turned ? height * 0.74 - above : Math.min(height * 0.5, stacked, under);
-  // with no line left above, the chips share the one of power and toughness
-  const shared = chipsBelow && space < font * 1.3 + 2;
+  const chipsTop = named ? Math.max(chipsFrom, Math.ceil(height * 0.03) + nameHeight + 1) : chipsFrom;
+  const under = chipsTop > chipsFrom || wide || cut ? height - cut - chipsTop - statRows * statsHeight : height;
+  const space = Math.min(height * 0.5, covered ? height * 0.72 - statRows * statsHeight : height * 0.5, under);
+  // with no line left above the covered part, the chips share the one of power and toughness
+  const shared = cut > 0 && space < font * 1.3;
   const chipRoom = Math.max(1, Math.min(small ? 3 : 5, Math.floor(space / (font * 1.3))));
-  // Left of the card above an upright covered one: the boxes bound its chips and
-  // plate whatever the font, and the widths below only choose what reads whole.
-  const inSight = covered && !turned ? visible - Math.ceil(width * 0.03) - 2 : undefined;
+  // The boxes bound a covered card's chips and plate whatever the font, and the
+  // widths below only choose what reads whole.
+  const inSight = narrow ? span - Math.ceil(width * 0.03) - 2 : undefined;
   // one plate alone never leaves its card either
   const plateRoom = inSight ?? Math.floor(width * 0.96) - 2;
   const plateFont = Math.max(8, Math.min(plateSize, (plateRoom - 6) / (plate * CHAR)));
+  // above what the card before covers, and on a whole card above the artist line
+  const foot = cut ? Math.max(cut + 1, face === "tile" ? 0 : Math.ceil(height * 0.08)) : undefined;
   const classes = [
     "card",
     `card-${face}`,
@@ -136,7 +140,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
     .filter(Boolean)
     .join(" ");
   const strip = (
-    <span className="card-name" style={{ fontSize: letters, lineHeight: `${line}px`, width: stripWidth, ...(turned && { top: "auto", bottom: nameBottom }) }}>
+    <span className="card-name" style={{ fontSize: letters, lineHeight: `${line}px`, ...(place && { width: place.width, ...(place.left && { left: place.left }) }) }}>
       {lines.map((text, i) => (
         <span key={i} className="card-name-line">
           {text}{text.endsWith("-") ? "" : " "}
@@ -155,7 +159,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       data-card-id={card.id}
       onClick={() => !flags.phased && onActivate?.(card.id)}
     >
-      {hidden ? (
+      {faceDown ? (
         <span className="card-face card-face-down">
           {title ? strip : null}
           <span className="card-text">Face down</span>
@@ -163,7 +167,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       ) : (
         <span className="card-face">
           <span className="card-drawn">
-            {!(unread || turned) && (
+            {!named && (
               <span className="card-drawn-name" style={{ fontSize: Math.max(9, Math.min(16, Math.round(width * 0.09))) }}>
                 {card.name}
               </span>
@@ -178,18 +182,18 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
                 : [pictureUrl(card, size), pictureUrl(card, "normal")]
             }
           />
-          {(unread || turned) && strip}
+          {named && strip}
         </span>
       )}
       {marks.length > 0 && (
         <span
-          className={`card-chips${chipsBelow ? " is-below" : ""}${shared ? " is-shared" : ""}`}
-          style={chipsBelow ? { bottom: shared ? above - statsHeight : above } : { top: chipsTop, maxWidth: inSight }}
+          className={`card-chips${shared ? " is-shared" : ""}`}
+          style={shared ? { bottom: foot } : { top: chipsTop, maxWidth: inSight, ...(lo && { left: lo + 1 }) }}
         >
           {fitting(marks, chipRoom, (chip) => {
             const words = small ? [chip.short] : [chip.text, chip.short];
-            if (!covered || chipsBelow) return words[0];
-            // an upright covered card: only what fits left of the card above it
+            if (!narrow) return words[0];
+            // a covered card: only what fits in the part in sight
             return words.find((word) => (word.length * CHAR + 0.9) * font <= inSight!) ?? null;
           }).map((chip) => (
             <span key={chip.text} className={`chip chip-${chip.tone}`}>
@@ -201,7 +205,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       {(showStats || corner) && (
         <span
           className={`card-stats${wide ? " is-stacked" : ""}`}
-          style={turned ? { bottom: nameBottom + nameHeight, fontSize: plateFont } : { maxWidth: inSight, fontSize: plateFont }}
+          style={{ maxWidth: inSight, fontSize: plateFont, bottom: foot, ...(covered && lo && { left: lo + 2 }) }}
         >
           {corner ? (
             <b className="card-corner">{corner.value}</b>

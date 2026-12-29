@@ -125,16 +125,22 @@ function inspect(must) {
       fail(`${name(card)}: ${mark.textContent} leaves the card`);
     }
   }
-  // every art tile keeps the start of its name in sight: marks take clicks here so that they count as cover
+  // every name strip lies at its card's own top (of a tapped card on the right),
+  // and its start is in sight: marks take clicks here so that they count as cover
   const seen = document.head.appendChild(document.createElement("style"));
   seen.textContent = ".card *, .card-count { pointer-events: auto !important; }";
-  for (const plate of document.querySelectorAll("[data-testid] .card-tile .card-name")) {
-    // offset sizes are the plate's own, before any turn: the text runs along the width
-    const turned = !!plate.closest(".is-tapped");
+  for (const plate of document.querySelectorAll(".zone .card-name")) {
+    const card = plate.closest(".card");
+    const turned = card.classList.contains("is-tapped");
+    const q = card.getBoundingClientRect();
     const r = plate.getBoundingClientRect();
+    const off = turned ? q.right - r.right - q.width * 0.03 : r.top - q.top - q.height * 0.03;
+    if (off > 3) fail(`${name(plate)}: name ${Math.round(off)} px below the card's top`);
+    // offset sizes are the plate's own, before any turn: the text runs along the width
     const hidden = [0.05, 0.12, 0.19, 0.26, 0.33].filter((at) => {
       const x = turned ? r.left + r.width / 2 : r.left + r.width * at;
       const y = turned ? r.top + r.height * at : r.top + r.height / 2;
+      if (y >= H) return false;
       const hit = document.elementFromPoint(x, y);
       return !hit || !plate.contains(hit);
     });

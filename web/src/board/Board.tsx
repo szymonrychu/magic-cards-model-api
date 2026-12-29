@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { pressGuard } from "../game/press";
-import { Card, CardBack, nameLine, type Face } from "../cards/Card";
+import { Card, CardBack, type Face } from "../cards/Card";
 import type { GameView } from "../cards/types";
 import { computeLayout, layoutForm, pileThreshold, type Insets, type Layout, type Placed, type Rect, type RowName } from "./layout";
 import { boardModel, slotOf, type Entry } from "./model";
@@ -323,7 +323,6 @@ function Row({ name, testid, label, layout, entries, onCard }: RowProps) {
           entry={entry}
           at={layout.rows[name][i]}
           face={layout.face}
-          squeezed={layout.squeezed[name]}
           lift={entry.flags.attacking || entry.flags.blocking ? toMiddle : 0}
           onCard={onCard}
         />
@@ -333,13 +332,12 @@ function Row({ name, testid, label, layout, entries, onCard }: RowProps) {
 }
 
 /** A card with what is tucked behind it, or a pile. */
-function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at: Placed; face: Face; lift: number; squeezed: boolean; onCard?: (id: string) => void }) {
+function Stacked({ entry, at, face, lift, onCard }: { entry: Entry; at: Placed; face: Face; lift: number; onCard?: (id: string) => void }) {
   const turned = entry.card.tapped ? " is-tapped" : "";
   return (
     <div
       className="stacked"
-      style={{ left: at.x, top: at.y, width: at.w, height: at.h, // a squeezed row stacks in order, so that every card keeps its left side
-        zIndex: entry.card.tapped || squeezed ? 1 : 2, transform: lift ? `translateY(${lift}px)` : undefined }}
+      style={{ left: at.x, top: at.y, width: at.w, height: at.h, zIndex: at.z, transform: lift ? `translateY(${lift}px)` : undefined }}
     >
       {[...at.backs].reverse().map((p, i) => (
         <span key={i} className={`pile-back${turned}`} aria-hidden="true" style={{ left: p.x, top: p.y, width: at.cardW, height: at.cardH }} />
@@ -357,6 +355,7 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
             height={at.cardH}
             style={{ left: p.x, top: p.y }}
             onActivate={onCard}
+            hidden={at.hidden}
             tucked
           />
         ))}
@@ -369,20 +368,17 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
         style={{ left: at.host.x, top: at.host.y }}
         onActivate={onCard}
         visible={at.visible}
+        hidden={at.hidden}
       />
       {entry.ids.length > 1 && (
         <span
           className="card-count"
           aria-hidden="true"
+          // at the card's bottom left, which a tapped card turns to the top left
           style={{
             fontSize: Math.max(10, Math.round(at.cardW * 0.14)),
-            // a tapped card's own name runs down its left side
-            ...(entry.card.tapped &&
-              (face === "tile" || at.visible !== undefined) && {
-                left: Math.max(Math.round(at.cardW * 0.2), 2 * nameLine() + 2) + 4 + (face === "tile" ? 0 : Math.round(at.cardH * 0.08)),
-                bottom: "auto",
-                top: 0,
-              }),
+            left: at.hidden,
+            ...(entry.card.tapped && { bottom: "auto", top: 0 }),
           }}
         >
           x{entry.ids.length}
