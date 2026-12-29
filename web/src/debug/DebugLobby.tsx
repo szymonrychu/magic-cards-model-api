@@ -1,5 +1,6 @@
 // Plain page for tests and debugging: start a game against the practice
-// opponent. No AI seat is ever started from here.
+// opponent. Neither seat is an AI seat, so the server starts none;
+// scripts/play/lan.py plays the seat it knows by name.
 import { useEffect, useState } from "react";
 import { rememberSeat, gameAddress } from "../game/seats";
 import { config, http } from "../logic/api";
@@ -7,18 +8,21 @@ import { lobby } from "../logic/lobby";
 
 type Created = { game_id: string; seat_uids: Record<string, string> };
 
+// The same name as PRACTICE in scripts/play/lan.py.
+const PRACTICE = "practice-opponent";
+
 async function newGame(mine: string, theirs: string) {
   const list = async (name: string) =>
     (await http.api<{ text: string }>("GET", `${config.apiBase()}/decks/${encodeURIComponent(name)}`)).text;
   const players = [
     lobby.seatEntry({ username: "you", decklistText: await list(mine), ai: false }),
-    lobby.seatEntry({ username: "opponent", decklistText: await list(theirs), ai: true }),
+    lobby.seatEntry({ username: PRACTICE, decklistText: await list(theirs), ai: false }),
   ];
   const created = await http.api<Created>("POST", `${config.lobbyBase()}/games`, { players });
   rememberSeat(localStorage, {
     gameId: created.game_id,
     uid: created.seat_uids.you,
-    aiUid: created.seat_uids.opponent,
+    aiUid: created.seat_uids[PRACTICE],
   });
   location.href = gameAddress(created.game_id);
 }

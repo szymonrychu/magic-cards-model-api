@@ -1,7 +1,8 @@
 """The home network test build (`mise run lan:up`).
 
 `opponents BASE_URL` runs beside the server and seats the scripted practice
-opponent in every AI seat of every game. `address PORT UI` prints where to go.
+opponent in every AI seat of every game, and in every seat named `PRACTICE`
+(a seat that is no AI seat, so the server starts nothing for it). `address PORT UI` prints where to go.
 No AI seat is ever started: the image has no `claude`.
 """
 
@@ -13,6 +14,8 @@ import sys
 import time
 
 import httpx
+
+PRACTICE = "practice-opponent"
 
 
 def opponents(base: str) -> None:
@@ -29,7 +32,7 @@ def opponents(base: str) -> None:
             for game in games["games"]
             if not game["is_over"] and not game.get("unloadable")
             for player, uid in game["seats"].items()
-            if player in game["agents"]
+            if player in game["agents"] or player == PRACTICE
         }
         for seat in running.keys() - live.keys():
             running.pop(seat).kill()
