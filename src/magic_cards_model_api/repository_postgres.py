@@ -94,7 +94,7 @@ from uuid import UUID, uuid4
 from magic_cards_model.machines.decisions import Answer, Decision, PendingDecision
 from magic_cards_model.models import Game
 from pydantic import BaseModel
-from sqlalchemy import delete, func, insert, or_, select, text, update
+from sqlalchemy import delete, func, insert, literal_column, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
@@ -117,6 +117,7 @@ from .db import (
     user_decks,
     user_preferences,
 )
+from .events import Recorder
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
@@ -126,6 +127,7 @@ from .play_records import (
     Match,
     MatchSeat,
     MatchSideboarding,
+    ResultFacts,
     SeatDeck,
     SeatRun,
     UserDeck,
@@ -425,7 +427,7 @@ def _pending_from_json(data: dict[str, Any]) -> PendingDecision:
     return _decode_dataclass(PendingDecision, data)
 
 
-class PostgresRepository:
+class PostgresRepository(Recorder):
     """The `GameRepository` protocol, backed by the `games`/`records` tables
     `db.py` defines. Structural, like `InMemoryRepository` - satisfies
     `GameRepository` by having the same methods, not by inheriting from it.
@@ -450,6 +452,7 @@ class PostgresRepository:
         # own view. See the module docstring's "identity-preserving read
         # cache" section.
         self._cache: dict[str, tuple[Game, int]] = {}
+        Recorder.__init__(self)
         # game_id -> (version, the decoder's own message) for a row this
         # build refuses to parse - the cache's negative half, guarded by the
         # same `_cache_lock` and keyed on `version` for the same reason, so
@@ -780,6 +783,7 @@ class PostgresRepository:
         events: Sequence[Mapping[str, Any]] = (),
     ) -> int:
         expected_version = self._cached_version(game_id)
+        events = self._committed(game_id, game, events)
         new_version = expected_version + 1
         new_state = game.model_dump(mode="json")
         now = datetime.now(UTC)
@@ -1125,7 +1129,14 @@ class PostgresRepository:
         lock = self._lock_for(game_id)
         with lock:
             game, _version = self._read_current(game_id)
-            yield game
+            try:
+                with self._tracked(game_id, game) as edited:
+                    yield game
+            finally:
+                if edited:
+                    with self._engine.begin() as conn:
+                        _lock_ledger(conn, game_id)
+                        _insert_events(conn, game_id, edited, None)
 
     # -- seat credentials -----------------------------------------------
 
@@ -1329,6 +1340,7 @@ class PostgresRepository:
     ) -> None:
         if not _looks_like_id(game_id):
             return
+        events = self._asked(pending, events)
         with self._engine.begin() as conn:
             result = conn.execute(
                 update(games)
@@ -1722,12 +1734,12 @@ class PostgresRepository:
     # -- game results -------------------------------------------------------
 
     def add_game_result(self, result: GameResult) -> bool:
-        stmt = (
-            pg_insert(game_results)
-            .values(**_result_to_row(result))
-            .on_conflict_do_nothing()
-            .returning(game_results.c.game_id)
-        )
+        stmt = pg_insert(game_results).values(**_result_to_row(result))
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[game_results.c.game_id],
+            set_={c.name: stmt.excluded[c.name] for c in game_results.c if not c.primary_key},
+            where=game_results.c.abandoned & ~stmt.excluded.abandoned,
+        ).returning(game_results.c.game_id)
         with self._engine.begin() as conn:
             return conn.execute(stmt).first() is not None
 
@@ -1761,6 +1773,67 @@ class PostgresRepository:
         )
         with self._engine.connect() as conn:
             return list(conn.execute(stmt).scalars())
+
+    def result_facts(self, game_id: str) -> ResultFacts | None:
+        if not _looks_like_id(game_id):
+            return None
+        game = select(
+            games.c.owner_user_id,
+            games.c.ui_game,
+            games.c.ai_players,
+            games.c.decklists,
+            games.c.seat_decks,
+            games.c.agent_settings,
+            games.c.created_at,
+            games.c.archived_at,
+            games.c.match_id,
+            games.c.game_number,
+            # Off the raw JSON, so that snapshots of an older engine count too.
+            games.c.state["winner"].as_string().label("winner"),
+            games.c.state["drawn"].as_boolean().label("drawn"),
+            games.c.state["turn"]["turn_number"].as_integer().label("turns"),
+            func.jsonb_path_query_array(
+                games.c.state, literal_column("'$.players[*].username'")
+            ).label("players"),
+        ).where(games.c.id == game_id)
+        action = records.c.payload["action"].astext
+        rows = select(
+            action.label("action"),
+            records.c.payload["detail"].label("detail"),
+            records.c.created_at,
+        ).where(records.c.game_id == game_id, action.in_(("create_game", "game_over")))
+        last = select(func.max(records.c.created_at)).where(records.c.game_id == game_id)
+        with self._engine.connect() as conn:
+            row = conn.execute(game).first()
+            if row is None:
+                return None
+            details = {entry.action: entry for entry in conn.execute(rows)}
+            last_row_at = conn.execute(last).scalar_one()
+        create, over = details.get("create_game"), details.get("game_over")
+        created = (create.detail or {}) if create else {}
+        return ResultFacts(
+            owner_user_id=row.owner_user_id,
+            lobby=row.ui_game,
+            players=list(row.players or ()),
+            ai_players=frozenset(row.ai_players or ()),
+            decklists=dict(row.decklists or {}),
+            seat_decks={name: SeatDeck(**deck) for name, deck in (row.seat_decks or {}).items()},
+            agent_settings={
+                name: AgentSettings.model_validate(value)
+                for name, value in (row.agent_settings or {}).items()
+            },
+            created_at=row.created_at,
+            archived_at=row.archived_at,
+            winner=row.winner,
+            drawn=bool(row.drawn),
+            turns=row.turns or 0,
+            ended_at=over.created_at if over else None,
+            first_player=created.get("first_player"),
+            login_player=created.get("login_player"),
+            last_row_at=last_row_at,
+            match_id=row.match_id,
+            game_number=row.game_number,
+        )
 
     # -- game events --------------------------------------------------------
 

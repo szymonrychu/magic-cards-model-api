@@ -152,6 +152,8 @@ def load_deck_into_game(
     *,
     seed: int | str | None = None,
     check_legality: bool = True,
+    on_the_play: str | None = None,
+    random_first: bool = False,
 ) -> Match:
     """Parse decklists and start the game they describe (CR 103).
 
@@ -177,8 +179,9 @@ def load_deck_into_game(
       game resting in `Step.MULLIGAN` (turn 0), and each seat declares for
       itself once it holds its uid - see `opening.py` for why running the
       sequence here, or on a thread behind it, blocked the whole game.
-    - the first player is seat order (CR 103.1's mutually agreeable method),
-      so the first pair in `decklists` takes the first turn.
+    - the first player is `on_the_play`, else drawn from the seed when
+      `random_first` is set, else seat order (CR 103.1's mutually agreeable
+      method), so the first pair in `decklists` takes the first turn.
 
     Returns the `Match`, whose current game is `match.games[-1]`; `serve`
     hands that game to the session store. A `seed` of None draws a random
@@ -195,6 +198,7 @@ def load_deck_into_game(
         players=[Player(username=name) for name in usernames],
         card_resolver=_resolve_card,
         seed=secrets.randbits(31) if seed is None else seed,
+        random_first_player=random_first,
     )
     for name, text in decklists:
         mainboard, sideboard = parse_decklist(text)
@@ -204,7 +208,7 @@ def load_deck_into_game(
             sideboard={card_name: count for count, card_name in sideboard},
         )
         match.register_deck(name, deck, check_legality=check_legality)
-    match.start_game()
+    match.start_game(on_the_play=on_the_play)
     return match
 
 
