@@ -28,6 +28,18 @@ export type BoardSource = {
 export type SourceFactory = (sink: BoardSink) => BoardSource;
 
 export const POLL_MS = 1200;
+/** A read that has not answered by now never will: a phone may let it hang. */
+export const READ_MS = 10_000;
+
+async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const own = new AbortController();
+  const timer = setTimeout(() => own.abort(new Error("no answer")), READ_MS);
+  try {
+    return await read(own.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function pollingSource(gameId: string, uid: string | null, interval = POLL_MS): SourceFactory {
   return (sink) => {
@@ -37,6 +49,8 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
     let playableTag: string | null = null;
     /** The seat whose playable cards are still to be read. */
     let due: string | null = null;
+    let playableAsked = 0;
+    let playableTaken = 0;
     const url = (rest: string) => {
       const path = `${config.apiBase()}/games/${gameId}${rest}`;
       return uid ? http.withUid(path, uid) : path;
@@ -45,18 +59,30 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
       sink.connection(error instanceof http.AuthRequiredError ? "signed out" : `error: ${(error as Error).message}`);
     };
 
-    async function readBoard(ticket: Ticket) {
+    function signedIn(response: Response) {
+      if (response.status === 401) {
+        http.goToLogin();
+        throw new http.AuthRequiredError(401);
+      }
+      return response;
+    }
+
+    async function readLog(ticket: Ticket, since: number, signal: AbortSignal) {
+      const response = signedIn(await fetch(url(`/log?since=${since}`), { cache: "no-store", signal }));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      sink.log(ticket, since, (await response.json()) as LogPage);
+    }
+
+    async function readBoard(ticket: Ticket, signal: AbortSignal) {
       // `events`: the number of the newest event this board already shows
       const path = url("");
       const response = await fetch(`${path}${path.includes("?") ? "&" : "?"}include=events`, {
         cache: "no-store",
         headers: tag ? { "If-None-Match": tag } : {},
+        signal,
       });
       if (response.status === 304) return sink.unchanged(ticket);
-      if (response.status === 401) {
-        http.goToLogin();
-        throw new http.AuthRequiredError(401);
-      }
+      signedIn(response);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const board = (await response.json()) as Board;
       // Kept only for a board that was published, or the next read would answer
@@ -66,18 +92,23 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
       due = board.you ?? null;
     }
 
-    async function readPlayable() {
+    async function readPlayable(signal: AbortSignal) {
       const seat = due;
       if (!seat || !uid || !sink.playable) return;
       const ticket = sink.ticket();
+      const own = (playableAsked += 1);
       const response = await fetch(url(`/playable?player=${encodeURIComponent(seat)}`), {
         cache: "no-store",
         headers: playableTag ? { "If-None-Match": playableTag } : {},
+        signal,
       });
+      // a read asked later has already answered
+      if (own < playableTaken) return;
       if (response.status === 304) due = null;
       if (!response.ok) return;
       const page = (await response.json()) as { playable: Record<string, string[]> };
-      if (!sink.playable(ticket, page.playable)) return;
+      if (own < playableTaken || !sink.playable(ticket, page.playable)) return;
+      playableTaken = own;
       playableTag = response.headers.get("ETag");
       due = null;
     }
@@ -85,15 +116,12 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
     function read() {
       const ticket = sink.ticket();
       const since = sink.since();
-      const log = http
-        .api<LogPage>("GET", url(`/log?since=${since}`))
-        .then((page) => sink.log(ticket, since, page))
-        .catch(fail);
-      const board = readBoard(ticket)
+      const log = limited((signal) => readLog(ticket, since, signal)).catch(fail);
+      const board = limited((signal) => readBoard(ticket, signal))
         .then(() => sink.connection("ok"))
         .catch(fail);
       // later than the board and never in its way
-      void board.then(readPlayable).catch(() => {});
+      void board.then(() => limited(readPlayable)).catch(() => {});
       return { board, log };
     }
 
@@ -105,14 +133,23 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
       polling = false;
     }
 
+    /** Back in sight or back on the network: read now, whatever still hangs. */
+    const wake = () => {
+      if (globalThis.document?.visibilityState !== "hidden") void read();
+    };
+
     return {
       refresh: () => read().board,
       start() {
         void poll();
         timer = setInterval(() => void poll(), interval);
+        globalThis.document?.addEventListener("visibilitychange", wake);
+        globalThis.window?.addEventListener("online", wake);
       },
       stop() {
         clearInterval(timer);
+        globalThis.document?.removeEventListener("visibilitychange", wake);
+        globalThis.window?.removeEventListener("online", wake);
       },
     };
   };

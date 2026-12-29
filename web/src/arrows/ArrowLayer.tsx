@@ -6,8 +6,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Board } from "../api/types";
 import { motionSetting } from "../motion/setting";
+import { SLOP } from "../play/gesture";
 import { endElement, visibleBox } from "./dom";
-import { box, drawArrow, planArrow, planFree, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
+import { aimedAt, box, drawArrow, planArrow, planFree, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
 import { drawPlates, plateSources } from "./plates";
 import { keyOf, type Aim, type End, type Spec } from "./specs";
 import "./arrows.css";
@@ -145,6 +146,22 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     light();
   }
 
+  const TARGETS = ".zone [data-card-id], [data-stack-row], [data-player]";
+
+  /** The legal target a pointer at `at` lights, and whether it lies in a gap,
+   * where a tap would reach nothing by itself. */
+  function pick(at: [number, number]) {
+    const legal = (input().aim?.legal ?? []).flatMap((id) => {
+      const element = root.querySelector<HTMLElement>(`.zone [data-card-id="${CSS.escape(id)}"], [data-stack-row="${CSS.escape(id)}"], [data-player="${CSS.escape(id)}"]`);
+      return element ? [{ id, element, box: visibleBox(element, root) }] : [];
+    });
+    const top = document.elementFromPoint(...at);
+    const taker = top?.closest<HTMLElement>(`${TARGETS}, [data-card-id], button, input, select, a, .question`) ?? null;
+    const under = !taker ? null : taker.matches(TARGETS) ? (taker.dataset.cardId ?? taker.dataset.stackRow ?? taker.dataset.player ?? "") : "";
+    const near = Math.min(innerWidth, innerHeight) < 500 ? 18 : 30;
+    return { hit: aimedAt(legal, under, at, near), gap: !taker };
+  }
+
   /** The arrow from the source to the pointer, snapping to what may be chosen. */
   function aim() {
     const { aim, board } = input();
@@ -160,20 +177,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       const A = visibleBox(source, root);
       const ctx = table();
       const [x, y] = pointer;
-      let near = ctx.phone ? 18 : 30;
-      let hit: { element: HTMLElement; id: string; player: boolean } | null = null;
-      for (const id of aim.legal) {
-        const element = root.querySelector<HTMLElement>(`.zone [data-card-id="${CSS.escape(id)}"], [data-stack-row="${CSS.escape(id)}"], [data-player="${CSS.escape(id)}"]`);
-        if (!element) continue;
-        const r = visibleBox(element, root);
-        const outside = Math.hypot(Math.max(r.l - x, 0, x - r.r), Math.max(r.t - y, 0, y - r.b));
-        // of two that overlap, the one whose middle is nearer
-        const score = outside + Math.hypot(x - r.l - r.w / 2, y - r.t - r.h / 2) / 10000;
-        if (outside < near && (!hit || score < near)) {
-          near = score;
-          hit = { element, id, player: element.matches("[data-player]") };
-        }
-      }
+      const found = pick(pointer).hit;
+      const hit = found && { ...found, player: found.element.matches("[data-player]") };
       // nothing to draw while the pointer still rests on the source
       if (hit || x < A.l || x > A.r || y < A.t || y > A.b) {
         const to = hit && visibleBox(hit.player ? (hit.element.closest(".panel") ?? hit.element) : hit.element, root);
@@ -210,6 +215,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     const element = (target as Element | null)?.closest?.("[data-card-id], [data-player]") as HTMLElement | null;
     return element ? (element.dataset.cardId ?? element.dataset.player ?? null) : null;
   };
+  /** A press on a gap beside a lit target: its tap chooses that target. */
+  let pressed: { at: [number, number]; lit: HTMLElement } | null = null;
+
   const listeners: [string, (event: PointerEvent) => void][] = [
     [
       "pointermove",
@@ -222,12 +230,15 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       "pointerdown",
       (e) => {
         pointer = [e.clientX, e.clientY];
+        const found = input().aim ? pick(pointer) : null;
+        pressed = found?.gap && found.hit ? { at: pointer, lit: found.hit.element } : null;
         if (input().aim) schedule();
       },
     ],
     [
       "pointerup",
       (e) => {
+        if (pressed && Math.hypot(e.clientX - pressed.at[0], e.clientY - pressed.at[1]) > SLOP) pressed = null;
         // a lifted finger points at nothing
         if (e.pointerType === "mouse") return;
         pointer = null;
@@ -242,9 +253,17 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
         light();
       },
     ],
+    ["pointercancel", () => (pressed = null)],
     [
       "click",
       (e) => {
+        // A phone hands a tap on a gap to whatever button is near; the lit one wins.
+        if (pressed && e.detail && input().aim) {
+          const { lit } = pressed;
+          pressed = null;
+          e.stopPropagation();
+          return lit.click();
+        }
         const key = keyAt(e.target);
         focus = key === focus ? null : key;
         hover = null;

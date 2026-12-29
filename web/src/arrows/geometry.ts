@@ -460,3 +460,20 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
   s += `<ellipse cx="${rnd(g.a[0])}" cy="${rnd(g.a[1])}" rx="${rnd(W0 * 0.34)}" ry="${rnd(W0 * 0.26)}" fill="${c.mid}" stroke="${c.lite}" stroke-width="${rnd(sw)}"/>`;
   return s + "</g>";
 }
+
+/** What the aiming arrow lights: the legal thing under the pointer, which is
+ * what a tap there chooses. Only over a gap (`under` is null) the nearest one
+ * within `near`; over anything else that takes a tap, nothing. */
+export function aimedAt<T extends { id: string; box: Box }>(legal: T[], under: string | null, [x, y]: [number, number], near: number): T | null {
+  if (under !== null) return legal.find((t) => t.id === under) ?? null;
+  let hit: T | null = null;
+  let best = near;
+  for (const t of legal) {
+    const r = t.box;
+    const outside = Math.hypot(Math.max(r.l - x, 0, x - r.r), Math.max(r.t - y, 0, y - r.b));
+    // of two as near, the one whose middle is nearer
+    const score = outside + Math.hypot(x - r.l - r.w / 2, y - r.t - r.h / 2) / 10000;
+    if (score < best) [hit, best] = [t, score];
+  }
+  return hit;
+}
