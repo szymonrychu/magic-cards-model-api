@@ -7,3 +7,4 @@
 **/.pytest_cache
 **/*.pyc
 **/.git
+magic-cards-model-api/web
