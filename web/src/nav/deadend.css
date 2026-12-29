@@ -1,0 +1,33 @@
+.dead-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+  color: var(--fg);
+}
+.dead-end p {
+  margin: 0;
+  max-width: 30em;
+}
+.dead-end a,
+.dead-end button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 220px;
+  min-height: 48px;
+  border: 1px solid #4a5a52;
+  border-radius: 8px;
+  background: #24302a;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+.game-page.is-empty {
+  display: flex;
+}

@@ -27,6 +27,7 @@ import { AskX } from "./AskX";
 import { CardPreview } from "./CardPreview";
 import { findCard } from "./cards";
 import { CastStrip, picking, stripNeeded } from "./CastStrip";
+import { NoGame } from "./NoGame";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
 import { questionMarks } from "../questions/marks";
@@ -43,7 +44,7 @@ import "./play.css";
 export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slots?: GameSlots }) {
   const [held] = useState<Held>(() => ({ w: false, keep: false }));
   const game = useGame(gameId, { heldKeep: () => held.keep });
-  return game ? <Table controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
+  return game ? <Table gameId={gameId} controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
 }
 
 /** What counts as a window open over the game: no key and no press acts on what
@@ -95,7 +96,7 @@ function emptyLayout(box: BoardBox) {
   return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0 });
 }
 
-function Table({ controller, settings, slots, held }: { controller: Controller; settings: Settings; slots: GameSlots; held: Held }) {
+function Table({ gameId, controller, settings, slots, held }: { gameId: string; controller: Controller; settings: Settings; slots: GameSlots; held: Held }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const passing = usePassing(controller, settings);
   useHaptics(controller, settings);
@@ -164,9 +165,9 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   if (!board) {
     // the box is measured from the first render on
     return (
-      <div className="game-page" ref={page}>
+      <div className="game-page is-empty" ref={page}>
         <div className="safe-probe" ref={probe} aria-hidden="true" />
-        <p data-testid="connection">{state.connection}</p>
+        <NoGame gameId={gameId} connection={state.connection} />
       </div>
     );
   }
