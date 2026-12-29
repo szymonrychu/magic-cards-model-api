@@ -89,7 +89,8 @@ run = """
 set -eu
 eval "$(uv run python scripts/compose_env.py)"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-lan"
-export POSTGRES_PASSWORD=unused
+POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
+export POSTGRES_PASSWORD
 docker compose -f docker-compose.lan.yml --profile migrate down "$@"
 """
 
