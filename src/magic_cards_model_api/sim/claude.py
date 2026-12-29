@@ -80,9 +80,9 @@ _SEATS = (CALLER, RIVAL)
 _PREFIX_LEN = 8
 #: Seat states in which nothing plays the opponent any more.
 _DEAD_STATES = frozenset({"gone", "error"})
-#: Statuses that hold the match slot; every other status is in `TERMINAL`.
 #: The branches the player dreamer pushes (`scripts/dream_guides.py` of the guides repo).
 _PLAYS_BRANCH = re.compile(r"dream/[a-z0-9-]{1,100}")
+#: Statuses that hold the match slot; every other status is in `TERMINAL`.
 _LIVE = ("starting", "running", "stalled")
 TERMINAL = frozenset({"done", "deadline", "failed", "cancelled"})
 _REASON_MAX = 200
@@ -230,6 +230,8 @@ class ClaudeMatchManager:
             raise SimRefused('on_the_play must be "me", "opponent" or null (random).')
         if plays_branch is not None and not _PLAYS_BRANCH.fullmatch(plays_branch):
             raise SimRefused("plays_branch must be a dream/<name> branch of the deck guides.")
+        if plays_branch is not None and counts_for_scores:
+            raise SimRefused("A match that tries a plays_branch cannot count for scores.")
         try:
             label_me, text_me = resolve_deck(deck)
             label_opponent, text_opponent = resolve_deck(opponent_deck)

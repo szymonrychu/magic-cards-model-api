@@ -792,7 +792,7 @@ environment, no database and a memory cap.
   seed=None, counts_for_scores=False, plays_branch=None)` starts one game between the caller's seat (`me`) and ONE Claude opponent, a Session
   started through the operator API (whatever `AI_SEAT_MODE` is; it needs `SESSION_OPERATOR_URL` and
   `SEAT_MCP_TOKEN`) from the seat pool of `opponent` (`{"model": ..., "effort":
-  ...}`, default the first of `SEAT_POOLS`; a pair without a pool is refused). `on_the_play` is `me`, `opponent` or null (random). `plays_branch`, a `dream/<name>` branch of the deck guides, gives the opponent the play scripts of `opponent_deck` as that unmerged branch holds them; without any the match fails. It answers at once with `match_id` and
+  ...}`, default the first of `SEAT_POOLS`; a pair without a pool is refused). `on_the_play` is `me`, `opponent` or null (random). `plays_branch`, a `dream/<name>` branch of the deck guides, gives the opponent the play scripts of `opponent_deck` as that unmerged branch holds them; without any the match fails, and it is refused with `counts_for_scores`. It answers at once with `match_id` and
   `player_uid`, the uid of the caller's seat. The caller does not play: it briefs one subagent with
   `player_uid` and its analysis, the subagent plays over `/sim/play/mcp`, then the caller calls
   `sim_match_claude_wait` once. `sim_match_claude_status(match_id)` answers at once from the last

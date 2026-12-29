@@ -57,3 +57,9 @@ def test_a_match_without_scripts_to_try_fails(deck: str, branch: str) -> None:
 def test_only_a_dream_branch_is_taken(branch: str) -> None:
     with pytest.raises(SimRefused, match="plays_branch"):
         _manager().start(GREEN, GREEN, plays_branch=branch)
+
+
+@pytest.mark.usefixtures("fake_registry")
+def test_a_tried_branch_does_not_count_for_scores() -> None:
+    with pytest.raises(SimRefused, match="count for scores"):
+        _manager().start(GREEN, GREEN, plays_branch=BRANCH, counts_for_scores=True)
