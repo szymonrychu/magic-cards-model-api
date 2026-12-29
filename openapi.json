@@ -2092,6 +2092,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -7652,6 +7669,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -9695,6 +9729,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -10292,6 +10343,23 @@
             },
             "title": "Graveyards",
             "type": "object"
+          },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
           },
           "hands": {
             "additionalProperties": {
@@ -12495,6 +12563,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -14202,6 +14287,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -14799,6 +14901,23 @@
             },
             "title": "Graveyards",
             "type": "object"
+          },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
           },
           "hands": {
             "additionalProperties": {
@@ -15454,6 +15573,23 @@
             },
             "title": "Graveyards",
             "type": "object"
+          },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
           },
           "hands": {
             "additionalProperties": {
@@ -17293,6 +17429,23 @@
             "title": "Graveyards",
             "type": "object"
           },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
+          },
           "hands": {
             "additionalProperties": {
               "items": {
@@ -18658,6 +18811,23 @@
             },
             "title": "Graveyards",
             "type": "object"
+          },
+          "hand_known_to_opponents": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hand Known To Opponents"
           },
           "hands": {
             "additionalProperties": {

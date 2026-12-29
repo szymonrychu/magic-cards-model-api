@@ -849,3 +849,91 @@ def test_library_contents_are_byte_identical_across_a_shuffle(client, game):
     entries = json.loads(before)["alice"]
     assert not {"id", "index_from_top", "position", "index"} & _keys_anywhere(entries)
     assert sum(entry["count"] for entry in entries) == 6
+
+
+# -- the owner's side: which of my hand cards my opponent knows -----------------
+
+
+def marked(board: dict[str, Any]) -> dict[str, set[str]]:
+    return {name: set(ids) for name, ids in board.get("hand_known_to_opponents", {}).items()}
+
+
+def two_turns_pass(client, game_id: str) -> None:
+    for name in ("alice", "bob"):
+        stage_library(client, game_id, name, ["Plains", "Island"])
+    start = admin_view(client, game_id)["turns_taken"]
+    for _ in range(80):
+        board = admin_view(client, game_id)
+        if board["turns_taken"] >= start + 2 and board["step"] == "precombat_main":
+            return
+        advanced = client.post(
+            f"/api/games/{game_id}/advance", json={"player": board["active_player"]}
+        ).json()
+        assert advanced.get("allowed") is not False, advanced
+        if advanced.get("paused"):
+            asked = advanced["pending_decision"]
+            assert asked["kind"] == "declare_attackers", asked
+            answered = client.post(
+                f"/api/games/{game_id}/actions/attack",
+                params={"uid": seats_for(game_id)[asked["player"]]},
+                json={"attackers": []},
+            )
+            assert answered.status_code == 200, answered.text
+    pytest.fail("the turns did not pass")
+
+
+def test_the_owner_is_told_which_hand_cards_the_opponent_knows(client, game):
+    alice_thoughtseizes_bob(
+        client, game, ["Lightning Bolt", "Forest", "Mountain"], "Lightning Bolt"
+    )
+    uids = seats_for(game)
+    alices = view(client, game, uids["alice"])
+    bobs = view(client, game, uids["bob"])
+    rest = {card["id"] for card in bobs["hands"]["bob"]}
+
+    assert len(rest) == 2
+    assert {card["id"] for card in alices["known_cards"]["alice"]["hand"]} == rest
+    assert marked(bobs) == {"bob": rest}
+    assert marked(alices) == {}
+    assert bobs["known_cards"]["bob"]["hand"] == []
+    assert "hand_known_to_opponents" not in view(client, game, None)
+
+    forest = str(card_in(game, "Forest", "bob", Zone.HAND).id)
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "bob")
+    played = client.post(
+        f"/api/games/{game}/actions/play-land", json={"player": "bob", "card_id": forest}
+    )
+    assert played.json()["allowed"] is True, played.json()
+    two_turns_pass(client, game)
+
+    bobs = view(client, game, uids["bob"])
+    assert marked(bobs) == {"bob": rest - {forest}}
+    assert len(bobs["hands"]["bob"]) > len(rest - {forest}), "bob drew"
+    known = view(client, game, uids["alice"])["known_cards"]["alice"]["hand"]
+    assert {card["id"] for card in known} == rest - {forest}
+    # CR 723.4: whoever controls bob sees what bob sees
+    controlled = {"player_control": {"bob": "alice"}, "hand_known_to_opponents": {"bob": ["x"]}}
+    assert visibility.redact_view(controlled, "alice")["hand_known_to_opponents"] == {"bob": ["x"]}
+
+
+def test_a_private_look_marks_the_hand_while_and_after(client, game):
+    add_card(client, game, "Island", "alice", "battlefield")
+    add_card(client, game, "Peek", "alice", "hand")
+    add_card(client, game, "Forest", "alice", "library")
+    add_card(client, game, "Mountain", "bob", "hand")
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    peek = str(card_in(game, "Peek", "alice", Zone.HAND).id)
+    cast = client.post(
+        f"/api/games/{game}/actions/cast",
+        json={
+            "player": "alice",
+            "card_id": peek,
+            "targets": ["bob"],
+            "mana_sources": [battlefield_id(client, game, "Island", "alice")],
+        },
+    )
+    assert cast.json()["allowed"] is True, cast.json()
+    assert client.post(f"/api/games/{game}/resolve-top").status_code == 200
+
+    mountain = str(card_in(game, "Mountain", "bob", Zone.HAND).id)
+    assert marked(view(client, game, seats_for(game)["bob"])) == {"bob": {mountain}}

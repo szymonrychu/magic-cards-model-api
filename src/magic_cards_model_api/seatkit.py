@@ -2760,7 +2760,9 @@ def _trim_images(state: dict[str, Any]) -> None:
     Pure token-weight trimming for the agent - an agent cannot look at
     pictures - with no bearing on what may be seen: the server has already
     decided that (`visibility.py`) by the time a response gets here.
+    `hand_known_to_opponents` goes too: it is for the page.
     """
+    state.pop("hand_known_to_opponents", None)
     for key in ("battlefield", "stack", "exile", "command"):
         entries = state.get(key)
         if isinstance(entries, list):

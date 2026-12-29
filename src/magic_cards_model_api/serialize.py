@@ -1703,6 +1703,17 @@ def frame_view(game: Game, game_id: str, *, you: str | None) -> dict[str, Any]:
     return view
 
 
+def _hand_known_to_opponents(game: Game, paused: Game | None) -> dict[str, list[str]]:
+    """Per player, the ids of its own hand cards that another player knows.
+    `visibility.redact_view` hands each list to the hand's owner."""
+    known: dict[str, set[str]] = {}
+    for knower in game.players:
+        for entry in _known_entries(game, paused, knower.username):
+            if entry.zone is Zone.HAND and entry.owner != knower.username:
+                known.setdefault(entry.owner, set()).add(str(entry.card_id))
+    return {owner: sorted(ids) for owner, ids in known.items()}
+
+
 def _state_view_on(
     game_id: str,
     game: Game,
@@ -1834,6 +1845,8 @@ def _state_view_on(
             "attack_states": [_attack_state(board, attack) for attack in game.combat.attacks],
         },
     }
+    if marked := _hand_known_to_opponents(board, known_paused):
+        view["hand_known_to_opponents"] = marked
     if board.phased_out:
         view["phased_out"] = _phased_out_views(board, images)
     if game.day_night is not None:

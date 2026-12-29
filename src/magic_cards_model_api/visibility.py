@@ -236,6 +236,16 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     view.pop("sideboards", None)
     if "known_cards" in view:
         view["known_cards"] = _redact_known_cards(view["known_cards"], viewer, seen)
+    if "hand_known_to_opponents" in view:
+        marked = view.pop("hand_known_to_opponents")
+        if isinstance(marked, dict):
+            own = {
+                name: [card for card in ids if isinstance(card, str)]
+                for name, ids in marked.items()
+                if name in seen and isinstance(ids, list)
+            }
+            if own:
+                view["hand_known_to_opponents"] = own
     for contents_key in _CONTENTS_KEYS:
         if contents_key in view:
             view[contents_key] = _own_entry_only(view[contents_key], viewer)
