@@ -29,6 +29,8 @@ export type State = {
   /** A special action that needs a number before it can be sent (suspend X). */
   ask: { cardId: string; keyword: string; name: string; minimum: number } | null;
   notices: Notice[];
+  /** The open question is folded away to show the board. */
+  folded: boolean;
 };
 
 export const emptyState = (): State => ({
@@ -47,6 +49,7 @@ export const emptyState = (): State => ({
   concedeArmed: false,
   ask: null,
   notices: [],
+  folded: false,
 });
 
 export type Store = {
