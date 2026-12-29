@@ -10,15 +10,15 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def page_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
-    """`MCM_UI`: `ui` (default) or `web`, which must have been built."""
-    choice = env.get("MCM_UI") or "ui"
+    """`MCM_UI`: `web` (default), which must have been built, or `ui`."""
+    choice = env.get("MCM_UI") or "web"
     if choice == "ui":
         return repo / "ui"
     if choice != "web":
         raise RuntimeError(f"MCM_UI must be 'ui' or 'web', got {choice!r}")
     built = repo / "web" / "dist"
     if not (built / "index.html").is_file():
-        raise RuntimeError(f"MCM_UI=web but {built} is not built, run `mise run web:build`")
+        raise RuntimeError(f"{built} is not built, run `mise run web:build` or set MCM_UI=ui")
     return built
 
 

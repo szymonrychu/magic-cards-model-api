@@ -11,9 +11,12 @@ keeps the cache honest.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-from magic_cards_model_api.app import app
+os.environ.setdefault("MCM_UI", "ui")  # no web build is needed here
+
+from magic_cards_model_api.app import app  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_JSON = REPO_ROOT / "openapi.json"
