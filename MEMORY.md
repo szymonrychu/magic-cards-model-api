@@ -10,6 +10,9 @@ whoever works on the repo itself.
 - 2026-12-29 a stack object on the live board is an opaque panel, caption beside
   the card: a floating bare card read as a permanent on a phone, and a caption
   one card wide was cut off.
+- 2026-12-29 a seat's thinking is kept (`seat_thoughts`, before `_stop_session`) from
+  `GET /v1/events?follow=false`; a Session that ends by itself and is deleted before the
+  sweep stops it loses its thinking. Tool inputs are not stored: they carry the seat uid.
 - 2026-12-28 `PostgresRepository` does not cache an ended game's `Game` (about 2 MB, and ended
   games are never removed): `archived()` decodes it on every call.
 - 2026-12-28 the `/sim/mcp` `play_*` tools (`sim/games.py`) read finished games only,

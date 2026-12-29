@@ -236,6 +236,19 @@ sim_claude_matches = Table(
     Index("ix_sim_claude_matches_started_at", "started_at"),
 )
 
+seat_thoughts = Table(
+    "seat_thoughts",
+    metadata,
+    # What one Session of an AI seat thought (`seat_thoughts.keep`). No foreign key to `games`,
+    # like `records`: it outlives the game.
+    Column("game_id", String, primary_key=True),
+    Column("player", String, primary_key=True),
+    Column("session_uid", String, primary_key=True),
+    # `[{"time", "thinking", "tool": {"id", "name", "time"} | null}]`, credentials cut out.
+    Column("thoughts", JSONB, nullable=False),
+    Column("stored_at", DateTime(timezone=True), nullable=False),
+)
+
 #: The component variables a DSN is assembled from when `DATABASE_URL` is not
 #: set. They are named for what CloudNativePG publishes in a cluster's Secret
 #: (`host`, `port`, `user`, `password`, `dbname`), so the Helm chart maps them

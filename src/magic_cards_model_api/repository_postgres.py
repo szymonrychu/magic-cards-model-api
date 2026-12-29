@@ -105,6 +105,7 @@ from .db import (
     make_engine,
     record_states,
     records,
+    seat_thoughts,
     sim_claude_matches,
     user_preferences,
 )
@@ -1252,6 +1253,33 @@ class PostgresRepository:
     @changes_game
     def clear_paused_command(self, game_id: str) -> None:
         self._update_column(game_id, command=None, tape=None, pending=None)
+
+    # -- what AI seats thought ----------------------------------------------
+
+    def save_seat_thoughts(
+        self, game_id: str, player: str, session_uid: str, thoughts: list[dict[str, Any]]
+    ) -> None:
+        stmt = pg_insert(seat_thoughts).values(
+            game_id=game_id,
+            player=player,
+            session_uid=session_uid,
+            thoughts=thoughts,
+            stored_at=datetime.now(UTC),
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=list(seat_thoughts.primary_key.columns),
+            set_={"thoughts": stmt.excluded.thoughts, "stored_at": stmt.excluded.stored_at},
+        )
+        with self._engine.begin() as conn:
+            conn.execute(stmt)
+
+    def seat_thoughts(self, game_id: str, player: str) -> list[dict[str, Any]]:
+        stmt = select(seat_thoughts.c.thoughts).where(
+            seat_thoughts.c.game_id == game_id, seat_thoughts.c.player == player
+        )
+        with self._engine.connect() as conn:
+            found = [thought for row in conn.execute(stmt) for thought in row.thoughts]
+        return sorted(found, key=lambda t: t["time"] or "")
 
     # -- per-user preferences (keyed on OIDC `sub`, not on any game) --------
 
