@@ -260,27 +260,6 @@ main.lobby-app.lb-phone {
   border-bottom: 1px solid var(--line);
   background: #101311;
 }
-.lb-nav {
-  display: flex;
-  flex: none;
-  gap: 0.3em;
-  padding: 0.35em 0.4em;
-  border-top: 1px solid var(--line);
-  background: #101311;
-}
-.lb-top .lb-nav {
-  flex: 1;
-  padding: 0;
-  border: 0;
-}
-.lb-nav button {
-  flex: 1 1 0;
-  padding: 0 0.2em;
-}
-.lobby-app .lb-nav button[aria-current] {
-  border-color: var(--act);
-  color: var(--act);
-}
 .lb-body {
   flex: 1;
   min-height: 0;
@@ -352,37 +331,6 @@ main.lobby-app.lb-phone {
   min-height: 2.4em;
   font-weight: 600;
   line-height: 1.2;
-}
-.lb-game {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5em;
-  padding: 0.45em 0.6em;
-  border: 1px solid var(--line);
-  border-radius: 0.6em;
-  background: var(--panel);
-}
-.lb-game .lb-grow {
-  min-width: 10em;
-}
-.lb-game > .lb-row {
-  margin-left: auto;
-}
-.lobby-app button.lb-resume {
-  flex: none;
-  width: 100%;
-  padding: 0.3em 0.7em;
-  border-color: var(--act);
-  text-align: left;
-}
-.lb-resume span {
-  display: block;
-}
-.lb-tile > .lb-row {
-  flex-wrap: wrap;
-  white-space: nowrap;
-  row-gap: 0;
 }
 .lb-build {
   text-align: right;

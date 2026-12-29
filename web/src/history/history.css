@@ -46,7 +46,7 @@ main.hi-app.hi-phone {
 .hi-app a {
   color: var(--act);
 }
-.hi-app :is(button, select, .hi-button, .hi-nav a) {
+.hi-app :is(button, select, .hi-button) {
   min-height: var(--tap);
   padding: 0 0.7em;
   border: 1px solid var(--line);
@@ -63,8 +63,7 @@ main.hi-app.hi-phone {
   cursor: default;
   opacity: 0.45;
 }
-.hi-app .hi-button,
-.hi-app .hi-nav a {
+.hi-app .hi-button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -94,33 +93,6 @@ main.hi-app.hi-phone {
 .hi-top b {
   margin-right: auto;
   white-space: nowrap;
-}
-.hi-nav {
-  display: flex;
-  flex: none;
-  gap: 0.3em;
-  padding: 0.35em 0.4em;
-  border-top: 1px solid var(--line);
-  background: #101311;
-}
-.hi-top .hi-nav {
-  padding: 0;
-  border: 0;
-}
-.hi-phone .hi-top .hi-nav {
-  flex: 1;
-}
-.hi-app .hi-nav a {
-  flex: 1 1 0;
-  min-width: var(--tap);
-  padding: 0 0.2em;
-}
-.hi-top .hi-nav a {
-  min-width: 6em;
-}
-.hi-app .hi-nav a[aria-current] {
-  border-color: var(--act);
-  color: var(--act);
 }
 .hi-body {
   flex: 1;
@@ -172,13 +144,6 @@ main.hi-app.hi-phone {
   border: 1px solid var(--act);
   border-radius: 0.5em;
   background: #342c17;
-}
-.hi-app .hi-resume {
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-  border-color: var(--act);
-  text-align: left;
 }
 .hi-games {
   display: flex;

@@ -1,17 +1,8 @@
 import { useState } from "react";
-import { gameAddress, rememberSeat } from "../game/seats";
-import type { LobbyRow } from "../logic/lobby";
+import { GameItem, openGame, Resume } from "../games/GameItem";
 import { useBox, useLiveGames, usePastGames } from "./hooks";
 import { NO_FILTERS, plural } from "./model";
 import { FilterBar, Frame, MatchList } from "./parts";
-
-function open(row: LobbyRow) {
-  rememberSeat(localStorage, { gameId: row.gameId, uid: row.myUid, aiUid: row.aiUid });
-  location.assign(gameAddress(row.gameId));
-}
-
-const where = (row: LobbyRow) =>
-  !row.turn ? "Not started" : `Turn ${row.turn}${row.phase ? `, ${row.phase.replaceAll("_", " ").toLowerCase()}` : ""}`;
 
 export function HistoryPage() {
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -26,15 +17,8 @@ export function HistoryPage() {
   return (
     <Frame screen="history">
       <div className="hi-column">
-        {width >= 700 && height >= 500 && rows[0] && (
-          <button type="button" className="hi-resume" data-testid="resume" onClick={() => open(rows[0])}>
-            <b>Resume</b>
-            <span className="hi-mute">
-              vs {rows[0].opponent ?? "?"}, {where(rows[0]).toLowerCase()}
-            </span>
-          </button>
-        )}
-        <a className="hi-button" href="/?past" data-testid="open-past">
+        {width >= 700 && height >= 500 && rows[0] && <Resume row={rows[0]} />}
+        <a className="hi-button" href="/history/statistics" data-testid="open-past">
           Past matches
         </a>
         <h3>Live games{live.rows ? ` (${rows.length})` : ""}</h3>
@@ -42,14 +26,12 @@ export function HistoryPage() {
         {live.rows && !rows.length && <p className="hi-mute">No live games.</p>}
         <ul className="hi-games">
           {rows.map((row) => (
-            <li key={row.gameId} className="hi-game" data-testid="live-row">
-              <div className="hi-grow">
-                <div>vs {row.opponent ?? "(unknown)"}</div>
-                <div className="hi-small hi-mute">{where(row)}</div>
-              </div>
-              <button type="button" onClick={() => open(row)}>
-                Open
-              </button>
+            <li key={row.gameId}>
+              <GameItem row={row} testId="live-row">
+                <button type="button" onClick={() => openGame(row)}>
+                  Open
+                </button>
+              </GameItem>
             </li>
           ))}
         </ul>

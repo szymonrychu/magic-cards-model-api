@@ -63,7 +63,7 @@ export function StatsPage() {
 
   const back = (
     <div className="hi-row">
-      <a className="hi-button" href="/?history" data-testid="back">
+      <a className="hi-button" href="/history" data-testid="back">
         Back to History
       </a>
       <h2>Past matches</h2>

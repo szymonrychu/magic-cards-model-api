@@ -3,7 +3,9 @@ import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
 import { bundledDecks, createDeck, deckRecords, ownDecks } from "./api";
 import { DeckDetail } from "./DeckDetail";
 import { DeckPicker } from "./DeckPicker";
-import { GamesList, Resume, resumable, useGames } from "./Games";
+import { Resume } from "../games/GameItem";
+import { Nav } from "../nav/Nav";
+import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
 import { deckList, loadPicks, PASTED, PASTED_KEY, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side, type Tally } from "./model";
@@ -335,22 +337,7 @@ export function Lobby({ buildId }: { buildId: string }) {
     </div>
   );
 
-  const nav = (
-    <nav className="lb-nav" aria-label="Lobby">
-      {(
-        [
-          ["home", "Home"],
-          ["decks", "Decks"],
-          ["deck", "Deck"],
-          ["match", "Match"],
-        ] as const
-      ).map(([to, label]) => (
-        <button key={to} type="button" aria-current={screen === to ? "page" : undefined} onClick={() => go(to)}>
-          {label}
-        </button>
-      ))}
-    </nav>
-  );
+  const nav = <Nav current={screen} wide={wide} go={go} />;
 
   return (
     <main className={`lobby-app${phone ? " lb-phone" : ""}`} data-testid="lobby" data-screen={screen}>
@@ -358,6 +345,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       {wide && (
         <header className="lb-top">
           <b>magic-cards-model</b>
+          {nav}
         </header>
       )}
       {wide ? table() : phoneScreen()}

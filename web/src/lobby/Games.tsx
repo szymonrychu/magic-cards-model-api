@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { rememberSeat, gameAddress } from "../game/seats";
+import { GameItem, openGame } from "../games/GameItem";
 import { lobby } from "../logic/lobby";
 import { endGame, forgetGame, games, seatPairs } from "./api";
-import { gameState, gameTitle, gameWhere, type GameRow } from "./model";
+import { gameState, gameTitle, type GameRow } from "./model";
 import { Sure, Tag } from "./parts";
 
 /** How often the list is asked for again while a game's record is being written. */
@@ -56,27 +56,16 @@ export type Games = ReturnType<typeof useGames>;
 export const resumable = (rows: GameRow[] | null) =>
   rows?.find((row) => ["pending", "playing"].includes(gameState(row)) && row.myUid);
 
-export function openGame(row: GameRow) {
-  rememberSeat(localStorage, { gameId: row.gameId, uid: row.myUid, aiUid: row.aiUid });
-  location.assign(gameAddress(row.gameId));
-}
-
-export function Resume({ row }: { row: GameRow }) {
-  return (
-    <button type="button" className="lb-resume" data-testid="resume" onClick={() => openGame(row)}>
-      <span>
-        <b>Resume</b> {gameTitle(row)}
-      </span>
-      <span className="lb-mute lb-small">{gameWhere(row) || "not started"}</span>
-    </button>
-  );
-}
-
 export function GamesList({ games }: { games: Games }) {
   const rows = games.rows ?? [];
   return (
     <section className="lb-games" aria-label="Live games">
-      <h3>Live games ({rows.length})</h3>
+      <div className="lb-row">
+        <h3 className="lb-grow">Live games ({rows.length})</h3>
+        <a className="lb-link" href="/history/statistics" data-testid="open-past">
+          Past matches
+        </a>
+      </div>
       {games.error && <p className="lb-note lb-err">{games.error}</p>}
       {games.rows && rows.length === 0 && <p className="lb-mute">No live games.</p>}
       {rows.map((row) => {
@@ -89,12 +78,13 @@ export function GamesList({ games }: { games: Games }) {
           unopenable: "can not be opened",
         }[state];
         return (
-          <article key={row.gameId} className="lb-game" data-testid={`game-${row.gameId}`}>
-            <div className="lb-grow">
-              <div>{gameTitle(row)}</div>
-              <div className="lb-row lb-wrap lb-small lb-mute">
+          <GameItem
+            key={row.gameId}
+            row={row}
+            testId={`game-${row.gameId}`}
+            facts={
+              <>
                 <Tag>{words}</Tag>
-                <span>{gameWhere(row)}</span>
                 <span title={row.gameId}>{lobby.shortGameId(row.gameId)}</span>
                 {row.createdAt && <span title={row.createdAt}>{lobby.relativeTime(row.createdAt)}</span>}
                 {row.model && (
@@ -102,21 +92,19 @@ export function GamesList({ games }: { games: Games }) {
                     {row.model} {row.effort ?? "high"}
                   </span>
                 )}
-              </div>
-              {row.unloadable && <div className="lb-small lb-problem">{row.unloadable}</div>}
-            </div>
-            <div className="lb-row">
-              {(state === "pending" || state === "playing" || state === "over") && row.myUid && (
-                <button type="button" onClick={() => openGame(row)}>
-                  Open
-                </button>
-              )}
-              {(state === "pending" || state === "playing" || state === "unopenable") && (
-                <Sure label="End" sure="End it?" onSure={() => games.end(row)} />
-              )}
-              {state === "over" && <Sure label="Forget" sure="Forget it?" onSure={() => games.forget(row)} />}
-            </div>
-          </article>
+              </>
+            }
+          >
+            {(state === "pending" || state === "playing" || state === "over") && row.myUid && (
+              <button type="button" onClick={() => openGame(row)}>
+                Open
+              </button>
+            )}
+            {(state === "pending" || state === "playing" || state === "unopenable") && (
+              <Sure label="End" sure="End it?" onSure={() => games.end(row)} />
+            )}
+            {state === "over" && <Sure label="Forget" sure="Forget it?" onSure={() => games.forget(row)} />}
+          </GameItem>
         );
       })}
     </section>

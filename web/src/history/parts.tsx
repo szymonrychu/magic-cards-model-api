@@ -1,17 +1,9 @@
 import type { ReactNode } from "react";
+import { Nav } from "../nav/Nav";
 import { useBox } from "./hooks";
 import { deckNamer, matchRows, plural, when, type Filters, type MatchRow } from "./model";
 import type { PastGames } from "./hooks";
 import "./history.css";
-
-const PHONE_LINKS = [
-  ["/", "Home"],
-  ["/#decks", "Decks"],
-  ["/#deck", "Deck"],
-  ["/#match", "Match"],
-  ["/?history", "History"],
-] as const;
-const WIDE_LINKS = [PHONE_LINKS[0], PHONE_LINKS[4]];
 
 /** The navigation around a page: a bottom bar on an upright phone, else on top. */
 export function Frame({ screen, children }: { screen: "history" | "past"; children: ReactNode }) {
@@ -19,15 +11,7 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
   const wide = width >= 700 && height >= 500;
   const phone = Math.min(width, height) < 500;
   const bottom = !wide && height > width;
-  const nav = (
-    <nav className="hi-nav" aria-label="Pages">
-      {(wide ? WIDE_LINKS : PHONE_LINKS).map(([href, label]) => (
-        <a key={href} href={href} aria-current={label === "History" ? "page" : undefined}>
-          {label}
-        </a>
-      ))}
-    </nav>
-  );
+  const nav = <Nav current="history" wide={wide} />;
   return (
     <main className={`hi-app${phone ? " hi-phone" : ""}`} data-testid={screen}>
       {!bottom && (

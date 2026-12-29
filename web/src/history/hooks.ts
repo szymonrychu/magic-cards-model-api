@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LobbyRow } from "../logic/lobby";
+import type { GameRow } from "../lobby/model";
 import { liveGames, pastGames } from "./api";
 import type { Deck, Filters, PastGame } from "./model";
 
@@ -82,7 +82,7 @@ export function usePastGames(filters: Filters) {
 export type PastGames = ReturnType<typeof usePastGames>;
 
 export function useLiveGames() {
-  const [rows, setRows] = useState<LobbyRow[] | null>(null);
+  const [rows, setRows] = useState<GameRow[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const refresh = () => {
