@@ -184,11 +184,15 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
   const { columns, curve } = stacks(main, facts);
   // Beside the main deck when there is room: one more column for the sideboard.
   const beside = width >= 900;
-  const slots = beside ? Math.max(4, columns.length) + 1.4 : width < 700 ? 3.4 : 6.6;
+  // the page's own font size, for the gaps between the piles
+  const em = Math.min(28, Math.max(14, window.innerHeight * 0.0165));
+  const count = Math.max(4, columns.length);
+  const slots = beside ? count + 1 : width < 700 ? 3.4 : 6.6;
+  const room = beside ? width - em * (1.5 + 0.6 * count) : width;
   // the tallest pile stays within most of the screen
   const rows = Math.max(1, side.length, ...columns.map((c) => c.cards.length));
   const tallest = (window.innerHeight * 0.7) / (1.4 * (1 + 0.17 * (rows - 1)));
-  const fit = beside ? Math.min(width / slots, Math.max(width / 9, tallest)) : width / slots;
+  const fit = beside ? Math.min(room / slots, Math.max(width / 9, tallest)) : room / slots;
   const cardWidth = Math.max(64, Math.min(560, Math.floor(fit)));
   const cardHeight = Math.round(cardWidth * 1.4);
   const step = Math.max(22, Math.round(cardHeight * 0.17));
@@ -243,7 +247,7 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
               ))}
             </div>
           </section>
-          <section>
+          <section style={beside ? { width: Math.max(cardWidth, 10 * em) } : undefined}>
             <h3>Sideboard ({total(side)} of 15)</h3>
             {side.length ? pile(side) : <p className="lb-mute">Empty.</p>}
             <h3>Curve, spells</h3>

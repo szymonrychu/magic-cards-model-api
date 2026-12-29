@@ -372,11 +372,17 @@ main.lobby-app.lb-phone {
 .lobby-app button.lb-resume {
   flex: none;
   width: 100%;
+  padding: 0.3em 0.7em;
   border-color: var(--act);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   text-align: left;
+}
+.lb-resume span {
+  display: block;
+}
+.lb-tile > .lb-row {
+  flex-wrap: wrap;
+  white-space: nowrap;
+  row-gap: 0;
 }
 .lb-build {
   text-align: right;
@@ -439,13 +445,22 @@ main.lobby-app.lb-phone {
   gap: 0.35em;
 }
 .lb-table .lb-with-won th:nth-child(1) {
-  width: 38%;
+  width: 35%;
 }
 .lb-table .lb-with-won th:nth-child(2) {
-  width: 27%;
+  width: 25%;
+}
+.lb-table .lb-with-won th:nth-child(3) {
+  width: 20%;
 }
 .lb-table .lb-with-won th:nth-child(4) {
-  width: 19%;
+  width: 20%;
+}
+.lb-with-won .lb-pips {
+  font-size: 0.85em;
+}
+.lb-with-won td:nth-child(3) {
+  font-size: max(11.5px, 0.85em);
 }
 .lb-up,
 .lb-down {
@@ -473,6 +488,36 @@ main.lobby-app.lb-phone {
   min-height: 9em;
 }
 
+@media (max-height: 499px) {
+  .lb-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "sides search" "chips paste" "table table";
+  }
+  .lb-picker > .lb-sides {
+    grid-area: sides;
+  }
+  .lb-picker > input {
+    grid-area: search;
+  }
+  .lb-picker > .lb-wrap:not(.lb-sides) {
+    grid-area: chips;
+  }
+  .lb-picker > button {
+    grid-area: paste;
+  }
+  .lb-picker > .lb-table {
+    grid-area: table;
+  }
+  .lb-picker > .lb-paste {
+    grid-area: table;
+    z-index: 2;
+    max-height: none;
+    background: #141816;
+  }
+}
+
 /* deck detail */
 .lb-head {
   align-items: flex-start;
@@ -497,11 +542,6 @@ main.lobby-app.lb-phone {
 }
 .lb-beside > section:last-child {
   flex: none;
-  width: max-content;
-  min-width: 14em;
-}
-.lb-beside .lb-curve {
-  width: 14em;
 }
 .lb-stacks {
   align-items: flex-start;
@@ -723,7 +763,7 @@ main.lobby-app.lb-phone {
   grid-template-rows: minmax(0, 1fr);
 }
 .lb-cols-3 {
-  grid-template-columns: minmax(0, min(max(27%, 20em), 30em)) minmax(0, 1fr) minmax(0, min(29%, 30em));
+  grid-template-columns: minmax(0, min(max(27%, 21em), 30em)) minmax(0, 1fr) minmax(0, min(29%, 30em));
 }
 .lb-cols-2 {
   grid-template-columns: minmax(0, 42%) minmax(0, 1fr);

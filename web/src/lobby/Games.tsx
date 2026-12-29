@@ -64,11 +64,10 @@ export function openGame(row: GameRow) {
 export function Resume({ row }: { row: GameRow }) {
   return (
     <button type="button" className="lb-resume" data-testid="resume" onClick={() => openGame(row)}>
-      <b>Resume</b>
-      <span className="lb-mute lb-cut">
-        {" "}
-        {gameTitle(row)}, {gameWhere(row) || "not started"}
+      <span>
+        <b>Resume</b> {gameTitle(row)}
       </span>
+      <span className="lb-mute lb-small">{gameWhere(row) || "not started"}</span>
     </button>
   );
 }
