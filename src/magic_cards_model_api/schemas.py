@@ -3002,7 +3002,7 @@ class GameStateView(BaseModel):
     winner: str | None = None
     drawn: bool
     last_event: int | None = None
-    """`GET /api/games/{id}` only: the number of the newest event (`events_api`) this
+    """Only with `?include=events`: the number of the newest event (`events_api`) this
     board is known to hold; the page streams from it (`?after=`)."""
     losers: list[str]
     conceded: list[str]

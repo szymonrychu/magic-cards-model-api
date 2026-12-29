@@ -1633,6 +1633,7 @@ def get_game(
 
     `include` is a comma-separated list of extra blocks. `decklist` adds
     `decklists`, the caller's own decklist text.
+    `events`: `last_event`, where a page starts the event stream from this board.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1651,11 +1652,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents", "decklist"})
+    unknown = sorted(included - {"contents", "decklist", "events"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist', 'events'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1670,13 +1671,15 @@ def get_game(
         # A command committed while the board is built moves the number: build again.
         # The number is read first, so a board that never settles can only be newer
         # than it says, never older: the page may see an event twice but loses none.
+        numbered = "events" in included
         for _ in range(3):
-            last = store.max_event_number(game_id)
+            last = store.max_event_number(game_id) if numbered else None
             game = game_or_404(game_id)
             view = state_view(game, game_id, include_contents="contents" in included)
-            if store.max_event_number(game_id) == last:
+            if not numbered or store.max_event_number(game_id) == last:
                 break
-        view["last_event"] = last
+        if numbered:
+            view["last_event"] = last
         if "decklist" in included:
             view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)

@@ -363,7 +363,12 @@ def test_the_board_and_the_stream_join_while_a_command_runs(client, game, monkey
         return built
 
     monkeypatch.setattr(app_module, "state_view", build_then_commit)
-    board = state(client, game)
+
+    def numbered():
+        response = client.get(f"/api/games/{game}", params={"uid": admin, "include": "events"})
+        return response.json()
+
+    board = numbered()
 
     # The first board was one event short, so it was built again: nothing twice, none lost.
     assert (len(builds), board["battlefield"][0]["tapped"]) == (2, True)
