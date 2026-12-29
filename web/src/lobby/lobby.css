@@ -438,6 +438,27 @@ main.lobby-app.lb-phone {
   align-items: center;
   gap: 0.35em;
 }
+.lb-table .lb-with-won th:nth-child(1) {
+  width: 38%;
+}
+.lb-table .lb-with-won th:nth-child(2) {
+  width: 27%;
+}
+.lb-table .lb-with-won th:nth-child(4) {
+  width: 19%;
+}
+.lb-up,
+.lb-down {
+  display: inline-block;
+  margin-left: 0.3em;
+  border-inline: 0.3em solid transparent;
+  border-bottom: 0.45em solid var(--act);
+  vertical-align: middle;
+}
+.lb-down {
+  border-bottom: 0;
+  border-top: 0.45em solid var(--act);
+}
 .lb-table th button {
   color: var(--mute);
 }
@@ -459,6 +480,28 @@ main.lobby-app.lb-phone {
 .lb-detail-cover {
   width: 7em;
   aspect-ratio: 4 / 3;
+}
+.lb-deck,
+.lb-deck > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+.lb-deck.lb-beside {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 1.5em;
+}
+.lb-beside > section:first-child {
+  flex: 1 1 0;
+}
+.lb-beside > section:last-child {
+  flex: none;
+  width: max-content;
+  min-width: 14em;
+}
+.lb-beside .lb-curve {
+  width: 14em;
 }
 .lb-stacks {
   align-items: flex-start;

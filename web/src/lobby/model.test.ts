@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { loadPicks, parseDeck, stacks } from "./model";
+import { loadPicks, parseDeck, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -67,4 +67,21 @@ test("start sends both decks, the AI at Sonnet high, keeps both seats and asks f
   ]);
   expect(request.mock.calls[1]).toEqual(["POST", "/api/lobby/games/abc/ai-seat/start", { uid: "u2" }]);
   expect(JSON.parse(kept.getItem("mcm.games.v1")!)).toEqual([{ gameId: "abc", uid: "u1", aiUid: "u2" }]);
+});
+
+test("a deck's record sums its groups and stays silent under five games", () => {
+  const won = records([
+    { name: "Boros", games: 3, wins: 2 },
+    { name: "Boros", games: 2, wins: 1 },
+    { name: "Dimir", games: 4, wins: 4 },
+  ]);
+  expect(recordText(won.Boros, true)).toBe("Won 3 of 5 games (60%)");
+  expect(recordText(won.Dimir)).toBe("not enough games");
+});
+
+test("a problem shows no internals and keeps the line readable", () => {
+  expect(problemText({ card: "Nope", message: "Scryfall has no card matching {'fuzzy': 'Nope'}: none" })).toBe(
+    "No card is named Nope.",
+  );
+  expect(problemText({ message: "unrecognised decklist line: 'four Bolt'" })).toBe('This line can not be read: "four Bolt".');
 });

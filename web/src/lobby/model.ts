@@ -67,9 +67,50 @@ export function presentPick(decks: DeckEntry[], ref: string, side: Side): DeckEn
   return decks.find((d) => d.ref === ref) ?? decks.find((d) => d.ref === DEFAULTS[side]) ?? decks[0];
 }
 
-export type DeckFilter = { search: string; color: string; type: string; sort: "name" | "color" | "type"; up: boolean };
+export type DeckFilter = { search: string; color: string; type: string; sort: "name" | "color" | "type" | "won"; up: boolean };
 
-export function filterDecks(decks: DeckEntry[], filter: DeckFilter): DeckEntry[] {
+export type Tally = { games: number; wins: number };
+
+/** Under this many games the spec gives no numbers. */
+export const ENOUGH_GAMES = 5;
+
+/** The statistics group equal lists and name each group, so a deck's record is
+ * the sum of the groups that carry its name. */
+export function records(groups: (Tally & { name: string | null })[]): Record<string, Tally> {
+  const found: Record<string, Tally> = {};
+  for (const { name, games, wins } of groups) {
+    if (name === null) continue;
+    const sum = found[name] ?? { games: 0, wins: 0 };
+    found[name] = { games: sum.games + games, wins: sum.wins + wins };
+  }
+  return found;
+}
+
+export function recordText(tally: Tally | undefined, long = false): string {
+  if (!tally?.games) return "no games";
+  if (tally.games < ENOUGH_GAMES) return "not enough games";
+  const { wins, games } = tally;
+  return long ? `Won ${wins} of ${games} games (${Math.round((wins / games) * 100)}%)` : `${wins} of ${games}`;
+}
+
+/** The server's words about a deck problem, without its internals. */
+export function problemText({ card, message }: { card?: string | null; message: string }): string {
+  if (card) {
+    if (/no card matching/.test(message)) return `No card is named ${card}.`;
+    if (/validation error/.test(message)) return `${card} can not be read as a card.`;
+    if (/Scryfall/.test(message)) return `${card} could not be looked up. Try again later.`;
+  }
+  const line = /^(unrecognised decklist line|decklist line) ?:? (['"])(.*)\2(?:: (.*))?$/.exec(message);
+  if (line) return `This line can not be read: "${line[3]}"${line[4] ? ` (${line[4]})` : ""}.`;
+  return message.replaceAll("not_legal", "not legal");
+}
+
+export function filterDecks(decks: DeckEntry[], filter: DeckFilter, won: Record<string, Tally> = {}): DeckEntry[] {
+  // decks without enough games sort below every rate
+  const rate = (deck: DeckEntry) => {
+    const t = won[deck.name];
+    return t && t.games >= ENOUGH_GAMES ? t.wins / t.games : -1;
+  };
   const key = (deck: DeckEntry) =>
     filter.sort === "color" ? deck.colors.join("") : filter.sort === "type" ? (deck.type ?? "") : deck.name;
   const wanted = filter.search.trim().toLowerCase();
@@ -77,7 +118,7 @@ export function filterDecks(decks: DeckEntry[], filter: DeckFilter): DeckEntry[]
     .filter((d) => d.name.toLowerCase().includes(wanted))
     .filter((d) => !filter.color || (filter.color === "C" ? d.colors.length === 0 : d.colors.includes(filter.color)))
     .filter((d) => !filter.type || d.type === filter.type)
-    .sort((a, b) => (filter.up ? 1 : -1) * key(a).localeCompare(key(b)));
+    .sort((a, b) => (filter.up ? 1 : -1) * (filter.sort === "won" ? rate(a) - rate(b) : key(a).localeCompare(key(b))));
 }
 
 export type Entry = { count: number; name: string };
@@ -116,7 +157,7 @@ export function parseDeck(text: string): { main: Entry[]; side: Entry[] } {
 
 export const total = (entries: Entry[]) => entries.reduce((n, e) => n + e.count, 0);
 
-export type Facts = { type_line: string; cmc: number; image: string | null };
+export type Facts = { type_line: string; cmc: number; image: string | null; large?: string | null };
 
 const COLUMNS = ["MV 0", "MV 1", "MV 2", "MV 3", "MV 4", "MV 5+", "Lands", "Other"] as const;
 
@@ -139,7 +180,29 @@ export function stacks(main: Entry[], facts: Record<string, Facts | null>) {
 }
 
 export type GameState = "pending" | "playing" | "recording" | "over" | "unopenable";
-export type GameRow = LobbyRow & { unloadable: string | null; postGameWork: boolean; createdAt: string | null; model: string | null; effort: string | null };
+export type GameRow = LobbyRow & {
+  unloadable: string | null;
+  postGameWork: boolean;
+  createdAt: string | null;
+  model: string | null;
+  effort: string | null;
+  activePlayer: string | null;
+  /** Both deck names, where the server tells them: to the owner only. */
+  myDeck: string | null;
+  theirDeck: string | null;
+};
+
+export const gameTitle = (row: GameRow) =>
+  row.myDeck || row.theirDeck
+    ? `${row.myDeck ?? "my deck"} vs ${row.theirDeck ?? row.opponent ?? "?"}`
+    : `vs ${row.opponent ?? "(unknown)"}`;
+
+export function gameWhere(row: GameRow): string {
+  if (!row.turn) return "";
+  const phase = row.phase ? `, ${row.phase.replaceAll("_", " ").toLowerCase()}` : "";
+  const whose = !row.over && row.activePlayer ? `, ${row.activePlayer === row.opponent ? `${row.opponent}'s` : "your"} turn` : "";
+  return `turn ${row.turn}${phase}${whose}`;
+}
 
 export function gameState(row: GameRow): GameState {
   if (row.unloadable) return "unopenable";

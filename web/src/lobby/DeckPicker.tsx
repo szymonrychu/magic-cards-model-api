@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { COLOR_NAMES, Checks, Pips } from "./parts";
 import { useCheck } from "./hooks";
-import { filterDecks, type DeckEntry, type DeckFilter, type Picks, type Side } from "./model";
+import { filterDecks, recordText, type DeckEntry, type DeckFilter, type Picks, type Side, type Tally } from "./model";
 
 type Props = {
   decks: DeckEntry[];
@@ -15,6 +15,8 @@ type Props = {
   onUse: (text: string) => void;
   pasted: string;
   fold: boolean;
+  /** Each deck's record by name; null without a login. */
+  won: Record<string, Tally> | null;
 };
 
 const COLUMNS = [
@@ -23,10 +25,11 @@ const COLUMNS = [
   ["type", "Type"],
 ] as const;
 
-export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave, onUse, pasted, fold }: Props) {
+export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave, onUse, pasted, fold, won }: Props) {
   const [filter, setFilter] = useState<DeckFilter>({ search: "", color: "", type: "", sort: "name", up: true });
   const [pasting, setPasting] = useState(false);
-  const shown = filterDecks(decks, filter);
+  const shown = filterDecks(decks, filter, won ?? {});
+  const columns = won ? [...COLUMNS, ["won", "Won"] as const] : COLUMNS;
   const types = [...new Set(decks.map((d) => d.type).filter((t): t is string => !!t))].sort();
   return (
     <section className="lb-picker" aria-label="Decks">
@@ -67,14 +70,14 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
         )}
       </div>
       <div className="lb-scroll lb-table">
-        <table>
+        <table className={won ? "lb-with-won" : ""}>
           <thead>
             <tr>
-              {COLUMNS.map(([key, label]) => (
+              {columns.map(([key, label]) => (
                 <th key={key} aria-sort={filter.sort === key ? (filter.up ? "ascending" : "descending") : undefined}>
                   <button type="button" onClick={() => setFilter({ ...filter, sort: key, up: filter.sort !== key || !filter.up })}>
                     {label}
-                    {filter.sort === key ? (filter.up ? " +" : " -") : ""}
+                    {filter.sort === key && <i aria-hidden="true" className={filter.up ? "lb-up" : "lb-down"} />}
                   </button>
                 </th>
               ))}
@@ -96,6 +99,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
                   <Pips colors={deck.colors} />
                 </td>
                 <td className="lb-cut">{deck.type}</td>
+                {won && <td className="lb-small lb-mute">{deck.ref !== "pasted" && recordText(won[deck.name])}</td>}
               </tr>
             ))}
           </tbody>

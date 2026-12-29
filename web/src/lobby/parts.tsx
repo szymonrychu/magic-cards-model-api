@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { DeckValidation } from "../api/schema.gen";
 import { coverUrl } from "./api";
-import type { DeckEntry } from "./model";
+import { problemText, type DeckEntry } from "./model";
 
 export const COLOR_NAMES: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colourless" };
 
@@ -46,14 +46,14 @@ export function Checks({ check, error, fold }: { check?: DeckValidation; error?:
       ) : (
         <ul className="lb-note lb-err">
           {check.errors.map((e, i) => (
-            <li key={i}>{e.card ? `${e.card}: ${e.message}` : e.message}</li>
+            <li key={i}>{problemText(e)}</li>
           ))}
         </ul>
       )}
       {check.warnings.length > 0 && (
         <ul className="lb-note lb-warn">
           {check.warnings.map((w, i) => (
-            <li key={i}>{w.message}</li>
+            <li key={i}>{problemText(w)}</li>
           ))}
         </ul>
       )}

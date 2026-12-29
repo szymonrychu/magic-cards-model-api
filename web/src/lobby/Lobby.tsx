@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BundledDeckFacts, OwnDeck } from "../api/schema.gen";
-import { bundledDecks, createDeck, ownDecks } from "./api";
+import { bundledDecks, createDeck, deckRecords, ownDecks } from "./api";
 import { DeckDetail } from "./DeckDetail";
 import { DeckPicker } from "./DeckPicker";
 import { GamesList, Resume, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, loadPicks, PASTED, PASTED_KEY, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side } from "./model";
+import { deckList, loadPicks, PASTED, PASTED_KEY, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side, type Tally } from "./model";
 import { Cover, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -42,6 +42,7 @@ function loadForm(): Form {
 export function Lobby({ buildId }: { buildId: string }) {
   const [bundled, setBundled] = useState<BundledDeckFacts[]>([]);
   const [own, setOwn] = useState<OwnDeck[] | null>(null);
+  const [won, setWon] = useState<Record<string, Tally> | null>(null);
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => stored(PASTED_KEY) ?? "");
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
@@ -62,6 +63,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   useEffect(() => {
     bundledDecks().then(setBundled, (e: Error) => setError(e.message));
     loadOwn().catch((e: Error) => setError(e.message));
+    deckRecords().then(setWon, (e: Error) => setError(e.message));
   }, [loadOwn]);
 
   const decks = deckList(bundled, own ?? [], pasted);
@@ -130,6 +132,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       }}
       pasted={pasted}
       fold={phone}
+      won={won}
     />
   );
 
@@ -137,6 +140,7 @@ export function Lobby({ buildId }: { buildId: string }) {
     <DeckDetail
       key={current.ref}
       deck={current}
+      won={won}
       pasted={pasted}
       picks={{ me: me?.ref ?? "", opp: opp?.ref ?? "" }}
       signedIn={own !== null}

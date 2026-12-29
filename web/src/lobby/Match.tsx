@@ -92,7 +92,7 @@ export function useMatch(
       (e: ApiError) => {
         const detail = e.detail as Places | undefined;
         if (e.status === 409 && detail?.reason) setPlaces({ buddy, answer: detail });
-        else setError(e.message);
+        else setError(e.message.startsWith("decklist(s) failed validation") ? "Fix the deck first." : e.message);
         setStarting(false);
       },
     );

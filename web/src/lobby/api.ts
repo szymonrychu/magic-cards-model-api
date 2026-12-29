@@ -1,10 +1,10 @@
 // Every request of the lobby, and the two things it does with a new or ended game.
-import type { BundledDeckFacts, DeckValidation, NewUiGameResponse, OwnDeck, Places, SeatPairsResponse } from "../api/schema.gen";
+import type { BundledDeckFacts, DeckValidation, NewUiGameResponse, OwnDeck, Places, SeatPairsResponse, StatisticsResponse } from "../api/schema.gen";
 import type { LobbyGame } from "../api/types";
 import { rememberSeat } from "../game/seats";
 import { config, http } from "../logic/api";
 import { lobby } from "../logic/lobby";
-import type { Facts, GameRow } from "./model";
+import { records, type Facts, type GameRow, type Tally } from "./model";
 
 export type Http = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 export type ApiError = Error & { status?: number; detail?: unknown };
@@ -20,6 +20,16 @@ export const bundledDecks = () => call<{ decks: BundledDeckFacts[] }>("GET", `${
 export async function ownDecks(): Promise<OwnDeck[] | null> {
   try {
     return (await call<{ decks: OwnDeck[] }>("GET", `${api()}/me/decks`)).decks;
+  } catch (e) {
+    if ((e as ApiError).status === 404) return null;
+    throw e;
+  }
+}
+
+/** Each deck's record by name, in one request; null without a login. */
+export async function deckRecords(): Promise<Record<string, Tally> | null> {
+  try {
+    return records((await call<StatisticsResponse>("GET", `${api()}/me/statistics`)).by_deck);
   } catch (e) {
     if ((e as ApiError).status === 404) return null;
     throw e;
@@ -48,7 +58,12 @@ export function cardFacts(name: string): Promise<Facts | null> {
     ).then(
       (answer) =>
         answer.card
-          ? { type_line: answer.card.type_line, cmc: answer.card.cmc, image: answer.images?.normal ?? null }
+          ? {
+              type_line: answer.card.type_line,
+              cmc: answer.card.cmc,
+              image: answer.images?.normal ?? null,
+              large: answer.images?.large ?? null,
+            }
           : null,
       () => {
         facts.delete(name);
@@ -69,7 +84,18 @@ export async function games(storage: Storage | null): Promise<GameRow[]> {
   const uids = [...new Set(saved.flatMap((g) => [g.uid, g.aiUid]).filter(Boolean))].join(",");
   const answer = await call<{ games: LobbyGame[] }>("GET", `${lobbyApi()}/games${uids ? `?uids=${q(uids)}` : ""}`);
   // ended games are History's; they stay saved for it
-  return (lobby.lobbyViewModel(answer.games, saved) as GameRow[]).filter((row) => !row.archived);
+  return (lobby.lobbyViewModel(answer.games, saved) as GameRow[])
+    .filter((row) => !row.archived)
+    .map((row) => {
+      const game = answer.games.find((g) => g.game_id === row.gameId)!;
+      const me = game.players.find((p) => p !== row.opponent);
+      return {
+        ...row,
+        activePlayer: game.active_player ?? null,
+        myDeck: (me && game.decks?.[me]) || null,
+        theirDeck: (row.opponent && game.decks?.[row.opponent]) || null,
+      };
+    });
 }
 
 const drop = (row: GameRow) => call<unknown>("DELETE", `${lobbyApi()}/games/${row.gameId}?uid=${q(row.myUid ?? "")}`);

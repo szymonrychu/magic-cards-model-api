@@ -413,19 +413,11 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("PastGamesResponse", "opponent_decks"): _Reason(
         "known-gap", "F10 (web/ history) lists them; the old ui/ has no past matches page"
     ),
-    ("ResultDeck", "deck"): _Reason(
-        "known-gap",
-        "F10 (web/ history filters) sends it back; the old ui/ has no past matches page",
-    ),
     ("StatisticsResponse", "overall"): _Reason(
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
     ),
     ("StatisticsResponse", "over_time"): _Reason(
-        "known-gap",
-        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
-    ),
-    ("StatisticsResponse", "by_deck"): _Reason(
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
     ),

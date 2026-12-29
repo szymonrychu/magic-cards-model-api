@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { rememberSeat, gameAddress } from "../game/seats";
 import { lobby } from "../logic/lobby";
 import { endGame, forgetGame, games, seatPairs } from "./api";
-import { gameState, type GameRow } from "./model";
+import { gameState, gameTitle, gameWhere, type GameRow } from "./model";
 import { Sure, Tag } from "./parts";
 
 /** How often the list is asked for again while a game's record is being written. */
@@ -44,7 +44,7 @@ export function useGames() {
 
   const act = (what: (storage: Storage, row: GameRow) => Promise<void>, verb: string) => (row: GameRow) =>
     what(localStorage, row).then(refresh, (e: Error) =>
-      setError(`Could not ${verb} the game against ${row.opponent ?? row.gameId}: ${e.message}`),
+      setError(`Could not ${verb} the game ${gameTitle(row)}: ${e.message}`),
     );
 
   return { rows, error, sessions, end: act(endGame, "end"), forget: act(forgetGame, "forget") };
@@ -61,16 +61,13 @@ export function openGame(row: GameRow) {
   location.assign(gameAddress(row.gameId));
 }
 
-const where = (row: GameRow) =>
-  !row.turn ? "" : `turn ${row.turn}${row.phase ? `, ${row.phase.replaceAll("_", " ").toLowerCase()}` : ""}`;
-
 export function Resume({ row }: { row: GameRow }) {
   return (
     <button type="button" className="lb-resume" data-testid="resume" onClick={() => openGame(row)}>
       <b>Resume</b>
       <span className="lb-mute lb-cut">
         {" "}
-        vs {row.opponent ?? "?"}, {where(row) || "not started"}
+        {gameTitle(row)}, {gameWhere(row) || "not started"}
       </span>
     </button>
   );
@@ -95,10 +92,10 @@ export function GamesList({ games }: { games: Games }) {
         return (
           <article key={row.gameId} className="lb-game" data-testid={`game-${row.gameId}`}>
             <div className="lb-grow">
-              <div className="lb-cut">vs {row.opponent ?? "(unknown)"}</div>
+              <div>{gameTitle(row)}</div>
               <div className="lb-row lb-wrap lb-small lb-mute">
                 <Tag>{words}</Tag>
-                <span>{where(row)}</span>
+                <span>{gameWhere(row)}</span>
                 <span title={row.gameId}>{lobby.shortGameId(row.gameId)}</span>
                 {row.createdAt && <span title={row.createdAt}>{lobby.relativeTime(row.createdAt)}</span>}
                 {row.model && (

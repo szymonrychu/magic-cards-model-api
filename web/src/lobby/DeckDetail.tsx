@@ -3,7 +3,7 @@ import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts, changeDeck, copyDeck, createDeck, deleteDeck, type ApiError } from "./api";
 import { useCheck, useDeckText, useWidth } from "./hooks";
-import { parseDeck, PASTED, stacks, total, type DeckEntry, type Entry, type Facts, type Picks, type Side } from "./model";
+import { parseDeck, PASTED, recordText, stacks, total, type DeckEntry, type Entry, type Facts, type Picks, type Side, type Tally } from "./model";
 import { Checks, Cover, Pips, Sure, Tag } from "./parts";
 
 type Props = {
@@ -11,6 +11,7 @@ type Props = {
   pasted: string;
   picks: Picks;
   signedIn: boolean;
+  won: Record<string, Tally> | null;
   onUse: (side: Side) => void;
   /** The decks changed; `ref` is the one to show next. */
   onChanged: (ref?: string) => Promise<void>;
@@ -19,7 +20,7 @@ type Props = {
   fold: boolean;
 };
 
-export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, onForgetPasted, onPasted, fold }: Props) {
+export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, onForgetPasted, onPasted, fold, won }: Props) {
   const [version, setVersion] = useState(0);
   const loaded = useDeckText(deck.ref, pasted, version);
   const [draft, setDraft] = useState<{ name?: string; text?: string }>({});
@@ -93,6 +94,11 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
             <Tag>{deck.own ? "yours" : "bundled"}</Tag>
             {dirty && <span className="lb-unsaved">not saved</span>}
           </div>
+          {won && deck.ref !== PASTED && (
+            <p className="lb-small" data-testid="deck-record">
+              {recordText(won[deck.name], true)}
+            </p>
+          )}
         </div>
       </div>
       <div className="lb-row lb-wrap">
@@ -176,8 +182,14 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
 
   const known = names.split("\n").every((n) => !n || n in facts);
   const { columns, curve } = stacks(main, facts);
-  // at least 3 columns on a phone, 6 in a wide pane
-  const cardWidth = Math.max(64, Math.min(360, Math.floor(width / (width < 700 ? 3.4 : 6.6))));
+  // Beside the main deck when there is room: one more column for the sideboard.
+  const beside = width >= 900;
+  const slots = beside ? Math.max(4, columns.length) + 1.4 : width < 700 ? 3.4 : 6.6;
+  // the tallest pile stays within most of the screen
+  const rows = Math.max(1, side.length, ...columns.map((c) => c.cards.length));
+  const tallest = (window.innerHeight * 0.7) / (1.4 * (1 + 0.17 * (rows - 1)));
+  const fit = beside ? Math.min(width / slots, Math.max(width / 9, tallest)) : width / slots;
+  const cardWidth = Math.max(64, Math.min(560, Math.floor(fit)));
   const cardHeight = Math.round(cardWidth * 1.4);
   const step = Math.max(22, Math.round(cardHeight * 0.17));
   const most = Math.max(1, ...curve);
@@ -192,7 +204,7 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
           tapped: false,
           face_up: true,
           type_line: facts[entry.name]?.type_line,
-          image: facts[entry.name]?.image,
+          image: (cardWidth > 488 && facts[entry.name]?.large) || facts[entry.name]?.image,
         };
         return (
           <div key={entry.name} className="lb-slot" style={{ top: i * step, "--w": `${cardWidth}px` } as CSSProperties}>
@@ -217,33 +229,37 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
       {!known ? (
         <p className="lb-mute">Loading the cards...</p>
       ) : (
-        <>
-          <h3>Main deck by mana value ({total(main)})</h3>
-          <div className="lb-row lb-wrap lb-stacks">
-            {columns.map((column) => (
-              <div key={column.title}>
-                <p className="lb-mute lb-small">
-                  {column.title} ({total(column.cards)})
-                </p>
-                {pile(column.cards)}
-              </div>
-            ))}
-          </div>
-          <h3>Sideboard ({total(side)} of 15)</h3>
-          {side.length ? pile(side) : <p className="lb-mute">Empty.</p>}
-          <h3>Curve, spells</h3>
-          <div className="lb-curve">
-            {curve.map((n, value) => (
-              <div key={value}>
-                <span className="lb-bar">
-                  <i style={{ height: `${(n / most) * 100}%` }} />
-                </span>
-                <span className="lb-mute lb-small">{value === 5 ? "5+" : value}</span>
-                <span className="lb-small">{n}</span>
-              </div>
-            ))}
-          </div>
-        </>
+        <div className={beside ? "lb-deck lb-beside" : "lb-deck"}>
+          <section>
+            <h3>Main deck by mana value ({total(main)})</h3>
+            <div className="lb-row lb-wrap lb-stacks">
+              {columns.map((column) => (
+                <div key={column.title}>
+                  <p className="lb-mute lb-small">
+                    {column.title} ({total(column.cards)})
+                  </p>
+                  {pile(column.cards)}
+                </div>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h3>Sideboard ({total(side)} of 15)</h3>
+            {side.length ? pile(side) : <p className="lb-mute">Empty.</p>}
+            <h3>Curve, spells</h3>
+            <div className="lb-curve">
+              {curve.map((n, value) => (
+                <div key={value}>
+                  <span className="lb-bar">
+                    <i style={{ height: `${(n / most) * 100}%` }} />
+                  </span>
+                  <span className="lb-mute lb-small">{value === 5 ? "5+" : value}</span>
+                  <span className="lb-small">{n}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
       {large && (
         <div className="lb-large" role="dialog" aria-modal="true" aria-label={large} onClick={() => setLarge(null)}>
