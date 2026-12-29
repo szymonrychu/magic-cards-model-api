@@ -1,0 +1,86 @@
+// The opponent's spell, large beside the stack for a moment. It covers no life,
+// count, hand, button or target, and stays after a tap.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Board } from "../api/types";
+import { picture, textOf } from "./words";
+
+export const SHOWN_MS = 1500;
+const ASPECT = 88 / 63;
+const HARD =
+  "[data-testid$=-life], [data-testid$=-library], [data-testid$=-graveyard], [data-testid$=-exile], [data-testid$=-hand-count], [data-testid$=-hand] .card, [data-testid$=-hand] .card-back, [data-testid=phase], [data-testid=turn], .phase-strip, button.button";
+
+/** The largest place left of the stack that covers nothing that matters. */
+function place(root: HTMLElement, stack: DOMRect, targets: string[]) {
+  const rects = (selector: string) => [...root.querySelectorAll(selector)].map((e) => e.getBoundingClientRect());
+  const hard = [...rects(HARD), ...targets.flatMap((id) => rects(`.zone [data-card-id="${CSS.escape(id)}"]`))].filter((r) => r.width);
+  const cards = rects("[data-testid$=-lands] .card, [data-testid$=-creatures] .card");
+  const W = innerWidth;
+  const H = innerHeight;
+  const right = stack.left - 6;
+  const most = Math.min(Math.max(stack.width * 1.4, 160), W * 0.5, 420, (H * 0.55) / ASPECT);
+  const over = (l: number, t: number, w: number, r: DOMRect) => l < r.right && l + w > r.left && t < r.bottom && t + w * ASPECT > r.top;
+  let best: { score: number; w: number; x: number; y: number } | null = null;
+  for (let w = Math.floor(most); w >= Math.min(most, 90); w -= 6) {
+    for (let y = 4; y + w * ASPECT <= H - 4; y += 6) {
+      const x = right - w;
+      if (x < 4 || hard.some((r) => over(x, y, w, r))) continue;
+      const covered = cards.filter((r) => over(x, y, w, r)).length;
+      const score = w - covered * w * 0.03 - Math.abs(y + (w * ASPECT) / 2 - (stack.top + stack.height / 2)) * 0.02;
+      if (!best || score > best.score) best = { score, w, x, y };
+    }
+    if (best && best.w - w > 60) break;
+  }
+  const w = Math.min(most, 140);
+  return best ?? { w, x: Math.max(4, right - w), y: Math.max(4, stack.top) };
+}
+
+export function BigSpell({ board }: { board: Board }) {
+  const [seen, setSeen] = useState(() => new Set(board.stack.map((o) => o.id)));
+  const [shown, setShown] = useState<{ id: string; kept: boolean } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const fresh = board.stack.filter((o) => !seen.has(o.id));
+  if (fresh.length) {
+    setSeen(new Set([...seen, ...fresh.map((o) => o.id)]));
+    const theirs = fresh.filter((o) => o.controller !== board.you).at(-1);
+    if (theirs) setShown({ id: theirs.id!, kept: false });
+  }
+  const object = shown && board.stack.find((o) => o.id === shown.id);
+
+  useEffect(() => {
+    if (!shown || shown.kept) return;
+    const timer = setTimeout(() => setShown(null), SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const root = element?.closest<HTMLElement>(".game-page");
+    const stack = root?.querySelector("[data-testid=stack-panel]");
+    if (!element || !root || !stack || !object) return;
+    // nor any card an arrow of the stack ends on
+    const at = place(root, stack.getBoundingClientRect(), board.stack.flatMap((o) => (o.target_refs ?? []).map((t) => t.id)));
+    Object.assign(element.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${Math.round(at.w * ASPECT)}px`, visibility: "visible" });
+  });
+
+  if (!object) return null;
+  const src = picture(object, board, "large");
+  const ability = object.kind === "ability";
+  return (
+    <button
+      type="button"
+      ref={ref}
+      className={`big-spell${shown!.kept ? " is-kept" : ""}`}
+      data-testid="big-spell"
+      data-big-spell={object.id}
+      aria-label={`${object.name}, ${object.controller}. ${textOf(object)}`}
+      onClick={() => setShown(shown!.kept ? null : { id: object.id!, kept: true })}
+    >
+      <b>{object.name}</b>
+      {src && src !== failed && <img src={src} alt="" draggable={false} onLoad={() => setLoaded(src)} onError={() => setFailed(src)} />}
+      {/* the words until the picture is there; an ability keeps them over it */}
+      {(ability || loaded !== src) && <span>{textOf(object)}</span>}
+    </button>
+  );
+}
