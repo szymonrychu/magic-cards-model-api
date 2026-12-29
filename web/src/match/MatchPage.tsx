@@ -327,17 +327,15 @@ export function MatchPage({ gameId }: { gameId: string }) {
           ))}
         </div>
       )}
-      {view.ai_answer && (
-        <p className="lb-small lb-mute" data-testid="ai-answer">
-          {view.ai_answer === "awaited" ? `${them} is still getting ready.` : `${them} is ready.`}
-        </p>
-      )}
+      <p className={reason ? "lb-small lb-problem" : "lb-small lb-mute"} data-testid="counts">
+        Main {total(boards.main)}, sideboard {total(boards.side)}
+        {view.ai_answer && (
+          <span data-testid="ai-answer">
+            . {view.ai_answer === "awaited" ? `${them} is still getting ready.` : `${them} is ready.`}
+          </span>
+        )}
+      </p>
     </div>
-  );
-  const counts = (
-    <p className={reason ? "lb-small lb-problem" : "lb-small lb-mute"} data-testid="counts">
-      Main {total(boards.main)}, sideboard {total(boards.side)}
-    </p>
   );
   const reset = (
     <button
@@ -388,10 +386,7 @@ export function MatchPage({ gameId }: { gameId: string }) {
           <aside className="mt-side">
             <div className="mt-side-scroll lb-scroll">
               {choice}
-              <div className="lb-row lb-wrap">
-                {counts}
-                {reset}
-              </div>
+              {reset}
               {short ? sheetButton : reviewed !== null && <Review text={review} game={reviewed} />}
               {leaveMatch}
             </div>
@@ -401,7 +396,6 @@ export function MatchPage({ gameId }: { gameId: string }) {
           <footer className="mt-bar">
             {choice}
             <div className="lb-row lb-wrap mt-tools">
-              <div className="lb-grow">{counts}</div>
               {reset}
               {sheetButton}
               {leaveMatch}

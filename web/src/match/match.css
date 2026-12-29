@@ -62,8 +62,9 @@
   flex-direction: column;
   gap: 0.3em;
 }
-.mt-tools .lb-small {
-  white-space: nowrap;
+.mt-tools > * {
+  flex: 1 1 0;
+  padding-inline: 0.3em;
 }
 .mt-review p {
   margin-top: 0.4em;
@@ -98,22 +99,46 @@
   left: 0;
   touch-action: manipulation;
 }
-/* the count lies on the right end of the name strip */
+/* Our own name strip: the whole name on two lines, where the card's own is cut. */
 .mt-slot .card-name,
-.mt-slot .card-drawn-name {
-  padding-right: 1.9em;
+.mt-slot .card-drawn-name,
+.mt-slot .card-count {
+  display: none;
 }
-.mt-count {
+.mt-label {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  padding: 0 0.3em;
-  border-radius: 1em;
-  background: #f2b33d;
+  top: 2px;
+  left: 2px;
+  right: 2px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
   color: #111;
   font-size: 11.5px;
-  font-weight: 800;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  overflow-wrap: break-word;
   pointer-events: none;
+}
+.mt-label span {
+  display: block;
+  overflow: hidden;
+}
+.mt-label b {
+  float: right;
+  margin-left: 2px;
+  padding: 0 0.25em;
+  border-radius: 1em;
+  background: #f2b33d;
+}
+.mt-beside {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 24px;
+}
+.mt-label.is-big {
+  font-size: 15px;
 }
 .mt-drop {
   position: fixed;

@@ -10,6 +10,8 @@ import type { Boards, Zone } from "./model";
 
 const HOLD_MS = 350;
 const SLOP = 10;
+const BESIDE_MIN = 78;
+const BETWEEN = 24;
 const NAMES: Record<Zone, string> = { main: "Main deck", side: "Sideboard" };
 
 type Drag = { name: string; from: Zone; x: number; y: number };
@@ -96,16 +98,25 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
 
   const main = stacks(boards.main, facts).columns;
   const side = stacks(boards.side, facts).columns;
-  // as many columns beside each other as keep a name readable
-  const across = width < 420 ? 4 : width < 620 ? 5 : Math.max(7, main.length);
   const gap = 6;
-  const cardWidth = Math.max(64, Math.min(170, Math.floor((width - gap * (across - 1)) / across)));
+  // the sideboard beside the main deck where both keep their names readable
+  const both = main.length + side.length;
+  const beside = width >= both * (BESIDE_MIN + gap) + BETWEEN;
+  const across = width < 420 ? 4 : width < 620 ? 5 : Math.max(7, main.length);
+  const room = beside ? (width - BETWEEN) / both - gap : (width - gap * (across - 1)) / across;
+  const cardWidth = Math.max(64, Math.min(240, Math.floor(room)));
   const face = cardWidth < 130 ? "tile" : "whole";
   const cardHeight = Math.round(cardWidth * (face === "tile" ? 1.15 : 1.4));
-  const step = Math.max(26, Math.round(cardHeight * 0.17));
+    const big = cardWidth >= 180;
+  // the height of a name strip: a long name on a narrow card takes a third line
+  const perLine = (cardWidth - 10) / (big ? 8.6 : 6.6);
+  const linesOf = (name: string) => (name.length + 5 > perLine * 1.8 ? 3 : 2);
+  const step = (name: string) => Math.max(linesOf(name) * (big ? 18 : 14) + 4, Math.round(cardHeight * 0.14));
 
-  const pile = (zone: Zone, cards: Entry[]) => (
-    <div className="lb-pile" style={{ width: cardWidth, height: cardHeight + step * (cards.length - 1) }}>
+  const pile = (zone: Zone, cards: Entry[]) => {
+    const tops = cards.reduce<number[]>((all, entry) => [...all, all[all.length - 1] + step(entry.name)], [0]);
+    return (
+    <div className="lb-pile" style={{ width: cardWidth, height: cardHeight + tops[cards.length - 1] }}>
       {cards.map((entry, i) => {
         const fact = facts[entry.name];
         const card: CardView = {
@@ -121,7 +132,7 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
           <div
             key={entry.name}
             className="mt-slot"
-            style={{ top: i * step, width: cardWidth, height: cardHeight, "--w": `${cardWidth}px` } as CSSProperties}
+            style={{ top: tops[i], width: cardWidth, height: cardHeight, "--w": `${cardWidth}px` } as CSSProperties}
             data-testid={`slot-${zone}-${entry.name}`}
             onPointerDown={(e) => down(e, entry.name, zone)}
             onContextMenu={(e) => {
@@ -138,12 +149,18 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
               tucked={i < cards.length - 1}
               onActivate={() => tap(entry.name, zone)}
             />
-            <span className="mt-count">{entry.count}x</span>
+            <span className={big ? "mt-label is-big" : "mt-label"} style={{ height: step(entry.name) - 3 }} aria-hidden="true">
+              <span style={{ maxHeight: `${linesOf(entry.name) * 1.2}em` }}>
+                <b>{entry.count}x</b>
+                {entry.name}
+              </span>
+            </span>
           </div>
         );
       })}
     </div>
-  );
+    );
+  };
 
   const zone = (name: Zone, columns: typeof main) => (
     <section className="mt-zone" data-zone={name} data-testid={`zone-${name}`}>
@@ -167,7 +184,7 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
 
   const other: Zone = drag?.from === "main" ? "side" : "main";
   return (
-    <div ref={ref} className="mt-boards">
+    <div ref={ref} className={beside ? "mt-boards mt-beside" : "mt-boards"}>
       {!known || !width ? (
         <p className="lb-mute">Loading the cards...</p>
       ) : (
