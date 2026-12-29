@@ -87,24 +87,64 @@ function hits(poly: Point[], b: Box): boolean {
   return true;
 }
 
+/** Height shows as a move up the screen: too much of it and an arrow that
+ * climbs passes its target and hooks back, the more so above the middle of the
+ * screen, where perspective adds to it. One that runs level keeps its arch. */
+function height(g: Curve): number {
+  const rise = g.a[1] - g.b[1];
+  if (rise <= 0) return g.z;
+  const climbing = (rise * 0.6) / (2.95 + (3.93 * Math.max(0, g.H / 2 - g.b[1])) / g.D);
+  const level = (Math.abs(g.b[0] - g.a[0]) - 2 * rise) * 0.34;
+  return Math.min(g.z, Math.max(climbing, level));
+}
+
 /** The point at t. The height is nought at both ends, so both land exactly. */
 function arc(g: Curve, t: number) {
   const s = Math.sin(Math.PI * t);
-  const z = g.z * Math.sin(Math.PI * Math.pow(t, 1.25));
+  const high = height(g);
+  const z = high * Math.sin(Math.PI * Math.pow(t, 1.25));
   const x = g.a[0] + (g.b[0] - g.a[0]) * t + g.n[0] * g.bend * s;
   const y = g.a[1] + (g.b[1] - g.a[1]) * t + g.n[1] * g.bend * s;
   const k = g.D / (g.D - z);
   return { x: g.W / 2 + (x - g.W / 2) * k, y: g.H / 2 + (y - g.H / 2) * k - z * 0.75 * k, k, z, gx: x, gy: y };
 }
 
+/** How far behind the tip the ribbon ends, in head lengths: just inside each head. */
+const CUT: Record<Kind, number> = { mine: 0.72, theirs: 0.6, block: 0.8, attack: 0.72, buddy: 0.76 };
+
+/** The head of an arrow grown to p, and where the ribbon ends under it. The head
+ * points from that end to the tip, so the two can not come apart. */
 function headAt(g: Curve, p: number, kind: Kind, hl: number) {
   const e = arc(g, p);
-  const f = arc(g, Math.max(0, p - 0.06));
+  const cut = hl * CUT[kind];
+  const far = (t: number) => {
+    const m = arc(g, t);
+    return Math.hypot(m.x - e.x, m.y - e.y);
+  };
+  // back from the tip until the head's depth is reached, then close in on it
+  let near = p, dn = 0, te = p, df = 0;
+  for (let step = 0.02; te > 0 && df < cut; step *= 1.6) {
+    [near, dn, te] = [te, df, Math.max(0, te - step)];
+    df = far(te);
+  }
+  // an arrow shorter than its head's depth has no ribbon, and aims straight
+  if (df < cut) te = 0;
+  for (let i = 0; i < 3 && te > 0; i++) {
+    const t = near + ((te - near) * (cut - dn)) / (df - dn);
+    const d = far(t);
+    if (d < cut) [near, dn] = [t, d];
+    else [te, df] = [t, d];
+    if (i === 2 || Math.abs(d - cut) < 0.3) {
+      te = t;
+      break;
+    }
+  }
+  const f = arc(g, te);
   const len = Math.hypot(e.x - f.x, e.y - f.y) || 1;
   const dx = (e.x - f.x) / len;
   const dy = (e.y - f.y) / len;
   const poly = HEAD[kind].map(([b, s]): Point => [e.x - dx * b * hl - dy * s * hl, e.y - dy * b * hl + dx * s * hl]);
-  return { tip: [e.x, e.y] as Point, poly, dir: [dx, dy] as Point };
+  return { tip: [e.x, e.y] as Point, poly, dir: [dx, dy] as Point, te };
 }
 
 /** The triangle around a head, used to keep it off names and numbers. */
@@ -279,7 +319,9 @@ export function planArrow(q: Request, table: Table): Plan {
     // the bend is measured towards the left of the screen, or away from a row's right edge
     if (nx > 0 !== (q.side === "right")) [nx, ny] = [-nx, -ny];
     const steep = aim[1] - a[1] > Math.abs(aim[0] - a[0]) * 0.5;
-    const z0 = clamp(dist * (steep ? 0.2 : 0.34), hl * 1.4, Math.max(hl * 1.4, Math.min(W, H) * 0.18)) * (q.lift ?? 1);
+    // a short arrow arches no higher than its length allows
+    const low = Math.min(hl * 1.4, dist * 0.34);
+    const z0 = clamp(dist * (steep ? 0.2 : 0.34), low, Math.max(low, Math.min(W, H) * 0.18)) * (q.lift ?? 1);
     const fan = spread * Math.max(hl * 1.7, dist * 0.09) * (nx < 0 ? -1 : 1);
     const bend0 = q.side === "left" || q.side === "right" ? Math.min(dist * 0.22, hl * 3) : n > 1 ? fan : dist * 0.07;
     for (const zk of q.lift ? [1, 0.8, 1.25, 0.15] : [1, 0.55, 1.5, 0.15]) {
@@ -334,7 +376,8 @@ export function planFree(from: Box, at: Point, table: Table): Plan {
     b: at,
     n: [-(at[1] - a[1]) / (d || 1), (at[0] - a[0]) / (d || 1)],
     bend: d * 0.05,
-    z: clamp(d * 0.34, hl, Math.max(hl, Math.min(W, H) * 0.2)),
+    // not much longer than its head, it lies flat
+    z: Math.min(d * 0.34 * Math.min(1, (d / (4 * hl)) ** 2), Math.max(hl, Math.min(W, H) * 0.2)),
     D: 2.4 * Math.max(W, H),
     W,
     H,
@@ -360,26 +403,29 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
   const c = STYLE[q.broken ? "broken" : kind];
   const quiet = kind === "buddy";
   const head = headAt(g, p, kind, hl);
-  // the ribbon stops inside the head
-  let te = p;
-  const cut = hl * (kind === "block" ? 0.9 : 0.72);
-  while (te > 0.02) {
-    const m = arc(g, te);
-    if (Math.hypot(m.x - head.tip[0], m.y - head.tip[1]) >= cut) break;
-    te -= 0.008;
-  }
+  const { te } = head;
   const N = 36;
   const W0 = (quiet ? hl * 0.22 : ribbon(kind, hl, phone)) * (q.thin ?? 1);
   const L: Point[] = [], R: Point[] = [], M: Point[] = [], shadow: Point[] = [];
   const info: { x: number; y: number; dx: number; dy: number; wd: number }[] = [];
+  // the last of the ribbon eases onto the head's axis, so it goes in straight however the curve bends
+  const [ux, uy] = head.dir;
+  const end = arc(g, te);
+  const spine = Array.from({ length: N + 1 }, (_, i) => {
+    const m = arc(g, (te * i) / N);
+    const near = clamp(1 - Math.hypot(m.x - end.x, m.y - end.y) / (hl * 2), 0, 1);
+    const w = near * near * (3 - 2 * near) * Math.min(1, (3 * i) / N);
+    const off = (m.x - head.tip[0]) * uy - (m.y - head.tip[1]) * ux;
+    return { ...m, x: m.x - w * off * uy, y: m.y + w * off * ux };
+  });
   for (let i = 0; i <= N; i++) {
-    const t = (te * i) / N;
-    const m = arc(g, t);
-    const m2 = arc(g, Math.min(1, t + 0.004));
-    const m1 = arc(g, Math.max(0, t - 0.004));
+    const m = spine[i];
+    const m1 = spine[Math.max(0, i - 1)];
+    const m2 = spine[Math.min(N, i + 1)];
     const len = Math.hypot(m2.x - m1.x, m2.y - m1.y) || 1;
-    const dx = (m2.x - m1.x) / len;
-    const dy = (m2.y - m1.y) / len;
+    // the last edge lies square to the head
+    const dx = i === N ? ux : (m2.x - m1.x) / len;
+    const dy = i === N ? uy : (m2.y - m1.y) / len;
     const wd = (W0 * (0.36 + (0.64 * i) / N) * m.k) / 2;
     L.push([m.x - dy * wd, m.y + dx * wd]);
     R.push([m.x + dy * wd, m.y - dx * wd]);
@@ -387,7 +433,7 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
     info.push({ x: m.x, y: m.y, dx, dy, wd });
     shadow.push([m.gx + m.z * 0.22, m.gy + m.z * 0.3]);
   }
-  const body = L.concat(R.slice().reverse());
+  const body = te ? L.concat(R.slice().reverse()) : [];
   const depth = quiet || q.broken ? 0 : thickness(W0);
   const gid = `g-${escape(q.id)}`;
   const hp = head.poly;
@@ -449,8 +495,9 @@ export function drawArrow(q: Drawing, plan: Plan, p: number, phone: boolean): st
   }
   if (q.broken) {
     // a broken ribbon: pieces with gaps between them
-    for (let i = 0; i < N; i += 5) {
-      const to = Math.min(N, i + 4);
+    // counted from the head, so that the last piece reaches it
+    for (let to = (N + 1) % 5 || 5; to <= N + 1; to += 5) {
+      const i = Math.max(0, to - 4);
       s += poly(L.slice(i, to).concat(R.slice(i, to).reverse()), `url(#${gid})`, `stroke="${c.dark}" stroke-width="${rnd(sw)}"`);
     }
   } else {
