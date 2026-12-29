@@ -1645,3 +1645,15 @@ def test_finished_ai_turns_counts_finished_lobby_games_with_an_ai_seat(
 
     assert repo.finished_ai_turns(100) == [32, 31, *before]
     assert repo.finished_ai_turns(1) == [32]
+
+
+def test_seat_thoughts_save_replace_and_read(repo: GameRepository) -> None:
+    game_id = repo.create(_real_game())
+    later = {"time": "2026-01-01T00:00:02Z", "thinking": "second", "tool": None}
+    earlier = {"time": "2026-01-01T00:00:01Z", "thinking": "first", "tool": None}
+    repo.save_seat_thoughts(game_id, "alice", "u2", [earlier])
+    repo.save_seat_thoughts(game_id, "alice", "u2", [later])
+    repo.save_seat_thoughts(game_id, "alice", "u1", [earlier])
+
+    assert repo.seat_thoughts(game_id, "alice") == [earlier, later]
+    assert repo.seat_thoughts(game_id, "bob") == []

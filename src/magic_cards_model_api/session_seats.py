@@ -28,6 +28,7 @@ from typing import Any
 
 from .agent_operator import OperatorClient, pool_reader, secret_token_reader
 from .agent_settings import AgentSettings
+from .seat_thoughts import keep as keep_thoughts
 
 logger = logging.getLogger(__name__)
 
@@ -353,8 +354,21 @@ class SessionSeats:
 
     def _stop_session(self, pool: str, session: Mapping[str, Any]) -> None:
         if session["uid"] not in self._stopped:
+            self._keep_thoughts(pool, session)
             self.client.stop(pool, session["name"])
             self._stopped.add(session["uid"])
+
+    def _keep_thoughts(self, pool: str, session: Mapping[str, Any]) -> None:
+        """An AI seat's thinking is gone with its Session. Never stands in the way of a stop."""
+        key = session.get("key") or ""
+        if not key.startswith(_PREFIXES["seat"]):
+            return
+        game_id, _, player = key.removeprefix(_PREFIXES["seat"]).partition("/")
+        try:
+            events = self.client.events(pool, session["name"])
+            keep_thoughts(game_id, player, session["uid"], events, (self.client.token(pool),))
+        except Exception as exc:  # noqa: BLE001 - the type only: a message may quote the text
+            logger.warning("seat thoughts not kept (%s)", type(exc).__name__)
 
     def _send(self, seat: _Seat) -> None:
         answer = self.client.send(

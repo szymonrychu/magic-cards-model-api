@@ -926,6 +926,18 @@ class GameRepository(Protocol):
         pending."""
         ...
 
+    # -- what AI seats thought ----------------------------------------------
+
+    def save_seat_thoughts(
+        self, game_id: str, player: str, session_uid: str, thoughts: list[dict[str, Any]]
+    ) -> None:
+        """Store what one Session of an AI seat thought, replacing an earlier save of it."""
+        ...
+
+    def seat_thoughts(self, game_id: str, player: str) -> list[dict[str, Any]]:
+        """Every kept thought of `player` in the game, oldest first."""
+        ...
+
     # -- per-user preferences (keyed on OIDC `sub`, not on any game) --------
 
     def get_user_preferences(self, sub: str) -> dict[str, Any] | None:
@@ -1029,6 +1041,8 @@ class InMemoryRepository:
         # game_id -> uid -> the play-script corpus registered under that uid.
         self._scripts: dict[str, dict[str, dict[str, Any]]] = {}
         self._admin_keys: dict[str, str] = {}  # game_id -> admin key
+        # (game_id, player, session uid) -> what that Session thought.
+        self._seat_thoughts: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
         # game_id -> the OIDC subject that created it, only when the creating
         # request carried a valid bearer token - absent (never `None`, just
         # missing) for every ownerless game, matching every other optional
@@ -1358,6 +1372,22 @@ class InMemoryRepository:
     def clear_paused_command(self, game_id: str) -> None:
         with self._lock:
             self._paused_commands.pop(game_id, None)
+
+    def save_seat_thoughts(
+        self, game_id: str, player: str, session_uid: str, thoughts: list[dict[str, Any]]
+    ) -> None:
+        with self._lock:
+            self._seat_thoughts[(game_id, player, session_uid)] = copy.deepcopy(thoughts)
+
+    def seat_thoughts(self, game_id: str, player: str) -> list[dict[str, Any]]:
+        with self._lock:
+            found = [
+                thought
+                for (game, seat, _), thoughts in self._seat_thoughts.items()
+                if (game, seat) == (game_id, player)
+                for thought in thoughts
+            ]
+        return copy.deepcopy(sorted(found, key=lambda t: t["time"] or ""))
 
     def get_user_preferences(self, sub: str) -> dict[str, Any] | None:
         with self._user_preferences_lock:
