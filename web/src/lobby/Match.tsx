@@ -237,30 +237,32 @@ export function MatchFields({
         ))}
       </div>
       <p className="lb-mute lb-small">Fixed to Sonnet high for now.</p>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={form.bo3}
-        className="lb-switch"
-        data-testid="best-of-three"
-        onClick={() => onForm({ ...form, bo3: !form.bo3 })}
-      >
-        <span aria-hidden="true" />
-        Best of three
-      </button>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={form.buddy && !match.withoutBuddy}
-        className="lb-switch"
-        onClick={() => {
-          match.rearmBuddy();
-          if (!match.withoutBuddy) onForm({ ...form, buddy: !form.buddy });
-        }}
-      >
-        <span aria-hidden="true" />
-        AI buddy proposes plays{match.withoutBuddy && ", not in this game"}
-      </button>
+      <div className="lb-switches">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={form.bo3}
+          className="lb-switch"
+          data-testid="best-of-three"
+          onClick={() => onForm({ ...form, bo3: !form.bo3 })}
+        >
+          <span aria-hidden="true" />
+          Best of three
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={form.buddy && !match.withoutBuddy}
+          className="lb-switch"
+          onClick={() => {
+            match.rearmBuddy();
+            if (!match.withoutBuddy) onForm({ ...form, buddy: !form.buddy });
+          }}
+        >
+          <span aria-hidden="true" />
+          AI buddy proposes plays{match.withoutBuddy && ", not in this game"}
+        </button>
+      </div>
       <div className="lb-two">
         {field("name", "Your name", "you")}
         {field("opponent", "Opponent name", "claude")}

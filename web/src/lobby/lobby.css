@@ -465,9 +465,9 @@ main.lobby-app.lb-phone {
 @media (max-height: 499px) {
   .lb-picker {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
     grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas: "sides search" "chips paste" "table table";
+    grid-template-areas: "sides search paste" "chips chips chips" "table table table";
   }
   .lb-picker > .lb-sides {
     grid-area: sides;
@@ -637,6 +637,11 @@ main.lobby-app.lb-phone {
   color: #fff;
   font-weight: 700;
   opacity: 1;
+}
+.lb-switches {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5em;
 }
 .lobby-app button.lb-switch {
   display: flex;
