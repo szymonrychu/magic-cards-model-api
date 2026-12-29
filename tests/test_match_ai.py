@@ -52,6 +52,8 @@ def table(
     session_seats.configure(None)
     for game_id in games:
         store.delete(game_id)
+    for match in store.matches_holding_places():  # a match between games keeps its place
+        store.update_match(match.id, held_pool=None)
 
 
 def _create(client: TestClient, players: list[dict] = PLAYERS) -> dict:
@@ -151,7 +153,10 @@ def test_the_places_of_a_match_are_freed_and_asked_for_again(
     _concede(client, match["game_id"], "me")
     seats.stop(_uid(match["game_id"], "bot"))
     seats.tick()  # the finished game's buddy goes too
+    assert _answer(match["game_id"], "", "", None).startswith("filed")
+    seen = store.get_match(match["match_id"]).seen_at
     match = _view(client, match)
+    assert store.get_match(match["match_id"]).seen_at == seen  # reading is no sign of life
     assert _full(client)
 
     monkeypatch.setattr(matches, "IDLE_SECONDS", 0)
@@ -170,3 +175,61 @@ def test_the_places_of_a_match_are_freed_and_asked_for_again(
     _concede(client, second["game_id"], "me")  # two losses: the match is over
     assert _view(client, second)["status"] == "lost"
     assert store.get_match(match["match_id"]).held_pool is None
+
+
+def test_the_question_never_starts_a_new_session(
+    client: TestClient, table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seats, operator = table
+    match = _create(client)
+    _concede(client, match["game_id"], "bot")
+    send = seats.client.send
+
+    def ended_meanwhile(**kwargs: object) -> dict:  # after the list was read
+        operator.sessions.clear()
+        return send(**kwargs)
+
+    monkeypatch.setattr(seats.client, "send", ended_meanwhile)
+    seats.tick()
+    assert operator.stopped == ["session-2"] and not operator.sessions
+    assert _view(client, match)["ai_answer"] == "fallback"
+
+
+def test_neither_side_reads_the_others_words_while_the_match_runs(
+    client: TestClient, table
+) -> None:
+    match = _create(client)
+    first = match["game_id"]
+    _concede(client, first, "bot")
+    for player in ("me", "bot"):
+        audit.record(first, audit.AI_REVIEW_ACTION, player=player, text=f"review of {player}")
+        audit.record(first, audit.PROBLEM_ACTION, player=player, text=f"report of {player}")
+    for reader, other in (("bot", "me"), ("me", "bot")):
+        log = client.get(f"/api/games/{first}/log?uid={_uid(first, reader)}").text
+        assert f"review of {reader}" in log and f"report of {reader}" in log
+        assert f"review of {other}" not in log and f"report of {other}" not in log
+
+
+def test_next_waits_for_the_awaited_answer(client: TestClient, table) -> None:
+    match = _create(client)
+    first = match["game_id"]
+    _concede(client, first, "bot")
+    match = _view(client, match)
+
+    refused = _start_next(client, match)
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["reason"] == "ai_answer_awaited"
+    assert _answer(first, "", "", True).startswith("filed")
+    assert _start_next(client, match).status_code == 200
+
+
+def test_ending_the_finished_game_gives_the_question_up(client: TestClient, table) -> None:
+    match = _create(client)
+    first = match["game_id"]
+    _concede(client, first, "bot")
+    match = _view(client, match)
+
+    _ok(client.delete(f"/api/lobby/games/{first}?uid={match['seat_uid']}"))
+    match = _view(client, match)
+    assert match["ai_answer"] == "fallback"
+    assert _start_next(client, match).status_code == 200

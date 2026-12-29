@@ -307,6 +307,32 @@ def test_the_seats_keep_the_opponents_list(client: TestClient, closed):
     assert lists() == {"me": MINE, "bot": THEIRS}
 
 
+def test_the_ai_seat_is_not_handed_out_during_a_game(client: TestClient, login):
+    me = login("live")
+    match = _create(client, me)
+    games = _ok(client.get("/api/lobby/games", headers=me))["games"]
+    row = next(g for g in games if g["game_id"] == match["game_id"])
+    assert row["seats"] == {"me": match["seat_uid"]}
+    url = f"/api/games/{match['game_id']}/seats"
+    assert client.post(url, json={"player": "bot"}, headers=me).status_code == 409
+
+
+def test_ending_a_finished_game_keeps_the_boarding(client: TestClient, login):
+    me = login("forget")
+    match = _create(client, me)
+    _concede(client, match["game_id"], "me")
+    url = f"/api/matches/{match['match_id']}"
+    body = {"game_number": 2, "decklist": BOARDED}
+    _ok(client.put(f"{url}/sideboarding", json=body, headers=me))
+    match = _next(client, _read(client, match, me), me)
+    _concede(client, match["game_id"], "bot")
+    second, uid = match["game_id"], match["seat_uid"]
+    _ok(client.delete(f"/api/games/{second}", params={"uid": uid}))
+    match = _read(client, match, me)
+    assert match["decklist"] == BOARDED
+    assert store.decklists(_next(client, match, me)["game_id"])["me"] == BOARDED
+
+
 def test_the_opponents_seat_is_not_handed_out(client: TestClient, closed):
     games = _ok(client.get("/api/lobby/games", headers=closed.headers))["games"]
     row = next(g for g in games if g["game_id"] == closed.game_id)

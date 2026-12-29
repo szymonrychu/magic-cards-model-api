@@ -6,10 +6,13 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import force_turn_position, state
 from fastapi.testclient import TestClient
+from magic_cards_model.machines import Step
 from oidc_testkit import ISSUER, bearer_header, generate_keypair, jwks, token
+from test_seat_runs import QUIET, act, bolt, passing, server_passes
 
-from magic_cards_model_api import audit, decks_api, results, user_decks
+from magic_cards_model_api import audit, decks_api, results, seat_runs, user_decks
 from magic_cards_model_api.play_records import GameResult, SeatDeck
 from magic_cards_model_api.store import store
 
@@ -292,4 +295,40 @@ def test_a_renamed_deck_keeps_its_record_and_an_edited_one_does_not(client: Test
         assert edited["fingerprint"] != renamed["fingerprint"]
     finally:
         client.delete(url, headers=me)
+        store.delete(game_id)
+
+
+def test_a_server_pass_that_ends_the_game_writes_its_events_and_result(client: TestClient, login):
+    seat_runs.driver.stop()
+    sub = f"results-f-{RUN}"
+    started = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "alice", "decklist_text": MINE},
+                {"username": "bob", "decklist_text": THEIRS},
+            ]
+        },
+        headers=login(sub),
+    )
+    assert started.status_code == 200, started.text
+    game_id = started.json()["game_id"]
+    try:
+        force_turn_position(game_id, Step.UPKEEP, "bob")
+        with store.locked(game_id) as live:
+            next(p for p in live.players if p.username == "alice").life = 3
+        card = bolt(client, game_id, "bob")
+        act(client, game_id, "actions/cast", "bob", card_id=card, targets=["alice"])
+        obj = state(client, game_id, uid=started.json()["seat_uids"]["bob"])["stack"][0]
+        wanted = {key: obj.get(key) for key in ("controller", "name", "text")}
+        passing(client, game_id, "PUT", yields=[wanted], **QUIET)
+        before = store.max_event_number(game_id)
+        act(client, game_id, "actions/pass-priority", "bob")
+
+        assert server_passes(game_id) == 1
+        ending = [e.payload for e in store.events_since(game_id, before, 100)]
+        assert {"type": "game_over", "winner": "bob", "drawn": False} in ending
+        (row,) = store.list_game_results(sub)
+        assert (row.game_id, row.player, row.winner) == (game_id, "alice", "bob")
+    finally:
         store.delete(game_id)

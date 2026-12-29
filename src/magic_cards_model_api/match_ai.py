@@ -21,6 +21,8 @@ from .store import store
 ANSWER_SECONDS = 180
 
 Answer = Literal["awaited", "arrived", "fallback"]
+#: game_id -> when it was first seen over with its end not yet written.
+_unended: dict[str, datetime] = {}
 
 
 def state(match: Match, played: list[matches.MatchGame]) -> Answer | None:
@@ -36,11 +38,11 @@ def state(match: Match, played: list[matches.MatchGame]) -> Answer | None:
         for row in store.match_sideboardings(match.id)
     ):
         return "arrived"
-    ended = played[-1].ended_at
+    # The end is written just after the winning move; should it never be, the wait still ends.
+    ended = played[-1].ended_at or _unended.setdefault(played[-1].game_id, datetime.now(UTC))
     awaited = (
         number not in match.options.get("ai_fallback", [])
         and ai_seat_mode() == "session"
-        and ended is not None
         and (datetime.now(UTC) - ended).total_seconds() < ANSWER_SECONDS
     )
     return "awaited" if awaited else "fallback"

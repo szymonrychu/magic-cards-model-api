@@ -551,7 +551,8 @@ class SessionSeats:
             self._halt_session(seat)
 
     def _ask(self, seat: _Seat, session: Mapping[str, Any] | None) -> None:
-        """Send a match's question to the Session that played. Never to a new one."""
+        """Send a match's question to the Session that played. Never to a new one: a Session
+        the operator queued for it is taken back."""
         if self._question is None:
             return
         try:
@@ -564,7 +565,7 @@ class SessionSeats:
                 return
             if (seat.game_id, seat.player) in self._asked:
                 return
-            self.client.send(
+            answer = self.client.send(
                 pool=seat.pool,
                 # The operator takes a message id once, also after a restart here.
                 message_id=f"sideboard-{seat.game_id}",
@@ -574,6 +575,11 @@ class SessionSeats:
                 labels={"game": seat.game_id},
             )
             self._asked.add((seat.game_id, seat.player))
+            if answer.get("item"):  # its Session ended since the list was read
+                seat.item = answer["item"]
+                if self._unasked is not None:
+                    self._unasked(seat.game_id, seat.player)
+                self._halt_session(seat)
         except Exception as exc:  # noqa: BLE001 - tried again on the next tick
             logger.warning("match question not sent (%s)", type(exc).__name__)
 

@@ -2086,6 +2086,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -3078,6 +3089,41 @@
           "blocked"
         ],
         "title": "AttackStateView",
+        "type": "object"
+      },
+      "AutoAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "name",
+          "prompt",
+          "answer"
+        ],
+        "title": "AutoAnswer",
         "type": "object"
       },
       "AutoAnsweredView": {
@@ -7086,6 +7132,38 @@
         "title": "ExilePileView",
         "type": "object"
       },
+      "GameEventView": {
+        "additionalProperties": true,
+        "description": "One line of `GET .../events` (`events_api`). The other keys depend on `type`\n(`events._diff`).",
+        "properties": {
+          "ledger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "ledger",
+          "type"
+        ],
+        "title": "GameEventView",
+        "type": "object"
+      },
       "GameLogResponse": {
         "description": "`GET .../log`'s response. `log` entries are left as `dict[str, Any]`\ndeliberately: `audit.entries`' `detail` payload is exactly as\nper-action-shaped as `ActionOutcome`'s own extra fields (T10's\n`audit.record(**keys)` writes whatever the calling route passed), and a\nlog entry additionally carries an optional full board `snapshot`\n(`serialize.snapshot`) - modelling either faithfully is a second task's\nworth of work this one does not need, since neither is one of the four\ncomponents T1 requires by name (the request models, `PendingDecision`,\nthe state view, the outcome shape).",
         "properties": {
@@ -7490,6 +7568,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -9425,6 +9514,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -10011,6 +10111,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -10640,6 +10751,45 @@
           }
         },
         "title": "ObjectCostsView",
+        "type": "object"
+      },
+      "OneTimeStop": {
+        "properties": {
+          "object_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "title": "OneTimeStop",
         "type": "object"
       },
       "OpeningHandActionRequest": {
@@ -11344,6 +11494,345 @@
         "title": "PassPriorityResponse",
         "type": "object"
       },
+      "PassingRun": {
+        "properties": {
+          "passes": {
+            "title": "Passes",
+            "type": "integer"
+          },
+          "until": {
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "passes"
+        ],
+        "title": "PassingRun",
+        "type": "object"
+      },
+      "PassingSettings": {
+        "properties": {
+          "ask_blockers": {
+            "title": "Ask Blockers",
+            "type": "boolean"
+          },
+          "at_own_attack": {
+            "title": "At Own Attack",
+            "type": "boolean"
+          },
+          "auto_answers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Auto Answers",
+            "type": "array"
+          },
+          "auto_forced": {
+            "title": "Auto Forced",
+            "type": "boolean"
+          },
+          "auto_pass_nothing": {
+            "title": "Auto Pass Nothing",
+            "type": "boolean"
+          },
+          "keep_priority": {
+            "title": "Keep Priority",
+            "type": "boolean"
+          },
+          "on_stack": {
+            "title": "On Stack",
+            "type": "boolean"
+          },
+          "order_identical_triggers": {
+            "title": "Order Identical Triggers",
+            "type": "boolean"
+          },
+          "skip_idle_stops": {
+            "title": "Skip Idle Stops",
+            "type": "boolean"
+          },
+          "stops": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Stops",
+            "type": "object"
+          },
+          "yields": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Yields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stops",
+          "on_stack",
+          "at_own_attack",
+          "ask_blockers",
+          "auto_pass_nothing",
+          "skip_idle_stops",
+          "auto_forced",
+          "keep_priority",
+          "order_identical_triggers",
+          "yields",
+          "auto_answers"
+        ],
+        "title": "PassingSettings",
+        "type": "object"
+      },
+      "PassingUpdate": {
+        "additionalProperties": false,
+        "description": "Only what is sent changes; a list replaces the stored one.",
+        "properties": {
+          "ask_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Blockers"
+          },
+          "at_own_attack": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Own Attack"
+          },
+          "auto_answers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutoAnswer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Answers"
+          },
+          "auto_forced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Forced"
+          },
+          "auto_pass_nothing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Pass Nothing"
+          },
+          "keep_next": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Next"
+          },
+          "keep_priority": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Priority"
+          },
+          "on_stack": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Stack"
+          },
+          "order_identical_triggers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Identical Triggers"
+          },
+          "skip_idle_stops": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Idle Stops"
+          },
+          "stop_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Before"
+          },
+          "stops": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "mine",
+                    "theirs",
+                    "both"
+                  ],
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "upkeep",
+                    "draw",
+                    "precombat_main",
+                    "beginning_of_combat",
+                    "declare_attackers",
+                    "declare_blockers",
+                    "first_strike_damage",
+                    "combat_damage",
+                    "end_of_combat",
+                    "postcombat_main",
+                    "end_step"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops"
+          },
+          "yields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Yield"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yields"
+          }
+        },
+        "title": "PassingUpdate",
+        "type": "object"
+      },
+      "PassingView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "one_time_stops": {
+            "items": {
+              "$ref": "#/components/schemas/OneTimeStop"
+            },
+            "title": "One Time Stops",
+            "type": "array"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassingRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "server_answers": {
+            "title": "Server Answers",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PassingSettings"
+          },
+          "stopped_because": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped Because"
+          }
+        },
+        "required": [
+          "active",
+          "server_answers",
+          "settings",
+          "run",
+          "one_time_stops",
+          "stopped_because",
+          "seq"
+        ],
+        "title": "PassingView",
+        "type": "object"
+      },
       "PastGame": {
         "properties": {
           "ai_effort": {
@@ -11819,6 +12308,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -13516,6 +14016,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -14102,6 +14613,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -14746,6 +15268,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -15817,6 +16350,66 @@
         "title": "ReviewerPlayStats",
         "type": "object"
       },
+      "RunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "side": {
+            "default": "both",
+            "enum": [
+              "mine",
+              "theirs",
+              "both"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upkeep",
+                  "draw",
+                  "precombat_main",
+                  "beginning_of_combat",
+                  "declare_attackers",
+                  "declare_blockers",
+                  "first_strike_damage",
+                  "combat_damage",
+                  "end_of_combat",
+                  "postcombat_main",
+                  "end_step"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "this_turn": {
+            "default": false,
+            "title": "This Turn",
+            "type": "boolean"
+          },
+          "until": {
+            "enum": [
+              "something",
+              "end_of_turn",
+              "my_turn",
+              "stack_empty",
+              "step"
+            ],
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until"
+        ],
+        "title": "RunRequest",
+        "type": "object"
+      },
       "ScriptRunIn": {
         "additionalProperties": false,
         "description": "`POST /api/games/{game_id}/script-runs` - one script run, reported by\nthe runner at its `start` and again at its `finish`, or one offer of a\nplay the runner never ran (`phase: offer`).\n\nNot a game action: it mutates no `Game`, and the moves a script makes go\nthrough the action routes, which gate them. So none of\n`records.require_current_board`, `require_reasoning` or `require_plan`\napplies, and there is no `expected_seq` or `reasoning` here to read.\n\n`start` is refused with `code: unknown_script` when `script_id` is not\nin the corpus registered under the uid that runs it, and with exit\n`already_ran` when this `seat` already started (or finished) `script_id`\nat this `turn` and `step`. `finish`\nwrites one `script_run` row carrying every field below.",
@@ -16497,6 +17090,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -17853,6 +18457,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -19173,6 +19788,37 @@
         "title": "XCostView",
         "type": "object"
       },
+      "Yield": {
+        "additionalProperties": false,
+        "description": "A stack object by the fields the board view sends for it.",
+        "properties": {
+          "controller": {
+            "title": "Controller",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "controller",
+          "name"
+        ],
+        "title": "Yield",
+        "type": "object"
+      },
       "Zone": {
         "enum": [
           "library",
@@ -19718,7 +20364,7 @@
         "summary": "Delete Game"
       },
       "get": {
-        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
+        "description": "The board, filtered to what `uid` may see (`visibility.py`).\n\n`include` is a comma-separated list of extra blocks. `decklist` adds\n`decklists`, the caller's own decklist text.\n`events`: `last_event`, where a page starts the event stream from this board.\n`contents`: `library_contents` and `sideboard_contents`, the caller's own\nlibrary and sideboard as unordered `{card, count}` lists (CR 401.2 keeps\nthe order from everyone). They are left off by default because the\nboard is polled constantly and nothing on that path needs them. A value\nthis route does not know is refused by name rather than ignored.\n\nNo uid, or one this game does not recognise, sees nothing hidden - the\nsame treatment as any other caller talking to the API directly instead\nof through a dispatched agent's seat. A valid seat uid sees its own hand\nand both public boards; the game's admin key sees everything.\n\nUsed to also mark this seat as watching/delivered on the game's decision\nmailbox, so a mutating request parked in `Game.ask` could tell a live\nseat apart from an unattended one. That whole mechanism is gone - a\nmutating request never blocks on a decision any more, so there is\nnothing here to be evidence for.",
         "operationId": "get_game_api_games__game_id__get",
         "parameters": [
           {
@@ -22013,6 +22659,86 @@
         "summary": "Decide Forced"
       }
     },
+    "/api/games/{game_id}/events": {
+      "get": {
+        "description": "The game's events numbered above `after`, one JSON object per line, then every new\none as it is stored; `follow=false` ends after the stored ones. Cut to what `uid`\ncould see when each happened (`visibility.redact_event`).",
+        "operationId": "get_events_api_games__game_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "follow",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Follow",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameEventView"
+                }
+              }
+            },
+            "description": "A stream of these, one JSON object per line"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Events",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/api/games/{game_id}/legal-actions": {
       "get": {
         "description": "Every action `player` could legally take right now\n(`machines.legal_actions.legal_actions`, Phase 1) - the api's own door\nonto the engine's enumeration surface, and what `seatkit.available_actions`\ncalls instead of brute-forcing one HTTP `dry_run` per candidate (T11).\n\nEach entry carries the engine's own `affordable` verdict\n(`\"yes\"`/`\"no\"`/`\"unknown\"`) alongside its legality - CR 118.6: an\nunpayable cast is still a legal one, so it is still listed, never dropped.\n`\"unknown\"` is a real, distinct answer (a modal or X spell before its\nparameters are announced) and is reported as such rather than folded into\n`\"no\"`, which is the whole reason this replaces the old probe: a dry run\ncan only ever say yes or no, never \"I cannot tell yet\".\n\nReads whichever decision is currently paused for this game straight off\nthe repository's own paused-command slot (`store.paused_command`, the\nsame source `serialize.state_view`'s own `pending_decision` reads from)\nand hands it to `legal_actions` as `pending` - when one is outstanding,\nthe answer is that decision's own legal answers and nothing else, for\nthe player it addresses only (`legal_actions`'s own module docstring).\n\n**`uid` must open `player`'s own seat, or be this game's admin key, or\nbe an advisor on that seat** (`repository.Advisor` - it resolves to the\nsame username through `visibility.resolve_viewer`, and an advisor is\nallowed to know exactly what its human is allowed to know).\nEvery action here is `player`'s own by construction - hand cards,\ncontrolled permanents, that player's own graveyard/exile cast options -\nand that is exactly why this is hidden information rather than why it is\nnot: the answer names each card in the seat's hand by id, its exact cost,\nthe zone it would be cast from, what it would target, and whether that\nseat can pay for it. `player` is a bare query parameter with nothing\nauthenticating it, so without this check naming the opponent was enough\nto read their hand out of the answer - while `GET /api/games/{game_id}`,\none route up, correctly hands the same caller `hands.<opponent> == []`.\n`visibility.py` is the rule that binds both: \"a caller that presents\nnothing must never see more than one that presents garbage, and neither\nmay see more than one that presents someone else's seat\".\n\n**`candidates=true` folds each targeting action's legal targets into its\nown entry** (`_attach_target_candidates`), so a seat can choose AND issue\nits next action out of one answer. Opt-in: the enumeration and its\ncandidates share one layered board (`board_scope.read_on_one_board`), so\nthe candidates no longer rebuild it per target check, but walking every\npublic object against every slot is still work the browser - which asks\nthis on a 1.2s poll and already has the whole board on screen to pick\ntargets from - has no use for. A seat pays it once per action and saves a\nwhole round trip, and so a whole inference cycle. So\n`seatkit.available_actions` passes it and `ui/app.js` does not, and the\ndefault is off: a caller that says nothing pays nothing.\n\n`get_affordances` needs no such guard and is not a precedent for\nskipping one: every candidate it names is an object in a public zone\n(CR 400.2) or a player, so there is nothing hidden in its answer to\nbegin with.\n\nRefused rather than answered empty, and this is the deliberate half of\nthe choice: `{\"actions\": []}` is a real answer this endpoint gives (a\nseat has nothing legal while a decision addressed to the *other* player\nstands - see `legal_actions`'s own docstring), so redacting to an empty\nlist would make \"you may not ask that\" indistinguishable from \"there is\nnothing you can do\", which is precisely the ambiguity\n`seatkit.available_actions` must be able to tell apart. The refusal is\nthe api's own existing shape for a credential that does not open what it\nnames - `ValueError` -> 400, the same as `pregame_settle`'s admin-key\ncheck - rather than a 403, which appears nowhere else in this api.",
@@ -22169,6 +22895,256 @@
           }
         },
         "summary": "Game Log"
+      }
+    },
+    "/api/games/{game_id}/passing": {
+      "get": {
+        "operationId": "get_passing_api_games__game_id__passing_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Passing",
+        "tags": [
+          "passing"
+        ]
+      },
+      "put": {
+        "description": "Change the seat's settings, and put it on the server's passing.",
+        "operationId": "put_passing_api_games__game_id__passing_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Passing",
+        "tags": [
+          "passing"
+        ]
+      }
+    },
+    "/api/games/{game_id}/passing/run": {
+      "delete": {
+        "description": "Stop: end the run, drop one-time stops and a pass still owed.",
+        "operationId": "stop_run_api_games__game_id__passing_run_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Run",
+        "tags": [
+          "passing"
+        ]
+      },
+      "post": {
+        "operationId": "start_run_api_games__game_id__passing_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Run",
+        "tags": [
+          "passing"
+        ]
       }
     },
     "/api/games/{game_id}/plan": {

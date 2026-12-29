@@ -48,6 +48,7 @@ from . import (
     decisions,
     decks_api,
     engine_api,
+    events_api,
     forced_decisions,
     game_access,
     handoff,
@@ -68,6 +69,8 @@ from . import (
     revision,
     scryfall,
     seat_mcp,
+    seat_runs,
+    seat_runs_api,
     serialize,
     symbology,
     undo,
@@ -200,7 +203,11 @@ app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
     lifespan=results.with_fill(
-        seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+        events_api.lifespan(
+            seat_runs.lifespan(
+                seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+            )
+        )
     ),
 )
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
@@ -221,7 +228,9 @@ app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
 app.include_router(playable.router)
+app.include_router(events_api.router)
 app.include_router(undo_api.router)
+app.include_router(seat_runs_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.
@@ -897,6 +906,7 @@ def _acting_as[Request](
     return req, {"allowed": False, "reason": reason, "log_seq": seq}
 
 
+@seat_runs.guarded_command
 def _run_command(
     game_id: str, kind: str, request: Any, *, acting: tuple[Any, str | None] | None = None
 ) -> tuple[commands.RunResult, Game, records.LegalActionsBefore | None, int | None]:
@@ -1271,6 +1281,7 @@ def _respond(
     )
 
 
+@seat_runs.guarded_resume
 def _resume(
     game_id: str,
     command: commands.Command,
@@ -1516,7 +1527,7 @@ def mint_seat(game_id: str, req: MintSeatRequest) -> dict[str, Any]:
     with store.locked(game_id) as game:
         if req.player not in {p.username for p in game.players}:
             raise KeyError(f"{req.player!r} is no player in this game")
-        if game.is_over and req.player == matches.closed_opponent(game_id):
+        if req.player == matches.withheld_seat(game_id):
             raise HTTPException(status_code=409, detail=matches.CLOSED)
         uid = uuid4().hex
         store.register_seats(game_id, {**store.seat_uids(game_id), uid: req.player})
@@ -1640,6 +1651,7 @@ def get_game(
 
     `include` is a comma-separated list of extra blocks. `decklist` adds
     `decklists`, the caller's own decklist text.
+    `events`: `last_event`, where a page starts the event stream from this board.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1658,11 +1670,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents", "decklist"})
+    unknown = sorted(included - {"contents", "decklist", "events"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist', 'events'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1673,9 +1685,19 @@ def get_game(
         headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == tag and store.admin_key(game_id):
             return Response(status_code=304, headers=headers)
-        game = game_or_404(game_id)
         response.headers.update(headers)
-        view = state_view(game, game_id, include_contents="contents" in included)
+        # A command committed while the board is built moves the number: build again.
+        # The number is read first, so a board that never settles can only be newer
+        # than it says, never older: the page may see an event twice but loses none.
+        numbered = "events" in included
+        for _ in range(3):
+            last = store.max_event_number(game_id) if numbered else None
+            game = game_or_404(game_id)
+            view = state_view(game, game_id, include_contents="contents" in included)
+            if not numbered or store.max_event_number(game_id) == last:
+                break
+        if numbered:
+            view["last_event"] = last
         if "decklist" in included:
             view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)
@@ -1848,10 +1870,10 @@ def game_log(
             if store.owner_user_id(game_id) == visibility.SIM_OWNER
             else visibility.redact_log_entry
         )
-        opponent = matches.closed_opponent(game_id)
-        if opponent is not None and viewer != opponent:
+        closed = matches.words_closed_to(game_id, viewer)
+        if closed is not None:
             viewer = viewer or ""  # nobody, not the debugger's eye: no hand in the snapshots
-            redact = matches.without_words_of(opponent, redact)
+            redact = matches.without_words_of(closed, redact)
     log: list[dict[str, Any]] = []
     answer: dict[str, Any] = {}
     if limit is not None:

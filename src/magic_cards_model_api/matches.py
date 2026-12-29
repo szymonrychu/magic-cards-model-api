@@ -7,13 +7,14 @@ left, or when its latest game is ended without a result.
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import audit, session_seats, visibility
+from . import audit, oidc, session_seats, visibility
 from .play_records import Match, MatchSeat
 from .store import store
 
@@ -128,8 +129,10 @@ def holding(match: Match) -> list[str]:
     played = games(match.id)
     if played:
         latest = played[-1]
-        signs.append(session_seats.moved_at_of(latest.game_id))
-        if latest.ended_at is not None:
+        # A finished game's later rows (reviews, notes) are no sign of the player.
+        if not latest.finished:
+            signs.append(session_seats.moved_at_of(latest.game_id))
+        elif latest.ended_at is not None:
             signs.append(latest.ended_at.timestamp())
     if match.status != "playing" or datetime.now(UTC).timestamp() - max(signs) >= IDLE_SECONDS:
         store.update_match(match.id, held_pool=None)
@@ -146,14 +149,29 @@ def held_places(pool: str, seated: list[str]) -> int:
     )
 
 
-def closed_opponent(game_id: str) -> str | None:
-    """The opponent in this game while its match runs, whose list, hand and finished games
-    stay closed to everyone but itself and the admin; `None` otherwise."""
+def _running_opponent(game_id: str) -> MatchSeat | None:
     slot = store.game_match(game_id)
     match = store.get_match(slot[0]) if slot else None
     if match is None or refresh(match).status != "playing":
         return None
-    return opponent_seat(match).player
+    return opponent_seat(match)
+
+
+def closed_opponent(game_id: str) -> str | None:
+    """The opponent in this game while its match runs, whose list, hand and finished games
+    stay closed to everyone but itself and the admin; `None` otherwise."""
+    seat = _running_opponent(game_id)
+    return seat.player if seat else None
+
+
+def withheld_seat(game_id: str) -> str | None:
+    """The AI opponent of a running match, whose seat id would open all of the above, so it
+    is handed to nobody. A human opponent's id is the link the owner sends; the home network
+    test build (`MCM_TEST_USER`) finds its practice opponent's id in the lobby."""
+    seat = _running_opponent(game_id)
+    if seat is None or seat.ai is None or os.environ.get(oidc.TEST_USER_ENV):
+        return None
+    return seat.player
 
 
 def closed_to(game_id: str, viewer: visibility.Viewer) -> bool:
@@ -162,6 +180,16 @@ def closed_to(game_id: str, viewer: visibility.Viewer) -> bool:
 
 
 Redact = Callable[[dict[str, Any], visibility.Viewer], dict[str, Any] | None]
+
+
+def words_closed_to(game_id: str, viewer: visibility.Viewer) -> str | None:
+    """Whose own words `viewer` may not read while the game's match runs: the opponent's, and
+    for the opponent those of the match's player. `None` outside a running match."""
+    opponent = closed_opponent(game_id)
+    if opponent is None or viewer != opponent:
+        return opponent
+    match = store.get_match(store.game_match(game_id)[0])
+    return player_seat(match).player
 
 
 def without_words_of(opponent: str, redact: Redact) -> Redact:
