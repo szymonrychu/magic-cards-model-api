@@ -80,7 +80,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
     );
   }
 
-  const timeline = <Timeline index={index} count={count} turns={model.turnStarts} moments={model.moments} seek={seek} numbers={form === "rail" ? 4 : 10} />;
+  const timeline = <Timeline index={index} count={count} turnStarts={model.turnStarts} moments={model.moments} seek={seek} numbers={form === "rail" ? 4 : 10} />;
   const stepButtons = (
     <>
       <button type="button" className="replay-button" data-testid="step-back" aria-label="Step back" disabled={index <= 0} onClick={() => act(replay.back)}>

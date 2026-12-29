@@ -8,16 +8,16 @@ import { replay } from "../logic/replay";
 import type { Moment, TurnMark } from "./moments";
 import type { Message, Row } from "./useReplay";
 
-export function Timeline({ index, count, turns, moments, seek, numbers = 10 }: { index: number; count: number; turns: TurnMark[]; moments: Moment[]; seek(step: number): void; numbers?: number }) {
+export function Timeline({ index, count, turnStarts, moments, seek, numbers = 10 }: { index: number; count: number; turnStarts: TurnMark[]; moments: Moment[]; seek(step: number): void; numbers?: number }) {
   const at = (step: number) => `${count > 1 ? (step / (count - 1)) * 100 : 0}%`;
   // enough room for each number, whatever the length of the game
-  const every = Math.max(1, Math.ceil(turns.length / numbers));
+  const every = Math.max(1, Math.ceil(turnStarts.length / numbers));
   // turn 0 is the pregame, a step or two wide
   const numbered = (i: number, turn: number) => turn > 0 && i % every === 0;
   return (
     <div className="timeline" data-testid="timeline">
       <div className="timeline-marks">
-        {turns.map((mark, i) => (
+        {turnStarts.map((mark, i) => (
           <span key={mark.step} className={`turn-mark${numbered(i, mark.turn) ? "" : " is-plain"}`} style={{ left: at(mark.step) }} data-turn={mark.turn}>
             {numbered(i, mark.turn) ? mark.turn : ""}
           </span>
