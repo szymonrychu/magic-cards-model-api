@@ -3739,3 +3739,6 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (S-805) uploads to any-rag (`player_upload.py`): the row in `player_documents` is written when the seat's Session stops and carries the game kind, because a match leaves `SCORED_GAMES` at its cleanup. A game that ended before `playerDocuments.since` gets no row: after the release a restart meets old Sessions again (decision 2778). any-rag gives a `meta` part to the file part before it, so their order counts.
 - 2026-12-29 SQLAlchemy reports `rowcount` -1 for an INSERT: with `on_conflict_do_nothing`, ask `.returning(...)` whether a row was written (`add_game_result`).
 - 2026-12-29 (S-820 B6) `user_decks` holds no problems or facts: both are worked out on read and cached for an hour. A lobby game records `SeatDeck` for both seats; a pasted text equal to a bundled list (same fingerprint) takes that deck's name.
+- 2026-12-29 (S-820 B7) a lobby game gets its `game_results` row in `_record_game_over`, or in `reset_game` as
+  abandoned; `results.fill` adds the missed ones at start. Play/draw counts only games whose `create_game`
+  ledger row carries `first_player`: whatever picks the starter at random or by choice must write it.

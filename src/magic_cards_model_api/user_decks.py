@@ -90,6 +90,7 @@ class BundledDeckFactsResponse(BaseModel):
     decks: list[BundledDeckFacts]
 
 
+@lru_cache(maxsize=1024)
 def fingerprint(text: str) -> str:
     """Equal for equal lists, however they are ordered, split or spelled."""
     try:
