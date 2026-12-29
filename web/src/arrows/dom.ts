@@ -1,0 +1,37 @@
+/** The elements arrows start and end on, and the part of them that is in sight. */
+import { settledRect } from "../motion/rect";
+import { box, type Box } from "./geometry";
+import type { End } from "./specs";
+
+const quote = (value: string) => CSS.escape(value);
+
+export function endElement(root: HTMLElement, end: End, you: string, source: boolean): HTMLElement | null {
+  const find = (selector: string) => root.querySelector<HTMLElement>(selector);
+  if ("card" in end) return find(`.zone [data-card-id="${quote(end.card)}"]`);
+  if ("stack" in end) {
+    // the large view of the opponent's spell, its row, or the folded panel
+    return (
+      (source ? find(`[data-big-spell="${quote(end.stack)}"]`) : null) ??
+      find(`[data-stack-row="${quote(end.stack)}"]`) ??
+      find("[data-stack-folded]")
+    );
+  }
+  const side = end.player === you ? "my" : "opp";
+  return find(`[data-testid="${side}-${"pile" in end ? end.pile : "life"}"]`);
+}
+
+/** What a scrolled or half shown row leaves in sight, or a sliver at its edge. */
+export function visibleBox(element: Element, root: Element): Box {
+  const r = settledRect(element);
+  let l = r.left, t = r.top, right = r.right, b = r.bottom;
+  for (let node = element.parentElement; node && node !== root; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if (overflowX === "visible" && overflowY === "visible") continue;
+    const q = node.getBoundingClientRect();
+    l = Math.min(Math.max(l, q.left), q.right - 2);
+    t = Math.min(Math.max(t, q.top), q.bottom - 2);
+    right = Math.max(Math.min(right, q.right), l + 2);
+    b = Math.max(Math.min(b, q.bottom), t + 2);
+  }
+  return box(l, t, right - l, b - t);
+}
