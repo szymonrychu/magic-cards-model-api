@@ -6,10 +6,10 @@
  * With no url (or "-") it starts its own dev server; card pictures then need
  * the API, without it cards are drawn. Needs a Chromium already on the machine
  * (CHROME_BIN, Playwright's cache, or an installed Chrome). */
-/* global process, console, fetch, WebSocket, setTimeout, Buffer */
+/* global process, console, fetch, WebSocket, setTimeout, Buffer, AbortSignal */
 /* global document, innerWidth, innerHeight, getComputedStyle, DOMMatrix */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
@@ -50,20 +50,38 @@ function chromium() {
   throw new Error("no Chromium found, set CHROME_BIN");
 }
 
-const profile = mkdtempSync(join(tmpdir(), "board-check-"));
-const port = 9400 + (process.pid % 500);
-const browser = spawn(chromium(), [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+let profile = null;
+let browser = null;
+// how Chrome ended, once it has
+let ended = null;
+let closed = null;
+let stderr = "";
+
+function launch() {
+  const path = chromium();
+  profile = mkdtempSync(join(tmpdir(), "board-check-"));
+  // port 0: Chrome takes a free one and writes it to DevToolsActivePort in the profile
+  browser = spawn(path, ["--remote-debugging-port=0", `--user-data-dir=${profile}`, "--headless", "--hide-scrollbars", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  browser.stderr.setEncoding("utf8").on("data", (text) => (stderr = (stderr + text).slice(-4000)));
+  browser.on("exit", (code, signal) => (ended = signal ? `killed by ${signal}` : `exit code ${code}`));
+  browser.on("error", (error) => (ended = error.message));
+  closed = new Promise((done) => browser.on("close", done));
+}
 
 async function connect() {
-  for (let i = 0; i < 100; i++) {
+  const until = Date.now() + 60_000;
+  while (!ended && Date.now() < until) {
     try {
-      const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
+      const list = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) });
+      const target = (await list.json()).find((t) => t.type === "page");
       if (target) {
         const socket = new WebSocket(target.webSocketDebuggerUrl);
         await new Promise((done, fail) => {
           socket.onopen = done;
           socket.onerror = fail;
+          setTimeout(fail, 5000).unref();
         });
         return socket;
       }
@@ -72,7 +90,22 @@ async function connect() {
     }
     await sleep(100);
   }
-  throw new Error("Chromium did not answer");
+  // the last of its output may still be on the way
+  if (ended) await Promise.race([closed, sleep(500)]);
+  const tail = stderr.trim().split("\n").slice(-20).join("\n");
+  throw new Error(`Chromium ${ended ? `stopped: ${ended}` : "did not answer in 60 s"}\n${tail || "(nothing on stderr)"}`);
+}
+
+async function stop() {
+  if (browser && !ended) {
+    browser.kill();
+    for (let i = 0; i < 50 && !ended; i++) await sleep(100);
+    if (!ended) browser.kill("SIGKILL");
+  }
+  browser?.stderr.destroy();
+  await server?.close();
+  await sleep(500);
+  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 }
 
 const MUST = [
@@ -243,15 +276,10 @@ function inspect(must) {
   return out;
 }
 
-const socket = await connect();
+let socket = null;
 let sent = 0;
 const waiting = new Map();
 const errors = [];
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description);
-  waiting.get(message.id)?.(message);
-};
 const send = (method, params = {}) =>
   new Promise((done, fail) => {
     const id = ++sent;
@@ -262,6 +290,13 @@ const run = async (expression) => (await send("Runtime.evaluate", { expression, 
 
 let failures = 0;
 try {
+  launch();
+  socket = await connect();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description);
+    waiting.get(message.id)?.(message);
+  };
   await send("Runtime.enable");
   if (shots) mkdirSync(shots, { recursive: true });
   for (const size of (sizes || SIZES).split(/[ ,]+/)) {
@@ -294,10 +329,7 @@ try {
   for (const error of errors) console.log(`page error: ${error}`);
   console.log(failures || errors.length ? `${failures} failures, ${errors.length} page errors` : "OK");
 } finally {
-  socket.close();
-  browser.kill();
-  await server?.close();
-  await sleep(500);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  socket?.close();
+  await stop();
 }
 process.exitCode = failures || errors.length ? 1 : 0;
