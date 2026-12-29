@@ -45,6 +45,11 @@ _DECK_B = "52 Forest\n4 Grizzly Bears\n4 Lightning Bolt"
 #: review - which is the point. A route absent from here and from the gate
 #: fails `test_every_mutating_route_gates_on_reasoning`.
 EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("PUT", "/api/games/{game_id}/passing"): (
+        "a human seat's passing settings. The route refuses an AI seat, so no agent can use it."
+    ),
+    ("POST", "/api/games/{game_id}/passing/run"): "as above: refuses an AI seat.",
+    ("DELETE", "/api/games/{game_id}/passing/run"): "as above, and takes no body.",
     ("POST", "/api/games"): (
         "creates the game. No seat exists yet, so there is no agent seat to "
         "hold to a reason - `is_agent` is what this call *records*."
@@ -74,6 +79,15 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
         "there is no agent seat whose reasoning could be required."
     ),
     ("POST", "/api/decks/validate"): "reads a decklist and answers; mutates nothing.",
+    ("POST", "/api/matches"): (
+        "a best of three of the human player: the login or the human's seat uid only. "
+        "An AI seat is refused, so there is no agent to hold to a reason."
+    ),
+    ("PUT", "/api/matches/{match_id}/sideboarding"): "see `POST /api/matches`.",
+    ("PUT", "/api/matches/{match_id}/play-or-draw"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/next"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/leave"): "see `POST /api/matches`.",
+    ("POST", "/api/matches/{match_id}/rematch"): "see `POST /api/matches`.",
     ("POST", "/api/lobby/games"): "the lobby boots a game. Same reason as `POST /api/games`.",
     ("DELETE", "/api/lobby/games/{game_id}"): (
         "the lobby ends a game. Same reason as `DELETE /api/games/{game_id}`."

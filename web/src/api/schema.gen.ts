@@ -187,6 +187,7 @@ export type AffordancesResponse = {
   "candidates": Array<CandidateView>;
   "division"?: DivisionView | null;
   "error"?: string | null;
+  "mandatory_costs"?: Array<MandatoryCostView> | null;
   "maximum"?: number | null;
   "minimum"?: number | null;
   "object_costs"?: ObjectCostsView | null;
@@ -460,7 +461,9 @@ export type DelveCostView = {
 };
 
 export type DivisionView = {
-  "amount": number;
+  "amount"?: number | null;
+  "amount_from"?: "x" | "count" | "source_power" | null;
+  "doubled_if_x_at_least"?: number | null;
   "what": string;
 };
 
@@ -570,7 +573,8 @@ export type LobbyGamesResponse = {
 };
 
 export type LoyaltyHintView = {
-  "amount": number;
+  "amount"?: number | null;
+  "amount_from"?: "x" | null;
   "label": string;
 };
 
@@ -581,6 +585,18 @@ export type ManaPoolView = {
   "restricted": Array<RestrictedManaView>;
   "snow": Record<string, number>;
   "spend_effects": Array<SpendEffectManaView>;
+};
+
+export type MandatoryCostView = {
+  "candidates": Array<ObjectCostCandidateView>;
+  "choice_group"?: number | null;
+  "count_is_x"?: boolean;
+  "description": string;
+  "key"?: string | null;
+  "kind": string;
+  "maximum": number;
+  "minimum": number;
+  "or_pay"?: string | null;
 };
 
 export type ManualManaStepView = {

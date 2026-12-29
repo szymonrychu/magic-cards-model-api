@@ -380,7 +380,10 @@ def _diff(before: _Board, after: _Board) -> list[dict[str, Any]]:
             moves.append({"type": "ceased", "card": refs.of(card_id, old), "from": _place(old)})
             continue
         if old is None:
-            moves.append({"type": "created", "card": refs.of(card_id, new), "to": _place(new)})
+            event = {"type": "created", "card": refs.of(card_id, new), "to": _place(new)}
+            if new.zone == "battlefield" and new.tapped:
+                event["tapped"] = True
+            moves.append(event)
             moved = True
         else:
             moved = (old.zone, old.player) != (new.zone, new.player)

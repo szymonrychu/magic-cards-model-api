@@ -63,7 +63,8 @@ export function planPermanent(card: Card, action: Action | null, board: Board): 
   const abilities = card.abilities || [];
   const type = card.type_line || "";
   const keywords = (card.keywords || []).map((k) => String(k).toLowerCase());
-  const vehicle = /vehicle/i.test(type);
+  // Not every Vehicle prints Crew: some animate by an ordinary ability.
+  const vehicle = /vehicle/i.test(type) && (!card.oracle_text || /\bcrew\b/i.test(card.oracle_text));
   const flags = {
     station: keywords.includes("station"),
     equipment: /\bequipment\b/i.test(type),

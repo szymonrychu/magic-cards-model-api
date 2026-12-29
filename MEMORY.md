@@ -3745,5 +3745,19 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 web/ controller (`web/src/game`): no page access, imports the `ui/` logic modules through `web/src/logic`. It never passes on its own (no pass loop, no owed pass after a paused cast, no pass with keep priority off): the server does that (B4, `game/rules.ts` is the seam). `api/schema.gen.ts` is generated from openapi.json (`npm run types`) and the UI field guard skips it. `needsExplicitFire` takes the finger flag from its caller, so `ui/actions.js` imports no page code.
 - 2026-12-29 (S-805) uploads to any-rag (`player_upload.py`): the row in `player_documents` is written when the seat's Session stops and carries the game kind, because a match leaves `SCORED_GAMES` at its cleanup. A game that ended before `playerDocuments.since` gets no row: after the release a restart meets old Sessions again (decision 2778). any-rag gives a `meta` part to the file part before it, so their order counts.
 - 2026-12-29 SQLAlchemy reports `rowcount` -1 for an INSERT: with `on_conflict_do_nothing`, ask `.returning(...)` whether a row was written (`add_game_result`).
+- 2026-12-29 Passing on the server (`seat_runs.py`, rules in `seat_rules.py`): every `_run_command`/`_resume`, undo, cancel-cast and server pass hold `seat_runs.driver.lock(game_id)` before the game lock, so no command lands between a decision and its pass (`test_no_command_lands_between_the_decision_and_the_pass`). A refused command never leads to a pass. One replica only: the lock and the passer thread are per process. A seat with a `seat_runs.run` needs `expected_seq` on its own passes, so the old UI can never double one.
 - 2026-12-29 (S-820 B6) `user_decks` holds no problems or facts: both are worked out on read and cached for an hour. A lobby game records `SeatDeck` for both seats; a pasted text equal to a bundled list (same fingerprint) takes that deck's name.
 - 2026-12-29 web/ arrows, motion and events (F5): both layers read card places from the DOM, not from React state, so they follow any layout change. The event stream only hints at motion and triggers a board read; polling stays at full rate because a change of priority raises no event. Motion is off under `navigator.webdriver` unless `mcm.motion` is set.
+- 2026-12-29 (S-820 B7) a lobby game gets its `game_results` row in `_record_game_over`, or in `reset_game` as
+  abandoned; `results.fill` adds the missed ones at start. Play/draw counts only games whose `create_game`
+  ledger row carries `first_player`: whatever picks the starter at random or by choice must write it.
+- 2026-12-29 (S-820 B8) a lobby game draws its first player at random and writes `first_player`; the human is found
+  by `login_player` (`ResultFacts.players` stays in board order). A match (`matches.py`) keeps no score: its games
+  do, and `matches.refresh` stores the end lazily. While it runs, `matches.closed_opponent` gates review, frames,
+  log, seats list and the simulator's game tools, and `matches.withheld_seat` keeps an AI opponent's seat id out of
+  the lobby row and the mint (that id would open everything; not under `MCM_TEST_USER`, for scripts/play/lan.py).
+  The event stream needs no rule of its own. The AI's swaps and choice (B9) are its `match_sideboardings` row.
+- 2026-12-29 (S-820 B9) the AI between games (`match_ai.py`): the seat monitor sends one followup to the Session that
+  played (message id `sideboard-<game>`, never a new Session) and lets it linger until `post_sideboarding` or 180 s.
+  A match holds its places in `matches.held_pool` (comma list: seat pool, buddy pool), freed lazily by
+  `matches.holding`; `places` counts a held one only while the match has no seat in that pool.

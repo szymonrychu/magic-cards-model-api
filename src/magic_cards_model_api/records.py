@@ -779,13 +779,18 @@ def require_current_board(
     from . import audit
 
     current = audit.last_seq(game_id)
+
     # A buddy's advice is a row that moved nothing: a seat that has not read it is still current.
+    # For a pass also an agent's plan and a refused action: neither moved the board.
+    def moved_nothing(entry: dict[str, Any]) -> bool:
+        return entry["action"] == audit.ADVICE_ACTION or (
+            action == "pass_priority"
+            and (entry["action"] == audit.PLAN_ACTION or entry.get("allowed") is False)
+        )
+
     if current == expected_seq or (
         expected_seq < current
-        and all(
-            entry["action"] == audit.ADVICE_ACTION
-            for entry in audit.entries_since(game_id, expected_seq)
-        )
+        and all(map(moved_nothing, audit.entries_since(game_id, expected_seq)))
     ):
         # The seat named a board position and it is the one the game is
         # actually on. Anything this request goes on to refuse is therefore a
@@ -1456,6 +1461,8 @@ _COST_KEYS = (
     ("exiling", "exiling"),
     ("choosing", "choosing"),
     ("tapping", "tapping"),
+    ("beholding", "beholding"),
+    ("revealing", "revealing"),
 )
 
 
