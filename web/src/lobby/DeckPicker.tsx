@@ -9,6 +9,8 @@ type Props = {
   onSide: (side: Side) => void;
   picks: Picks;
   current: string | undefined;
+  /** Own decks with changes not saved yet. */
+  unsaved: string[];
   onPick: (ref: string) => void;
   /** Saves the pasted list on the server; null without a login. */
   onSave: ((name: string, text: string) => Promise<void>) | null;
@@ -25,7 +27,7 @@ const COLUMNS = [
   ["type", "Type"],
 ] as const;
 
-export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave, onUse, pasted, fold, won }: Props) {
+export function DeckPicker({ decks, side, onSide, picks, current, unsaved, onPick, onSave, onUse, pasted, fold, won }: Props) {
   const [filter, setFilter] = useState<DeckFilter>({ search: "", color: "", type: "", sort: "name", up: true });
   const [pasting, setPasting] = useState(false);
   const shown = filterDecks(decks, filter, won ?? {});
@@ -90,6 +92,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, onPick, onSave
                   <button type="button" data-testid={`deck-${deck.ref}`} aria-current={deck.ref === current} onClick={() => onPick(deck.ref)}>
                     <span>{deck.name}</span>
                     {deck.own && <span className="lb-mute lb-small"> yours</span>}
+                    {unsaved.includes(deck.ref) && <span className="lb-small lb-unsaved"> not saved</span>}
                     {!deck.valid && <span className="lb-small lb-problem"> has problems</span>}
                     {deck.ref === picks.me && <span className="lb-tag">me</span>}
                     {deck.ref === picks.opp && <span className="lb-tag">opp</span>}

@@ -3,7 +3,7 @@ import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts, changeDeck, copyDeck, createDeck, deleteDeck, type ApiError } from "./api";
 import { useCheck, useDeckText, useWidth } from "./hooks";
-import { parseDeck, pastedSide, recordText, stacks, total, type DeckEntry, type Entry, type Facts, type Pasted, type Picks, type Side, type Tally } from "./model";
+import { parseDeck, pastedSide, recordText, stacks, total, type DeckEntry, type Draft, type Entry, type Facts, type Pasted, type Picks, type Side, type Tally } from "./model";
 import { Checks, Cover, Pips, Sure, Tag } from "./parts";
 
 type Props = {
@@ -13,6 +13,8 @@ type Props = {
   signedIn: boolean;
   won: Record<string, Tally> | null;
   onUse: (side: Side) => void;
+  draft: Draft | undefined;
+  onDraft: (ref: string, draft: Draft | null) => void;
   /** The decks changed; `ref` is the one to show next. */
   onChanged: (ref?: string) => Promise<void>;
   onForgetPasted: (side: Side) => void;
@@ -20,20 +22,25 @@ type Props = {
   fold: boolean;
 };
 
-export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, onForgetPasted, onPasted, fold, won }: Props) {
+export function DeckDetail({ deck, pasted, picks, signedIn, draft, onDraft, onUse, onChanged, onForgetPasted, onPasted, fold, won }: Props) {
   const [version, setVersion] = useState(0);
   const loaded = useDeckText(deck.ref, pasted, version);
-  const [draft, setDraft] = useState<{ name?: string; text?: string }>({});
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const name = draft.name ?? deck.name;
-  const text = draft.text ?? loaded?.text ?? "";
+  const name = draft?.name ?? deck.name;
+  const text = draft?.text ?? loaded?.text ?? "";
   const own = loaded?.own;
   const paste = pastedSide(deck.ref);
-  const dirty = (draft.name !== undefined && draft.name !== deck.name) || (draft.text !== undefined && draft.text !== loaded?.text);
+  const dirty = !!draft;
+  const edit = (change: { name?: string; text?: string }) => {
+    if (!own) return;
+    const next = { ...draft, ...change, base: draft?.base ?? own.updated_at };
+    const same = (next.name ?? deck.name) === deck.name && (next.text ?? own.text ?? "") === (own.text ?? "");
+    onDraft(deck.ref, same ? null : next);
+  };
   const { check, error } = useCheck(text);
   const { main, side } = parseDeck(text);
 
@@ -47,10 +54,10 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
 
   const save = () =>
     run(async () => {
-      await changeDeck(own!.id, name.trim(), text, own!.updated_at);
+      await changeDeck(own!.id, name.trim(), text, draft?.base ?? own!.updated_at);
       await onChanged(deck.ref);
+      onDraft(deck.ref, null);
       setVersion((v) => v + 1);
-      setDraft({});
       setEditing(false);
       setRenaming(false);
       setMessage("Saved.");
@@ -58,8 +65,10 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
 
   const copy = () =>
     run(async () => {
-      const made = own ? await copyDeck(own.id) : await createDeck(`${deck.name.slice(0, 95)} copy`, text);
+      // of an unsaved deck, what is on the screen is copied
+      const made = own && !dirty ? await copyDeck(own.id) : await createDeck(`${name.trim().slice(0, 95)} copy`, text);
       await onChanged(`own:${made.id}`);
+      onDraft(deck.ref, null);
     });
 
   const remove = () =>
@@ -68,6 +77,7 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
       await deleteDeck(own!.id).catch((e: ApiError) => {
         if (!e.message.startsWith("HTTP 204")) throw e;
       });
+      onDraft(deck.ref, null);
       await onChanged();
     });
 
@@ -82,7 +92,7 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
         <Cover deck={deck} className="lb-detail-cover" />
         <div className="lb-grow">
           {renaming ? (
-            <input aria-label="Deck name" maxLength={100} value={name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            <input aria-label="Deck name" maxLength={100} value={name} onChange={(e) => edit({ name: e.target.value })} />
           ) : (
             <h2>{name}</h2>
           )}
@@ -145,6 +155,16 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
             Save as my deck
           </button>
         )}
+        {own && dirty && (
+          <Sure
+            label="Undo changes"
+            sure="Drop the changes?"
+            onSure={() => {
+              onDraft(deck.ref, null);
+              setVersion((v) => v + 1);
+            }}
+          />
+        )}
         {own && <Sure label="Delete" sure="Delete it?" onSure={remove} />}
         {paste && <Sure label="Forget" sure="Forget it?" onSure={() => onForgetPasted(paste)} />}
       </div>
@@ -152,7 +172,7 @@ export function DeckDetail({ deck, pasted, picks, signedIn, onUse, onChanged, on
         <textarea
           aria-label="Decklist, then a line Sideboard, then the sideboard"
           value={text}
-          onChange={(e) => (paste ? onPasted(paste, e.target.value) : setDraft({ ...draft, text: e.target.value }))}
+          onChange={(e) => (paste ? onPasted(paste, e.target.value) : edit({ text: e.target.value }))}
         />
       )}
       {loaded?.error ? <p className="lb-note lb-err">{loaded.error}</p> : loaded && <Checks check={check} error={error} fold={fold} />}

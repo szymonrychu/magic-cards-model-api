@@ -23,6 +23,9 @@ export const PASTED: Record<Side, string> = { me: "pasted", opp: "pasted:opp" };
 export const pastedSide = (ref: string): Side | null => (ref === PASTED.me ? "me" : ref === PASTED.opp ? "opp" : null);
 export type Pasted = Record<Side, string>;
 export const PICKS_KEY = "mcm.pick.v1";
+export const DRAFTS_KEY = "mcm.drafts.v1";
+/** Changes of an own deck not saved yet, on the version `base` of it. */
+export type Draft = { name?: string; text?: string; base: string };
 /** Both kept from the old lobby, so its picks and pasted list carry over. */
 const OLD_PICKS_KEY = "mcm.decks.v1";
 export const PASTED_KEYS: Record<Side, string> = { me: "mcm.ownDeck.v1", opp: "mcm.ownDeck.opp.v1" };

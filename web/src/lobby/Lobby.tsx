@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, loadPicks, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Picks, type Side, type Tally } from "./model";
+import { deckList, DRAFTS_KEY, loadPicks, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type Picks, type Side, type Tally } from "./model";
 import { Cover, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -41,6 +41,14 @@ function loadForm(): Form {
   }
 }
 
+function loadDrafts(): Record<string, Draft> {
+  try {
+    return JSON.parse(stored(DRAFTS_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export function Lobby({ buildId }: { buildId: string }) {
   const [bundled, setBundled] = useState<BundledDeckFacts[]>([]);
   const [own, setOwn] = useState<OwnDeck[] | null>(null);
@@ -50,6 +58,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
   const [side, setSide] = useState<Side>("me");
   const [shown, setShown] = useState<string>();
+  const [drafts, setDrafts] = useState(loadDrafts);
   const [form, setForm] = useState(loadForm);
   const [version, setVersion] = useState(0);
   const [screen, go] = useScreen();
@@ -88,6 +97,14 @@ export function Lobby({ buildId }: { buildId: string }) {
     setPasted((now) => ({ ...now, [to]: text }));
     keep(PASTED_KEYS[to], text);
   };
+  const changeDraft = (ref: string, draft: Draft | null) =>
+    setDrafts((now) => {
+      const next = { ...now };
+      if (draft) next[ref] = draft;
+      else delete next[ref];
+      keep(DRAFTS_KEY, Object.keys(next).length ? JSON.stringify(next) : "");
+      return next;
+    });
   const choose = (to: Side) => {
     setSide(to);
     setShown(picked[to]?.ref);
@@ -114,6 +131,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       }}
       picks={{ me: me?.ref ?? "", opp: opp?.ref ?? "" }}
       current={current?.ref}
+      unsaved={Object.keys(drafts)}
       onPick={(ref) => {
         pick(side, ref);
         show(ref);
@@ -146,6 +164,8 @@ export function Lobby({ buildId }: { buildId: string }) {
       pasted={pasted}
       picks={{ me: me?.ref ?? "", opp: opp?.ref ?? "" }}
       signedIn={own !== null}
+      draft={drafts[current.ref]}
+      onDraft={changeDraft}
       onUse={(to) => pick(to, current.ref)}
       onChanged={changed}
       onForgetPasted={(of) => {
@@ -160,7 +180,7 @@ export function Lobby({ buildId }: { buildId: string }) {
     <p className="lb-mute">Loading the decks...</p>
   );
 
-  const fields = <MatchFields match={match} decks={picked} form={form} onForm={changeForm} onChoose={choose} fold={phone} />;
+  const fields = <MatchFields match={match} decks={picked} unsaved={Object.keys(drafts)} form={form} onForm={changeForm} onChoose={choose} fold={phone} />;
   const live = resumable(games.rows);
   const resume = live && <Resume row={live} />;
   const note = error && <p className="lb-note lb-err">{error}</p>;

@@ -153,6 +153,7 @@ export function StartBar({ match }: { match: Match }) {
 export function MatchFields({
   match,
   decks,
+  unsaved,
   form,
   onForm,
   onChoose,
@@ -160,6 +161,7 @@ export function MatchFields({
 }: {
   match: Match;
   decks: Record<Side, DeckEntry | undefined>;
+  unsaved: string[];
   form: Form;
   onForm: (form: Form) => void;
   onChoose: (side: Side) => void;
@@ -195,6 +197,9 @@ export function MatchFields({
                 <Checks check={check.check} fold={fold || check.check.valid} />
               )}
               {check.error && <p className="lb-note lb-err">{check.error}</p>}
+              {deck && unsaved.includes(deck.ref) && (
+                <p className="lb-note lb-warn">The saved list is played: your changes are not saved.</p>
+              )}
             </div>
           );
         })}
