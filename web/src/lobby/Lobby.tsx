@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { deckList, DRAFTS_KEY, loadPicks, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type Picks, type Side, type Tally } from "./model";
+import { deckList, DRAFTS_KEY, loadPicks, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
 import { Cover, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -50,8 +50,10 @@ function loadDrafts(): Record<string, Draft> {
 }
 
 export function Lobby({ buildId }: { buildId: string }) {
-  const [bundled, setBundled] = useState<BundledDeckFacts[]>([]);
-  const [own, setOwn] = useState<OwnDeck[] | null>(null);
+  const [bundled, setBundled] = useState<BundledDeckFacts[] | null>(null);
+  /** Undefined until answered, null without a login. */
+  const [own, setOwn] = useState<OwnDeck[] | null | undefined>(undefined);
+  const [failed, setFailed] = useState({ bundled: false, own: false });
   const [won, setWon] = useState<Record<string, Tally> | null>(null);
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
@@ -71,18 +73,37 @@ export function Lobby({ buildId }: { buildId: string }) {
   const short = height < 500;
 
   const loadOwn = useCallback(() => ownDecks().then(setOwn), []);
-  useEffect(() => {
-    bundledDecks().then(setBundled, (e: Error) => setError(e.message));
-    loadOwn().catch((e: Error) => setError(e.message));
+  const load = useCallback(() => {
+    bundledDecks().then(setBundled, (e: Error) => {
+      setError(e.message);
+      setFailed((now) => ({ ...now, bundled: true }));
+    });
+    loadOwn().catch((e: Error) => {
+      setError(e.message);
+      setFailed((now) => ({ ...now, own: true }));
+    });
     deckRecords().then(setWon, (e: Error) => setError(e.message));
   }, [loadOwn]);
+  useEffect(load, [load]);
 
-  const decks = deckList(bundled, own ?? [], pasted);
-  const me = presentPick(decks, picks.me, "me");
-  const opp = presentPick(decks, picks.opp, "opp");
+  const decks = deckList(bundled ?? [], own ?? [], pasted);
+  const me = presentPick(decks, picks.me, "me", bundled !== null);
+  const opp = presentPick(decks, picks.opp, "opp", bundled !== null);
+  const ownState: OwnState = own ? "loaded" : own === null ? "anonymous" : failed.own ? "failed" : "loading";
+  const why = (deck: DeckEntry | undefined, to: Side) =>
+    deck ? "" : `${to === "me" ? "Your deck" : "Opponent's deck"}: ${missingDeck(picks[to], ownState, failed.bundled)}`;
+  const waiting = why(me, "me") || why(opp, "opp");
+  const retry =
+    failed.bundled || failed.own
+      ? () => {
+          setError("");
+          setFailed({ bundled: false, own: false });
+          load();
+        }
+      : undefined;
   const picked = { me, opp };
   const current = decks.find((d) => d.ref === shown) ?? picked[side];
-  const match = useMatch(me, opp, pasted, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
+  const match = useMatch(me, opp, waiting, retry, pasted, form, version, wide ? columns === 3 || screen === "match" : screen === "match");
 
   const pick = (to: Side, ref: string) => {
     const next = { ...picks, [to]: ref };
@@ -137,14 +158,16 @@ export function Lobby({ buildId }: { buildId: string }) {
         show(ref);
       }}
       onSave={
-        own &&
-        (async (name, text) => {
+        own
+          ? (async (name, text) => {
           const made = await createDeck(name, text);
           await loadOwn();
           pick(side, `own:${made.id}`);
           show(`own:${made.id}`);
         })
+          : null
       }
+      signedOut={own === null}
       onUse={(text) => {
         changePasted(side, text);
         pick(side, PASTED[side]);
@@ -163,7 +186,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       won={won}
       pasted={pasted}
       picks={{ me: me?.ref ?? "", opp: opp?.ref ?? "" }}
-      signedIn={own !== null}
+      signedIn={!!own}
       draft={drafts[current.ref]}
       onDraft={changeDraft}
       onUse={(to) => pick(to, current.ref)}
@@ -177,13 +200,22 @@ export function Lobby({ buildId }: { buildId: string }) {
       fold={phone}
     />
   ) : (
-    <p className="lb-mute">Loading the decks...</p>
+    <p className="lb-mute">{waiting || "Loading the decks..."}</p>
   );
 
   const fields = <MatchFields match={match} decks={picked} unsaved={Object.keys(drafts)} form={form} onForm={changeForm} onChoose={choose} fold={phone} />;
   const live = resumable(games.rows);
   const resume = live && <Resume row={live} />;
-  const note = error && <p className="lb-note lb-err">{error}</p>;
+  const note = error && (
+    <div className="lb-note lb-err">
+      <p>{error}</p>
+      {retry && (
+        <button type="button" onClick={retry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
   const footer = <p className="lb-mute lb-small lb-build">build {buildId}</p>;
 
   const tiles = (list: DeckEntry[]) => (
@@ -219,6 +251,7 @@ export function Lobby({ buildId }: { buildId: string }) {
         <div className="lb-grow">
           <p className="lb-mute lb-small">Last played deck</p>
           <h2>{me?.name ?? "..."}</h2>
+          {!me && <p className="lb-small">{missingDeck(picks.me, ownState, failed.bundled)}</p>}
           {me && (
             <div className="lb-row lb-wrap lb-small">
               <Pips colors={me.colors} />

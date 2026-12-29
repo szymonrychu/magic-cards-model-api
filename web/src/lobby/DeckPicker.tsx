@@ -15,6 +15,7 @@ type Props = {
   /** Saves the pasted list on the server; null without a login. */
   onSave: ((name: string, text: string) => Promise<void>) | null;
   onUse: (text: string) => void;
+  signedOut: boolean;
   pasted: string;
   fold: boolean;
   /** Each deck's record by name; null without a login. */
@@ -27,7 +28,7 @@ const COLUMNS = [
   ["type", "Type"],
 ] as const;
 
-export function DeckPicker({ decks, side, onSide, picks, current, unsaved, onPick, onSave, onUse, pasted, fold, won }: Props) {
+export function DeckPicker({ decks, side, onSide, picks, current, unsaved, onPick, onSave, onUse, signedOut, pasted, fold, won }: Props) {
   const [filter, setFilter] = useState<DeckFilter>({ search: "", color: "", type: "", sort: "name", up: true });
   const [pasting, setPasting] = useState(false);
   const shown = filterDecks(decks, filter, won ?? {});
@@ -110,7 +111,7 @@ export function DeckPicker({ decks, side, onSide, picks, current, unsaved, onPic
         {shown.length === 0 && <p className="lb-mute">No deck matches.</p>}
       </div>
       {pasting ? (
-        <Paste key={side} initial={pasted} onSave={onSave} onUse={onUse} onClose={() => setPasting(false)} fold={fold} />
+        <Paste key={side} initial={pasted} onSave={onSave} signedOut={signedOut} onUse={onUse} onClose={() => setPasting(false)} fold={fold} />
       ) : (
         <button type="button" data-testid="paste-open" onClick={() => setPasting(true)}>
           Upload or paste a list
@@ -123,12 +124,14 @@ export function DeckPicker({ decks, side, onSide, picks, current, unsaved, onPic
 function Paste({
   initial,
   onSave,
+  signedOut,
   onUse,
   onClose,
   fold,
 }: {
   initial: string;
   onSave: Props["onSave"];
+  signedOut: boolean;
   onUse: Props["onUse"];
   onClose: () => void;
   fold: boolean;
@@ -199,7 +202,10 @@ function Paste({
           </button>
         </div>
       ) : (
-        <p className="lb-mute lb-small">Sign in to keep your own decks. A pasted list stays on this device.</p>
+        <p className="lb-mute lb-small">
+          {signedOut ? "Sign in to keep your own decks." : "Your decks are not loaded, so the list can not be saved now."} A pasted list
+          stays on this device.
+        </p>
       )}
       <button
         type="button"

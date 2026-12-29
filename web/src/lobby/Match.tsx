@@ -20,6 +20,9 @@ export type Match = ReturnType<typeof useMatch>;
 export function useMatch(
   me: DeckEntry | undefined,
   opp: DeckEntry | undefined,
+  /** Why a picked deck is not there, and how to ask for it again. */
+  waiting: string,
+  retry: (() => void) | undefined,
   pasted: Pasted,
   form: Form,
   version: number,
@@ -74,6 +77,8 @@ export function useMatch(
   const invalid = [myCheck, theirCheck].some((c) => c.check && !c.check.valid);
   const blocked = !online
     ? "No connection."
+    : waiting
+      ? waiting
     : name === opponent
       ? "The two players need different names."
       : invalid
@@ -111,6 +116,7 @@ export function useMatch(
     error,
     ready,
     starting,
+    retry,
     start,
     startWithoutBuddy: () => setWithoutBuddy(true),
     rearmBuddy: () => setWithoutBuddy(false),
@@ -142,6 +148,11 @@ export function StartBar({ match }: { match: Match }) {
         <p className="lb-note lb-err" role="alert">
           {reason}
         </p>
+      )}
+      {match.retry && (
+        <button type="button" onClick={match.retry}>
+          Try again
+        </button>
       )}
       <button type="button" className="lb-go" data-testid="start-game" disabled={!match.ready} onClick={match.start}>
         {match.full ? "No AI place free" : match.starting ? "Starting..." : "Start game"}

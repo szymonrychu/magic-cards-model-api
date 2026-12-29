@@ -80,9 +80,25 @@ export function loadPicks(storage: Storage | null): Picks {
   };
 }
 
-/** A pick whose deck is gone falls back to the default, else the first deck. */
-export function presentPick(decks: DeckEntry[], ref: string, side: Side): DeckEntry | undefined {
-  return decks.find((d) => d.ref === ref) ?? decks.find((d) => d.ref === DEFAULTS[side]) ?? decks[0];
+/** The picked deck. An own deck is never replaced by another; any other that is
+ * gone falls back to the default, once the bundled decks are `listed`. */
+export function presentPick(decks: DeckEntry[], ref: string, side: Side, listed: boolean): DeckEntry | undefined {
+  const found = decks.find((d) => d.ref === ref);
+  if (found || ref.startsWith("own:") || !listed) return found;
+  return decks.find((d) => d.ref === DEFAULTS[side]) ?? decks[0];
+}
+
+export type OwnState = "loading" | "failed" | "anonymous" | "loaded";
+
+/** Why Start waits for a picked deck that is not there. */
+export function missingDeck(ref: string, own: OwnState, listFailed: boolean): string {
+  if (!ref.startsWith("own:")) return listFailed ? "Could not load the decks." : "Loading the decks...";
+  return {
+    loading: "Loading your decks...",
+    failed: "Could not load your decks.",
+    anonymous: "Sign in to use your own deck, or choose another.",
+    loaded: "The deck you picked is gone. Choose another.",
+  }[own];
 }
 
 export type DeckFilter = { search: string; color: string; type: string; sort: "name" | "color" | "type" | "won"; up: boolean };
