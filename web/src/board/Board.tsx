@@ -1,8 +1,10 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { pressGuard } from "../game/press";
 import { Card, CardBack, type Face } from "../cards/Card";
 import type { GameView } from "../cards/types";
 import { computeLayout, layoutForm, pileThreshold, type Insets, type Layout, type Placed, type Rect, type RowName } from "./layout";
 import { boardModel, slotOf, type Entry } from "./model";
+import type { Mark } from "../cards/describe";
 import { PhaseStrip, stepName, type Stops } from "./PhaseStrip";
 import { PlayerPanel, type Zone } from "./PlayerPanel";
 import { useBoardBox } from "./useBoardBox";
@@ -18,8 +20,18 @@ export interface BoardProps {
   /** Card ids in the order last seen, so that phasing moves nothing. */
   order?: string[];
   stops?: Stops;
-  /** The main button always says what it does. */
-  mainButton: { label: string; disabled?: boolean };
+  /** The main button always says what it does. A press counts only for the
+   * `meaning` it began under. */
+  mainButton: { label: string; disabled?: boolean; meaning?: string };
+  /** Cards and players to light: what may be chosen, what is, what will pay. */
+  marks?: Record<string, Mark>;
+  /** A hand card lifted out of the hand. */
+  raised?: string | null;
+  /** Shown while there is something to take back. */
+  onUndo?: () => void;
+  keepPriority?: boolean;
+  onKeepPriority?: (on: boolean) => void;
+  onPlayer?: (username: string) => void;
   slots?: { stack?: ReactNode; preview?: ReactNode; log?: ReactNode; buddy?: ReactNode; menu?: ReactNode };
   onCard?: (id: string) => void;
   onZone?: (username: string, zone: Zone) => void;
@@ -53,6 +65,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
     playable: props.playable,
     opened: props.opened,
     order: props.order,
+    marks: props.marks,
     threshold: pileThreshold(layoutForm(width, height)),
   });
   const layout = computeLayout({
@@ -75,6 +88,9 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
   const step = view.first_strike_damage_step ? "combat_damage" : view.step;
   const exiled = (name: string) => view.exile.filter((c) => (c.owner ?? c.controller) === name).length;
   const phone = layout.form.startsWith("phone");
+  const [guard] = useState(pressGuard);
+  const meaning = props.mainButton.meaning ?? props.mainButton.label;
+  const raisedHand = model.hand.some((entry) => entry.card.id === props.raised);
   return (
     <div className={`table form-${layout.form}`} data-form={layout.form} style={{ fontSize: font }}>
       {(["opp", "my"] as const).map((side) => {
@@ -90,6 +106,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
             exiled={exiled(player.username)}
             dayNight={side === "my" ? view.marks?.day_night : undefined}
             onZone={props.onZone}
+            onPlayer={props.onPlayer}
+            mark={props.marks?.[player.username]}
           />
         );
       })}
@@ -114,7 +132,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} />
 
       <div
-        className={`zone zone-my hand${layout.form === "phone-landscape" ? " hand-half" : ""}`}
+        className={`zone zone-my hand${layout.form === "phone-landscape" ? " hand-half" : ""}${raisedHand ? " has-raised" : ""}`}
         role="group"
         data-testid="my-hand"
         aria-label={`Your hand, ${model.hand.length} cards`}
@@ -122,6 +140,9 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       >
         {model.hand.map((entry, i) => {
           const r = layout.hand[i];
+          const raised = entry.card.id === props.raised;
+          // a raised card is whole, whatever the half hand hides
+          const top = raised ? Math.min(r.y, zones.myHand!.h - r.h) - Math.round(r.h * 0.12) : r.y;
           return (
             <Card
               key={entry.card.id}
@@ -130,8 +151,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
               face={layout.face}
               width={r.w}
               height={r.h}
-              style={{ left: r.x, top: r.y, zIndex: i }}
-              visible={layout.hand[i + 1] && layout.hand[i + 1].x < r.x + r.w - 2 ? layout.hand[i + 1].x - r.x : undefined}
+              style={{ left: r.x, top, zIndex: raised ? 100 : i }}
+              visible={!raised && layout.hand[i + 1] && layout.hand[i + 1].x < r.x + r.w - 2 ? layout.hand[i + 1].x - r.x : undefined}
               onActivate={props.onCard}
             />
           );
@@ -144,10 +165,27 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
         data-testid="main-button"
         disabled={props.mainButton.disabled}
         style={{ ...place(zones.main!), fontSize: fitText(props.mainButton.label, zones.main!, font * 1.5) }}
-        onClick={props.onMain}
+        onPointerDown={() => guard.press(meaning)}
+        onPointerCancel={guard.drop}
+        onKeyDown={guard.drop}
+        onClick={() => guard.accept(meaning) && props.onMain?.()}
       >
         {props.mainButton.label}
       </button>
+      {props.onUndo && <SideButton area={zones.undo} font={font} testid="undo" text="Undo" onClick={props.onUndo} />}
+      {props.onKeepPriority && zones.keep && (
+        <button
+          type="button"
+          className={`button side-button keep${props.keepPriority ? " is-on" : ""}`}
+          data-testid="keep-priority"
+          aria-label="Keep priority"
+          aria-pressed={props.keepPriority}
+          style={{ ...place(zones.keep), fontSize: fitText("Keep off", zones.keep, Math.min(font, 24)) }}
+          onClick={() => props.onKeepPriority!(!props.keepPriority)}
+        >
+          {props.keepPriority ? "Keep on" : "Keep off"}
+        </button>
+      )}
       <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
       <SideButton area={zones.more} font={font} testid="more" text="More" onClick={props.onMore} />
       <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />

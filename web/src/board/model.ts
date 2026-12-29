@@ -1,7 +1,7 @@
 /** A game view split into what the board draws: two rows a seat, with piles,
  * tucked cards and the flags combat and the rules give each card. */
 import { boardLayout } from "../../../ui/board_layout.js";
-import { isCreature, type CardFlags } from "../cards/describe";
+import { isCreature, type CardFlags, type Mark } from "../cards/describe";
 import type { CardView, GameView, PlayerView } from "../cards/types";
 import type { RowName, Slot } from "./layout";
 
@@ -35,6 +35,7 @@ export interface ModelOptions {
   opened?: string[];
   /** Card ids in the order last seen. */
   order?: string[];
+  marks?: Record<string, Mark>;
   /** Equal cards pile from this many. */
   threshold: number;
 }
@@ -93,6 +94,7 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
     phased: away.has(card.id),
     playable: !!playable[card.id]?.length,
     ringBearer: bearers.has(card.id),
+    mark: options.marks?.[card.id],
   });
   const entry = (card: CardView, under: CardView[]): Entry => {
     const flags = { ...flagsOf(card), linked: under.filter((c) => c.zone === "exile").length || undefined };

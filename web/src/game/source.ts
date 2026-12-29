@@ -13,6 +13,8 @@ export type BoardSink = {
   since(): number;
   log(ticket: Ticket, since: number, page: LogPage): void;
   connection(text: string): void;
+  /** False when it was read across a request of ours and was dropped. */
+  playable?(ticket: Ticket, playable: Record<string, string[]>): boolean;
 };
 
 /** Where boards come from. Today it polls; the event stream replaces it. */
@@ -32,6 +34,9 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
     let tag: string | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
     let polling = false;
+    let playableTag: string | null = null;
+    /** The seat whose playable cards are still to be read. */
+    let due: string | null = null;
     const url = (rest: string) => {
       const path = `${config.apiBase()}/games/${gameId}${rest}`;
       return uid ? http.withUid(path, uid) : path;
@@ -54,7 +59,25 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
       const board = (await response.json()) as Board;
       // Kept only for a board that was published, or the next read would answer
       // "unchanged" for a board nobody holds.
-      if (sink.board(ticket, board)) tag = response.headers.get("ETag");
+      if (!sink.board(ticket, board)) return;
+      tag = response.headers.get("ETag");
+      due = board.you ?? null;
+    }
+
+    async function readPlayable() {
+      const seat = due;
+      if (!seat || !uid || !sink.playable) return;
+      const ticket = sink.ticket();
+      const response = await fetch(url(`/playable?player=${encodeURIComponent(seat)}`), {
+        cache: "no-store",
+        headers: playableTag ? { "If-None-Match": playableTag } : {},
+      });
+      if (response.status === 304) due = null;
+      if (!response.ok) return;
+      const page = (await response.json()) as { playable: Record<string, string[]> };
+      if (!sink.playable(ticket, page.playable)) return;
+      playableTag = response.headers.get("ETag");
+      due = null;
     }
 
     function read() {
@@ -67,6 +90,8 @@ export function pollingSource(gameId: string, uid: string | null, interval = POL
       const board = readBoard(ticket)
         .then(() => sink.connection("ok"))
         .catch(fail);
+      // later than the board and never in its way
+      void board.then(readPlayable).catch(() => {});
       return { board, log };
     }
 
