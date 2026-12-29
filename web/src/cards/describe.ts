@@ -43,6 +43,14 @@ export function powerChange(card: CardView): { power: "up" | "down" | ""; toughn
   };
 }
 
+/** As many chips as there is room for; the last then says how many are left out. */
+export function fitting(all: Chip[], room: number): Chip[] {
+  if (all.length <= room) return all;
+  const shown = all.slice(0, Math.max(0, room - 1));
+  const rest = all.length - shown.length;
+  return [...shown, { tone: "plain", text: `+${rest}`, short: `+${rest}` }];
+}
+
 export function chips(card: CardView, flags: CardFlags = {}): Chip[] {
   const out: Chip[] = [];
   const add = (tone: Chip["tone"], text: string, short = text) => out.push({ tone, text, short });
@@ -76,15 +84,10 @@ export function chips(card: CardView, flags: CardFlags = {}): Chip[] {
 
 /** The full accessible name: what a player could read off the card and its place. */
 export function accessibleName(card: CardView, flags: CardFlags = {}): string {
-  if (!card.face_up && !card.card_name) {
-    return ["Face-down card", card.zone, card.tapped && "tapped", flags.attacking && "attacking", flags.blocking && "blocking"]
-      .filter(Boolean)
-      .join(", ");
-  }
   const corner = cornerCounter(card);
   const parts = [
-    card.name,
-    !card.face_up && "face down",
+    card.face_up ? card.name : (card.card_name ?? "Face-down card"),
+    !card.face_up && card.card_name && "face down",
     card.zone,
     card.power != null && `${card.power}/${card.toughness}`,
     corner && `${corner.kind} ${corner.value}`,

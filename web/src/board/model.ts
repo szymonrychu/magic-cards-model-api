@@ -1,14 +1,21 @@
 /** A game view split into what the board draws: two rows a seat, with piles,
  * tucked cards and the flags combat and the rules give each card. */
-import { boardLayout, isLandRow } from "../../../ui/board_layout.js";
+import { boardLayout } from "../../../ui/board_layout.js";
 import { isCreature, type CardFlags } from "../cards/describe";
 import type { CardView, GameView, PlayerView } from "../cards/types";
 import type { RowName, Slot } from "./layout";
 
+export interface Tucked {
+  card: CardView;
+  flags: CardFlags;
+}
+
 export interface Entry {
   card: CardView;
-  under: CardView[];
+  under: Tucked[];
   flags: CardFlags;
+  /** Never covered by the next card: in combat, or something points at it. */
+  open?: boolean;
   /** Ids of the cards a pile stands for. */
   ids: string[];
 }
@@ -28,6 +35,21 @@ export interface ModelOptions {
   opened?: string[];
   /** Equal cards pile from this many. */
   threshold: number;
+}
+
+/** The battlefield with each phased out permanent back where it stood. */
+function inPlace(battlefield: CardView[], phased: CardView[]): CardView[] {
+  const seats = new Map<string, CardView[]>();
+  const of = (card: CardView) => {
+    const seat = card.controller ?? "";
+    if (!seats.has(seat)) seats.set(seat, []);
+    return seats.get(seat)!;
+  };
+  battlefield.forEach((card) => of(card).push(card));
+  [...phased]
+    .sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))
+    .forEach((card) => of(card).splice(card.index ?? Infinity, 0, card));
+  return [...seats.values()].flat();
 }
 
 function pileKey({ card, under, flags }: Entry): string | null {
@@ -60,7 +82,7 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
   const opp = view.players.find((p) => p !== me) ?? me;
   const phased = view.phased_out ?? [];
-  const split = boardLayout({ battlefield: [...view.battlefield, ...phased], exile: view.exile }) as unknown as {
+  const split = boardLayout({ battlefield: inPlace(view.battlefield, phased), exile: view.exile }) as unknown as {
     seats: Record<string, { lands: { card: CardView; under: CardView[] }[]; main: { card: CardView; under: CardView[] }[] }>;
   };
   const attacks = view.combat?.attacks ?? [];
@@ -70,19 +92,23 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const bearers = new Set(view.players.map((p) => p.marks?.ring_bearer_id));
   const playable = options.playable ?? {};
   const opened = new Set(options.opened);
-  const entry = (card: CardView, under: CardView[]): Entry => ({
-    card,
-    under,
-    ids: [card.id],
-    flags: {
-      attacking: attackers.has(card.id),
-      blocking: blockers.has(card.id),
-      phased: away.has(card.id),
-      playable: !!playable[card.id]?.length,
-      ringBearer: bearers.has(card.id),
-      linked: under.filter((c) => c.zone === "exile").length || undefined,
-    },
+  const flagsOf = (card: CardView): CardFlags => ({
+    attacking: attackers.has(card.id),
+    blocking: blockers.has(card.id),
+    phased: away.has(card.id),
+    playable: !!playable[card.id]?.length,
+    ringBearer: bearers.has(card.id),
   });
+  const entry = (card: CardView, under: CardView[]): Entry => {
+    const flags = { ...flagsOf(card), linked: under.filter((c) => c.zone === "exile").length || undefined };
+    return {
+      card,
+      under: under.map((c) => ({ card: c, flags: flagsOf(c) })),
+      ids: [card.id],
+      flags,
+      open: flags.attacking || flags.blocking || opened.has(card.id),
+    };
+  };
   const row = (seat: PlayerView, kind: "lands" | "main") => {
     const found = (split.seats[seat.username]?.[kind] ?? []).map((e) => entry(e.card, e.under));
     // untapped lands first; creatures before the other permanents
@@ -110,10 +136,8 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
 export function slotOf(entry: Entry): Slot {
   return {
     tapped: entry.card.tapped,
-    under: entry.under.map((c) => c.tapped),
+    under: entry.under.map((u) => u.card.tapped),
     pile: entry.ids.length > 1,
-    open: entry.flags.attacking || entry.flags.blocking,
+    open: entry.open,
   };
 }
-
-export { isLandRow };

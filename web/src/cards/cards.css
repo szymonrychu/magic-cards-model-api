@@ -36,8 +36,10 @@
   padding: 6%;
   background: linear-gradient(160deg, #d9d2bd, #9d9580);
 }
+/* Left aligned: the start of a name is what an overlapping card leaves in sight. */
 .card-drawn-name,
 .card-name {
+  text-align: left;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -53,10 +55,6 @@
   box-sizing: border-box;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.86);
-}
-.card-tile.is-tapped:not(.is-tucked) .card-name {
-  top: auto;
-  bottom: 0;
 }
 .card-tile.is-tucked .card-name {
   top: 0;
@@ -88,6 +86,15 @@
   gap: 1px;
   max-width: 94%;
   pointer-events: none;
+}
+.card-chips.is-below {
+  flex-direction: column-reverse;
+  align-items: center;
+  left: 3%;
+  width: 94%;
+}
+.card-chips.is-shared {
+  align-items: flex-start;
 }
 .chip {
   padding: 0 0.35em;
@@ -143,6 +150,11 @@
 }
 .card-stats .is-down {
   color: #c0170c;
+}
+/* The next card lies over the right side of an upright one. */
+.card.is-covered:not(.is-tapped) .card-stats {
+  right: auto;
+  left: 4%;
 }
 .card-count {
   position: absolute;

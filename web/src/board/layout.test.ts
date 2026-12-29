@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout, layoutForm, MAX_CARD, MIN_PHONE_CARD, type LayoutInput, type Placed, type Rect, type Slot } from "./layout";
+import { computeLayout, layoutForm, MAX_CARD, MIN_DESK_CARD, MIN_PHONE_CARD, type LayoutInput, type Placed, type Rect, type Slot } from "./layout";
 
 const SIZES: [number, number][] = [
   [390, 844], [844, 390], [768, 1024], [1024, 768], [884, 1104], [1280, 720], [1920, 1080], [2560, 1440], [5120, 2880],
@@ -85,6 +85,20 @@ describe("layout", () => {
     const layout = computeLayout({ ...crowded(5120, 2880), rows: { oppLands: [], oppCreatures: [], myCreatures: many(1), myLands: [] }, hand: 1 });
     expect(layout.rows.myCreatures[0].cardW).toBe(MAX_CARD);
     expect(layout.hand[0].w).toBeLessThanOrEqual(MAX_CARD);
+  });
+
+  it.each([[841, 701], [700, 700], [600, 600], [500, 500]])("keeps usable steps in a nearly square %ix%i box", (width, height) => {
+    const layout = computeLayout(crowded(width, height));
+    const { strip, turn, phase } = layout.zones;
+    expect(strip!.w / layout.stripColumns).toBeGreaterThanOrEqual(28);
+    expect(overlap(turn!, phase!)).toBe(false);
+  });
+
+  it("overlaps upright cards before it shrinks them below 60 px on desktop", () => {
+    const input = crowded(1024, 768);
+    const row = computeLayout({ ...input, rows: { ...input.rows, myCreatures: many(18) } }).rows.myCreatures;
+    expect(row[0].cardW).toBeGreaterThanOrEqual(MIN_DESK_CARD);
+    expect(row[0].visible).toBeLessThan(row[0].w);
   });
 
   it("keeps clear of the safe areas", () => {

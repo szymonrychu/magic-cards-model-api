@@ -44,6 +44,8 @@ export interface CardView {
   exile_pile?: { linked_permanent_id?: string | null } | null;
   prepared?: boolean | null;
   status?: PermanentStatus | null;
+  /** On a phased out permanent: its place in its controller's battlefield list. */
+  index?: number | null;
 }
 
 export interface PlayerMarks {

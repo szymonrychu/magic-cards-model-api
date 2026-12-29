@@ -73,7 +73,7 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
   return (
     <div className={`panel panel-${side} ${upright ? "panel-column" : "panel-row"}`} style={place(area)}>
       <div className="panel-life">
-        <span data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
+        <span role="img" data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
           {player.life}
         </span>
         {upright && <span className="panel-name">{player.username}</span>}

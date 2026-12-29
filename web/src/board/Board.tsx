@@ -91,7 +91,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
         );
       })}
 
-      <div className="zone zone-opp" data-testid="opp-hand" aria-label={`${model.opp.username} hand, ${model.oppHand} cards`} style={place(zones.oppHand!)}>
+      <div className="zone zone-opp" role="group" data-testid="opp-hand" aria-label={`${model.opp.username} hand, ${model.oppHand} cards`} style={place(zones.oppHand!)}>
         {layout.oppHand.map((r, i) => (
           <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />
         ))}
@@ -112,6 +112,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
 
       <div
         className={`zone zone-my hand${layout.form === "phone-landscape" ? " hand-half" : ""}`}
+        role="group"
         data-testid="my-hand"
         aria-label={`Your hand, ${model.hand.length} cards`}
         style={place(zones.myHand!)}
@@ -238,12 +239,13 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
         <span key={i} className={`pile-back${turned}`} aria-hidden="true" style={{ left: p.x, top: p.y, width: at.cardW, height: at.cardH }} />
       ))}
       {entry.under
-        .map((card, i) => ({ card, p: at.under[i] }))
+        .map((under, i) => ({ ...under, p: at.under[i] }))
         .reverse()
-        .map(({ card, p }) => (
+        .map(({ card, flags, p }) => (
           <Card
             key={card.id}
             card={card}
+            flags={flags}
             face={face}
             width={at.cardW}
             height={at.cardH}
@@ -260,6 +262,7 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
         height={at.cardH}
         style={{ left: at.host.x, top: at.host.y }}
         onActivate={onCard}
+        visible={at.visible}
       />
       {entry.ids.length > 1 && (
         <span
@@ -267,8 +270,13 @@ function Stacked({ entry, at, face, lift, squeezed, onCard }: { entry: Entry; at
           aria-hidden="true"
           style={{
             fontSize: Math.max(10, Math.round(at.cardW * 0.14)),
-            // a tapped tile's name runs down its left side
-            ...(face === "tile" && entry.card.tapped && { left: Math.round(at.cardW * 0.2) + 4, bottom: "auto", top: 0 }),
+            // a tapped card's own name runs down its left side
+            ...(entry.card.tapped &&
+              (face === "tile" || at.visible !== undefined) && {
+                left: Math.round(at.cardW * 0.2) + 4 + (face === "tile" ? 0 : Math.round(at.cardH * 0.08)),
+                bottom: "auto",
+                top: 0,
+              }),
           }}
         >
           x{entry.ids.length}

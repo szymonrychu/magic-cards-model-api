@@ -43,6 +43,8 @@ export interface Placed {
   host: { x: number; y: number };
   under: { x: number; y: number }[];
   backs: { x: number; y: number }[];
+  /** When the next card covers its right side: the width left in sight. */
+  visible?: number;
 }
 
 export type RowName = "oppLands" | "oppCreatures" | "myCreatures" | "myLands";
@@ -85,7 +87,7 @@ export interface Layout {
   slots: { stack: Rect; preview: Rect | null; log: Rect; buddy: Rect };
   stripColumns: number;
   rows: Record<RowName, Placed[]>;
-  /** Rows so full that every card covers part of the one before it. */
+  /** Rows so full that upright cards cover each other too. */
   squeezed: Record<RowName, boolean>;
   /** How far an attacker or blocker moves towards the middle. */
   lift: number;
@@ -97,11 +99,21 @@ export const WHOLE_ASPECT = 88 / 63;
 export const TILE_ASPECT = 1.25;
 export const MAX_CARD = 300;
 export const MIN_PHONE_CARD = 44;
+export const MIN_DESK_CARD = 60;
 const MIN_CARD = 20;
+/** The least of a covered card left in sight, so that its name can be read. */
+const MIN_SHOWN = 0.4;
 /** Tucked cards show their name above and beside the card in front. */
 export const TUCK_X = 0.08;
 export const TUCK_Y = 0.17;
-const OVERLAPS = [0, 0.25, 0.45];
+/** How much of the card before it a card may cover: of a tapped one first, then of any. */
+const MEASURES = [
+  { tapped: 0, upright: 0 },
+  { tapped: 0.25, upright: 0 },
+  { tapped: 0.45, upright: 0 },
+  { tapped: 0.45, upright: 0.25 },
+  { tapped: 0.45, upright: 0.45 },
+];
 const TWO_LINES_BELOW = 60;
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
@@ -193,49 +205,68 @@ interface Fit {
   lines: Placed[][];
 }
 
-/** The largest cards at which the row fits, trying at each size first to let the
- * next card cover part of a tapped one, then more of it, before shrinking. Past
- * the floor every card overlaps. */
-function fitRow(slots: Slot[], area: Rect, aspect: number, max: number, floor: number, maxLines: number): Fit {
+/** The largest cards at which the row fits. At each size the next card may
+ * first cover part of a tapped one, then part of any, before the cards shrink.
+ * At the floor every card covers more of the one before; only when too little
+ * would be left in sight do they shrink below it. */
+function fitRow(
+  slots: Slot[],
+  area: Rect,
+  aspect: number,
+  max: number,
+  floor: number,
+  maxLines: number,
+  spread: boolean,
+): Fit | null {
   if (!slots.length) return { w: 0, lines: [] };
   const top = Math.max(floor, Math.min(max, Math.floor(area.h / aspect)));
   for (let w = top; w >= floor; w--) {
     const h = Math.round(w * aspect);
     const gap = Math.max(3, Math.round(w * 0.07));
-    for (const overlap of OVERLAPS) {
+    for (const measure of MEASURES) {
+      if (!spread && measure.upright) break;
       const shapes = slots.map((slot) => shape(slot, w, h));
       const lines: Placed[][] = [[]];
       let end = 0;
+      let squeezed = false;
       for (let i = 0; i < shapes.length; i++) {
         const item = shapes[i];
         const line = lines[lines.length - 1];
-        const cover = line.length && slots[i - 1].tapped && !slots[i - 1].open ? Math.round(shapes[i - 1].w * overlap) : 0;
-        let x = line.length ? end + gap - cover : 0;
+        const before = line.length && !slots[i - 1].open ? slots[i - 1] : null;
+        const share = before ? (before.tapped ? measure.tapped : measure.upright) : 0;
+        const cover = share ? Math.round(shapes[i - 1].w * share) : 0;
+        let x = line.length ? end + (cover ? -cover : gap) : 0;
         if (line.length && x + item.w > area.w) {
           lines.push([]);
           x = 0;
-        }
+        } else if (cover && !before!.tapped) squeezed = true;
         item.x = x;
         lines[lines.length - 1].push(item);
         end = x + item.w;
       }
       if (lines.length > maxLines || shapes.some((s) => s.w > area.w)) continue;
       const tall = lines.reduce((sum, line) => sum + Math.max(...line.map((s) => s.h)), gap * (lines.length - 1));
-      if (tall <= area.h) return { w, lines };
+      if (tall <= area.h) return { w, lines, squeezed };
     }
   }
-  const w = Math.max(MIN_CARD, Math.min(floor, Math.floor(area.h / aspect)));
-  const h = Math.round(w * aspect);
-  const shapes = slots.map((slot) => shape(slot, w, h));
-  const last = shapes[shapes.length - 1];
-  const before = shapes.slice(0, -1).reduce((sum, s) => sum + s.w, 0);
-  const scale = before > 0 ? Math.min(1, Math.max(0, area.w - last.w) / before) : 1;
-  let x = 0;
-  for (const item of shapes) {
-    item.x = Math.floor(x);
-    x += item.w * scale;
+  if (!spread) return null;
+  let fit: Fit = { w: 0, lines: [] };
+  for (let w = Math.max(MIN_CARD, Math.min(floor, Math.floor(area.h / aspect))); w >= MIN_CARD; w--) {
+    const shapes = slots.map((slot) => shape(slot, w, Math.round(w * aspect)));
+    const last = shapes[shapes.length - 1];
+    const before = shapes.slice(0, -1).reduce((sum, s) => sum + s.w, 0);
+    const scale = before > 0 ? Math.min(1, Math.max(0, area.w - last.w) / before) : 1;
+    let x = 0;
+    for (const item of shapes) {
+      item.x = Math.floor(x);
+      x += item.w * scale;
+    }
+    fit = { w, lines: [shapes], squeezed: true };
+    // a phone keeps its cards as large as they are tappable
+    if (floor < MIN_DESK_CARD) break;
+    if (Math.max(...shapes.map((s) => s.h)) <= area.h && shapes.every((s) => s.w * scale >= w * MIN_SHOWN)) break;
   }
-  return { w, lines: [shapes], squeezed: true };
+  return fit;
 }
 
 function placeRow(
@@ -248,11 +279,13 @@ function placeRow(
   floor: number,
 ): { placed: Placed[]; squeezed: boolean } {
   const area = { ...zone, w: zone.w - 4, h: zone.h - lift - 2 };
-  let fit = fitRow(slots, area, aspect, MAX_CARD, floor, 1);
-  if (twoLines && slots.length > 1 && fit.w < TWO_LINES_BELOW) {
-    const two = fitRow(slots, area, aspect, MAX_CARD, floor, 2);
-    if (two.w > fit.w) fit = two;
+  let fit = fitRow(slots, area, aspect, MAX_CARD, floor, 1, false);
+  if (twoLines && slots.length > 1 && (fit?.w ?? 0) < TWO_LINES_BELOW) {
+    const two = fitRow(slots, area, aspect, MAX_CARD, floor, 2, false);
+    if (two && two.w > (fit?.w ?? 0)) fit = two;
   }
+  const spread = fitRow(slots, area, aspect, MAX_CARD, floor, 1, true)!;
+  if (!fit || (spread.w > fit.w && !(twoLines && fit.lines.length > 1))) fit = spread;
   const gap = Math.max(3, Math.round(fit.w * 0.07));
   // the line nearest the middle holds the row's first slots
   const lines = side === "opp" ? [...fit.lines].reverse() : fit.lines;
@@ -268,6 +301,10 @@ function placeRow(
       item.y = y + Math.floor((heights[i] - item.h) / 2);
     }
     y += heights[i] + gap;
+    line.forEach((item, at) => {
+      const next = line[at + 1];
+      if (next && next.x < item.x + item.w) item.visible = next.x - item.x;
+    });
   });
   // back to the order the slots came in
   return { placed: fit.lines.flat(), squeezed: !!fit.squeezed };
@@ -290,11 +327,18 @@ interface Frame {
 }
 
 function deskLandscape(B: Rect, u: number, g: number): Frame {
-  const left = clamp(B.w * 0.11, 120, 17 * u);
-  const right = clamp(B.w * 0.2, 200, 1150);
+  const narrow = B.w < 900;
+  const left = narrow ? clamp(B.w * 0.14, 80, 120) : clamp(B.w * 0.11, 120, 17 * u);
+  const right = narrow ? clamp(B.w * 0.2, 96, 180) : clamp(B.w * 0.2, 200, 1150);
   const mid = rect(B.x + left + g, B.y, B.w - left - right - 2 * g, B.h);
   const hand = Math.min(B.h * 0.18, MAX_CARD * WHOLE_ASPECT + 4);
-  const track = clamp(u * 4.2, 46, Math.max(46, B.h * 0.085));
+  // a narrow middle has no room beside the strip for the two labels
+  const stacked = mid.w < 640;
+  const stripColumns = stacked && mid.w < 12 * 28 ? 6 : 12;
+  const labelRow = stacked ? 22 : 0;
+  const track = stacked
+    ? labelRow + 2 + (stripColumns === 6 ? 68 : 40)
+    : clamp(u * 4.2, 46, Math.max(46, B.h * 0.085));
   const rows = column(mid, g, [
     ["oh", clamp(B.h * 0.05, 24, 120), "fixed"],
     ["ol", 0.72, "flex"],
@@ -323,9 +367,13 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(mid.x, rows.ph.y, label, rows.ph.h),
-      strip: rect(mid.x + label + 4, rows.ph.y, mid.w - 2 * label - 8, rows.ph.h),
-      phase: rect(mid.x + mid.w - label, rows.ph.y, label, rows.ph.h),
+      turn: stacked ? rect(mid.x, rows.ph.y, mid.w / 2 - 2, labelRow) : rect(mid.x, rows.ph.y, label, rows.ph.h),
+      strip: stacked
+        ? rect(mid.x, rows.ph.y + labelRow + 2, mid.w, rows.ph.h - labelRow - 2)
+        : rect(mid.x + label + 4, rows.ph.y, mid.w - 2 * label - 8, rows.ph.h),
+      phase: stacked
+        ? rect(mid.x + mid.w / 2 + 2, rows.ph.y, mid.w / 2 - 2, labelRow)
+        : rect(mid.x + mid.w - label, rows.ph.y, label, rows.ph.h),
       myCreatures: rows.mc,
       myLands: rows.ml,
       myHand: rows.mh,
@@ -338,7 +386,7 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       logButton: rail.log,
     },
     slots: { stack: rail.rail, preview: rail.rail, log: rail.rail, buddy: rail.rail },
-    stripColumns: 12,
+    stripColumns,
     halfHand: false,
   };
 }
@@ -517,7 +565,7 @@ export function computeLayout(input: LayoutInput): Layout {
   const zones = frame.zones;
   const creatureRow = zones.myCreatures!;
   const lift = Math.round(creatureRow.h * 0.07);
-  const floor = phone ? MIN_PHONE_CARD : MIN_CARD;
+  const floor = phone ? MIN_PHONE_CARD : MIN_DESK_CARD;
   const twoLines = form === "phone-portrait";
   const row = (name: RowName) => {
     const creatures = name.endsWith("Creatures");
@@ -533,7 +581,7 @@ export function computeLayout(input: LayoutInput): Layout {
   };
   const mine = zones.myHand!;
   const handW = Math.max(
-    floor,
+    phone ? MIN_PHONE_CARD : MIN_CARD,
     Math.min(MAX_CARD, Math.floor(((mine.h - 4) * (frame.halfHand ? 1.8 : 1)) / aspect), Math.floor(mine.w / 3.2)),
   );
   const theirs = zones.oppHand!;
