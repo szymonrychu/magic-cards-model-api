@@ -92,6 +92,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -162,6 +163,7 @@
     "moved_label": "",
     "options": [],
     "player": "alice",
+    "players": [],
     "prompt": "order your triggered abilities on the stack, bottom of the stack first: 1. Delver of Secrets, 2. Delver of Secrets",
     "source": null,
     "source_card_id": null,
@@ -195,6 +197,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 1,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "alice"
     },
     {
@@ -215,6 +218,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 0,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "bob"
     }
   ],

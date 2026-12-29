@@ -47,6 +47,7 @@ from magic_cards_model_api import decisions
 UI_APP_JS = Path(__file__).resolve().parents[1] / "ui" / "app.js"
 UI_DECISIONS_JS = Path(__file__).resolve().parents[1] / "ui" / "decisions.js"
 UI_COMBAT_JS = Path(__file__).resolve().parents[1] / "ui" / "combat.js"
+WEB_SRC = Path(__file__).resolve().parents[1] / "web" / "src"
 
 #: (path, object-literal const name), one per place a decision-kind table
 #: lives right now. See the module docstring for why both are checked.
@@ -110,6 +111,15 @@ def _object_literal_keys(path: Path, const_name: str) -> set[str] | None:
     if match is None:
         return None
     return set(re.findall(r"^\s*(\w+):", match.group(1), re.M))
+
+
+def test_web_has_no_question_table_of_its_own() -> None:
+    """`web/` answers questions through `ui/decisions.js`, so the tables above
+    cover both. A table of its own would be one this file does not read."""
+    web = [*WEB_SRC.rglob("*.ts"), *WEB_SRC.rglob("*.tsx")]
+    assert web, "web/src has no sources"
+    assert any("../../../ui/decisions.js" in path.read_text() for path in web)
+    assert not [p.name for p in web if "const DECISION_KINDS" in p.read_text()]
 
 
 def test_ui_decisions_js_exists() -> None:

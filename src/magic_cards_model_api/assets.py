@@ -12,7 +12,7 @@ uses) and stream it back from this API's own origin.
 SSRF: neither route accepts a URL, or anything that becomes one directly.
 `card-art` takes a card `name` (already a public lookup key - `GET
 /api/cards/{name}` exposes the identical capability today) and a `size`
-restricted to a three-value enum; `symbol-svg` takes a mana-symbol `token`
+restricted to a four-value enum; `symbol-svg` takes a mana-symbol `token`
 that must already be a key in the locally cached symbology map this api
 fetched from Scryfall's own `/symbology` endpoint, so it can never name
 anything Scryfall itself did not already vouch for. In both cases the actual
@@ -46,17 +46,18 @@ from __future__ import annotations
 import mimetypes
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import Response
 
 from . import scryfall, symbology
 
 router = APIRouter(prefix="/api", tags=["assets"])
 
-ImageSize = Literal["normal", "small", "art_crop"]
+#: `large` (672x936) is served on request; card views do not link it.
+ImageSize = Literal["normal", "small", "art_crop", "large"]
 IMAGE_SIZES: tuple[str, ...] = ("normal", "small", "art_crop")
 
 #: A year, effectively forever - the asset behind one proxy URL never changes
@@ -78,6 +79,17 @@ def proxy_image_links(name: str, links: dict[str, str], face: str | None = None)
     missing (say) `art_crop` stays missing rather than gaining a link to
     nothing. Never emits a `scryfall.io` URL."""
     return {size: image_proxy_url(name, size, face) for size in IMAGE_SIZES if links.get(size)}
+
+
+def token_image_links(
+    name: str, colors: list[str], power: str | None, toughness: str | None
+) -> dict[str, str]:
+    """Proxy links for a token with no picture on disk. `card_art` looks it up
+    when the browser asks, and answers 404 when Scryfall has none."""
+    query = f"&token=true&colors={''.join(colors)}"
+    if power is not None and toughness is not None:
+        query += f"&pt={quote(f'{power}/{toughness}', safe='')}"
+    return {size: image_proxy_url(name, size) + query for size in IMAGE_SIZES}
 
 
 def _asset_cache_path(upstream_url: str) -> Path:
@@ -111,8 +123,15 @@ def _serve(upstream_url: str) -> Response:
 
 
 @router.get("/card-art")
-def card_art(name: str, size: ImageSize, face: str | None = None) -> Response:
-    raw = scryfall.fetch_card(name)
+def card_art(
+    name: Annotated[str, Query(max_length=200)],
+    size: ImageSize,
+    face: str | None = None,
+    token: bool = False,
+    colors: Annotated[str, Query(pattern="^[WUBRG]{0,5}$")] = "",
+    pt: Annotated[str | None, Query(pattern=r"^[0-9X*+-]{1,4}/[0-9X*+-]{1,4}$")] = None,
+) -> Response:
+    raw = scryfall.fetch_token(name, colors, pt) if token else scryfall.fetch_card(name)
     url = scryfall.image_uris(scryfall.face_of(raw, face)).get(size)
     if not url:
         raise HTTPException(status_code=404, detail=f"no {size!r} image for {name!r}")

@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "types": "node scripts/gen-types.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

@@ -285,12 +285,42 @@ def fetch_card(name: str) -> dict[str, Any]:
     return raw
 
 
+def fetch_token(name: str, colors: str, pt: str | None) -> dict[str, Any]:
+    """A token printing called `name`, preferring the one with these colour
+    letters and power/toughness. Cached apart from the cards."""
+    stats_key = (pt or "").replace("*", "s").replace("+", "p").replace("/", "_")
+    path = cache_dir() / f"token-{slug(name)}-{colors}-{stats_key}.json"
+    missing = f"Scryfall has no token called {name!r}"
+    if path.exists():
+        held = json.loads(path.read_text())
+        if held is None:
+            raise CardNotFound(missing)
+        return held
+    wanted = name.replace('"', "")
+    try:
+        found = _get("/cards/search", {"q": f'!"{wanted}" t:token'}).get("data") or []
+    except CardNotFound:
+        # A real "no such token" only: any other `ScryfallError` is asked again.
+        found = []
+    if not found:
+        path.write_text("null\n")
+        raise CardNotFound(missing)
+
+    def fits(raw: dict[str, Any]) -> bool:
+        stats = f"{raw.get('power')}/{raw.get('toughness')}" if "power" in raw else None
+        return set(raw.get("colors") or ()) == set(colors) and stats == pt
+
+    raw = next((entry for entry in found if fits(entry)), found[0])
+    path.write_text(json.dumps(raw, indent=2, sort_keys=True) + "\n")
+    return raw
+
+
 def image_uris(raw: dict[str, Any]) -> dict[str, str]:
     """The image links worth having, off the card or its front face."""
     uris = raw.get("image_uris")
     if not uris and raw.get("card_faces"):
         uris = raw["card_faces"][0].get("image_uris") or {}
-    return {kind: uris[kind] for kind in ("normal", "small", "art_crop") if kind in uris}
+    return {kind: uris[kind] for kind in ("normal", "small", "art_crop", "large") if kind in uris}
 
 
 def face_of(raw: dict[str, Any], face: str | None) -> dict[str, Any]:

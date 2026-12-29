@@ -3,6 +3,7 @@
   "allowed": null,
   "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -141,6 +142,7 @@
     "moved_label": "",
     "options": [],
     "player": "alice",
+    "players": [],
     "prompt": "choose up to 1 card(s) to find while searching your library",
     "source": "Wooded Foothills",
     "source_card_id": "00000000-0000-0000-0000-000000000002",
@@ -174,6 +176,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 1,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "alice"
     },
     {
@@ -194,6 +197,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 0,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "bob"
     }
   ],
@@ -202,11 +206,18 @@
   "resolved": null,
   "stack": [
     {
+      "activation": "activated",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000005",
       "kind": "ability",
       "name": "Wooded Foothills",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Wooded Foothills",
+        "zone": "graveyard"
+      },
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Forest card, put it onto the battlefield, then shuffle.",
       "zone": "stack"

@@ -2,6 +2,7 @@
   "active_player": "alice",
   "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -328,6 +329,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 0,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "alice"
     },
     {
@@ -348,6 +350,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 0,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "bob"
     }
   ],

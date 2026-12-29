@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from uuid import UUID
 
 from magic_cards_model.machines import AbilityOnStack, Step
-from magic_cards_model.machines.abilities import keyword_ability, keywords_in_lines
+from magic_cards_model.machines.abilities import AbilityKind, keyword_ability, keywords_in_lines
 from magic_cards_model.machines.casting import (
     KeywordCastOption,
     MarkedExile,
@@ -16,15 +17,22 @@ from magic_cards_model.machines.casting import (
     marker_cast_options,
 )
 from magic_cards_model.machines.combat import Keyword
+from magic_cards_model.machines.cost import cost_announces_x
+from magic_cards_model.machines.effects.modal import modal_trigger_profile
+from magic_cards_model.machines.face_down_keywords import MERGED_PERMANENT_EFFECT
 from magic_cards_model.machines.keywords import cycling_abilities, cycling_activation
-from magic_cards_model.machines.layers import Characteristics
+from magic_cards_model.machines.layers import Characteristics, Layer
+from magic_cards_model.machines.layers.apply import _copied_values
+from magic_cards_model.machines.layers.registry import effects_for
 from magic_cards_model.machines.legal_actions import suspend_at_its_least_x
+from magic_cards_model.machines.modes import modal_profile
 from magic_cards_model.machines.turn import PHASE_OF
 from magic_cards_model.models import CardState, Game, Player, Supertype, Type, Zone
 from magic_cards_model.models.card import Layout
-from magic_cards_model.models.card_state import ExileMarker
+from magic_cards_model.models.card_state import ChoiceKind, ExileMarker
 from magic_cards_model.models.game import KnownCard
 from magic_cards_model.models.mana import ManaPool
+from magic_cards_model.models.token import is_token
 
 from . import assets, commands, player_control, scryfall, undo
 from .affordances import cast_hints
@@ -36,6 +44,9 @@ from .opening import pregame_view
 from .store import store
 
 StackObject = CardState | AbilityOnStack
+
+#: The name of a target nothing can name any more.
+GONE_NAME = "an object that is gone"
 
 #: The api's own name for CR 510.4's first-strike combat damage step. The
 #: engine deliberately keeps one `Step.COMBAT_DAMAGE` for both occurrences
@@ -196,7 +207,7 @@ def _images_for(game: Game) -> dict[str, dict[str, str]]:
 
 
 def _all_cards(game: Game) -> list[CardState]:
-    cards: list[CardState] = []
+    cards: list[CardState] = list(game.phased_out)
     for zone_cards in game.shared_zones.values():
         cards.extend(state for state in zone_cards if isinstance(state, CardState))
     for player in game.players:
@@ -231,12 +242,122 @@ def _target_refs(game: Game, targets: list[Any]) -> list[dict[str, str]]:
                 }
             )
         else:
-            refs.append({"kind": "unknown", "id": str(ref), "name": str(ref)})
+            refs.append({"kind": "unknown", "id": str(ref), "name": GONE_NAME})
     return refs
 
 
 def _target_names(game: Game, targets: list[Any]) -> list[str]:
     return [ref["name"] for ref in _target_refs(game, targets)]
+
+
+def _hidden_from_all_but(board: Game, state: CardState) -> list[str] | None:
+    """Who may know where this card is now, or None when everybody may
+    (CR 400.2). `visibility.redact_view` reads and removes it."""
+    if state.zone is Zone.HAND:
+        return sorted(may_look(board, state) | {state.owner})
+    if state.zone in (Zone.LIBRARY, Zone.SIDEBOARD) or (
+        state.zone is Zone.EXILE and not state.face_up
+    ):
+        return sorted(may_look(board, state))
+    return None
+
+
+def _placed(board: Game, state: CardState) -> dict[str, Any]:
+    lookers = _hidden_from_all_but(board, state)
+    return {"zone": state.zone.value, **({} if lookers is None else {"lookers": lookers})}
+
+
+def _find_card(board: Game, card_id: UUID) -> CardState | None:
+    found = board.find_by_id(card_id)
+    return found or next((s for s in board.phased_out if s.id == card_id), None)
+
+
+def _stack_targets(
+    game: Game, board: Game, obj: StackObject
+) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+    """`target_refs` of an object on the stack and, aligned with it, where each
+    target is now, whether it is still legal (CR 608.2b) and its share of a
+    division."""
+    refs = _target_refs(game, obj.targets)
+    shares = obj.division or obj.target_amounts
+    if shares is not None and len(shares) != len(obj.targets):
+        shares = None
+    states = []
+    for index, target in enumerate(obj.targets):
+        entry: dict[str, Any] = {"zone": None, "owner": None}
+        state = None if target.is_player else _find_card(board, target.card_id)
+        if state is not None:
+            # A face-down card has no name (CR 708.2).
+            name = state.name or "a face-down card"
+            refs[index] = {"kind": "card", "id": str(state.id), "name": name}
+            entry = {"owner": state.owner, **_placed(board, state)}
+            if state in board.phased_out:
+                entry["zone"] = Zone.BATTLEFIELD.value
+        elif not target.is_player:
+            ability = game.find_ability_by_id(target.card_id)
+            if ability is not None:
+                entry = {"zone": Zone.STACK.value, "owner": ability.controller}
+        entry["legal"] = board.legal_target(obj, target) is not None
+        if shares is not None:
+            entry["amount"] = shares[index]
+        states.append(entry)
+    return refs, states
+
+
+def _ability_source(board: Game, obj: AbilityOnStack) -> dict[str, Any]:
+    state = None if obj.source_id is None else _find_card(board, obj.source_id)
+    source: dict[str, Any] = {
+        "id": None if obj.source_id is None else str(obj.source_id),
+        "name": obj.source_name,
+        "zone": None,
+    }
+    if state is not None:
+        source.update(_placed(board, state))
+        if state in board.phased_out:
+            source["zone"] = Zone.BATTLEFIELD.value
+    return source
+
+
+def _mode_views(profile: Any, numbers: list[int]) -> list[dict[str, Any]]:
+    texts = {mode.number: mode.text for mode in profile.modes} if profile else {}
+    return [{"number": number, "text": texts.get(number)} for number in numbers]
+
+
+def _cast_choices(record: Any) -> dict[str, Any]:
+    """What was chosen while casting besides modes and X (CR 601.2b), only
+    what was chosen."""
+    choices = {
+        "keyword": record.keyword if record.keyword_cost_paid else None,
+        "kicked": record.kicked,
+        "replicated": record.replicated,
+        "casualty_paid": record.casualty_paid,
+        "conspire_paid": record.conspire_paid,
+        "offspring_paid": record.offspring_paid,
+        "blight_paid": record.blight_paid,
+        "teamwork_paid": record.cast_using_teamwork,
+        "waterbend_paid": record.waterbend_paid,
+        "gift_promised_to": record.gift_chosen_player if record.gift_promised else None,
+        "beheld_type": record.chosen_creature_type,
+    }
+    return {key: value for key, value in choices.items() if value}
+
+
+def _attack_state(board: Game, attack: Any) -> dict[str, Any]:
+    facts: dict[str, Any] = {"blocked": attack.blocked}
+    if attack.defender.is_player:
+        return {**facts, "defender_kind": "player"}
+    state = _find_card(board, attack.defender.card_id)
+    if state is None:
+        return facts
+    types = (
+        board.characteristics_of(state).types
+        if state.zone is Zone.BATTLEFIELD and state not in board.phased_out
+        else state.card.types
+    )
+    for kind in (Type.BATTLE, Type.PLANESWALKER):
+        if kind in types:
+            return {**facts, "defender_kind": kind.value}
+    return facts
 
 
 def _special_actions(game: Game, state: CardState) -> dict[str, Any]:
@@ -657,10 +778,75 @@ def _back_face_up(state: CardState) -> str | None:
     return face.name
 
 
+def _copies_the_chosen(game: Game, state: CardState) -> bool:
+    """Under "enchanted creature is a copy of the chosen creature" (Metamorphic
+    Alteration), a static effect the continuous effect store never holds."""
+    return any(
+        isinstance(source, CardState)
+        and source.choice is not None
+        and source.choice.kind is ChoiceKind.OBJECT
+        and source.attachment is not None
+        and source.attachment.card_id == state.id
+        and any(
+            effect.modification.kind == "become_a_copy_of_object"
+            for effect in effects_for(source, 0, static_only=True)
+        )
+        for source in game.shared_zones.get(Zone.BATTLEFIELD, [])
+    )
+
+
+def _is_copy(game: Game, state: CardState) -> bool:
+    """A copy of a spell, a token copy of a card, or a permanent under a
+    "becomes a copy" effect (CR 707)."""
+    if state.is_copy:
+        return True
+    if is_token(state) and state.card.layout not in (Layout.TOKEN, Layout.DOUBLE_FACED_TOKEN):
+        return True
+    if _copies_the_chosen(game, state):
+        return True
+    store = game.continuous_effects
+    if not any(effect.layer is Layer.COPY for effect in store.effects):
+        return False
+    copies = [
+        effect
+        for effect in store.active(game)
+        if effect.layer is Layer.COPY
+        and effect.modification.kind == "become_a_copy"
+        # CR 730.2a: a mutated creature is merged, not a copy.
+        and effect.description != MERGED_PERMANENT_EFFECT
+    ]
+    return _copied_values(state, copies) is not None
+
+
+def _status_view(game: Game, state: CardState) -> dict[str, Any]:
+    """The marks a permanent carries beyond its characteristics, only those it has."""
+    status: dict[str, Any] = {
+        "token": is_token(state),
+        "is_copy": _is_copy(game, state),
+        "goaded_by": list(state.goaded_by),
+        "monstrous": state.monstrous,
+        "saddled": state.saddled,
+        "suspected": state.suspected,
+        "exerted": state.exerted,
+        "unlocked_doors": list(state.unlocked_doors),
+        "loyalty_used": game.loyalty_activations.get(str(state.id), 0) > 0,
+    }
+    if "Class" in game.characteristics_of(state).subtypes:
+        status["class_level"] = state.class_level
+    return {key: value for key, value in status.items() if value}
+
+
 def _card_view(game: Game, state: CardState, images: dict[str, dict[str, str]]) -> dict[str, Any]:
     face = _back_face_up(state)
     image = _image_links(state.card.name, face) if face else images.get(state.card.name, {})
     proxied = assets.proxy_image_links(state.card.name, image, face) if image else {}
+    if not proxied and is_token(state):
+        proxied = assets.token_image_links(
+            state.card.name,
+            [color.value for color in state.card.colors or ()],
+            state.card.power,
+            state.card.toughness,
+        )
     type_line, power, toughness = _current_characteristics(game, state)
     view = {
         "id": str(state.id),
@@ -754,6 +940,9 @@ def _card_view(game: Game, state: CardState, images: dict[str, dict[str, str]]) 
         # anywhere else the key would only ever be absent anyway.
         if state.attachment is not None:
             view["attached_to"] = _target_refs(game, [state.attachment])[0]
+        status = _status_view(game, state)
+        if status:
+            view["status"] = status
         if state.prepared:
             # CR 722.3a's "prepared" designation - a marker a permanent with
             # a prepare spell carries after its own preparation card cast
@@ -773,13 +962,24 @@ def _card_view(game: Game, state: CardState, images: dict[str, dict[str, str]]) 
     return view
 
 
-def _stack_view(game: Game, images: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
-    """The stack, top first."""
+def _stack_view(game: Game, board: Game, images: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
+    """The stack of `game`, top first. Where a source or target is now is read
+    off `board`."""
     views = []
     for obj in reversed(game.stack):
+        refs, states = _stack_targets(game, board, obj)
         if isinstance(obj, CardState):
             view = _card_view(game, obj, images)
             view["kind"] = "spell"
+            record = game.cast_record_of(obj)
+            if _is_copy(game, obj):
+                view["is_copy"] = True
+            if record is not None:
+                if record.modes:
+                    view["modes"] = _mode_views(modal_profile(obj.card), record.modes)
+                choices = _cast_choices(record)
+                if choices:
+                    view["cast_choices"] = choices
         else:
             view = {
                 "kind": "ability",
@@ -787,10 +987,73 @@ def _stack_view(game: Game, images: dict[str, dict[str, str]]) -> list[dict[str,
                 "name": obj.source_name,
                 "controller": obj.controller,
                 "text": obj.ability.text,
-                "targets": _target_names(game, obj.targets),
-                "target_refs": _target_refs(game, obj.targets),
                 "zone": "stack",
+                "source": _ability_source(board, obj),
+                "activation": obj.kind.value,
             }
+            if obj.modes:
+                profile = modal_trigger_profile(obj.ability.effect)
+                view["modes"] = _mode_views(profile, obj.modes)
+            if obj.x_value or (
+                obj.kind is AbilityKind.ACTIVATED and cost_announces_x(obj.ability.cost)
+            ):
+                view["x_value"] = obj.x_value
+        view["targets"] = [ref["name"] for ref in refs]
+        view["target_refs"] = refs
+        view["target_states"] = states
+        views.append(view)
+    return views
+
+
+def _player_marks(game: Game, player: Player) -> dict[str, Any]:
+    """The designations beside one player's life, only those they have."""
+    marks: dict[str, Any] = {
+        "monarch": game.monarch == player.username,
+        "citys_blessing": player.has_citys_blessing,
+        "speed": player.speed,
+        "ring_temptations": player.ring_tempted_count,
+        "extra_turns": game.turn.extra_turns.count(player.username) if game.turn else 0,
+    }
+    bearer = game.ring_bearer_of(player.username)
+    if bearer is not None:
+        marks["ring_bearer_id"] = str(bearer.id)
+    for state in game.shared_zones.get(Zone.COMMAND, []):
+        if isinstance(state, CardState) and state.venture_room and state.owner == player.username:
+            marks["dungeon"] = {
+                "card_id": str(state.id),
+                "name": state.name,
+                "room": state.venture_room,
+            }
+    return {key: value for key, value in marks.items() if value}
+
+
+def _phased_out_views(game: Game, images: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
+    """The phased-out permanents (CR 702.26b), which are in no zone list. They
+    are not on the computed board, so each is read as printed, off the
+    battlefield, and then given what it keeps (CR 702.26d)."""
+    hosts = {state.id: state for state in game.phased_out}
+    views = []
+    for state in game.phased_out:
+        ghost = state.model_copy(update={"zone": Zone.LIBRARY})
+        view = _card_view(game, ghost, images)
+        view["zone"] = Zone.BATTLEFIELD.value
+        computed = game.characteristics_of(ghost)
+        view["type_line"] = _type_line(computed.supertypes, computed.types, computed.subtypes)
+        if not state.face_up:
+            # The copy is off the battlefield, where CR 708.5's controller is no looker.
+            view["lookers"] = sorted(may_look(game, state))
+        view["controller"] = state.phased_out_under or view["controller"]
+        view["abilities"] = []
+        status = _status_view(game, ghost)
+        if status:
+            view["status"] = status
+        if state.prepared:
+            view["prepared"] = True
+        host = hosts.get(state.attachment.card_id) if state.attachment else None
+        if host is not None:
+            view["attached_to"] = {"kind": "card", "id": str(host.id), "name": host.name}
+        elif state.attachment is not None:
+            view["attached_to"] = _target_refs(game, [state.attachment])[0]
         views.append(view)
     return views
 
@@ -817,9 +1080,12 @@ def _player_view(
     simply never triggered any more, since the key no longer exists here to
     redact.
     """
+    marks = _player_marks(game, player)
     return {
         "username": player.username,
         "life": player.life,
+        "starting_life": player.starting_life,
+        **({"marks": marks} if marks else {}),
         "counters": dict(player.counters.root) if counters is None else counters,
         "mana_pool": _mana_pool_view(player.mana_pool),
         "hand_count": len(player.hand),
@@ -1527,7 +1793,7 @@ def _state_view_on(
             for player in board.players
         ],
         "battlefield": battlefield_views,
-        "stack": _stack_view(game, images),
+        "stack": _stack_view(game, board, images),
         "exile": exile_views,
         # CR 406.4's marked piles - suspended cards (with their time counters,
         # via each card's own `counters`), foretold and plotted cards - pulled
@@ -1564,9 +1830,14 @@ def _state_view_on(
                     "blockers": [str(blocker) for blocker in attack.blockers],
                 }
                 for attack in game.combat.attacks
-            ]
+            ],
+            "attack_states": [_attack_state(board, attack) for attack in game.combat.attacks],
         },
     }
+    if board.phased_out:
+        view["phased_out"] = _phased_out_views(board, images)
+    if game.day_night is not None:
+        view["marks"] = {"day_night": game.day_night.value}
     if include_contents:
         # Only on request (`GET /api/games/{id}?include=contents`): a seat's
         # own deck read back without its order, which nothing polling the
