@@ -406,9 +406,6 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    ("PassingRun", "until"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
     ("PassingView", "one_time_stops"): _Reason(
         "known-gap", "server passing state, read by the new web UI (F7)"
     ),

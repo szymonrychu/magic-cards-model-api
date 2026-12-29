@@ -90,7 +90,7 @@ def light_view(game: Game, game_id: str, player: str) -> dict[str, Any]:
             {"username": p.username, "decisions_made_by": deciders.get(p.username)}
             for p in game.players
         ],
-        "stack": read_on_one_board(lambda: _stack_view(game, {}), game),
+        "stack": read_on_one_board(lambda: _stack_view(game, game, {}), game),
         "battlefield": [
             {"id": str(card.id), "controller": card.controller}
             for card in game.shared_zones.get(Zone.BATTLEFIELD, [])
