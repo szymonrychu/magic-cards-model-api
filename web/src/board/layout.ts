@@ -75,7 +75,9 @@ export type ZoneName =
   | "menu"
   | "logButton"
   | "undo"
-  | "keep";
+  | "keep"
+  | "decklist"
+  | "sideboard";
 
 export interface Layout {
   form: Form;
@@ -496,7 +498,10 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       undo: rect(col.tools.x, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
       keep: rect(col.tools.x + col.tools.w / 2 + 1, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
       main: col.main,
-      menu: rail.menu,
+      // our deck and sideboard beside the menu
+      decklist: rect(rail.menu.x, rail.menu.y, rail.menu.w / 3 - 2, rail.menu.h),
+      sideboard: rect(rail.menu.x + rail.menu.w / 3, rail.menu.y, rail.menu.w / 3 - 2, rail.menu.h),
+      menu: rect(rail.menu.x + (rail.menu.w * 2) / 3, rail.menu.y, rail.menu.w / 3, rail.menu.h),
       more: null,
       logButton: rail.log,
     },
@@ -534,11 +539,13 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(st.x, st.y, st.w * 0.26, st.h),
-      logButton: rect(st.x + st.w * 0.28, st.y, st.w * 0.11, st.h),
-      menu: rect(st.x + st.w * 0.41, st.y, st.w * 0.11, st.h),
-      keep: rect(st.x + st.w * 0.54, st.y, st.w * 0.18, st.h),
-      phase: rect(st.x + st.w * 0.74, st.y, st.w * 0.26, st.h),
+      turn: rect(st.x, st.y, st.w * 0.2, st.h),
+      logButton: rect(st.x + st.w * 0.21, st.y, st.w * 0.09, st.h),
+      decklist: rect(st.x + st.w * 0.31, st.y, st.w * 0.1, st.h),
+      sideboard: rect(st.x + st.w * 0.42, st.y, st.w * 0.1, st.h),
+      menu: rect(st.x + st.w * 0.53, st.y, st.w * 0.1, st.h),
+      keep: rect(st.x + st.w * 0.64, st.y, st.w * 0.15, st.h),
+      phase: rect(st.x + st.w * 0.8, st.y, st.w * 0.2, st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
@@ -598,6 +605,8 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
       main: rect(mp.x + mp.w - main, mp.y, main, mp.h),
       menu: null,
       logButton: null,
+      decklist: null,
+      sideboard: null,
     },
     slots: {
       stack: floating(B, rows.ol, rows.oc, clamp(B.w * 0.36, 122, 200)),
@@ -654,6 +663,8 @@ function phoneLandscape(B: Rect): Frame {
       main: rect(x, B.y + B.h - main, right, main),
       menu: null,
       logButton: null,
+      decklist: null,
+      sideboard: null,
     },
     slots: { stack: rail, preview: rail, log: rail, buddy: rail },
     stripColumns: strip.h / 6 >= 30 ? 2 : strip.h / 4 >= 26 ? 3 : 4,

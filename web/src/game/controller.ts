@@ -4,6 +4,7 @@
 // one, an answer about a changed announcement is dropped, the same request is
 // not sent twice, and a paused question is remembered. Nothing here passes on
 // its own: the server does that (task B4, `rules.ts`).
+import { legalSplit } from "./damage";
 import type { ActionRow, Affordance, Board, Card, LogPage, Outcome, PlayPermission, Question, StackEntry } from "../api/types";
 import { actions, type Action, type BeginExtra } from "../logic/actions";
 import { advice as adviceModel, config, http, type Advice } from "../logic/api";
@@ -116,7 +117,9 @@ export function createController(options: ControllerOptions) {
     const generation = generationOf(question());
     if (generation === draftGeneration) return;
     draftGeneration = generation;
-    set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null, folded: false });
+    const asking = question();
+    const draft: DecisionDraft = mine(asking) && asking.kind === "assign_combat_damage" ? { damage: legalSplit(asking) } : {};
+    set({ decisionDraft: draft, combatDraft: {}, pendingBlocker: null, folded: false });
   }
 
   function onQuestion() {

@@ -28,7 +28,7 @@ const UNTIL: [PassUntil, string][] = [
   ["stack_empty", "Until the stack is empty"],
 ];
 
-export function Sheets({ name, open, controller, menu }: { name: SheetName; open(name: SheetName | null): void; controller: Controller; menu: ReactNode }) {
+export function Sheets({ name, open, controller, menu, view }: { name: SheetName; open(name: SheetName | null): void; controller: Controller; menu: ReactNode; view(zone: "decklist" | "sideboard"): void }) {
   const close = () => open(null);
   const then = (run: () => unknown) => () => {
     close();
@@ -63,6 +63,12 @@ export function Sheets({ name, open, controller, menu }: { name: SheetName; open
   return (
     <Sheet title="More" close={close}>
       {menu}
+      <button type="button" data-testid="more-decklist" onClick={then(() => view("decklist"))}>
+        Our decklist
+      </button>
+      <button type="button" data-testid="more-sideboard" onClick={then(() => view("sideboard"))}>
+        Our sideboard
+      </button>
       <label>
         <input type="checkbox" checked={controller.passing.keepPriority()} onChange={(e) => controller.passing.setKeepPriority(e.target.checked)} />
         Keep priority: {controller.passing.keepPriority() ? "on" : "off"}

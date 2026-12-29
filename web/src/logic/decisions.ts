@@ -42,4 +42,5 @@ export const decisions = raw as unknown as {
     index: number,
   ): { moved: string[]; order: string[] };
   shownTriggerOrder(question: Question, draft: DecisionDraft): string[];
+  damageTargetKey(target: { id: string; kind: string }): string;
 };

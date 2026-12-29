@@ -2,6 +2,13 @@
 import type { Board, Question } from "../api/types";
 import type { Control, DecisionDraft, ViewModel } from "../logic/decisions";
 
+/** The engine's words, left out where the title says them already. */
+export function promptLine(question: Question): string {
+  const { kind, prompt } = question;
+  if (kind === "mulligan" || kind.startsWith("declare_") || kind === "choose_a_mode") return "";
+  return prompt.charAt(0).toUpperCase() + prompt.slice(1);
+}
+
 export function nameOf(board: Board, question: Question, id: string): string {
   if (board.players.some((p) => p.username === id)) return id;
   const cards = [...board.battlefield, ...board.exile, ...Object.values(board.hands).flat(), ...Object.values(board.graveyards).flat()];

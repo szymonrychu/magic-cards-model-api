@@ -13,6 +13,8 @@ export interface Seen {
   main?: Box;
   lands?: Box;
   hand?: Box;
+  /** The row with the turn, the phase and the phase icons. */
+  strip?: Box;
 }
 
 const overlap = (a: Box, b: Box) =>
@@ -21,9 +23,10 @@ const overlap = (a: Box, b: Box) =>
 
 /** The part of the screen a window may take: never the life totals, the counts
  * or the main button. On an upright phone it is our own lands and hand. */
-export function room({ view, panels, main, lands, hand }: Seen): Box {
+export function room({ view, panels, main, lands, hand, strip }: Seen): Box {
   if (view.w < 500 && view.h > view.w && lands && hand) {
-    return { x: 0, y: lands.y, w: view.w, h: hand.y + hand.h - lands.y };
+    const y = strip ? strip.y + strip.h : lands.y;
+    return { x: 0, y, w: view.w, h: hand.y + hand.h - y };
   }
   let [left, top, right, bottom] = [0, 0, view.w, view.h];
   for (const panel of panels) {
@@ -36,13 +39,22 @@ export function room({ view, panels, main, lands, hand }: Seen): Box {
     if (main.x > view.w * 0.6) right = Math.min(right, main.x);
     else bottom = Math.min(bottom, main.y);
   }
+  // a strip across the middle: the window lies on one side of it
+  if (strip && strip.w > view.w * 0.35) {
+    const above = strip.y - top;
+    const below = bottom - (strip.y + strip.h);
+    // over the opponent's side whenever that holds a window of cards
+    if (above >= Math.min(below * 0.8, 280)) bottom = strip.y;
+    else top = strip.y + strip.h;
+  }
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
-/** Where a bar of `size` goes inside `view`: over as little of `keep` (cards
- * that can be picked) as possible, then of `avoid`, then as near `anchor` as
- * possible, else as low as possible and in the middle. */
-export function place(view: { w: number; h: number }, size: { w: number; h: number }, keep: Box[], avoid: Box[] = [], anchor?: Box) {
+/** Where a bar of `size` goes inside `view`: over as little of `never` (life,
+ * counts, turn and phase) as possible, then of `keep` (cards that can be
+ * picked), then of `avoid`, then as near `anchor` as possible, else as low as
+ * possible and in the middle. */
+export function place(view: { w: number; h: number }, size: { w: number; h: number }, keep: Box[], avoid: Box[] = [], anchor?: Box, never: Box[] = []) {
   const gap = 6;
   const maxX = Math.max(gap, view.w - size.w - gap);
   const maxY = Math.max(gap, view.h - size.h - gap);
@@ -54,13 +66,14 @@ export function place(view: { w: number; h: number }, size: { w: number; h: numb
     ? { x: anchor.x + anchor.w / 2, y: anchor.y + anchor.h / 2 }
     : { x: view.w / 2, y: view.h };
   let best = { x: xs[0], y: maxY };
-  let score = Infinity;
+  let score = [Infinity, Infinity, Infinity, Infinity];
   for (const y of ys) {
     for (const x of xs) {
       const under = (boxes: Box[]) => boxes.reduce((sum, box) => sum + overlap({ x, y, ...size }, box), 0);
       const far = Math.hypot(x + size.w / 2 - target.x, y + size.h / 2 - target.y);
-      const next = under(keep) * 1e6 + under(avoid) * 1e2 + far;
-      if (next < score) {
+      const next = [under(never), under(keep), under(avoid), far];
+      const first = next.findIndex((n, i) => n !== score[i]);
+      if (first >= 0 && next[first] < score[first]) {
         score = next;
         best = { x, y };
       }

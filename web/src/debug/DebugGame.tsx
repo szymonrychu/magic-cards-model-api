@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { Card } from "../api/types";
 import type { Controller } from "../game/controller";
 import { advice } from "../logic/api";
-import { Ask } from "../play/PlainQuestions";
+import { AskX } from "../play/AskX";
 import { useGame } from "../play/useGame";
 import { QuestionHost } from "../questions/QuestionHost";
 import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
@@ -99,7 +99,7 @@ function Board({ controller }: { controller: Controller }) {
         </div>
       )}
       <CastStrip controller={controller} state={state} />
-      {state.ask && <Ask key={state.ask.cardId} controller={controller} ask={state.ask} />}
+      {state.ask && <AskX key={state.ask.cardId} controller={controller} ask={state.ask} />}
 
       {board.pregame ? null : question && !control.decisionIsMine(board, question) && <p>Waiting for {question.player} to decide.</p>}
       <p data-testid="viewers">

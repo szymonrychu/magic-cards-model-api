@@ -41,6 +41,9 @@ export interface BoardProps {
   onMore?: () => void;
   onMenu?: () => void;
   onLog?: () => void;
+  /** Direct buttons on a large screen; a phone has them in More. */
+  onDecklist?: () => void;
+  onSideboard?: () => void;
 }
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -188,6 +191,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       )}
       <SideButton area={zones.passUntil} font={font} testid="pass-until" text="Pass until" onClick={props.onPassUntil} />
       <SideButton area={zones.more} font={font} testid="more" text="More" onClick={props.onMore} />
+      {props.onDecklist && <SideButton area={zones.decklist} font={font} testid="decklist" text="Deck" onClick={props.onDecklist} />}
+      {props.onSideboard && <SideButton area={zones.sideboard} font={font} testid="sideboard" text="Side" onClick={props.onSideboard} />}
       <SideButton area={zones.logButton} font={font} testid="log-button" text="Log" onClick={props.onLog} />
       {zones.menu && props.slots?.menu ? (
         <div className="slot" data-slot="menu" style={place(zones.menu)}>

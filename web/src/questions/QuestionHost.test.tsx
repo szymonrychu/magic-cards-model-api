@@ -165,13 +165,17 @@ const CASES: Record<string, (g: Game) => Promise<void>> = {
       body: { player: g.question.player, blocks: [{ blocker, blocked: attacker }] },
     });
   },
+  // it opens split legally: lethal in order, the rest tramples over
   assign_combat_damage: async (g) => {
-    const confirm = g.one("[data-testid=decision-confirm]") as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
-    expect(g.element.textContent).toContain(`0 of ${g.question.amount} damage assigned`);
-    for (let i = 0; i < g.question.amount!; i++) await g.click('[aria-label^="More damage"]');
+    const [first, second, player] = g.question.targets!;
     await g.confirm();
-    expect(answered(g)).toEqual({ damage: [{ target: g.question.targets![0].id, amount: g.question.amount }] });
+    expect(answered(g)).toEqual({
+      damage: [
+        { target: first.id, amount: 2 },
+        { target: second.id, amount: 1 },
+        { target: player.id, amount: 1 },
+      ],
+    });
   },
 };
 

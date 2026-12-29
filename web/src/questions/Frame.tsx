@@ -2,17 +2,22 @@
  * be picked; a "sheet" is a window of its own. Both fold to show the board. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { place, room, type Box } from "./place";
+import { rail } from "./rail";
 
 export interface FrameProps {
   mode: "sheet" | "bar";
   title: string;
-  /** The source's own text. */
+  /** The text of what asks. */
   text: string;
+  /** `text` is the asking ability itself, not just its card. */
+  named?: boolean;
   prompt: string;
   folded: boolean;
   onFold: (folded: boolean) => void;
   /** Ids of the cards the bar must not cover. */
   keep?: string[];
+  /** A sheet with no cards in it, which a narrow column can hold. */
+  narrow?: boolean;
   /** The bar goes beside this card when it can. */
   beside?: string | null;
   children?: ReactNode;
@@ -24,11 +29,12 @@ const boxOf = (e: Element): Box => {
   return { x: r.x, y: r.y, w: r.width, h: r.height };
 };
 
-const AVOID = ".panel, [data-testid=main-button], [data-testid=turn], [data-testid=phase], [data-testid=pass-until], [data-testid=more]";
+const NEVER = ".panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button]";
+const BUTTONS = ["pass-until", "more", "undo", "keep-priority", "menu", "log-button", "decklist", "sideboard", "main-button"].map((id) => `[data-testid=${id}]`).join();
 
 /** Keeps the bar, or the room of a sheet, right after every render: the board
  * or the question's own words may have moved. */
-function usePlace(bar: boolean, keep: string[], beside: string | null | undefined) {
+function usePlace(bar: boolean, narrow: boolean, keep: string[], beside: string | null | undefined) {
   const ref = useRef<HTMLElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; width?: number; height?: number } | null>(null);
   const measure = useCallback(() => {
@@ -42,26 +48,46 @@ function usePlace(bar: boolean, keep: string[], beside: string | null | undefine
     const inset = (side: string) => parseFloat(pad.getPropertyValue(`padding-${side}`)) || 0;
     const safe = { x: inset("left"), y: inset("top"), w: view.w - inset("left") - inset("right"), h: view.h - inset("top") - inset("bottom") };
     const within = (b: Box): Box => ({ ...b, x: b.x - safe.x, y: b.y - safe.y });
-    let next: NonNullable<typeof at>;
-    if (bar) {
+    const column = rail(view, boxes("[data-testid=my-lands]")[0], boxes(BUTTONS), boxes("[data-testid=stack-panel]").length > 0);
+    let next: NonNullable<typeof at> | null = null;
+    // a window with no cards to show takes the empty side column when it fits
+    if (column && (bar || narrow)) {
+      element.style.width = `${column.w}px`;
+      const fits = element.scrollHeight <= column.h;
+      if (!fits) element.style.width = "";
+      else if (bar) next = { left: column.x, top: Math.round(column.y + (column.h - element.offsetHeight) / 2), width: column.w };
+      else next = { left: column.x, top: column.y, width: column.w, height: column.h };
+    } else element.style.width = "";
+    if (!next && bar) {
       const cards = outside("[data-card-id]");
       const anchor = beside ? cards.find((e) => e.getAttribute("data-card-id") === beside) : undefined;
       const kept = cards.filter((e) => keep.includes(e.getAttribute("data-card-id")!));
       const spot = place(
         { w: safe.w, h: safe.h },
         { w: element.offsetWidth, h: element.offsetHeight },
-        [...kept.map(boxOf), ...boxes("[data-testid=menu]")].filter((b) => b.w > 0).map(within),
-        boxes(AVOID).map(within),
+        [...kept.map(boxOf), ...boxes("[data-testid=menu-popup]")].filter((b) => b.w > 0).map(within),
+        boxes(`${BUTTONS}, [data-testid=stack-panel]`).map(within),
         anchor && within(boxOf(anchor)),
+        boxes(NEVER).map(within),
       );
       next = { left: spot.x + safe.x, top: spot.y + safe.y };
-    } else {
+    } else if (!next) {
+      const bands = boxes("[data-testid=turn], [data-testid=phase], [data-testid=phase-strip]");
+      const strip = bands.length
+        ? {
+            x: Math.min(...bands.map((b) => b.x)),
+            y: Math.min(...bands.map((b) => b.y)),
+            w: Math.max(...bands.map((b) => b.x + b.w)) - Math.min(...bands.map((b) => b.x)),
+            h: Math.max(...bands.map((b) => b.y + b.h)) - Math.min(...bands.map((b) => b.y)),
+          }
+        : undefined;
       const free = room({
         view,
         panels: boxes(".panel"),
         main: boxes("[data-testid=main-button]")[0],
         lands: boxes("[data-testid=my-lands]")[0],
         hand: boxes("[data-testid=my-hand]")[0],
+        strip,
       });
       const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y)];
       next = {
@@ -72,7 +98,7 @@ function usePlace(bar: boolean, keep: string[], beside: string | null | undefine
       };
     }
     setAt((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
-  }, [bar, keep, beside]);
+  }, [bar, narrow, keep, beside]);
   useLayoutEffect(measure);
   useEffect(() => {
     addEventListener("resize", measure);
@@ -88,10 +114,11 @@ function usePlace(bar: boolean, keep: string[], beside: string | null | undefine
   return { ref, at };
 }
 
-export function Frame({ mode, title, text, prompt, folded, onFold, keep = [], beside, children, footer }: FrameProps) {
+export function Frame({ mode, title, text, named, narrow, prompt, folded, onFold, keep = [], beside, children, footer }: FrameProps) {
   const bar = mode === "bar" || folded;
-  const { ref, at } = usePlace(bar, keep, beside);
-  const style = bar ? (at ? { left: at.left, top: at.top } : { visibility: "hidden" as const }) : undefined;
+  const { ref, at } = usePlace(bar, !!narrow, keep, beside);
+  // a bar placed in the side column keeps its width
+  const style = bar ? (at ? { left: at.left, top: at.top, width: at.width } : { visibility: "hidden" as const }) : undefined;
   useEffect(() => {
     if (mode === "sheet" && !folded) ref.current?.focus({ preventScroll: true });
   }, [mode, folded, ref]);
@@ -127,11 +154,11 @@ export function Frame({ mode, title, text, prompt, folded, onFold, keep = [], be
           </button>
         </header>
         {text && (
-          <p className="question-text" tabIndex={0}>
+          <p className={`question-text${named ? " is-named" : ""}`} tabIndex={0}>
             {text}
           </p>
         )}
-        <p className="question-prompt">{prompt}</p>
+        {prompt && <p className="question-prompt">{prompt}</p>}
         {children && <div className="question-body">{children}</div>}
         <footer>{footer}</footer>
       </section>

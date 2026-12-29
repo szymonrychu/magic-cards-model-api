@@ -249,8 +249,11 @@
   background: #2f9c56;
   font-weight: 800;
 }
+/* what cannot be pressed is not green */
 .main-button:disabled {
-  opacity: 0.5;
+  border-color: #777;
+  background: #333;
+  color: #bbb;
 }
 .slot {
   display: flex;

@@ -17,7 +17,7 @@ import { LaneSorter, type Lane } from "./LaneSorter";
 import { pickableIds } from "./marks";
 import { sourceCard, useSourceText } from "./source";
 import { DivideBody, NameBody, NumberBody, OptionsBody } from "./widgets";
-import { confirmWords, nameOf, whyNot } from "./words";
+import { confirmWords, nameOf, promptLine, whyNot } from "./words";
 import "./questions.css";
 
 export function QuestionHost({ controller }: { controller: Controller }) {
@@ -67,7 +67,9 @@ function Asked({ controller, state, board, question }: AskedProps) {
   const frame = {
     title: source?.name ?? TITLES[question.kind] ?? view?.title ?? question.kind,
     text: source?.text ?? "",
-    prompt: question.kind === "order_triggers" ? "Put them in the order they should resolve." : question.prompt,
+    named: source?.named,
+    narrow: ["two-way", "number", "options", "divide"].includes(widget ?? "") && question.kind !== "choose_pile",
+    prompt: question.kind === "order_triggers" ? "Put them in the order they should resolve." : promptLine(question),
     folded: state.folded,
     onFold: fold,
     beside: question.source_card_id,

@@ -27,6 +27,7 @@ export function marksOf(board: Board, state: State): Record<string, Mark> {
   const pending = board.pending_decision;
   if (pending && control.decisionIsMine(board, pending)) {
     light((state.decisionDraft.targets as string[] | undefined) ?? [], "chosen");
+    light((state.decisionDraft.card_ids as string[] | undefined) ?? [], "chosen");
     light(((state.decisionDraft.pinned as Array<{ card_id: string }> | undefined) ?? []).map((p) => p.card_id), "paying");
   }
   if (state.pendingBlocker) marks[state.pendingBlocker] = "chosen";

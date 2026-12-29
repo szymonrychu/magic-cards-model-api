@@ -9,7 +9,8 @@ import { StackPanel } from "../stack/StackPanel";
 import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
-import { Ask, Pregame, Question } from "./PlainQuestions";
+import { QuestionHost } from "../questions/QuestionHost";
+import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
 
 export interface SlotProps {
   controller: Controller;
@@ -18,10 +19,10 @@ export interface SlotProps {
 }
 
 export type GameSlots = {
-  /** Answers to what the engine asks (F6). */
+  /** The window of the question standing (F6). */
   questions: (props: SlotProps) => ReactNode;
   /** Graveyard, exile and the other card viewers (F6). */
-  viewers: (props: SlotProps & { open: { username: string; zone: string } | null; close(): void }) => ReactNode;
+  viewers: (props: SlotProps & { open: ViewerRequest | null; close(): void }) => ReactNode;
   /** The stack panel, and the arrows over the board (F5). */
   stack: (props: SlotProps) => ReactNode;
   arrows: (props: SlotProps) => ReactNode;
@@ -33,18 +34,9 @@ export type GameSlots = {
   menu: (props: SlotProps) => ReactNode;
 };
 
-function PlainQuestions({ controller, board, state }: SlotProps) {
-  const view = controller.asked();
-  const question = controller.question();
-  if (state.ask) return <Ask key={state.ask.cardId} controller={controller} ask={state.ask} />;
-  if (board.pregame) return <Pregame controller={controller} state={state} />;
-  return view && question ? <Question controller={controller} view={view} state={state} /> : null;
-}
-
 export const defaultSlots: GameSlots = {
-  // called, not mounted: nothing asked is nothing drawn
-  questions: PlainQuestions,
-  viewers: () => null,
+  questions: ({ controller }) => <QuestionHost controller={controller} />,
+  viewers: ({ controller, open, close }) => <CardViewers controller={controller} request={open} onClose={close} />,
   stack: (props) => (props.board.stack.length ? <StackPanel {...props} /> : null),
   arrows: ({ board, state }) => (
     <>

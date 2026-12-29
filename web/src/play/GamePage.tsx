@@ -2,19 +2,23 @@
 // the menu at a card, the cast strip, the keys and the slots others plug into.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
-import { arrowSpecs, pointedAt } from "../arrows/specs";
+import type { CardView, GameView } from "../cards/types";
+import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
 import { Board } from "../board/Board";
 import { computeLayout, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
-import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
 import { CardMenu } from "./CardMenu";
+import { AskX } from "./AskX";
 import { CardPreview } from "./CardPreview";
 import { findCard } from "./cards";
 import { CastStrip, picking, stripNeeded } from "./CastStrip";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
+import { questionMarks } from "../questions/marks";
+import type { ViewerRequest } from "../viewers/CardViewers";
+import { control } from "../logic/control";
 import { Sheets, type SheetName } from "./Sheets";
 import { defaultSlots, type GameSlots } from "./slots";
 import { useCardGestures } from "./useCardGestures";
@@ -69,8 +73,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const [preview, setPreview] = useState<string | null>(null);
   const [peek, setPeek] = useState({ zoom: false, faceDown: false });
   const [sheet, setSheet] = useState<SheetName | null>(null);
-  const [zone, setZone] = useState<{ username: string; zone: string } | null>(null);
-  const [folded, setFolded] = useState(false);
+  const [viewing, setViewing] = useState<ViewerRequest | null>(null);
   /** The cast whose every step the player opened or closed. */
   const [stripOpen, setStripOpen] = useState<{ id: string; open: boolean } | null>(null);
 
@@ -92,14 +95,6 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
     help: () => setSheet("keys"),
   });
 
-  // a new question unfolds by itself
-  const asking = controller.question()?.generation;
-  const [seen, setSeen] = useState(asking);
-  if (seen !== asking) {
-    setSeen(asking);
-    setFolded(false);
-  }
-
   const board: GameBoard | null = controller.board();
   if (!board) {
     // the box is measured from the first render on
@@ -115,20 +110,24 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const hand = board.hands[me] ?? [];
   const main = controller.main()!;
   const marks = marksOf(board, state);
+  const asked = questionMarks(controller, state);
   const action = stripNeeded(state.action) ? state.action : null;
   const question = controller.question();
-  const declaring = question?.player === me && (question.kind === "declare_attackers" || question.kind === "declare_blockers");
-  const questions = action ? null : slots.questions(props);
-  const asked = action ? null : controller.asked();
-  const pickOnBoard = action ? picking(action) : declaring || asked?.controls.some((c) => c.type === "targets");
+  const pregame = board.pregame;
+  // while a question is ours its answer is the only green button
+  const answering = pregame
+    ? pregame.awaiting_mulligan.includes(me) || pregame.opening_hand_actor === me
+    : !!question && control.decisionIsMine(board, question);
+  const pickOnBoard = !!action && picking(action);
   const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
-  const dock = size && dockStyle(size, !!pickOnBoard && !opened, board.stack.length > 0);
+  const dock = size && dockStyle(size, pickOnBoard && !opened, board.stack.length > 0);
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
 
   const onCard = (id: string) => {
     const pointer = gestures.takePointer();
-    if (hand.some((c) => c.id === id) && !state.action) {
+    // a card a question offers is picked by the first tap
+    if (hand.some((c) => c.id === id) && !state.action && !asked?.opened.includes(id)) {
       if (handTap(pointer, raised, id) === "raise") return setRaised(id);
       return play(id);
     }
@@ -138,7 +137,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   };
 
   const shown = preview ?? (peek.zoom ? gestures.hover?.id : null);
-  const hovered = !shown && !state.menu && gestures.hover ? findCard(board, gestures.hover.id) : null;
+  // nothing lies over the board while a target is aimed at
+  const hovered = !shown && !state.menu && gestures.hover && !aimOf(board, state) ? findCard(board, gestures.hover.id) : null;
   const large = shown ? findCard(board, shown) : null;
   const dragged = gestures.drag && findCard(board, gestures.drag.id);
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;
@@ -152,18 +152,20 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         {board.game_id}
       </span>
       <Board
-        view={drafted(board, state)}
-        playable={state.playable}
+        view={asked ? (asked.view as unknown as GameView) : drafted(board, state)}
+        playable={asked?.playable ?? state.playable}
         order={state.order}
         marks={marks}
-        opened={[...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
+        opened={[...(asked?.opened ?? []), ...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
-        mainButton={{ label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}
-        onMain={() => void controller.pressMain()}
+        mainButton={asked?.main ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 || (answering && !state.folded) }}
+        onMain={asked?.main?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}
-        onZone={(username, name) => setZone({ username, zone: name })}
+        onZone={(player, zone) => (zone === "graveyard" || zone === "exile") && setViewing({ zone, player })}
+        onDecklist={() => setViewing({ zone: "decklist", player: me })}
+        onSideboard={() => setViewing({ zone: "sideboard", player: me })}
         onPhase={slots.phase(props)}
         onPassUntil={() => setSheet("until")}
         onUndo={canUndo ? () => void (undoable.cancel ? controller.cancelCast() : controller.undo()) : undefined}
@@ -185,9 +187,9 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         </div>
       )}
 
-      {dock && (
+      {dock && (action || state.ask) && (
         <div className={`dock${dock.rail ? " dock-rail" : ""}`} style={dock.style}>
-          {action && (
+          {action ? (
             <CastStrip
               key={action.cardId}
               controller={controller}
@@ -197,32 +199,18 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
               open={opened}
               onOpen={(open) => setStripOpen({ id: action.cardId, open })}
             />
-          )}
-          {!action && (questions || declaring) && (
-            <section className="question" data-testid="question">
-              <button type="button" className="quiet" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
-                {folded ? "Show question" : "Show board"}
-              </button>
-              {!folded && (
-                <>
-                  {questions}
-                  {asked?.controls.some((c) => c.type === "targets") && <Candidates controller={controller} board={board} />}
-                  {declaring && question.kind === "declare_attackers" && (
-                    <button type="button" data-testid="attack-all" onClick={controller.attackAll}>
-                      All attack
-                    </button>
-                  )}
-                  {declaring && <p>{question.kind === "declare_attackers" ? "Tap your attackers." : "Tap your blocker, then the attacker."}</p>}
-                </>
-              )}
+          ) : (
+            <section className="question">
+              <AskX key={state.ask!.cardId} controller={controller} ask={state.ask!} />
             </section>
           )}
         </div>
       )}
-      {slots.viewers({ ...props, open: zone, close: () => setZone(null) })}
+      {!action && slots.questions(props)}
+      {slots.viewers({ ...props, open: viewing, close: () => setViewing(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} />}
+      {sheet && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
       {large && (
         <>
           <div className="backdrop" onClick={() => setPreview(null)} />
@@ -244,22 +232,6 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
       <Toasts notices={state.notices} connection={state.connection} top={size ? emptyLayout(size).zones.oppLands!.y : 4} />
     </div>
-  );
-}
-
-/** The candidates of a target question that no tap on the board reaches. */
-function Candidates({ controller, board }: { controller: Controller; board: GameBoard }) {
-  const view = controller.asked();
-  const control = view?.controls.find((c) => c.type === "targets");
-  const affordance = control?.type === "targets" ? (control.affordance as { candidates?: Array<{ id: string; name: string }> } | null) : null;
-  return (
-    <p>
-      {(affordance?.candidates ?? []).map((c) => (
-        <button key={c.id} type="button" data-pick={c.id} onClick={() => void controller.tapTarget(c.id)}>
-          {findCard(board, c.id)?.name ?? c.name}
-        </button>
-      ))}
-    </p>
   );
 }
 

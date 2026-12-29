@@ -12,7 +12,8 @@ export function useTileWidth(): number {
     const narrow = Math.min(innerWidth, innerHeight) < 500;
     // on an upright phone a question has only our lands and hand to stand on
     if (narrow) return innerHeight > innerWidth ? 56 : 72;
-    return Math.round(Math.max(110, Math.min(260, innerWidth * 0.09)));
+    // a low window keeps its cards short, so that they are whole
+    return Math.round(Math.max(100, Math.min(260, innerWidth * 0.09, innerHeight * 0.14)));
   };
   const [width, setWidth] = useState(() => (typeof innerWidth === "number" ? measure() : 110));
   useEffect(() => {

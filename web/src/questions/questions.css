@@ -84,7 +84,7 @@
   text-transform: uppercase;
 }
 .question-text {
-  max-height: 3.9em;
+  min-height: 1.3em;
   overflow: auto;
   white-space: pre-line;
   color: #aab3c5;
@@ -178,14 +178,17 @@
   padding: 0;
   list-style: none;
 }
+.question .stepper {
+  flex-wrap: nowrap;
+}
 .number,
 .stepper {
   display: flex;
   gap: 0.4em;
   align-items: center;
 }
-.stepper input {
-  width: 5em;
+.question .stepper input {
+  width: 3.4em;
   text-align: center;
 }
 .divide {
@@ -253,8 +256,8 @@
   .question-bar {
     width: calc(100vw - 12px);
   }
-  .question .question-text {
-    max-height: 1.3em;
+  .question .question-text.is-named {
+    max-height: 2.6em;
   }
   .question-sheet {
     font-size: 13px;
@@ -266,24 +269,6 @@
   }
   .question-sheet:has(.lanes) .question-prompt {
     display: none;
-  }
-  .question-sheet .lane li {
-    position: relative;
-  }
-  .question-sheet .lane-card .tile-order {
-    top: 0;
-    bottom: auto;
-  }
-  .question-sheet .lane-steps {
-    position: absolute;
-    bottom: 0;
-    width: 100%;
-    justify-content: space-between;
-  }
-  .question-sheet .lane-steps button {
-    min-height: 2.2em;
-    min-width: 2em;
-    padding: 0;
   }
 }
 @media (max-height: 499px) and (orientation: landscape) {
@@ -303,7 +288,11 @@
     min-height: 2.9em;
   }
 }
+/* on a phone only the ability that asks, never a whole card */
 @media (max-width: 499px), (max-height: 499px) {
+  .question .question-text:not(.is-named) {
+    display: none;
+  }
   .question-sheet .lanes {
     flex-direction: row;
     align-items: stretch;
@@ -328,11 +317,26 @@
 }
 
 .question > header,
-.question > p,
-.question > footer {
+.question > footer,
+.question > .question-prompt {
   flex: none;
+}
+
+/* the rule text shrinks first, the cards last */
+.question > .question-text {
+  flex: 0 1000 auto;
 }
 
 .question > .question-body {
   flex: 0 1 auto;
+}
+
+.stepper input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
