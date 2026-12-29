@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import schemas, user_decks
+from magic_cards_model_api import api_results, schemas, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
@@ -278,6 +278,8 @@ _SURFACES = {
     "playable now": schemas.PlayableResponse,
     "own deck": user_decks.OwnDeck,
     "bundled deck facts": user_decks.BundledDeckFacts,
+    "past games": api_results.PastGamesResponse,
+    "statistics": api_results.StatisticsResponse,
     "take-back view": schemas.UndoView,
 }
 
@@ -405,6 +407,56 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
+    ("PastGamesResponse", "results"): _Reason(
+        "known-gap", "F10 (web/ history) lists them; the old ui/ has no past matches page"
+    ),
+    ("PastGamesResponse", "opponent_decks"): _Reason(
+        "known-gap", "F10 (web/ history) lists them; the old ui/ has no past matches page"
+    ),
+    ("ResultDeck", "deck"): _Reason(
+        "known-gap",
+        "F10 (web/ history filters) sends it back; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "overall"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "over_time"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "by_deck"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "by_opponent_deck"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "matchups"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "by_model"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "on_the_play"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "on_the_draw"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("StatisticsResponse", "turns"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("Average", "average"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.

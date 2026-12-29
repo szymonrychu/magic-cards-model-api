@@ -41,6 +41,7 @@ from . import (
     affordances,
     ai_seat_api,
     api_decks,
+    api_results,
     assets,
     audit,
     commands,
@@ -59,6 +60,7 @@ from . import (
     player_control,
     protocol,
     records,
+    results,
     review,
     review_cache,
     revision,
@@ -195,7 +197,9 @@ oidc.validate_test_user(os.environ)
 app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
-    lifespan=seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan)),
+    lifespan=results.with_fill(
+        seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+    ),
 )
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
 # swallows an unknown keyword into `**extra` rather than raising, which is
@@ -209,6 +213,7 @@ app.router.route_class = game_access.GameAccessRoute
 app.include_router(decks_api.router)
 app.include_router(api_decks.router)
 app.include_router(user_decks.router)
+app.include_router(api_results.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
@@ -1139,6 +1144,7 @@ def _record_game_over(game_id: str, game: Game) -> None:
         drawn=game.drawn,
         note=(f"{game.winner} wins" if game.winner else "the game is a draw"),
     )
+    results.record(game_id)
     # The counts leave out the final move: its ledger row is still a placeholder
     # here, filled in by the caller after this returns.
     try:
@@ -1925,8 +1931,21 @@ def _post_game(archived: ArchivedGame, entries: list[dict[str, Any]] | None) -> 
     return review.ending_of(entries or []) is not None
 
 
+def _owner_seat(game_id: str, request: Request | None) -> str | None:
+    """The human seat of a game the caller's login owns, else `None`."""
+    if request is None:
+        return None
+    facts = store.result_facts(game_id)
+    if facts is None or facts.owner_user_id is None:
+        return None
+    user = oidc.current_user(request)
+    if user is None or user.sub != facts.owner_user_id:
+        return None
+    return next((name for name in facts.players if name not in facts.ai_players), None)
+
+
 def _review_access(
-    game_id: str, uid: str | None, key: str | None
+    game_id: str, uid: str | None, key: str | None, request: Request | None
 ) -> tuple[ArchivedGame, visibility.Viewer, list[dict[str, Any]]]:
     """The credential + post-game gate every review-gated route sits behind
     (R2): `game_review` and `game_review_frame` both call this and only
@@ -1936,6 +1955,7 @@ def _review_access(
     Extracted verbatim from what `game_review` always did, in the same
     order, with the same messages:
 
+    - the owner's own login, with no `uid`/`key`, reads as the game's human seat.
     - 404 (`KeyError`, same text) for a game that was never created, or for
       a `uid`/`key` that is neither this game's admin key nor one of its
       seat uids - checked against the *archived* row's own credentials, so
@@ -1962,7 +1982,8 @@ def _review_access(
         (archived.admin_key is not None and archived.admin_key in presented)
         or bool(presented & set(archived.seat_uids))
     )
-    if not allowed:
+    owner_seat = None if allowed else _owner_seat(game_id, request)
+    if not allowed and owner_seat is None:
         raise KeyError("that uid is no seat in this game")
     entries = _gate_entries(archived)
     if not _post_game(archived, entries):
@@ -1977,7 +1998,8 @@ def _review_access(
     viewer: visibility.Viewer = (
         visibility.ADMIN
         if archived.admin_key is not None and archived.admin_key in presented
-        else next(archived.seat_uids[value] for value in presented if value in archived.seat_uids)
+        else owner_seat
+        or next(archived.seat_uids[value] for value in presented if value in archived.seat_uids)
     )
     ledger = entries if entries is not None else audit.entries(game_id)
     ledger = [entry for entry in ledger if not visibility.hides_script_run(entry, viewer)]
@@ -1996,7 +2018,9 @@ def _review_access(
     response_model=GameReviewResponse,
     response_model_exclude_unset=True,
 )
-def game_review(game_id: str, uid: str | None = None, key: str | None = None) -> dict[str, Any]:
+def game_review(
+    game_id: str, uid: str | None = None, key: str | None = None, request: Request = None
+) -> dict[str, Any]:
     """The post-game review: every declaration this game's seats made,
     paired with what actually happened next, over the whole ledger.
 
@@ -2058,7 +2082,7 @@ def game_review(game_id: str, uid: str | None = None, key: str | None = None) ->
     is a fact about the runner, not about the game, and never reaches the
     opponent, during the game or after it.
     """
-    archived, viewer, ledger = _review_access(game_id, uid, key)
+    archived, viewer, ledger = _review_access(game_id, uid, key, request)
     # A `report_problem` row shows its own `category` here too, normalized
     # for a row written before the field existed - same helper, same reason,
     # as `game_log` above (`audit.normalize_problem_category`).
@@ -2240,7 +2264,11 @@ def _review_corpora(
     response_model_exclude_unset=True,
 )
 def game_review_frame(
-    game_id: str, seq: int, uid: str | None = None, key: str | None = None
+    game_id: str,
+    seq: int,
+    uid: str | None = None,
+    key: str | None = None,
+    request: Request = None,
 ) -> dict[str, Any]:
     """R2: one exact, byte-accurate board from a finished game's ledger -
     `seq` of a `GET .../review` row, not a live board's turn number.
@@ -2265,7 +2293,7 @@ def game_review_frame(
     docstring for why it is omniscient (both hands, no redaction) and why it
     needs no paused-command lookup.
     """
-    archived, viewer, ledger = _review_access(game_id, uid, key)
+    archived, viewer, ledger = _review_access(game_id, uid, key, request)
     if seq not in {entry["seq"] for entry in ledger}:
         raise KeyError(f"no frame {seq} for game {game_id}")
     game = store.record_state(game_id, seq)

@@ -92,7 +92,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from . import ai_pregame, ai_seat, audit, k8s_seats, session_seats
+from . import ai_pregame, ai_seat, audit, k8s_seats, results, session_seats
 from .repository import RECENT_RECORDS_WINDOW, GameUnloadable
 from .store import known_players, store
 from .visibility import SIM_OWNER
@@ -706,6 +706,7 @@ def reset_game(
             **({"unloadable": unloadable} if unloadable is not None else {}),
         )
     covered["deleted"] = store.delete(game_id)
+    results.record(game_id)
     return covered
 
 
