@@ -266,11 +266,13 @@ export type CardView = {
   "oracle_text"?: string | null;
   "owner"?: string | null;
   "power"?: number | null;
+  "prepared"?: boolean | null;
   "printed_power"?: number | null;
   "printed_toughness"?: number | null;
   "printed_type_line"?: string | null;
   "small_image"?: string | null;
   "special_actions"?: SpecialActionsView | null;
+  "status"?: PermanentStatusView | null;
   "summoning_sick"?: boolean | null;
   "tapped": boolean;
   "target_refs"?: Array<TargetRefView> | null;
@@ -343,11 +345,13 @@ export type ContentsCardView = {
   "oracle_text"?: string | null;
   "owner"?: string | null;
   "power"?: number | null;
+  "prepared"?: boolean | null;
   "printed_power"?: number | null;
   "printed_toughness"?: number | null;
   "printed_type_line"?: string | null;
   "small_image"?: string | null;
   "special_actions"?: SpecialActionsView | null;
+  "status"?: PermanentStatusView | null;
   "summoning_sick"?: boolean | null;
   "tapped": boolean;
   "target_refs"?: Array<TargetRefView> | null;
@@ -434,6 +438,12 @@ export type DivisionView = {
   "what": string;
 };
 
+export type DungeonMarkView = {
+  "card_id": string;
+  "name": string;
+  "room": string;
+};
+
 export type ExilePileView = {
   "linked_permanent_id"?: string | null;
   "marker": string;
@@ -447,6 +457,10 @@ export type GameLogResponse = {
   "omitted"?: number | null;
 };
 
+export type GameMarksView = {
+  "day_night"?: "day" | "night" | null;
+};
+
 export type GameStateView = {
   "active_player"?: string | null;
   "battlefield": Array<CardView>;
@@ -454,6 +468,7 @@ export type GameStateView = {
   "command": Array<CardView>;
   "conceded": Array<string>;
   "deciding_for"?: Array<string> | null;
+  "decklists"?: Record<string, string> | null;
   "drawn": boolean;
   "exile": Array<CardView>;
   "exile_pile": Array<CardView>;
@@ -465,8 +480,10 @@ export type GameStateView = {
   "libraries"?: Record<string, Array<CardView>> | null;
   "library_contents"?: Record<string, Array<ContentsEntryView>> | null;
   "losers": Array<string>;
+  "marks"?: GameMarksView | null;
   "pending_decision"?: PendingDecisionView | null;
   "phase"?: string | null;
+  "phased_out"?: Array<CardView> | null;
   "play_permissions": Record<string, Array<PlayPermissionView>>;
   "player_control"?: Record<string, string> | null;
   "players": Array<PlayerView>;
@@ -478,6 +495,7 @@ export type GameStateView = {
   "step": string;
   "turn_number"?: number | null;
   "turns_taken"?: number | null;
+  "undo"?: Record<string, UndoView> | null;
   "winner"?: string | null;
   "you"?: string | null;
 };
@@ -633,13 +651,28 @@ export type PendingDecisionView = {
   "moved_label"?: string | null;
   "options"?: Array<string> | null;
   "player": string;
+  "players"?: Array<string> | null;
   "prompt": string;
+  "quality"?: string | null;
   "source"?: string | null;
   "source_card_id"?: string | null;
   "target_maximum"?: number | null;
   "target_minimum"?: number | null;
   "targets"?: Array<TargetRef> | null;
   "trample"?: boolean | null;
+};
+
+export type PermanentStatusView = {
+  "class_level"?: number | null;
+  "exerted"?: boolean | null;
+  "goaded_by"?: Array<string> | null;
+  "is_copy"?: boolean | null;
+  "loyalty_used"?: boolean | null;
+  "monstrous"?: boolean | null;
+  "saddled"?: boolean | null;
+  "suspected"?: boolean | null;
+  "token"?: boolean | null;
+  "unlocked_doors"?: Array<string> | null;
 };
 
 export type PlayPermissionView = {
@@ -658,6 +691,16 @@ export type PlayPermissionView = {
   "why_not"?: string | null;
 };
 
+export type PlayerMarksView = {
+  "citys_blessing"?: boolean | null;
+  "dungeon"?: DungeonMarkView | null;
+  "extra_turns"?: number | null;
+  "monarch"?: boolean | null;
+  "ring_bearer_id"?: string | null;
+  "ring_temptations"?: number | null;
+  "speed"?: number | null;
+};
+
 export type PlayerView = {
   "counters": Record<string, number>;
   "decisions_made_by"?: string | null;
@@ -668,9 +711,11 @@ export type PlayerView = {
   "library_count": number;
   "life": number;
   "mana_pool": ManaPoolView;
+  "marks"?: PlayerMarksView | null;
   "maximum_hand_size": number;
   "own_turns_taken"?: number | null;
   "sideboard_count": number;
+  "starting_life"?: number | null;
   "username": string;
 };
 
@@ -771,11 +816,13 @@ export type StackSpellView = {
   "oracle_text"?: string | null;
   "owner"?: string | null;
   "power"?: number | null;
+  "prepared"?: boolean | null;
   "printed_power"?: number | null;
   "printed_toughness"?: number | null;
   "printed_type_line"?: string | null;
   "small_image"?: string | null;
   "special_actions"?: SpecialActionsView | null;
+  "status"?: PermanentStatusView | null;
   "summoning_sick"?: boolean | null;
   "tapped": boolean;
   "target_refs"?: Array<TargetRefView> | null;
@@ -834,6 +881,12 @@ export type TargetingProfileView = {
   "requirements": Array<TargetRequirementView>;
   "targets_anything": boolean;
   "understood": boolean;
+};
+
+export type UndoView = {
+  "cancel": boolean;
+  "permanents": Array<string>;
+  "player": string;
 };
 
 export type UnreadableModeView = {

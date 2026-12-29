@@ -75,7 +75,7 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   if (!priority.passButtonsFor(board).includes("pass")) return ["Opponent's move", null];
   const top = board.stack[board.stack.length - 1];
   if (top) return [`Resolve ${top.name}`, "pass"];
-  const mine = control.decidesFor(board).has(board.active_player);
+  const mine = control.decidesFor(board).has(board.active_player ?? "");
   return [(mine && NEXT[priority.stepPosition(board)]) || "Pass", "pass"];
 }
 

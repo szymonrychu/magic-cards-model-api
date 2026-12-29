@@ -406,62 +406,8 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
-    ("PermanentStatusView", "class_level"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "exerted"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "goaded_by"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "is_copy"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "loyalty_used"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "monstrous"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "saddled"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "suspected"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "unlocked_doors"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "citys_blessing"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "dungeon"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "extra_turns"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "monarch"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "ring_bearer_id"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "ring_temptations"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "speed"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("GameMarksView", "day_night"): _Reason(
-        "known-gap", "game mark, read by the new web UI (F3)"
-    ),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
-    ),
-    ("PlayableResponse", "playable"): _Reason(
-        "known-gap", "playable now, read by the new web UI (F4)"
     ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
@@ -674,11 +620,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         'whether a requirement\'s count is itself variable ("X target creatures"); '
         "`ui/targeting.js` branches on `count` and `unbounded` only",
     ),
-    ("_CardViewFields", "art_crop"): _Reason(
-        "cosmetic",
-        "a third image crop; `ui/cards.js` picks between `image` and `small_image` and has "
-        "no surface that wants a cropped art box",
-    ),
     ("_CardViewFields", "mana_value"): _Reason(
         "agent-facing",
         "CR 202.3e's stack-aware mana value, for a seat reasoning about mana value; the "
@@ -693,10 +634,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "superseded",
         "the id-carrying form of `targets`, which is the display-string list the board and "
         "the review timeline already render",
-    ),
-    ("UndoView", "permanents"): _Reason(
-        "known-gap",
-        "what can be taken back now; the new web UI's task F4 reads it",
     ),
 }
 
