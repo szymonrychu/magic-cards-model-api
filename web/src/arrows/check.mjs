@@ -291,7 +291,7 @@ try {
       if (scene === "blocks") {
         // two blocks set, the pointer still on the last blocker
         await run('window.scene.show({ pending_decision: { kind: "declare_blockers", player: "You", generation: 1 } })');
-        if (!(await until('document.querySelector("[data-testid=main-button]").textContent === "No block"'))) fail(`${size} blocks: blocks were not asked for`);
+        if (!(await until('[...document.querySelectorAll("button")].some((b) => b.textContent === "No block")'))) fail(`${size} blocks: blocks were not asked for`);
         const card = (side, name) => run(`(() => { const r = [...document.querySelectorAll('[data-testid=${side}-creatures] .card')].find((c) => c.getAttribute('aria-label').startsWith('${name}')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
         for (const [blocker, attacker] of [["Grizzly", "Air Elemental"], ["Serra", "Frost Titan"]]) {
           // the blocker first, and each tap has shown before the next

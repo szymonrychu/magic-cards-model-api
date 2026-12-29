@@ -766,6 +766,11 @@ export function createController(options: ControllerOptions) {
           slots: a.slots.map((s, i) => (i === slot ? { ...s, targets: s.targets.filter((t) => t !== id) } : s)),
         }),
       ),
+    /** Nothing is sent: the cast waits for the targets again. */
+    resetTargets: () =>
+      withAction((a) =>
+        set({ action: { ...a, slots: a.slots.map((s) => ({ ...s, targets: [] })), freeTargets: [], shares: {} }, preview: null }),
+      ),
     focusSlot: (slot: number) =>
       withAction((a) => set({ action: { ...a, focusSlot: a.focusSlot === slot ? null : slot } })),
     setShare: (id: string, n: number) => withAction((a) => set({ action: actions.setShare(a, id, n) })),

@@ -183,7 +183,25 @@
   justify-content: flex-end;
   align-items: center;
 }
-.strip .strip-actions .primary {
+/* the deciding row stays in sight while the steps scroll */
+.strip-foot {
+  position: sticky;
+  bottom: -6px;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 16px;
+  margin: 0 0 -6px;
+  padding-bottom: 6px;
+  background: rgb(14, 18, 24);
+}
+@media (pointer: coarse), (max-width: 499px), (max-height: 499px) {
+  .dock .strip .strip-foot button {
+    min-height: 44px;
+  }
+}
+.strip .strip-foot .primary {
   background: #2f9c56;
   border-color: #8ef0ac;
   font-weight: 700;

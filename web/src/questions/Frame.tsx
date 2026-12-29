@@ -2,6 +2,8 @@
  * be picked; a "sheet" is a window of its own. Both fold to show the board. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isTextField } from "../play/keys";
+import type { Size } from "../viewers/fit";
+import { FitBoxes } from "../viewers/useFit";
 import { place, room, type Box } from "./place";
 import { rail } from "./rail";
 
@@ -41,6 +43,7 @@ const BUTTONS = ["pass-until", "more", "undo", "keep-priority", "menu", "log-but
 function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], beside: string | null | undefined) {
   const ref = useRef<HTMLElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; width?: number; height?: number } | null>(null);
+  const [boxes, setBoxes] = useState<Size[] | null>(null);
   const measure = useCallback(() => {
     const element = ref.current;
     if (!element) return;
@@ -96,7 +99,7 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
             h: Math.max(...bands.map((b) => b.y + b.h)) - Math.min(...bands.map((b) => b.y)),
           }
         : undefined;
-      const free = room({
+      const seen = {
         view,
         panels: boxes(".panel"),
         main: boxes("[data-testid=main-button]")[0],
@@ -104,16 +107,35 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
         hand: boxes("[data-testid=my-hand]")[0],
         strip,
         stack: boxes("[data-testid=stack-panel]")[0],
-      });
+      };
       // their card backs stay in sight as well
       const backs = boxes("[data-testid=opp-hand]")[0];
-      const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y, backs ? backs.y + backs.h + 2 : 0)];
-      next = {
-        left,
-        top,
-        width: Math.min(free.x + free.w, safe.x + safe.w) - left,
-        height: Math.min(free.y + free.h, safe.y + safe.h) - top,
+      const clip = (free: Box) => {
+        const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y, backs ? backs.y + backs.h + 2 : 0)];
+        return {
+          left,
+          top,
+          width: Math.min(free.x + free.w, safe.x + safe.w) - left,
+          height: Math.min(free.y + free.h, safe.y + safe.h) - top,
+        };
       };
+      const beside = clip(room(seen));
+      const grown = Math.min(view.w, view.h) < 500 ? beside : clip(room({ ...seen, grow: true }));
+      next = beside;
+      const body = element.querySelector<HTMLElement>(":scope > .question-body");
+      if (body) {
+        const style = getComputedStyle(element);
+        const px = (value: string) => parseFloat(value) || 0;
+        const others = [...element.children].filter((c) => c !== body) as HTMLElement[];
+        // everything of the window that is not the cards
+        // a rule text that is cut short scrolls by itself
+        const tall = (c: HTMLElement) => Math.min(c.scrollHeight, px(getComputedStyle(c).maxHeight) || c.scrollHeight);
+        const chrome = others.reduce((sum, c) => sum + Math.max(c.offsetHeight, tall(c)), 0) + px(style.rowGap) * others.length;
+        const [padX, padY] = [px(style.paddingLeft) * 2 + 2, px(style.paddingTop) * 2 + 2];
+        const sizes = [beside, grown].map((a) => ({ w: Math.floor(a.width * 0.96 - padX), h: Math.floor(a.height - chrome - padY) }));
+        setBoxes((now) => (JSON.stringify(now) === JSON.stringify(sizes) ? now : sizes));
+        if (element.offsetHeight + body.scrollHeight - body.clientHeight > beside.height) next = grown;
+      }
     }
     setAt((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, [bar, narrow, low, keep, beside]);
@@ -129,12 +151,12 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
       removeEventListener("scroll", measure, true);
     };
   }, [measure]);
-  return { ref, at };
+  return { ref, at, boxes };
 }
 
 export function Frame({ mode, title, text, named, narrow, low, prompt, folded, onFold, keep = [], beside, children, footer }: FrameProps) {
   const bar = mode === "bar" || folded;
-  const { ref, at } = usePlace(bar, !!narrow, !!low, keep, beside);
+  const { ref, at, boxes } = usePlace(bar, !!narrow, !!low, keep, beside);
   const showBoard = (
     <button type="button" data-testid="decision-fold" onClick={() => onFold(true)}>
       Show board
@@ -187,10 +209,14 @@ export function Frame({ mode, title, text, named, narrow, low, prompt, folded, o
           </p>
         )}
         {!low && prompt && <p className="question-prompt">{prompt}</p>}
-        {children && <div className="question-body">{children}</div>}
+        {children && (
+          <div className="question-body">
+            <FitBoxes value={boxes}>{children}</FitBoxes>
+          </div>
+        )}
         <footer>
-          {footer}
           {low && showBoard}
+          {footer}
         </footer>
       </section>
     </div>

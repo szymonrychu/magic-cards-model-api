@@ -21,6 +21,32 @@ export function nameOf(board: Board, question: Question, id: string): string {
 const list = (board: Board, question: Question, ids: string[]) =>
   ids.length === 1 ? nameOf(board, question, ids[0]) : `${ids.length} cards`;
 
+/** Where a lane's cards go, read off the label the question carries. */
+function goes(label: string, n: string): string {
+  if (/exile/i.test(label)) return `exile ${n}${/face down/i.test(label) ? " face down" : ""}`;
+  if (/graveyard/i.test(label)) return `${n} to graveyard`;
+  if (/hand/i.test(label)) return `${n} to hand`;
+  if (/battlefield/i.test(label)) return `${n} onto the battlefield`;
+  if (/reveal/i.test(label)) return `reveal ${n}`;
+  if (/bottom/i.test(label)) return `${n} to bottom`;
+  return /top/i.test(label) ? `${n} on top` : `${n} to library`;
+}
+
+/** What a split sends, lane by lane; an empty lane is not said. */
+export function splitWords(movedLabel: string, moved: number, keptLabel: string, kept: number): string {
+  const lanes = [
+    { label: movedLabel, n: moved },
+    { label: keptLabel, n: kept },
+  ].filter((lane) => lane.n > 0);
+  const onTop = (label: string) => goes(label, "").trim() === "on top";
+  // what stays on top is said first
+  if (lanes.length === 2 && onTop(lanes[1].label) && !onTop(lanes[0].label)) lanes.reverse();
+  const all = lanes.length === 1 && lanes[0].n > 1;
+  const said = lanes.map((lane) => goes(lane.label, all ? `all ${lane.n}` : `${lane.n}`)).join(", ");
+  if (all && onTop(lanes[0].label)) return `Keep ${said}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
+
 const ENERGY: Record<string, string> = { pay_energy_amount: "energy", pay_life_amount: "life" };
 
 export function confirmWords(board: Board, question: Question, view: ViewModel, draft: DecisionDraft): string {
@@ -60,7 +86,7 @@ export function confirmWords(board: Board, question: Question, view: ViewModel, 
   if (view.kind === "scry" || view.kind === "surveil") {
     const split = view.controls[0] as Extract<Control, { type: "split" }>;
     const moved = split.cards.filter((c) => c.moved).length;
-    return `Keep ${split.cards.length - moved} on top, ${moved} to ${split.movedLabel.replace(" of your library", "")}`;
+    return splitWords(split.movedLabel, moved, split.keptLabel, split.cards.length - moved);
   }
   return view.submit?.label ?? "Confirm";
 }

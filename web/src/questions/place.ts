@@ -16,6 +16,9 @@ export interface Seen {
   /** The row with the turn, the phase and the phase icons. */
   strip?: Box;
   stack?: Box;
+  /** The cards do not fit beside the strip: the window may lie over it and
+   * over our rows. */
+  grow?: boolean;
 }
 
 const overlap = (a: Box, b: Box) =>
@@ -24,7 +27,7 @@ const overlap = (a: Box, b: Box) =>
 
 /** The part of the screen a window may take: never the life totals, the counts
  * or the main button. On an upright phone it is our own lands and hand. */
-export function room({ view, panels, main, lands, hand, strip, stack }: Seen): Box {
+export function room({ view, panels, main, lands, hand, strip, stack, grow }: Seen): Box {
   if (view.w < 500 && view.h > view.w && lands && hand) {
     const y = strip ? strip.y + strip.h : lands.y;
     return { x: 0, y, w: view.w, h: hand.y + hand.h - y };
@@ -43,7 +46,7 @@ export function room({ view, panels, main, lands, hand, strip, stack }: Seen): B
   // the stack stays whole beside it where enough is left
   if (stack && stack.x > view.w / 2 && stack.x - left >= 360) right = Math.min(right, stack.x - 4);
   // a strip across the middle: the window lies on one side of it
-  if (strip && strip.w > view.w * 0.35) {
+  if (strip && !grow && strip.w > view.w * 0.35) {
     const above = strip.y - top;
     const below = bottom - (strip.y + strip.h);
     // over the opponent's side whenever that holds a window of cards

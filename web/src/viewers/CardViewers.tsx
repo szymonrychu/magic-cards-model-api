@@ -7,6 +7,8 @@ import type { Controller } from "../game/controller";
 import { costsOf, paying } from "../game/costs";
 import { config, http } from "../logic/api";
 import { CardGrid } from "./CardGrid";
+import { fit } from "./fit";
+import { useCardRoom } from "./useFit";
 import { front, mainboard, type Item } from "./model";
 import "./viewers.css";
 
@@ -146,6 +148,7 @@ function useFacts(board: Board, names: string[]): Facts | null {
 function Decklist({ board, player }: { board: Board; player: string }) {
   const entries = mainboard(board.decklists?.[player] ?? "");
   const facts = useFacts(board, entries.map((e) => e.name));
+  const room = useCardRoom();
   if (!entries.length) return <p>No decklist</p>;
   if (!facts) return <p>Loading...</p>;
   const left = new Map<string, number>();
@@ -166,14 +169,18 @@ function Decklist({ board, player }: { board: Board; player: string }) {
     };
     columns.set(at, [...(columns.get(at) ?? []), item]);
   }
+  const sorted = [...columns].sort((a, b) => a[0] - b[0]);
+  const size = fit(
+    sorted.map(([, items]) => ({ count: items.length, below: 18 })),
+    room.boxes,
+    { ...room, gap: 8, side: 8, between: 12, head: 24 },
+  );
   return (
     <div className="columns">
-      {[...columns]
-        .sort((a, b) => a[0] - b[0])
-        .map(([value, items]) => (
+      {sorted.map(([value, items], i) => (
           <section key={value} aria-label={value < 0 ? "Lands" : `Mana value ${value}`}>
             <h3>{value < 0 ? "Lands" : `Mana value ${value}`}</h3>
-            <CardGrid items={items} plain />
+            <CardGrid items={items} plain size={{ width: size.width, columns: size.columns[i], cell: size.cells[i] }} />
           </section>
         ))}
     </div>

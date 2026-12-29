@@ -148,10 +148,17 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
 
   const TARGETS = ".zone [data-card-id], [data-stack-row], [data-player]";
 
+  /** The aim while its arrow follows the pointer: afterwards every press is
+   * the page's own again. */
+  const following = () => {
+    const { aim } = input();
+    return aim?.follow && aim.legal.length ? aim : null;
+  };
+
   /** The legal target a pointer at `at` lights, and whether it lies in a gap,
    * where a tap would reach nothing by itself. */
   function pick(at: [number, number]) {
-    const legal = (input().aim?.legal ?? []).flatMap((id) => {
+    const legal = (following()?.legal ?? []).flatMap((id) => {
       const element = root.querySelector<HTMLElement>(`.zone [data-card-id="${CSS.escape(id)}"], [data-stack-row="${CSS.escape(id)}"], [data-player="${CSS.escape(id)}"]`);
       return element ? [{ id, element, box: visibleBox(element, root) }] : [];
     });
@@ -168,7 +175,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     snapped?.classList.remove("is-snapped");
     snapped = null;
     aimed = null;
-    const aiming = !!aim?.legal.length;
+    const aiming = !!following();
     // a finger that aims must not scroll the page under it
     if (root.classList.contains("is-aiming") !== aiming) root.classList.toggle("is-aiming", aiming);
     const source = aim && endElement(root, aim.from, board.you ?? "", true);
@@ -193,8 +200,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   function light() {
     // nothing dims while a target is chosen, or while attackers or blockers are
     // being declared: who fights whom has to be read
-    const { aim, board } = input();
-    const choosing = !!aim?.legal.length || !!board.pending_decision?.kind.startsWith("declare_");
+    const { board } = input();
+    const choosing = !!following() || !!board.pending_decision?.kind.startsWith("declare_");
     const key = choosing ? null : (hover ?? focus);
     const all = [...under.querySelectorAll<SVGGElement>("g.ar"), ...over.querySelectorAll<SVGGElement>("g.ar")];
     const any = !!key && all.some((g) => g.dataset.from === key || g.dataset.to === key);
@@ -232,7 +239,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       "pointerdown",
       (e) => {
         pointer = [e.clientX, e.clientY];
-        const found = input().aim ? pick(pointer) : null;
+        const found = following() ? pick(pointer) : null;
         pressed = found?.gap ? { at: pointer, lit: found.hit?.element ?? null } : null;
         if (input().aim) schedule();
       },
@@ -262,7 +269,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       (e) => {
         // A phone hands a tap on a gap to whatever button is near: the lit target
         // wins, and with none lit no target is chosen.
-        const press = e.detail && input().aim ? pressed : null;
+        const press = e.detail && following() ? pressed : null;
         pressed = null;
         if (press?.lit) {
           e.stopPropagation();
@@ -270,7 +277,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
         }
         const handed = (e.target as Element).closest<HTMLElement>(TARGETS);
         const id = handed?.dataset.cardId ?? handed?.dataset.stackRow ?? handed?.dataset.player;
-        if (press && id && input().aim!.legal.includes(id)) return e.stopPropagation();
+        if (press && id && following()!.legal.includes(id)) return e.stopPropagation();
         const key = keyAt(e.target);
         // only the keyboard leaves a card lit, never a click or a tap
         const kept = (e.target as Element).closest("[data-card-id], [data-player]")?.matches(":focus-visible");

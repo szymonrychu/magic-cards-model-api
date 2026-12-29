@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Board } from "../api/types";
+import { aimOf } from "../arrows/specs";
 import { createController } from "../game/controller";
 import { localRules } from "../game/rules";
 import type { BoardSink } from "../game/source";
@@ -261,4 +262,23 @@ test("a long press on a searched card shows it whole and does not pick it", asyn
   await act(async () => tile.click());
   expect(document.querySelector("[data-testid=card-preview]")).not.toBeNull();
   expect(tile.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("a press that began before the window's answer changed does not give it", async () => {
+  const game = await open("declare_attackers");
+  const button = game.one("[data-testid=decision-confirm]");
+  await act(async () => void button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  await game.click("[data-testid=attack-all]");
+  await game.confirm();
+  expect(() => game.sent().body).toThrow();
+});
+
+test("Reset targets takes the choice back, and the arrow follows again", async () => {
+  const game = await open("choose_targets", (b) => (b.pending_decision!.source_card_id ??= b.battlefield[0].id!));
+  const follows = () => aimOf(game.board, game.controller.getState())!.follow;
+  await act(async () => void game.controller.tapCard(game.question.targets![0].id));
+  expect(follows()).toBe(false);
+  await game.click("[data-testid=reset-targets]");
+  expect(game.controller.getState().decisionDraft.targets).toEqual([]);
+  expect(follows()).toBe(true);
 });

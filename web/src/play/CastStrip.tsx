@@ -4,6 +4,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Affordance, Board } from "../api/types";
 import type { Controller } from "../game/controller";
+import { control } from "../logic/control";
+import { Decide } from "../questions/Decide";
 import { chosen, costsOf, groups, paid, printsCost } from "../game/costs";
 import { actionVerb } from "../game/main";
 import type { State } from "../game/store";
@@ -214,6 +216,9 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   }, [split]);
   if (!stripNeeded(action)) return null;
   const { cast } = controller;
+  // a question comes first: the main answer is then its window's
+  const question = controller.question();
+  const asked = !!question && control.decisionIsMine(board, question);
   const card = action.card;
   const affordance = action.affordance;
   const names = namer(board, affordance);
@@ -265,9 +270,6 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
               {folded ? "Show cast" : "Show board"}
             </button>
           )}
-          <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
-            Cancel
-          </button>
         </span>
       </header>
       <div className="strip-steps" hidden={folded}>
@@ -466,6 +468,17 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
           {action.error}
         </p>
       )}
+      <footer className="strip-foot">
+        <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
+          Cancel
+        </button>
+        {state.busy === 0 && (targets.length > 0 || action.freeTargets.length > 0) && (
+          <button type="button" data-testid="reset-targets" onClick={cast.resetTargets}>
+            Reset targets
+          </button>
+        )}
+        {!asked && <Decide controller={controller} testid="strip-confirm" />}
+      </footer>
     </section>
   );
 }
