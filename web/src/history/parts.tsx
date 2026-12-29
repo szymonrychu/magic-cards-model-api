@@ -35,14 +35,14 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
 
 type Namer = ReturnType<typeof deckNamer>;
 
-/** Opens the lobby's New game with the decks of a single past game; the player starts it. */
+/** Opens the lobby's New game with the decks and names of a single past game. */
 async function setUpAgain(game: PastGame) {
   const [bundled, own] = await Promise.all([bundledDecks(), ownDecks()]);
   const picks = rematchPicks(deckList(bundled, own ?? [], { me: "", opp: "" }), game.deck.deck, game.opponent_deck.deck);
   if (!picks) throw new Error("A deck of this game is no longer among your decks. Choose the decks in New game.");
   localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
   const form = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
-  localStorage.setItem(FORM_KEY, JSON.stringify({ ...form, bo3: false }));
+  localStorage.setItem(FORM_KEY, JSON.stringify({ ...form, name: game.player, opponent: game.opponent, bo3: false }));
   location.assign("/#match");
 }
 
