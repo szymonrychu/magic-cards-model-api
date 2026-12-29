@@ -2086,6 +2086,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -7413,6 +7424,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -8831,6 +8853,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -9417,6 +9450,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -10888,6 +10932,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -12566,6 +12621,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -13152,6 +13218,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -13796,6 +13873,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [
@@ -15516,6 +15604,17 @@
             ],
             "title": "Known Cards"
           },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
+          },
           "libraries": {
             "anyOf": [
               {
@@ -16850,6 +16949,17 @@
               }
             ],
             "title": "Known Cards"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event"
           },
           "libraries": {
             "anyOf": [

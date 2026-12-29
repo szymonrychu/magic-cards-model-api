@@ -196,7 +196,9 @@ oidc.validate_test_user(os.environ)
 app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
-    lifespan=seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan)),
+    lifespan=events_api.lifespan(
+        seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+    ),
 )
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
 # swallows an unknown keyword into `**extra` rather than raising, which is
@@ -1664,9 +1666,17 @@ def get_game(
         headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == tag and store.admin_key(game_id):
             return Response(status_code=304, headers=headers)
-        game = game_or_404(game_id)
         response.headers.update(headers)
-        view = state_view(game, game_id, include_contents="contents" in included)
+        # A command committed while the board is built moves the number: build again.
+        # The number is read first, so a board that never settles can only be newer
+        # than it says, never older: the page may see an event twice but loses none.
+        for _ in range(3):
+            last = store.max_event_number(game_id)
+            game = game_or_404(game_id)
+            view = state_view(game, game_id, include_contents="contents" in included)
+            if store.max_event_number(game_id) == last:
+                break
+        view["last_event"] = last
         if "decklist" in included:
             view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)

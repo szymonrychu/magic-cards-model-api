@@ -877,7 +877,9 @@ def redact_event(event: Any, viewer: Viewer) -> Any:
     seen = event["see"] is None or viewer is ADMIN or viewer in event["see"]
     if seen:
         return {"id": event["ref"], "name": event["name"]}
-    return {"id": event["ref"]} if event["pid"] else {}
+    shown = {"id": event["ref"]} if event["pid"] else {}
+    # A name that was said aloud (an ability's source) stays when the id does not.
+    return {**shown, "name": event["name"]} if event.get("named") else shown
 
 
 def redact_notices(notices: list[dict[str, Any]], viewer: Viewer) -> list[dict[str, Any]]:

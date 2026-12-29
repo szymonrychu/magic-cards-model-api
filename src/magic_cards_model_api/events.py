@@ -67,6 +67,8 @@ class _Item:
     source: str | None = None
     source_name: str = ""
     copy: bool = False
+    #: Who may follow the source's id while it sits in a hidden zone; `None` is everyone.
+    source_lookers: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,15 @@ def _card(game: Game, state: CardState, zone: str, player: str | None, phased: b
     )
 
 
+def _source_lookers(game: Game, source_id: Any) -> frozenset[str] | None:
+    """The board view's own rule for an ability's source (`serialize._ability_source`)."""
+    from .serialize import _find_card, _hidden_from_all_but
+
+    state = None if source_id is None else _find_card(game, source_id)
+    lookers = None if state is None else _hidden_from_all_but(game, state)
+    return None if lookers is None else frozenset(lookers)
+
+
 def _read(game: Game) -> _Board:
     cards: dict[str, _Card] = {}
     for seat in game.players:
@@ -140,6 +151,7 @@ def _read(game: Game) -> _Board:
                     targets,
                     source=None if obj.source_id is None else str(obj.source_id),
                     source_name=obj.source_name,
+                    source_lookers=_source_lookers(game, obj.source_id),
                 )
             )
         else:
@@ -303,14 +315,16 @@ class _Refs:
                 seen |= seers
         if everyone:
             seen = None
-        if seen is not None:
-            seen |= {self.controllers[p] for p in seen if p in self.controllers}
         return {
             "ref": card_id,
             "name": name,
-            "see": None if seen is None else sorted(seen),
+            "see": None if seen is None else self.with_controllers(seen),
             "pid": public or not facts,
         }
+
+    def with_controllers(self, seen: Iterable[str]) -> list[str]:
+        found = set(seen)
+        return sorted(found | {self.controllers[p] for p in found if p in self.controllers})
 
     def target(self, kind: str, ident: str) -> dict[str, Any]:
         if kind == "player":
@@ -385,6 +399,9 @@ def _diff(before: _Board, after: _Board) -> list[dict[str, Any]]:
         if new.zone in _HIDDEN:
             continue
         kept = None if old is None or moved else old
+        # Also after a change of holder: an attachment goes out under its host's controller.
+        if old is not None and old.zone == new.zone and old.phased != new.phased:
+            phased.append({"type": "phased", "card": refs.of(card_id, new), "out": new.phased})
         if kept is not None:
             if kept.tapped != new.tapped:
                 (tapped if new.tapped else untapped).append(
@@ -397,8 +414,6 @@ def _diff(before: _Board, after: _Board) -> list[dict[str, Any]]:
                 turned.append(
                     {"type": "turned", "card": refs.of(card_id), "face_up": not new.face_down}
                 )
-            if kept.phased != new.phased:
-                phased.append({"type": "phased", "card": refs.of(card_id, new), "out": new.phased})
         if (kept.attached if kept else None) != new.attached:
             attached.append(
                 {
@@ -515,7 +530,16 @@ def _diff(before: _Board, after: _Board) -> list[dict[str, Any]]:
 
 
 def _source(refs: _Refs, item: _Item) -> dict[str, Any]:
-    """An ability names its source to the whole table, unless that lies face down."""
+    """An ability names its source to the whole table, unless that lies face down on it.
+    The id of a source in a hidden zone would follow the card, so only its lookers get it."""
+    if item.source_lookers is not None:
+        return {
+            "ref": item.source,
+            "name": item.source_name,
+            "see": refs.with_controllers(item.source_lookers),
+            "pid": False,
+            "named": True,
+        }
     fact = refs.after.cards.get(item.source) or refs.before.cards.get(item.source)
     ref = (
         refs.of(item.source, fact)

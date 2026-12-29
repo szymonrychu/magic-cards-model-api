@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import signal
+import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import Any
 
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
@@ -27,6 +31,42 @@ KEEPALIVE_SECONDS = 15.0
 LIFETIME_SECONDS = 900.0
 _BATCH = 500
 
+_stopping = False
+
+
+def _watch_stop_signals() -> None:
+    """End the open streams as soon as the server is told to stop. The server waits for
+    them before it runs any shutdown hook, so the signal itself is the only early word."""
+    for number in (signal.SIGTERM, signal.SIGINT):
+        previous = signal.getsignal(number)
+        if not callable(previous):
+            continue
+
+        def stop(signum: int, frame: Any, previous: Callable[..., Any] = previous) -> None:
+            global _stopping
+            _stopping = True
+            previous(signum, frame)
+
+        signal.signal(number, stop)
+
+
+def lifespan(
+    inner: Callable[[Any], AbstractAsyncContextManager[None]],
+) -> Callable[[Any], AbstractAsyncContextManager[None]]:
+    """`inner`'s lifespan, with the stop signals watched: started under the server's own
+    handlers, which are chained."""
+
+    @asynccontextmanager
+    async def run(app: Any) -> AsyncIterator[None]:
+        global _stopping
+        _stopping = False
+        if threading.current_thread() is threading.main_thread():
+            _watch_stop_signals()
+        async with inner(app):
+            yield
+
+    return run
+
 
 def _line(event: GameEvent, viewer: visibility.Viewer) -> str:
     body = {
@@ -45,7 +85,7 @@ async def _stream(
     seen = None
     started = sent = time.monotonic()
     read = 0.0
-    while time.monotonic() - started < LIFETIME_SECONDS:
+    while not _stopping and time.monotonic() - started < LIFETIME_SECONDS:
         # Before the read: a change made during it is picked up next round.
         number = revision.current(game_id)
         now = time.monotonic()

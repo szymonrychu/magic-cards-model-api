@@ -4,7 +4,9 @@ viewer learns a card they could not see when the event happened."""
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
+import signal
 from collections import Counter
 from uuid import uuid4
 
@@ -294,3 +296,103 @@ def test_events_and_arrows_name_the_same_objects(client, game):
         shown["attacker"],
         shown["blockers"],
     )
+
+
+def test_the_source_of_an_ability_in_a_hidden_zone_is_named_without_its_id(client, game):
+    stage_card(game, "Mogg Fanatic", "bob", "battlefield")
+    stage_card(game, "Grizzly Bears", "bob", "hand")
+    _, uids = seats(client, game)
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "bob")
+    fanatic = str(card(game, "Mogg Fanatic").id)
+    response = client.post(
+        f"/api/games/{game}/actions/activate",
+        params={"uid": uids["bob"]},
+        json={"player": "bob", "card_id": fanatic, "ability_index": 0, "targets": ["alice"]},
+    )
+    assert response.json()["allowed"], response.text
+    start = store.max_event_number(game)
+    with store.locked(game) as live:
+        ability = live.stack[-1]
+        ability.id, ability.source_id = uuid4(), card(game, "Grizzly Bears").id
+        ability.source_name = "Grizzly Bears"
+
+    def sources(player):
+        found = read(client, game, uids[player], start)
+        return [event["source"] for event in found if event["type"] == "ability"]
+
+    hidden = view(client, game, uids["alice"])["stack"][0]["source"]["id"]
+    assert (hidden, sources("alice")) == (None, [{"name": "Grizzly Bears"}])
+    assert sources("bob") == [{"id": str(card(game, "Grizzly Bears").id), "name": "Grizzly Bears"}]
+
+
+def test_an_aura_on_an_enemy_creature_phases_out_and_in_with_it(client, game):
+    stage_card(game, "Grizzly Bears", "bob", "battlefield")
+    stage_card(game, "Pacifism", "alice", "battlefield")
+    _, uids = seats(client, game)
+    bears, aura = card(game, "Grizzly Bears"), card(game, "Pacifism")
+    with store.locked(game):
+        aura.attachment = TargetRef.to_card(bears)
+
+    for out, change in ((True, "phase_out"), (False, "phase_in")):
+        start = store.max_event_number(game)
+        with store.locked(game) as live:
+            getattr(live, change)(bears)
+        phased = {
+            event["card"]["id"]: event["out"]
+            for event in read(client, game, uids["alice"], start)
+            if event["type"] == "phased"
+        }
+        assert phased == {str(bears.id): out, str(aura.id): out}
+
+
+def test_the_board_and_the_stream_join_while_a_command_runs(client, game, monkeypatch):
+    add_card(client, game, "Forest", "alice", "battlefield")
+    admin, _ = seats(client, game)
+    app_module = importlib.import_module("magic_cards_model_api.app")
+    build = app_module.state_view
+    builds = []
+
+    def build_then_commit(live, game_id, **kwargs):
+        built = build(live, game_id, **kwargs)
+        if not builds:
+            # A command commits after the board was read and before it is answered.
+            changed = live.model_copy(deep=True)
+            changed.battlefield[0].tap()
+            store.replace(game_id, changed)
+        builds.append(built)
+        return built
+
+    monkeypatch.setattr(app_module, "state_view", build_then_commit)
+    board = state(client, game)
+
+    # The first board was one event short, so it was built again: nothing twice, none lost.
+    assert (len(builds), board["battlefield"][0]["tapped"]) == (2, True)
+    assert read(client, game, admin, board["last_event"]) == []
+    add_card(client, game, "Island", "alice", "battlefield")
+    after = read(client, game, admin, board["last_event"])
+    assert [event["type"] for event in after] == ["created"]
+
+
+def test_a_stop_signal_ends_an_open_stream_at_once(game, monkeypatch):
+    monkeypatch.setattr(events_api, "TICK_SECONDS", 0.01)
+    monkeypatch.setattr(events_api, "_stopping", False)
+    served: list[int] = []
+    original = signal.signal(signal.SIGTERM, lambda number, frame: served.append(number))
+    interrupt = signal.getsignal(signal.SIGINT)
+
+    async def follow():
+        stream = events_api._stream(game, visibility.ADMIN, 0, True)
+        waiting = asyncio.ensure_future(anext(stream))
+        await asyncio.sleep(0.05)
+        signal.raise_signal(signal.SIGTERM)
+        with pytest.raises(StopAsyncIteration):
+            await asyncio.wait_for(waiting, 2)
+
+    try:
+        events_api._watch_stop_signals()
+        asyncio.run(follow())
+    finally:
+        signal.signal(signal.SIGTERM, original)
+        signal.signal(signal.SIGINT, interrupt)
+    # The server's own handler still runs.
+    assert served == [signal.SIGTERM]
