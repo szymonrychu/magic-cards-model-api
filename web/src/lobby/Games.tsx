@@ -112,7 +112,8 @@ export function GamesList({ games }: { games: Games }) {
                 <Sure label="End" sure="End it?" onSure={() => games.end(row)} />
               )
             )}
-            {state === "over" && <Sure label="Forget" sure="Forget it?" onSure={() => games.forget(row)} />}
+            {/* between two games the match still needs this row */}
+            {state === "over" && !row.match?.running && <Sure label="Forget" sure="Forget it?" onSure={() => games.forget(row)} />}
           </GameItem>
         );
       })}
