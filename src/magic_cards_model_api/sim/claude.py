@@ -421,7 +421,12 @@ class ClaudeMatchManager:
         text = " ".join(gamelog.ascii_text(reason or "").split())[:_REASON_MAX]
         if text:
             error = f"{error}: {text}"
-        self._finish(match, "cancelled", error)
+        with match.lock:
+            over = match.over_since is not None
+        if over:  # only the look back was outstanding
+            self._finish(match, "done", None)
+        else:
+            self._finish(match, "cancelled", error)
         with match.lock:
             game_id, status = match.game_id, match.status
         lines = self._log_lines_for(game_id, match.secrets(), LogFilter(), blind=status in _LIVE)
@@ -1024,7 +1029,7 @@ class ClaudeMatchManager:
             status = "failed"
             error = "The game is gone (ended outside the sim), so the match stopped."
         elif game.is_over:
-            if self._awaits_look_back(match, game_id, state):
+            if self._awaits_look_back(match, game, uid, state):
                 return  # the seat and the game stay until it is filed
             status = "done"
         elif self._clock() - match.started >= self._limits.claude_deadline_s:
@@ -1156,12 +1161,32 @@ class ClaudeMatchManager:
             return []
         return [log_headline({**_relabel(row["payload"]), "seq": row["seq"]}) for row in rows]
 
-    def _awaits_look_back(self, match: _ClaudeMatch, game_id: str, state: str) -> bool:
-        if state in _DEAD_STATES or not session_seats.note_pending(game_id, RIVAL):
-            return False
+    def _awaits_look_back(self, match: _ClaudeMatch, game: Game, uid: str, state: str) -> bool:
         if match.over_since is None:
-            match.over_since = self._clock()
-        return self._clock() - match.over_since < session_seats.NOTE_SECONDS
+            self._note_over(match, game)
+        elif self._clock() - match.over_since >= session_seats.NOTE_SECONDS:
+            return False  # before any read: a failing one must not hold the match open
+        # A released seat answers `unknown`, so ask whether the registry still holds it.
+        if state in _DEAD_STATES or ai_seat.registry.mechanism(uid) is None:
+            return False
+        return session_seats.note_pending(match.game_id, RIVAL)
+
+    def _note_over(self, match: _ClaudeMatch, game: Game) -> None:
+        """Keep the result as soon as the game is over: a restart during the wait for the
+        look back must not lose it."""
+        result = self._result_of(match)
+        seq = self._max_seq(match.game_id)
+        with match.lock:
+            if match.status not in ("running", "stalled"):
+                return
+            match.over_since, match.result = self._clock(), result
+            match.status, match.stalled_reason = "running", None
+            match.to_move, match.owed = None, None
+            if game.turn is not None:
+                match.turn, match.step = game.turn.turn_number, str(game.turn.step)
+            if seq is not None:
+                match.last_seq = seq
+        self._persist(match)
 
     @staticmethod
     def _cleanup(match: _ClaudeMatch) -> None:
@@ -1171,6 +1196,7 @@ class ClaudeMatchManager:
             uids = [uid for seat, uid in match.uids.items() if seat == RIVAL]
         if game_id is not None:
             _stop_and_delete(game_id, uids)
+            visibility.SCORED_GAMES.discard(game_id)
 
     def _answer(self, match: _ClaudeMatch) -> dict[str, Any]:
         with match.lock:

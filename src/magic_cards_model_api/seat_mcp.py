@@ -33,7 +33,7 @@ from . import session_review, session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
-from .visibility import SCORED_GAMES, SIM_OWNER, takes_reflection
+from .visibility import SIM_OWNER
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
 #: Tools no session has: the seat pair and the play scripts.
@@ -143,13 +143,10 @@ def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
     from fastapi import HTTPException
 
     from .app import find_seat, record_reflection
-    from .store import store
 
     seat = find_seat(uid)
     game_id, player = seat["game_id"], seat["player"]
-    owner = store.owner_user_id(game_id)
-    listed = game_id in store.ui_games() or game_id in SCORED_GAMES  # a match is not listed
-    if not listed or not takes_reflection(game_id, owner):
+    if not session_seats.takes_note(game_id):
         return "refused: only a lobby game or a match that counts for scores takes a note"
     if seat["role"] != "seat":
         return "refused: the note is the seat's own"

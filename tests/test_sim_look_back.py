@@ -15,7 +15,7 @@ from sim_claude_kit import (
 )
 from sim_claude_kit import fake_registry as fixture_registry
 
-from magic_cards_model_api import seat_brief
+from magic_cards_model_api import seat_brief, session_seats
 from magic_cards_model_api.app import record_reflection
 from magic_cards_model_api.seat_mcp import post_reflection_note
 from magic_cards_model_api.store import store
@@ -77,6 +77,39 @@ def test_an_unmarked_match_refuses_the_look_back() -> None:
 
 @pytest.mark.usefixtures("fake_registry")
 def test_a_marked_match_stops_waiting_for_the_look_back_after_three_minutes() -> None:
+    clock = Clock()
+    manager, match_id, _, _ = _over(True, clock)
+    manager.reap()
+    clock.now += 181
+    manager.reap()
+    assert manager.status(match_id)["status"] == "done"
+
+
+def test_a_released_seat_is_not_waited_for(fake_registry) -> None:
+    manager, match_id, _, uid = _over(True, Clock())
+    fake_registry.released.add(uid)
+    manager.reap()
+    assert manager.status(match_id)["status"] == "done"
+
+
+@pytest.mark.usefixtures("fake_registry")
+def test_the_result_is_stored_while_waiting_and_a_cancel_finishes_done() -> None:
+    manager, match_id, _, _ = _over(True, Clock())
+    manager.reap()
+    manager.flush_persist()
+    row = store.get_sim_claude_match(match_id)
+    assert row["status"] == "running" and row["result"]["winner"] == "opponent"
+    assert manager.status(match_id)["to_move"] is None
+
+    assert manager.cancel(match_id)["status"] == "done"
+
+
+@pytest.mark.usefixtures("fake_registry")
+def test_a_failing_note_read_does_not_keep_the_match_open(monkeypatch) -> None:
+    def broken(game_id: str, player: str) -> bool:
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(session_seats, "note_pending", broken)
     clock = Clock()
     manager, match_id, _, _ = _over(True, clock)
     manager.reap()

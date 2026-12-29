@@ -688,15 +688,21 @@ def advisor_uid(game_id: str, player: str) -> str | None:
     return next((uid for uid, advisor in advisors if advisor.player == player), None)
 
 
+def takes_note(game_id: str) -> bool:
+    """A lobby game or a match that counts for scores."""
+    from .store import store
+    from .visibility import SCORED_GAMES, takes_reflection
+
+    listed = game_id in store.ui_games() or game_id in SCORED_GAMES  # a match is not listed
+    return listed and takes_reflection(game_id, store.owner_user_id(game_id))
+
+
 def note_pending(game_id: str, player: str) -> bool:
     """An AI seat that has not filed its note yet, in a game that takes one."""
     from . import audit
     from .store import store
-    from .visibility import SCORED_GAMES, takes_reflection
 
-    owner = store.owner_user_id(game_id)
-    listed = game_id in store.ui_games() or game_id in SCORED_GAMES  # a match is not listed
-    if not listed or not takes_reflection(game_id, owner):
+    if not takes_note(game_id):
         return False
     return player in store.ai_players(game_id) and not any(
         row["payload"].get("action") == audit.REFLECTION_ACTION
