@@ -23,7 +23,7 @@ export async function reviewOf(game: PastGame): Promise<{ text: string | null; f
   const { uid } = await resolveSeat(localStorage, game.game_id);
   // a running match closes the game's record, not this route
   if (game.match_id && game.game_number) return readReview({ id: game.match_id, uid }, game.game_number);
-  const path = `${config.apiBase()}/games/${encodeURIComponent(game.game_id)}/review`;
+  const path = `${config.apiBase()}/games/${encodeURIComponent(game.game_id)}/review?boards=false`;
   const record = await http.api<{ ai_review_failures?: { player?: string | null }[] }>(
     "GET",
     uid ? http.withUid(path, uid) : path,

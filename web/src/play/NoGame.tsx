@@ -12,7 +12,7 @@ function useRecord(gameId: string, gone: boolean) {
     if (!gone) return;
     let stale = false;
     void resolveSeat(localStorage, gameId).then(({ uid }) => {
-      const path = `${config.apiBase()}/games/${gameId}/review`;
+      const path = `${config.apiBase()}/games/${gameId}/review?boards=false`;
       return http.api("GET", uid ? http.withUid(path, uid) : path).then(
         () => !stale && setRecord(true),
         () => {},

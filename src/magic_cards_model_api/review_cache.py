@@ -10,7 +10,7 @@ limit (2026-09-27).
 
 `ReviewCache.building(game_id)` serializes builds per game (a caller for a
 different game never waits), and `get`/`put` keep the finished payload per
-`(game_id, viewer)` under a caller-supplied `version` - a fingerprint of
+`(game_id, viewer, boards)` under a caller-supplied `version` - a fingerprint of
 everything the payload was built from, so a grown or changed ledger is a
 miss, never a stale answer. Bounded by entry count, least recently used
 evicted first.
@@ -34,7 +34,7 @@ class ReviewCache:
     def __init__(self, max_entries: int = DEFAULT_MAX_ENTRIES) -> None:
         self._max_entries = max_entries
         self._guard = threading.Lock()
-        self._entries: OrderedDict[tuple[str, str | None], tuple[str, dict[str, Any]]] = (
+        self._entries: OrderedDict[tuple[str, str | None, bool], tuple[str, dict[str, Any]]] = (
             OrderedDict()
         )
         #: game_id -> [its build lock, how many callers hold or wait on it];
@@ -58,18 +58,28 @@ class ReviewCache:
                 if slot[1] == 0:
                     del self._locks[game_id]
 
-    def get(self, game_id: str, viewer: str | None, version: str) -> dict[str, Any] | None:
+    def get(
+        self, game_id: str, viewer: str | None, version: str, *, boards: bool = True
+    ) -> dict[str, Any] | None:
         with self._guard:
-            key = (game_id, viewer)
+            key = (game_id, viewer, boards)
             cached = self._entries.get(key)
             if cached is None or cached[0] != version:
                 return None
             self._entries.move_to_end(key)
             return cached[1]
 
-    def put(self, game_id: str, viewer: str | None, version: str, payload: dict[str, Any]) -> None:
+    def put(
+        self,
+        game_id: str,
+        viewer: str | None,
+        version: str,
+        payload: dict[str, Any],
+        *,
+        boards: bool = True,
+    ) -> None:
         with self._guard:
-            key = (game_id, viewer)
+            key = (game_id, viewer, boards)
             self._entries[key] = (version, payload)
             self._entries.move_to_end(key)
             while len(self._entries) > self._max_entries:
