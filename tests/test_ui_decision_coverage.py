@@ -122,6 +122,15 @@ def test_web_has_no_question_table_of_its_own() -> None:
     assert not [p.name for p in web if "const DECISION_KINDS" in p.read_text()]
 
 
+def test_web_has_a_widget_for_every_kind() -> None:
+    """`web/src/questions/kinds.ts` names the widget of each kind; a kind it
+    does not name would open with nothing to answer it with."""
+    text = (WEB_SRC / "questions" / "kinds.ts").read_text()
+    match = re.search(r"WIDGET_BY_KIND[^=]*= \{(.*?)\n\};", text, re.S)
+    assert match is not None
+    assert set(re.findall(r"^\s*(\w+):", match.group(1), re.M)) == {k.value for k in DecisionKind}
+
+
 def test_ui_decisions_js_exists() -> None:
     assert UI_DECISIONS_JS.is_file(), "ui/decisions.js is missing - the browser UI was not built"
 

@@ -29,6 +29,8 @@ export type ControllerOptions = {
   finger?: () => boolean;
 };
 
+/** The questions answered by picking offered cards or targets. */
+const PICKING = ["choose_targets", "choose_cards", "dredge"];
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
 const generationOf = (question: Question | null | undefined) => question?.generation ?? null;
 
@@ -110,7 +112,7 @@ export function createController(options: ControllerOptions) {
     const generation = generationOf(question());
     if (generation === draftGeneration) return;
     draftGeneration = generation;
-    set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null });
+    set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null, folded: false });
   }
 
   function onQuestion() {
@@ -296,6 +298,9 @@ export function createController(options: ControllerOptions) {
   /** A tap on a card anywhere: hand, battlefield, another zone. `direct` plays
    * at once when there is exactly one way (a mouse click). */
   async function tapCard(id: string, how: { direct?: boolean } = {}) {
+    // while a question takes cards, a tap picks an offered one and does nothing else
+    const asking = question();
+    if (!state().action && mine(asking) && PICKING.includes(asking.kind)) return void pickForQuestion(id);
     const b = board();
     const found = findCard(id);
     if (!b || !found) return;
@@ -415,15 +420,24 @@ export function createController(options: ControllerOptions) {
     );
   }
 
+  /** A tap or a picker's choice while the question standing takes cards or
+   * targets: toggles the pick, in order, up to the most it takes. */
+  function pickForQuestion(id: string): boolean {
+    const pending = question();
+    if (state().action || !mine(pending) || !PICKING.includes(pending.kind)) return false;
+    const targets = pending.kind === "choose_targets";
+    const offered = targets ? (pending.targets ?? []).map((t) => t.id) : (pending.cards ?? []);
+    if (!offered.includes(id)) return false;
+    const key = targets ? "targets" : "card_ids";
+    const max = pending.kind === "dredge" ? 1 : targets ? pending.target_maximum : pending.amount;
+    setDraft({ [key]: decisions.toggleChoice(state().decisionDraft[key] as string[] | undefined, id, max) });
+    return true;
+  }
+
   /** A tap on a player or a stack object, or a card picked as a target. */
   function tapTarget(id: string) {
     const action = state().action;
-    if (!action) {
-      const pending = question();
-      if (!mine(pending) || pending.kind !== "choose_targets") return;
-      const draft = (state().decisionDraft.targets as string[] | undefined) || [];
-      return setDraft({ targets: draft.includes(id) ? draft.filter((t) => t !== id) : [...draft, id] });
-    }
+    if (!action) return void pickForQuestion(id);
     if (action.kind === "crew") return change(actions.toggleCrewing(action, id));
     if (action.kind === "station") return change(actions.selectTapping(action, id));
     if (action.affordance && action.affordance.understood === false) {
@@ -695,6 +709,17 @@ export function createController(options: ControllerOptions) {
 
   // ---- questions ---------------------------------------------------------
 
+  /** Folds the open question away, or brings it back. */
+  function fold(folded: boolean) {
+    set({ folded });
+  }
+
+  /** This seat's own deck as dealt and what is still unseen of it. */
+  function contents() {
+    const path = `${config.apiBase()}/games/${gameId}?include=contents,decklist`;
+    return http.api<Board>("GET", withSeat(path));
+  }
+
   function setDraft(patch: DecisionDraft) {
     set({ decisionDraft: { ...state().decisionDraft, ...patch } });
   }
@@ -834,6 +859,9 @@ export function createController(options: ControllerOptions) {
     block,
     attackAll,
     setDraft,
+    fold,
+    contents,
+    pickForQuestion,
     decide,
     pregame,
     pass,

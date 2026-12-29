@@ -1,0 +1,230 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=art_crop",
+      "card_name": "Delver of Secrets // Insectile Aberration",
+      "colors": [
+        "U"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "faces": [
+        {
+          "mana_cost": "{U}",
+          "name": "Delver of Secrets",
+          "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+          "type_line": "Creature \u2014 Human Wizard"
+        },
+        {
+          "mana_cost": "",
+          "name": "Insectile Aberration",
+          "oracle_text": "Flying",
+          "type_line": "Creature \u2014 Human Insect"
+        }
+      ],
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=normal",
+      "keywords": [],
+      "mana_cost": "{U}",
+      "mana_value": 1.0,
+      "name": "Delver of Secrets",
+      "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+      "owner": "alice",
+      "power": 1,
+      "printed_type_line": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
+      "small_image": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 1,
+      "type_line": "Creature \u2014 Human Wizard",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=art_crop",
+      "card_name": "Delver of Secrets // Insectile Aberration",
+      "colors": [
+        "U"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "faces": [
+        {
+          "mana_cost": "{U}",
+          "name": "Delver of Secrets",
+          "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+          "type_line": "Creature \u2014 Human Wizard"
+        },
+        {
+          "mana_cost": "",
+          "name": "Insectile Aberration",
+          "oracle_text": "Flying",
+          "type_line": "Creature \u2014 Human Insect"
+        }
+      ],
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=normal",
+      "keywords": [],
+      "mana_cost": "{U}",
+      "mana_value": 1.0,
+      "name": "Delver of Secrets",
+      "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+      "owner": "alice",
+      "power": 1,
+      "printed_type_line": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
+      "small_image": "/api/card-art?name=Delver%20of%20Secrets%20%2F%2F%20Insectile%20Aberration&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 1,
+      "type_line": "Creature \u2014 Human Wizard",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attack_states": [],
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "order",
+    "answer_with": "decide(order=\"<every id in pending_decision.cards, comma-separated, bottom of the stack first>\", generation=1)",
+    "card_details": [
+      {
+        "controller": "alice",
+        "id": "00000000-0000-0000-0000-000000000002",
+        "kind": "ability",
+        "name": "Delver of Secrets",
+        "source_card_id": "00000000-0000-0000-0000-000000000004",
+        "text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature."
+      },
+      {
+        "controller": "alice",
+        "id": "00000000-0000-0000-0000-000000000003",
+        "kind": "ability",
+        "name": "Delver of Secrets",
+        "source_card_id": "00000000-0000-0000-0000-000000000005",
+        "text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature."
+      }
+    ],
+    "card_labels": [
+      "Delver of Secrets - At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+      "Delver of Secrets - At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature."
+    ],
+    "cards": [
+      "00000000-0000-0000-0000-000000000002",
+      "00000000-0000-0000-0000-000000000003"
+    ],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "order_triggers",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "order your triggered abilities on the stack, bottom of the stack first: 1. Delver of Secrets, 2. Delver of Secrets",
+    "source": null,
+    "source_card_id": null,
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "beginning",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [],
+  "step": "upkeep",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

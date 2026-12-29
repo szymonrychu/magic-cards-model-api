@@ -409,7 +409,7 @@ class _Reason(NamedTuple):
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    # are F3's.
     # `MatchView.ai_answer` (awaited, arrived, fallback; between games) is F11's.
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
@@ -422,9 +422,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap", "arrow state, read by the new web UI (F5)"
     ),
     ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
-    ("PendingDecisionView", "quality"): _Reason(
-        "known-gap", "question fact, read by the new web UI (F6)"
-    ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "
@@ -598,11 +595,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "`Game.may`'s own 'you may shuffle' deviation); the decision window renders the "
         "same yes/no buttons for every `may` and offers no one-click default either way",
     ),
-    ("PendingDecisionView", "mana_sources"): _Reason(
-        "known-gap",
-        "the sources the engine would accept while paying (CR 608.2g); `ui/mana.js` builds "
-        "its own list from the board's untapped permanents instead of reading this one",
-    ),
     ("PendingDecisionView", "trample"): _Reason(
         "superseded",
         "the engine already puts the defending player or planeswalker in `targets` (with "
@@ -635,11 +627,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         'whether a requirement\'s count is itself variable ("X target creatures"); '
         "`ui/targeting.js` branches on `count` and `unbounded` only",
-    ),
-    ("_CardViewFields", "mana_value"): _Reason(
-        "agent-facing",
-        "CR 202.3e's stack-aware mana value, for a seat reasoning about mana value; the "
-        "browser renders `mana_cost` symbols and `x_value`",
     ),
     ("_CardViewFields", "printed_type_line"): _Reason(
         "cosmetic",
