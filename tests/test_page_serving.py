@@ -1,0 +1,43 @@
+"""The served page: the `ui`/`web` setting, missing files, and the test user."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi import Request
+from fastapi.testclient import TestClient
+
+from magic_cards_model_api import oidc, page_serving
+
+
+@pytest.mark.parametrize("prefix", ["/", "/" + "0" * 32 + "/"])
+def test_a_missing_file_is_a_404_not_the_page(client: TestClient, prefix: str) -> None:
+    for name in ("gone.js", "assets/gone"):
+        assert client.get(prefix + name).status_code == 404, name
+
+
+def test_web_must_be_built_to_be_served(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="not built"):
+        page_serving.page_dir({"MCM_UI": "web"}, tmp_path)
+    built = tmp_path / "web" / "dist"
+    built.mkdir(parents=True)
+    (built / "index.html").write_text('<meta name="build-id" content="abc">')
+    assert page_serving.page_dir({"MCM_UI": "web"}, tmp_path) == built
+    assert page_serving.build_id(built) == "abc"
+    assert "immutable" in page_serving.cache_control(built / "assets" / "a-1.js", built)
+    for name in ("index.html", "sw.js"):
+        assert page_serving.cache_control(built / name, built) == "no-cache"
+
+
+def test_the_test_user_is_refused_beside_a_login() -> None:
+    with pytest.raises(RuntimeError):
+        oidc.validate_test_user({"MCM_TEST_USER": "t", "OIDC_ISSUER": "https://x"})
+
+
+def test_the_test_user_is_every_anonymous_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = Request({"type": "http", "headers": []})
+    assert oidc.current_user(request) is None
+    monkeypatch.setenv("MCM_TEST_USER", "lan-test")
+    user = oidc.current_user(request)
+    assert user is not None and user.sub == "lan-test"

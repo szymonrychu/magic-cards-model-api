@@ -3081,6 +3081,7 @@ class MoveCardSuccessResponse(GameStateView):
 class HealthResponse(BaseModel):
     status: str
     protocol_version: str
+    build_id: str | None = None
 
 
 class SeatResponse(BaseModel):

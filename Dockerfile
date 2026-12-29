@@ -1,5 +1,14 @@
 # The game server and the driver. Build context is the PARENT directory, so
 # the engine at ../magic-cards-model (a path dependency) is in scope.
+FROM --platform=$BUILDPLATFORM node:24.21.0-slim AS web
+WORKDIR /build/web
+COPY magic-cards-model-api/web/package.json magic-cards-model-api/web/package-lock.json magic-cards-model-api/web/.npmrc ./
+RUN npm ci --no-audit
+COPY magic-cards-model-api/web ./
+# The web UI imports the logic modules it shares with the old UI.
+COPY magic-cards-model-api/ui ../ui
+RUN npm run build
+
 FROM python:3.13-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
@@ -16,6 +25,7 @@ RUN pip install --no-cache-dir uv
 WORKDIR /app
 COPY magic-cards-model /magic-cards-model
 COPY magic-cards-model-api /app
+COPY --from=web /build/web/dist /app/web/dist
 
 RUN uv sync --frozen --no-dev || uv sync --no-dev
 

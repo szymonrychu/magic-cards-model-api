@@ -1,0 +1,63 @@
+# The home network test build: `mise run lan:up` / `mise run lan:down`.
+# The release image with its own Postgres, NO LOGIN, one fixed test user, and
+# the scripted practice opponent in place of every AI seat. It listens on every
+# interface of this machine.
+
+x-image: &image
+  image: ${MCM_LAN_IMAGE:-magic-cards-model-api:lan}
+  build:
+    context: ..
+    dockerfile: magic-cards-model-api/Dockerfile
+
+x-database: &database
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: mtg
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run mise run lan:up}
+  POSTGRES_DB: mtg
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: *database
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mtg -d mtg"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *image
+    command: ["alembic", "upgrade", "head"]
+    environment: *database
+    profiles: ["migrate"]
+
+  game:
+    <<: *image
+    ports:
+      - "${MCM_LAN_PORT:-8138}:8000"
+    environment:
+      <<: *database
+      REQUIRE_POSTGRES: "1"
+      MCM_TEST_USER: lan-test
+      MCM_UI: ${MCM_LAN_UI:-web}
+    volumes:
+      - scryfall-cache:/app/.scryfall-cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx;httpx.get('http://127.0.0.1:8000/api/health').raise_for_status()"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  opponent:
+    <<: *image
+    command: ["python", "-m", "scripts.play.lan", "opponents", "http://game:8000"]
+    depends_on:
+      game:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  scryfall-cache:
