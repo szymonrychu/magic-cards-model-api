@@ -94,7 +94,12 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
   const [ref, width] = useWidth<HTMLDivElement>();
   const { facts, known } = useFacts(boards);
   const [large, setLarge] = useState<string | null>(null);
-  const { drag, down, tap } = useGestures(locked ? () => undefined : onMove, setLarge);
+  /** The lift of the finger that held a card must not close what it opened. */
+  const pressed = useRef(false);
+  const { drag, down, tap } = useGestures(locked ? () => undefined : onMove, (name) => {
+    pressed.current = false;
+    setLarge(name);
+  });
 
   const main = stacks(boards.main, facts).columns;
   const side = stacks(boards.side, facts).columns;
@@ -102,7 +107,7 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
   // the sideboard beside the main deck where both keep their names readable
   const both = main.length + side.length;
   const beside = width >= both * (BESIDE_MIN + gap) + BETWEEN;
-  const across = width < 420 ? 4 : width < 620 ? 5 : Math.max(7, main.length);
+  const across = width < 420 ? 4 : width < 620 ? 5 : Math.max(5, main.length, side.length);
   const room = beside ? (width - BETWEEN) / both - gap : (width - gap * (across - 1)) / across;
   const cardWidth = Math.max(64, Math.min(240, Math.floor(room)));
   const face = cardWidth < 130 ? "tile" : "whole";
@@ -204,7 +209,13 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
         </>
       )}
       {large && (
-        <div className="lb-large" role="dialog" aria-modal="true" aria-label={large} onClick={() => setLarge(null)}>
+        <div className="lb-large" role="dialog" aria-modal="true" aria-label={large}
+          onPointerDown={() => (pressed.current = true)}
+          onClick={() => {
+            if (pressed.current) setLarge(null);
+            pressed.current = false;
+          }}
+        >
           {facts[large]?.image ? <img src={facts[large].image} alt={large} /> : <p className="lb-note">{large}</p>}
           <button type="button" autoFocus onKeyDown={(e) => e.key === "Escape" && setLarge(null)}>
             Close
