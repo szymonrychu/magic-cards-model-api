@@ -11,7 +11,11 @@
 }
 .mt-deck {
   flex: 1;
+  min-height: 0;
   padding: 0.6em;
+}
+.mt-deck-tabs {
+  padding-top: 0;
 }
 .mt-side {
   display: flex;
@@ -48,6 +52,9 @@
   }
 }
 @media (max-height: 499px) {
+  .mt-side {
+    width: 13.5em;
+  }
   .mt-app .lb-top {
     padding-block: 0.2em;
   }
@@ -137,8 +144,51 @@
   align-items: flex-start;
   gap: 24px;
 }
-.mt-label.is-big {
-  font-size: 15px;
+.mt-lay-fit,
+.mt-lay-split {
+  height: 100%;
+}
+.mt-lay-split .mt-zone {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mt-zone[hidden] {
+  display: none;
+}
+.mt-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4em;
+  padding: 0.5em 0;
+  background: #141816;
+}
+.mt-app .mt-tabs button[aria-selected="true"] {
+  border-color: var(--act);
+  color: var(--act);
+  font-weight: 700;
+}
+.mt-label i {
+  float: right;
+  clear: right;
+  margin-left: 2px;
+  padding: 0 0.25em;
+  border-radius: 1em;
+  color: #fff;
+  font-style: normal;
+}
+.mt-label i.is-in {
+  background: #1d6b34;
+}
+.mt-label i.is-out {
+  background: #9a2f22;
+}
+.mt-changes {
+  flex: none;
+  max-height: 4em;
 }
 .mt-drop {
   position: fixed;

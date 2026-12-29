@@ -7,9 +7,9 @@ import { parseDeck, total } from "../lobby/model";
 import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
 import { Nav } from "../nav/Nav";
-import { again, enterGame, findMatch, leave, nextGame, putBoards, putPlayOrDraw, readMatch, readReview, registeredList, type Found } from "./api";
-import { Boarding } from "./Boarding";
-import { deckText, illegal, keepDraft, loadBoards, move, opening, sameBoards, type Zone } from "./model";
+import { again, enterGame, findMatch, leave, nextGame, putBoards, putPlayOrDraw, readMatch, readReview, type Found } from "./api";
+import { Boarding, type Layout } from "./Boarding";
+import { changeLine, deckText, illegal, keepDraft, loadBoards, mainChanges, move, opening, sameBoards, type Zone } from "./model";
 import { replayPath } from "./route";
 import "../lobby/lobby.css";
 import "./match.css";
@@ -73,11 +73,11 @@ export function MatchPage({ gameId }: { gameId: string }) {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [changes, setChanges] = useState(0);
-  const [registered, setRegistered] = useState<string | null>(null);
   const { width, height } = useScreenBox();
   const phone = Math.min(width, height) < 500;
   const side = width >= 700;
   const short = height < 500;
+  const layout: Layout = !side ? (height > width ? "tabs" : "flow") : short ? "split" : width >= 1000 ? "fit" : "flow";
 
   const failed = (e: unknown) => {
     setError(words(e));
@@ -114,12 +114,6 @@ export function MatchPage({ gameId }: { gameId: string }) {
   const last = [...(view?.games ?? [])].reverse().find((g) => g.outcome);
   const reviewed = between || over ? (last?.game_number ?? null) : null;
   const review = useReview(found, reviewed);
-
-  const needsList = between && !!view;
-  useEffect(() => {
-    if (!needsList || registered !== null) return;
-    registeredList(view).then(setRegistered, () => undefined);
-  }, [needsList, registered, view]);
 
   // `changes` asks the storage again after a move
   void changes;
@@ -313,7 +307,8 @@ export function MatchPage({ gameId }: { gameId: string }) {
   const mine = view.chooser === view.player;
   const first = view.on_the_play ?? true;
   const choose = (on: boolean) => void putPlayOrDraw(found, number!, on).then(setView, failed);
-  const original = registered ? parseDeck(registered) : null;
+  const original = parseDeck(view.registered_decklist);
+  const changed = mainChanges(original, boards);
 
   const choice = (
     <div className="mt-choice" data-testid="opening">
@@ -326,6 +321,11 @@ export function MatchPage({ gameId }: { gameId: string }) {
             </button>
           ))}
         </div>
+      )}
+      {changed.size > 0 && (
+        <p className="lb-small mt-changes lb-scroll" data-testid="changes">
+          {changeLine(changed)}
+        </p>
       )}
       <p className={reason ? "lb-small lb-problem" : "lb-small lb-mute"} data-testid="counts">
         Main {total(boards.main)}, sideboard {total(boards.side)}
@@ -341,8 +341,8 @@ export function MatchPage({ gameId }: { gameId: string }) {
     <button
       type="button"
       data-testid="reset"
-      disabled={!original || sameBoards(boards, original)}
-      onClick={() => keep(deckText(original!))}
+      disabled={sameBoards(boards, original)}
+      onClick={() => keep(deckText(original))}
     >
       Registered list
     </button>
@@ -379,8 +379,8 @@ export function MatchPage({ gameId }: { gameId: string }) {
     </>,
     <>
       <div className="mt-body">
-        <div className="mt-deck lb-scroll">
-          <Boarding boards={boards} onMove={moveCard} locked={busy} />
+        <div className={`mt-deck mt-deck-${layout} lb-scroll`}>
+          <Boarding boards={boards} changed={changed} onMove={moveCard} locked={busy} layout={layout} touch={phone} />
         </div>
         {side ? (
           <aside className="mt-side">

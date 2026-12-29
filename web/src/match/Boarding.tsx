@@ -1,17 +1,15 @@
 /** The main deck and sideboard as stacked cards in columns by mana value. A tap
  * or a drag moves one copy; holding a card, or a right click, shows it large. */
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as Press } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as Press } from "react";
 import { Card } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { cardFacts } from "../lobby/api";
-import { useWidth } from "../lobby/hooks";
 import { stacks, total, type Entry, type Facts } from "../lobby/model";
+import { BETWEEN, cardHeight, faceOf, fit, GAP, strip, tops, type Column } from "./layout";
 import type { Boards, Zone } from "./model";
 
 const HOLD_MS = 350;
 const SLOP = 10;
-const BESIDE_MIN = 78;
-const BETWEEN = 24;
 const NAMES: Record<Zone, string> = { main: "Main deck", side: "Sideboard" };
 
 type Drag = { name: string; from: Zone; x: number; y: number };
@@ -90,10 +88,37 @@ export function useFacts(boards: Boards) {
   return { facts, known: names.split("\n").every((n) => !n || n in facts) };
 }
 
-export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (name: string, from: Zone) => void; locked: boolean }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
+/** `tabs`: one board at a time (a phone upright). `split`: both side by side,
+ * each scrolling by itself (a phone sideways). `fit`: both in sight, as large as
+ * the box allows. `flow`: one under the other. */
+export type Layout = "tabs" | "split" | "fit" | "flow";
+
+function useBox() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, box] as const;
+}
+
+type Props = {
+  boards: Boards;
+  /** How many copies of a card the main deck has gained against the registered list. */
+  changed: Map<string, number>;
+  onMove: (name: string, from: Zone) => void;
+  locked: boolean;
+  layout: Layout;
+  touch: boolean;
+};
+
+export function Boarding({ boards, changed, onMove, locked, layout, touch }: Props) {
+  const [ref, box] = useBox();
   const { facts, known } = useFacts(boards);
   const [large, setLarge] = useState<string | null>(null);
+  const [tab, setTab] = useState<Zone>("main");
   /** The lift of the finger that held a card must not close what it opened. */
   const pressed = useRef(false);
   const { drag, down, tap } = useGestures(locked ? () => undefined : onMove, (name) => {
@@ -101,101 +126,122 @@ export function Boarding({ boards, onMove, locked }: { boards: Boards; onMove: (
     setLarge(name);
   });
 
-  const main = stacks(boards.main, facts).columns;
-  const side = stacks(boards.side, facts).columns;
-  const gap = 6;
-  // the sideboard beside the main deck where both keep their names readable
-  const both = main.length + side.length;
-  const beside = width >= both * (BESIDE_MIN + gap) + BETWEEN;
-  const across = width < 420 ? 4 : width < 620 ? 5 : Math.max(5, main.length, side.length);
-  const room = beside ? (width - BETWEEN) / both - gap : (width - gap * (across - 1)) / across;
-  const cardWidth = Math.max(64, Math.min(240, Math.floor(room)));
-  const face = cardWidth < 130 ? "tile" : "whole";
-  const cardHeight = Math.round(cardWidth * (face === "tile" ? 1.15 : 1.4));
-    const big = cardWidth >= 180;
-  // the height of a name strip: a long name on a narrow card takes a third line
-  const perLine = (cardWidth - 10) / (big ? 8.6 : 6.6);
-  const linesOf = (name: string) => (name.length + 5 > perLine * 1.8 ? 3 : 2);
-  const step = (name: string) => Math.max(linesOf(name) * (big ? 18 : 14) + 4, Math.round(cardHeight * 0.14));
+  const columns: Record<Zone, Column[]> = { main: stacks(boards.main, facts).columns, side: stacks(boards.side, facts).columns };
+  const sizing = { touch };
+  const room = (across: number, space = box.width) => Math.floor((space - GAP * (across - 1)) / across);
+
+  let width: number;
+  let perRow: Record<Zone, number>;
+  let beside = layout === "split";
+  const fitted = layout === "fit" ? fit(columns.main, columns.side, box, sizing) : null;
+  if (fitted) {
+    ({ width, beside } = fitted);
+    perRow = { main: fitted.main, side: fitted.side };
+  } else if (layout === "split") {
+    perRow = { main: Math.min(4, Math.max(1, columns.main.length)), side: 2 };
+    width = Math.min(120, room(perRow.main + perRow.side, box.width - BETWEEN));
+  } else {
+    const across = box.width < 420 ? 4 : box.width < 620 ? 5 : Math.max(5, columns.main.length, columns.side.length);
+    perRow = { main: across, side: across };
+    width = Math.min(240, room(across));
+  }
+  width = Math.max(64, width);
+  const face = faceOf(width);
+  const height = cardHeight(width);
 
   const pile = (zone: Zone, cards: Entry[]) => {
-    const tops = cards.reduce<number[]>((all, entry) => [...all, all[all.length - 1] + step(entry.name)], [0]);
+    const at = tops(cards, width, sizing);
     return (
-    <div className="lb-pile" style={{ width: cardWidth, height: cardHeight + tops[cards.length - 1] }}>
-      {cards.map((entry, i) => {
-        const fact = facts[entry.name];
-        const card: CardView = {
-          id: entry.name,
-          name: entry.name,
-          zone,
-          tapped: false,
-          face_up: true,
-          type_line: fact?.type_line,
-          image: fact?.image,
-        };
-        return (
-          <div
-            key={entry.name}
-            className="mt-slot"
-            style={{ top: tops[i], width: cardWidth, height: cardHeight, "--w": `${cardWidth}px` } as CSSProperties}
-            data-testid={`slot-${zone}-${entry.name}`}
-            onPointerDown={(e) => down(e, entry.name, zone)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              if (!drag) setLarge(entry.name);
-            }}
-          >
-            <Card
-              card={card}
-              width={cardWidth}
-              height={cardHeight}
-              face={face}
-              flags={{ count: entry.count }}
-              tucked={i < cards.length - 1}
-              onActivate={() => tap(entry.name, zone)}
-            />
-            <span className={big ? "mt-label is-big" : "mt-label"} style={{ height: step(entry.name) - 3 }} aria-hidden="true">
-              <span style={{ maxHeight: `${linesOf(entry.name) * 1.2}em` }}>
-                <b>{entry.count}x</b>
-                {entry.name}
+      <div className="lb-pile" style={{ width, height: height + at[cards.length - 1] }}>
+        {cards.map((entry, i) => {
+          const fact = facts[entry.name];
+          const card: CardView = {
+            id: entry.name,
+            name: entry.name,
+            zone,
+            tapped: false,
+            face_up: true,
+            type_line: fact?.type_line,
+            image: fact?.image,
+          };
+          const label = strip(entry.name, width, sizing);
+          const delta = changed.get(entry.name);
+          return (
+            <div
+              key={entry.name}
+              className="mt-slot"
+              style={{ top: at[i], width, height, "--w": `${width}px` } as CSSProperties}
+              data-testid={`slot-${zone}-${entry.name}`}
+              onPointerDown={(e) => down(e, entry.name, zone)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!drag) setLarge(entry.name);
+              }}
+            >
+              <Card
+                card={card}
+                width={width}
+                height={height}
+                face={face}
+                flags={{ count: entry.count }}
+                tucked={i < cards.length - 1}
+                onActivate={() => tap(entry.name, zone)}
+              />
+              <span className="mt-label" style={{ height: label.height - 3, fontSize: label.font }} aria-hidden="true">
+                <span style={{ maxHeight: `${label.lines * 1.2}em` }}>
+                  <b>{entry.count}x</b>
+                  {delta ? <i className={delta > 0 ? "is-in" : "is-out"}>{delta > 0 ? `+${delta}` : delta}</i> : null}
+                  {entry.name}
+                </span>
               </span>
-            </span>
-          </div>
-        );
-      })}
-    </div>
+            </div>
+          );
+        })}
+      </div>
     );
   };
 
-  const zone = (name: Zone, columns: typeof main) => (
-    <section className="mt-zone" data-zone={name} data-testid={`zone-${name}`}>
-      <h3>
-        {NAMES[name]} ({total(boards[name])}
-        {name === "side" ? " of 15" : ""})
-      </h3>
-      <div className="mt-columns" style={{ gap }}>
-        {columns.map((column) => (
-          <div key={column.title} style={{ width: cardWidth }}>
+  const zone = (name: Zone) => (
+    <section className="mt-zone" data-zone={name} data-testid={`zone-${name}`} hidden={layout === "tabs" && tab !== name}>
+      {layout !== "tabs" && (
+        <h3>
+          {NAMES[name]} ({total(boards[name])}
+          {name === "side" ? " of 15" : ""})
+        </h3>
+      )}
+      <div className="mt-columns" style={{ gap: GAP, width: perRow[name] * (width + GAP) - GAP }}>
+        {columns[name].map((column) => (
+          <div key={column.title} style={{ width }}>
             <p className="lb-mute lb-small">
               {column.title} ({total(column.cards)})
             </p>
             {pile(name, column.cards)}
           </div>
         ))}
-        {!columns.length && <p className="lb-mute">Empty.</p>}
+        {!columns[name].length && <p className="lb-mute">Empty.</p>}
       </div>
     </section>
   );
 
   const other: Zone = drag?.from === "main" ? "side" : "main";
+  const classes = `mt-boards mt-lay-${layout}${beside ? " mt-beside" : ""}`;
   return (
-    <div ref={ref} className={beside ? "mt-boards mt-beside" : "mt-boards"}>
-      {!known || !width ? (
+    <div ref={ref} className={classes}>
+      {!known || !box.width ? (
         <p className="lb-mute">Loading the cards...</p>
       ) : (
         <>
-          {zone("main", main)}
-          {zone("side", side)}
+          {layout === "tabs" && (
+            <div className="mt-tabs" role="tablist">
+              {(["main", "side"] as const).map((name) => (
+                <button key={name} type="button" role="tab" aria-selected={tab === name} data-testid={`tab-${name}`} onClick={() => setTab(name)}>
+                  {name === "main" ? "Main" : "Sideboard"} {total(boards[name])}
+                </button>
+              ))}
+            </div>
+          )}
+          {zone("main")}
+          {zone("side")}
         </>
       )}
       {drag && (

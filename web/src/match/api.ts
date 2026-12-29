@@ -30,20 +30,6 @@ export const again = ({ id, uid }: Found) => http.api<MatchView>("POST", at(id, 
 export const readReview = ({ id, uid }: Found, game: number) =>
   http.api<MatchReview>("GET", at(id, `/games/${game}/review`, uid));
 
-/** Our list as registered: what game 1 was played with. Null where this browser
- * holds no seat of game 1. */
-export async function registeredList(view: MatchView): Promise<string | null> {
-  const first = view.games.find((g) => g.game_number === 1)?.game_id;
-  if (!first) return null;
-  const uid = savedSeat(localStorage, first)?.uid ?? (await resolveSeat(localStorage, first)).uid;
-  if (!uid) return null;
-  const game = await http.api<{ decklists?: Record<string, string> | null }>(
-    "GET",
-    `${config.apiBase()}/games/${q(first)}?include=decklist&uid=${q(uid)}`,
-  );
-  return game.decklists?.[view.player] ?? null;
-}
-
 /** Keeps the seats of the latest game of `view` and goes there. */
 export async function enterGame(view: MatchView): Promise<void> {
   const gameId = view.game_id!;

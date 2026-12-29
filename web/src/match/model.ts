@@ -64,11 +64,33 @@ export function loadBoards(storage: Storage, match: string, game: number, served
   return list;
 }
 
+/** How many copies of each card the main deck has gained against `registered`;
+ * less than none for cards taken out. */
+export function mainChanges(registered: Boards, now: Boards): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const e of now.main) found.set(e.name, (found.get(e.name) ?? 0) + e.count);
+  for (const e of registered.main) found.set(e.name, (found.get(e.name) ?? 0) - e.count);
+  return new Map([...found].filter(([, n]) => n));
+}
+
+export function changeLine(changes: Map<string, number>): string {
+  const list = (sign: number) =>
+    [...changes].filter(([, n]) => n * sign > 0).map(([name, n]) => `${n * sign} ${name}`).join(", ");
+  const [into, out] = [list(1), list(-1)];
+  return [into && `In: ${into}.`, out && `Out: ${out}.`].filter(Boolean).join(" ");
+}
+
+type Opening = Pick<MatchView, "chooser" | "player" | "opponent" | "games" | "ai_answer" | "opponent_on_the_play">;
+
 /** What the opponent's side of "who goes first" says, without a word on its cards. */
-export function opening(view: Pick<MatchView, "chooser" | "player" | "opponent" | "ai_answer" | "opponent_on_the_play">): string {
+export function opening(view: Opening): string {
   const them = view.opponent;
   if (view.chooser === null) return "Who goes first is random.";
-  if (view.chooser === view.player) return "You lost the last game with a winner, so you choose.";
+  if (view.chooser === view.player) {
+    // a drawn game leaves the choice with the loser of the one before
+    const lost = [...view.games].reverse().find((g) => g.outcome === "lost");
+    return `You lost game ${lost?.game_number}, so you choose.`;
+  }
   if (view.opponent_on_the_play === true) return `${them} chose to play: it goes first.`;
   if (view.opponent_on_the_play === false) return `${them} chose to draw: you go first.`;
   return view.ai_answer === "awaited" ? `${them} chooses play or draw.` : `${them} goes first.`;

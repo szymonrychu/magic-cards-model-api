@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDeck } from "../lobby/model";
-import { deckText, illegal, keepDraft, loadBoards, move, sameBoards } from "./model";
+import { changeLine, deckText, illegal, keepDraft, loadBoards, mainChanges, move, sameBoards } from "./model";
 
 const LIST = "59 Mountain\n1 Lightning Bolt\n\nSideboard\n2 Forest";
 
@@ -19,6 +19,7 @@ describe("boards between two games", () => {
     expect(illegal(swapped)).toBe("");
     expect(parseDeck(deckText(swapped))).toEqual(swapped);
     expect(sameBoards(start, swapped)).toBe(false);
+    expect(changeLine(mainChanges(start, swapped))).toBe("In: 1 Forest. Out: 1 Lightning Bolt.");
   });
 
   it("keeps an unfinished sideboarding of this game only, and only of the same cards", () => {
