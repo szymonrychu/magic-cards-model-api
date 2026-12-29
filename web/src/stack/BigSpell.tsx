@@ -89,7 +89,7 @@ export function BigSpell({ board }: { board: Board }) {
   const source = "source" in object ? object.source : null;
   const small = ready ? null : held(source?.name ?? object.name ?? "");
   const cost = "mana_cost" in object ? object.mana_cost : null;
-  const type = "type_line" in object ? object.type_line : `Ability of ${source?.name ?? object.name}`;
+  const type = object.kind === "ability" ? `Ability of ${source?.name ?? object.name}` : "type_line" in object ? object.type_line : null;
   return (
     <button
       type="button"

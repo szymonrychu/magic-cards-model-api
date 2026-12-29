@@ -66,7 +66,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       kind: spec.kind,
       from: found.A,
       to: found.B,
-      side: row ? "left" : spec.kind === "block" || spec.kind === "attack" ? "face" : undefined,
+      // a row is left towards the middle of the screen
+      side: row ? (found.A.l + found.A.w / 2 > innerWidth / 2 ? "left" : "right") : spec.kind === "block" || spec.kind === "attack" ? "face" : undefined,
       i: siblings.indexOf(found),
       n: siblings.length,
       j: out.indexOf(found),
@@ -186,7 +187,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   }
 
   function light() {
-    const key = hover ?? focus;
+    // while a target is chosen nothing dims, least of all the arrow being aimed
+    const key = input().aim?.legal.length ? null : (hover ?? focus);
     const all = [...under.querySelectorAll<SVGGElement>("g.ar"), ...over.querySelectorAll<SVGGElement>("g.ar")];
     const any = !!key && all.some((g) => g.dataset.from === key || g.dataset.to === key);
     for (const g of all) {

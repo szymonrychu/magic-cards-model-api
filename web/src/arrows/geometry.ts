@@ -121,8 +121,8 @@ export interface Request {
   kind: Kind;
   from: Box;
   to: Box;
-  /** Leave from the left edge (a stack row) or the edge facing the other side. */
-  side?: "left" | "face";
+  /** Leave from a side edge (a stack row) or the edge facing the other side. */
+  side?: "left" | "right" | "face";
   /** Index and count among the arrows ending on the same target, and leaving the same source. */
   i: number;
   n: number;
@@ -154,7 +154,7 @@ function edgePoint(A: Box, to: Point, side: Request["side"], j: number, m: numbe
   const cx = A.l + A.w / 2;
   const cy = A.t + A.h / 2;
   const off = m > 1 ? (j - (m - 1) / 2) / m : 0;
-  if (side === "left") return [A.l, cy + off * A.h * 0.8];
+  if (side === "left" || side === "right") return [side === "left" ? A.l : A.r, cy + off * A.h * 0.8];
   if (side === "face") return [clamp(cx + clamp((to[0] - cx) / 600, -0.35, 0.35) * A.w, A.l, A.r), to[1] > cy ? A.b : A.t];
   const dx = to[0] - cx;
   const dy = to[1] - cy;
@@ -246,12 +246,12 @@ export function planArrow(q: Request, table: Table): Plan {
     const dist = Math.hypot(aim[0] - a[0], aim[1] - a[1]);
     let nx = -(aim[1] - a[1]) / (dist || 1);
     let ny = (aim[0] - a[0]) / (dist || 1);
-    // the bend is always measured towards the left of the screen
-    if (nx > 0) [nx, ny] = [-nx, -ny];
+    // the bend is measured towards the left of the screen, or away from a row's right edge
+    if (nx > 0 !== (q.side === "right")) [nx, ny] = [-nx, -ny];
     const steep = aim[1] - a[1] > Math.abs(aim[0] - a[0]) * 0.5;
     const z0 = clamp(dist * (steep ? 0.2 : 0.34), hl * 1.4, Math.max(hl * 1.4, Math.min(W, H) * 0.18)) * (q.lift ?? 1);
     const fan = spread * Math.max(hl * 1.7, dist * 0.09) * (nx < 0 ? -1 : 1);
-    const bend0 = q.side === "left" ? Math.min(dist * 0.22, hl * 3) : n > 1 ? fan : dist * 0.07;
+    const bend0 = q.side === "left" || q.side === "right" ? Math.min(dist * 0.22, hl * 3) : n > 1 ? fan : dist * 0.07;
     for (const zk of q.lift ? [1, 0.8, 1.25, 0.15] : [1, 0.55, 1.5, 0.15]) {
       for (const bk of bends) {
         const g: Curve = { a, b: [0, 0], n: [nx, ny], bend: bend0 + bk * hl * 1.4, z: z0 * zk, D: 2.4 * Math.max(W, H), W, H };
