@@ -409,9 +409,6 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    # The new web UI reads these (S-820). Not on a guarded surface, so only named
-    # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's.
     ("PassingView", "one_time_stops"): _Reason(
         "known-gap", "server passing state, read by the new web UI (F7)"
     ),
@@ -424,6 +421,10 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("PassingView", "stopped_because"): _Reason(
         "known-gap", "server passing state, read by the new web UI (F7)"
     ),
+    # The new web UI reads these (S-820). Not on a guarded surface, so only named
+    # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
+    # are F3's, `GameStateView.last_event` (`?include=events`, where the stream starts)
+    # is F5's (T-3455).
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -657,6 +658,46 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("UndoView", "permanents"): _Reason(
         "known-gap",
         "what can be taken back now; the new web UI's task F4 reads it",
+    ),
+    ("AffordancesResponse", "mandatory_costs"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "kind"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "key"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "description"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "minimum"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "maximum"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "count_is_x"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "candidates"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "choice_group"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
+    ),
+    ("MandatoryCostView", "or_pay"): _Reason(
+        "known-gap",
+        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
     ),
 }
 

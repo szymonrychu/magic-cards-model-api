@@ -461,7 +461,8 @@ export function planPermanentClick(card, app, state) {
   }
   if (!mine.has(card.controller)) return { kind: "none" };
   const abilities = card.abilities || [];
-  const vehicle = /vehicle/i.test(card.type_line || "");
+  // Not every Vehicle prints Crew: some animate by an ordinary ability.
+  const vehicle = /vehicle/i.test(card.type_line || "") && (!card.oracle_text || /\bcrew\b/i.test(card.oracle_text));
   // CR 702.184a: station is a keyword ability of the permanent itself, read
   // off the card's own computed keywords the way a Vehicle is read off its
   // type line - always offered, with a dry run left to refuse it (the

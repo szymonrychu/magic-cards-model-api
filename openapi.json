@@ -1646,6 +1646,21 @@
             ],
             "title": "Reasoning"
           },
+          "revealing": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealing"
+          },
           "sacrificing": {
             "anyOf": [
               {
@@ -1660,6 +1675,21 @@
               }
             ],
             "title": "Sacrificing"
+          },
+          "tapping": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tapping"
           },
           "targets": {
             "anyOf": [
@@ -2591,6 +2621,20 @@
               }
             ],
             "title": "Error"
+          },
+          "mandatory_costs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MandatoryCostView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandatory Costs"
           },
           "maximum": {
             "anyOf": [
@@ -4725,6 +4769,21 @@
             ],
             "title": "Alternative Cost"
           },
+          "beholding": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beholding"
+          },
           "card": {
             "anyOf": [
               {
@@ -4933,6 +4992,21 @@
               }
             ],
             "title": "Reasoning"
+          },
+          "revealing": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealing"
           },
           "sacrificing": {
             "anyOf": [
@@ -6921,8 +6995,42 @@
         "description": "CR 601.2d's divided-effect shape (`affordances._profile_view`'s\n`division`) - Electrolyze's damage, distributed counters.",
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "amount_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "x",
+                  "count",
+                  "source_power"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount From"
+          },
+          "doubled_if_x_at_least": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doubled If X At Least"
           },
           "what": {
             "title": "What",
@@ -6930,7 +7038,6 @@
           }
         },
         "required": [
-          "amount",
           "what"
         ],
         "title": "DivisionView",
@@ -8469,8 +8576,27 @@
         "description": "CR 606.2's loyalty symbol (`affordances.ability_hints`'s `loyalty`\nkey) - present only for a loyalty ability.",
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "amount_from": {
+            "anyOf": [
+              {
+                "const": "x",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount From"
           },
           "label": {
             "title": "Label",
@@ -8478,7 +8604,6 @@
           }
         },
         "required": [
-          "amount",
           "label"
         ],
         "title": "LoyaltyHintView",
@@ -8606,6 +8731,81 @@
           "card_id"
         ],
         "title": "ManaSource",
+        "type": "object"
+      },
+      "MandatoryCostView": {
+        "description": "One object-choosing part of a cost the announcement cannot skip\n(`mandatory_costs.mandatory_costs`).",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectCostCandidateView"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "choice_group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice Group"
+          },
+          "count_is_x": {
+            "default": false,
+            "title": "Count Is X",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "integer"
+          },
+          "minimum": {
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "or_pay": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Or Pay"
+          }
+        },
+        "required": [
+          "kind",
+          "description",
+          "minimum",
+          "maximum",
+          "candidates"
+        ],
+        "title": "MandatoryCostView",
         "type": "object"
       },
       "ManualManaStepView": {
@@ -22166,6 +22366,22 @@
                 }
               ],
               "title": "Spell Face"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
             }
           }
         ],

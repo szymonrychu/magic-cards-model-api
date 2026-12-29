@@ -270,7 +270,7 @@ def test_the_login_keeps_its_seat_when_the_practice_opponent_starts(
 
 
 def test_a_renamed_deck_keeps_its_record_and_an_edited_one_does_not(client: TestClient, login):
-    me = login(f"results-f-{RUN}")
+    me = login(f"results-r-{RUN}")
     deck = client.post("/api/me/decks", json={"name": "Old", "text": MINE}, headers=me).json()
     started = client.post(
         "/api/lobby/games",

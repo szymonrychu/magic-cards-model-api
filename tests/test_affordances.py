@@ -573,3 +573,19 @@ def test_every_mode_of_a_readable_modal_card_is_understood(client, game):
     options = command["cast"]["modes"]["options"]
     assert options and all(mode["understood"] for mode in options)
     assert all(mode["notice"] is None for mode in options)
+
+
+def test_a_divided_x_spell_in_hand_does_not_break_the_board(client, game):
+    add_card(client, game, "Shatterskull Smashing", "alice", "hand")
+    card = find(state(client, game)["hands"]["alice"], "Shatterskull Smashing")
+
+    for division in (
+        card["cast"]["targeting"]["division"],
+        affordances(client, game, card["id"])["division"],
+    ):
+        assert division == {
+            "amount": None,
+            "what": "damage",
+            "amount_from": "x",
+            "doubled_if_x_at_least": 6,
+        }

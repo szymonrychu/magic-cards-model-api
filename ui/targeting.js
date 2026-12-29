@@ -67,5 +67,14 @@ export function isSatisfied(slots) {
 
 export function sharesValid(shares, amount) {
   if (!Array.isArray(shares) || shares.some((n) => !Number.isInteger(n) || n < 1)) return false;
-  return shares.reduce((a, b) => a + b, 0) === amount;
+  return amount === null || shares.reduce((a, b) => a + b, 0) === amount;
+}
+
+// CR 601.2d's total: printed, or from the announced X (doubled past the
+// card's threshold). Null when only the server can tell.
+export function divisionTotal(division, xValue) {
+  if (typeof division.amount === "number") return division.amount;
+  if (division.amount_from !== "x" || xValue === null || xValue === undefined) return null;
+  const threshold = division.doubled_if_x_at_least;
+  return threshold && xValue >= threshold ? 2 * xValue : xValue;
 }
