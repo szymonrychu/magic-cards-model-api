@@ -41,6 +41,7 @@ export type ControllerOptions = {
 /** The questions answered by picking offered cards or targets. */
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
 export const DOUBLE_CLICK_MS = 500;
+export const UNSEEN_MS = 400;
 /** An action that has not answered by now is given up, never sent again. */
 export const SEND_MS = 15_000;
 /** "2 Plains, Forest": equal names are counted. */
@@ -114,6 +115,25 @@ export function createController(options: ControllerOptions) {
     if (stopShown && !running) calmUntil = Date.now() + 400;
     stopShown = running;
   });
+
+  /** A second tap or key must not answer what the player has not seen yet. */
+  let unseenUntil = 0;
+  let lastAsked: number | null = null;
+  let dealt: string | null = null;
+  let looked = false;
+  store.subscribe(() => {
+    const b = state().board;
+    if (!b) return;
+    const generation = generationOf(question());
+    const you_ = b.you ?? "";
+    const hand = b.pregame ? JSON.stringify([b.pregame.mulligans_taken?.[you_], b.hands[you_]?.map((c) => c.id)]) : null;
+    // the first board of a page replaced nothing under a finger
+    if (looked && ((generation !== null && generation !== lastAsked) || (hand !== null && hand !== dealt))) {
+      unseenUntil = Date.now() + UNSEEN_MS;
+    }
+    [looked, lastAsked, dealt] = [true, generation, hand];
+  });
+  const unseen = () => Date.now() < unseenUntil;
 
   function notify(text: string | null | undefined) {
     if (!text) return;
@@ -926,7 +946,7 @@ export function createController(options: ControllerOptions) {
     const pending = question();
     const view = asked();
     const chosen = answer ?? (view?.submit?.enabled ? view.submit.answer : null);
-    if (!mine(pending) || !chosen) return;
+    if (unseen() || !mine(pending) || !chosen) return;
     const body = { player: you(), generation: pending.generation ?? undefined, ...chosen };
     return act("decide", body, async (res) => {
       set({ decisionDraft: {} });
@@ -936,12 +956,14 @@ export function createController(options: ControllerOptions) {
 
   const pregame = {
     mulligan: (take: boolean, bottom?: string[]) => {
+      if (unseen()) return;
       // A new hand: the cards picked for the bottom are gone.
       if (take) setDraft({ bottom: [] });
       return act("pregame/mulligan", { player: you(), take, ...(bottom?.length ? { bottom } : {}) });
     },
-    openingHandAction: (cardId: string) => act("pregame/opening-hand/action", { player: you(), card_id: cardId }),
-    openingHandFinish: () => act("pregame/opening-hand/finish", { player: you() }),
+    openingHandAction: (cardId: string) =>
+      unseen() ? undefined : act("pregame/opening-hand/action", { player: you(), card_id: cardId }),
+    openingHandFinish: () => (unseen() ? undefined : act("pregame/opening-hand/finish", { player: you() })),
   };
 
   /** Declarations that cannot be anything but "none" (or an attack the player
@@ -1047,7 +1069,7 @@ export function createController(options: ControllerOptions) {
     const button = main();
     if (!button || button.disabled) return;
     // the board shown may be older than what was just sent
-    if (button.run !== "stop" && (Date.now() < calmUntil || blocked())) return;
+    if (button.run !== "stop" && (unseen() || Date.now() < calmUntil || blocked())) return;
     const you_ = you();
     switch (button.run) {
       case "stop":
@@ -1184,6 +1206,7 @@ export function createController(options: ControllerOptions) {
     contents,
     pickForQuestion,
     decide,
+    unseen,
     pregame,
     pass: () => (held() ? undefined : pass()),
     /** The page says when a window of its own is open. */

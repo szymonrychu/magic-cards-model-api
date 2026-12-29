@@ -18,8 +18,7 @@ export function Decide({ controller, testid }: { controller: Controller; testid:
       onPointerDown={() => guard.press(main.meaning)}
       onPointerCancel={guard.drop}
       onKeyDown={guard.drop}
-      // the second tap of a double tap is not an answer to what came next
-      onClick={(e) => e.detail < 2 && guard.accept(main.meaning) && void controller.pressMain()}
+      onClick={() => guard.accept(main.meaning) && void controller.pressMain()}
     >
       {main.label}
     </button>

@@ -87,3 +87,35 @@ test("one tap of a finger does not sacrifice a fetch land", async () => {
   expect(g.sent()).toHaveLength(0);
   expect(g.controller.getState().menu?.items).toHaveLength(1);
 });
+
+test("a second tap or key does not answer what has just appeared", async () => {
+  let now = 1000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  const hand = (id: string, taken: number) =>
+    board({
+      pregame: { step: "mulligan", awaiting_mulligan: ["me"], mulligans_taken: { me: taken }, can_mulligan: { me: true } },
+      hands: { me: [{ id, name: "Bear", zone: "hand" }] },
+    });
+  const g = game(hand("a", 0));
+  await g.controller.pregame.mulligan(true);
+  g.sink.board(g.sink.ticket(), hand("b", 1) as never);
+  now += 150;
+  await g.controller.pregame.mulligan(true);
+  expect(g.sent()).toHaveLength(1);
+
+  const may = (generation: number) => board({ pending_decision: { kind: "may", player: "me", generation, prompt: "?" } });
+  g.sink.board(g.sink.ticket(), may(1) as never);
+  await g.settle();
+  now += 500;
+  await g.controller.answer(false);
+  g.sink.board(g.sink.ticket(), may(2) as never);
+  await g.settle();
+  now += 150;
+  await g.controller.answer(false);
+  await g.controller.pressMain();
+  expect(g.sent()).toHaveLength(2);
+  now += 500;
+  await g.controller.pressMain();
+  expect(g.sent()).toHaveLength(3);
+  clock.mockRestore();
+});

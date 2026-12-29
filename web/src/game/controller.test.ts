@@ -1,6 +1,6 @@
 // The guards against late answers, double presses and stale boards.
 import { afterEach, expect, test, vi } from "vitest";
-import { createController, SEND_MS } from "./controller";
+import { createController, SEND_MS, UNSEEN_MS } from "./controller";
 import { localRules } from "./rules";
 import { pollingSource, type BoardSink } from "./source";
 
@@ -141,6 +141,8 @@ test("answers the question a command paused on, by its number, before a board sh
   const pending = { kind: "may", player: "me", prompt: "?", generation: 7 };
   api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
   await tick();
+  // a person reads the question first
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
   void controller.decide();
   expect(api.last("/decide").body).toMatchObject({ generation: 7, accept: true });
   // A board read after the answer no longer has it: forgotten.
