@@ -332,6 +332,23 @@ main.lobby-app.lb-phone {
   font-weight: 600;
   line-height: 1.2;
 }
+.lobby-app .lb-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0 0.7em;
+  border: 1px solid var(--line);
+  border-radius: 0.5em;
+  background: var(--panel2);
+  color: inherit;
+  text-decoration: none;
+}
+.lb-tile > .lb-row {
+  flex-wrap: wrap;
+  white-space: nowrap;
+  row-gap: 0;
+}
 .lb-build {
   text-align: right;
 }

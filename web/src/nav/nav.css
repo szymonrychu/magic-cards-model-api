@@ -36,7 +36,7 @@ header > .app-nav {
   outline-offset: 1px;
 }
 @media (min-width: 700px) and (min-height: 500px) {
-  header > .app-nav a {
+  header > .app-nav.app-nav a {
     flex: 0 0 8em;
   }
 }
