@@ -61,6 +61,13 @@ export function onward(board: Board, { stops, askAttackers, once, skipIdle }: On
   const next = priority.STEPS.slice(now + 1).find((step) => stopsAt(step, mine, true));
   if (next) return skipIdle && !stopsAt(next, mine, true, false) ? "Next stop" : `To ${words(next)}`;
   if (mine) return "End turn";
+  // with no tick of our own that is sure to come, the run ends as our turn begins
+  const ticked = priority.STEPS.some(
+    (step) =>
+      !["declare_blockers", "first_strike_damage", "combat_damage"].includes(step) &&
+      (stops[step] === "mine" || stops[step] === "both" || once.some((s) => s.step === step && (s.side === "mine" || s.side === "both"))),
+  );
+  if (!ticked) return "Next turn";
   const ours = priority.STEPS.find((step) => stopsAt(step, true, false));
   return ours ? `To my ${words(ours)}` : "Next turn";
 }

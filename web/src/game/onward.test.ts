@@ -15,6 +15,7 @@ test.each<[string, object, Record<string, string>, string]>([
   ["nothing ticked", { step: "draw" }, {}, "End turn"],
   ["nothing ticked, their turn", { active_player: "them" }, {}, "Next turn"],
   ["nothing ticked, my creature can attack", { step: "precombat_main", battlefield: [creature] }, {}, "To attack"],
+  ["nothing of mine ticked, my creature can attack", { active_player: "them", battlefield: [creature] }, {}, "Next turn"],
   ["no attackers, no blocks", { active_player: "them" }, { declare_blockers: "theirs", end_step: "theirs" }, "To end step"],
   ["an attack on me", { active_player: "them", step: "declare_attackers", combat: { attacks: [{ defender: "me" }] } }, defaults, "To blocks"],
 ])("%s", (_, extra, stops, label) => {
