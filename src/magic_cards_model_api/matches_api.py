@@ -153,14 +153,10 @@ def _held(agents: dict[str, AgentSettings], buddy: bool) -> str | None:
     return ",".join(wanted) or None
 
 
-def _sign_of_life(match: Match) -> Match:
-    """Note that the player is there. A place already freed stays freed."""
-    match = matches.refresh(match)
+def _sign_of_life(match: Match) -> None:
+    """The player did something (reading does not count). A place already freed stays freed."""
     matches.holding(match)
-    now = datetime.now(UTC)
-    if match.seen_at is None or (now - match.seen_at).total_seconds() >= 60:
-        return store.update_match(match.id, seen_at=now)
-    return store.get_match(match.id)
+    store.update_match(match.id, seen_at=datetime.now(UTC))
 
 
 def _match_for(request: Request, match_id: str, uid: str | None) -> Match:
@@ -169,10 +165,10 @@ def _match_for(request: Request, match_id: str, uid: str | None) -> Match:
         if match.owner_user_id is not None:
             user = oidc.current_user(request)
             if user is not None and user.sub == match.owner_user_id:
-                return _sign_of_life(match)
+                return matches.refresh(match)
         player = match.options["player"]
         if uid and any(_uids(g).get(uid) == player for _, g in store.match_games(match_id)):
-            return _sign_of_life(match)
+            return matches.refresh(match)
     raise KeyError(f"no match {match_id}")
 
 
@@ -363,6 +359,7 @@ def put_sideboarding(
     if problems := sideboarding_problems(mine.decklist, req.decklist):
         raise HTTPException(status_code=422, detail=problems)
     store.put_match_sideboarding(match.id, req.game_number, mine.player, decklist=req.decklist)
+    _sign_of_life(match)
     return _view(match)
 
 
@@ -376,6 +373,7 @@ def put_play_or_draw(
     if matches.chooser(match, played) != player:
         raise HTTPException(status_code=409, detail="the choice is not yours")
     store.put_match_sideboarding(match.id, req.game_number, player, on_the_play=req.on_the_play)
+    _sign_of_life(match)
     return _view(match)
 
 
@@ -431,9 +429,17 @@ def next_game(
     """Start game `game_number`; asked again, it answers with the game already there."""
     match = _match_for(request, match_id, uid)
     with _locks[match.id]:
+        _sign_of_life(match)
         match = matches.refresh(store.get_match(match.id))
         if req.game_number not in dict(store.match_games(match.id)):
-            _start_next(match, req.game_number, _between(match, req.game_number))
+            played = _between(match, req.game_number)
+            if match_ai.state(match, played) == "awaited":
+                detail = {
+                    "reason": "ai_answer_awaited",
+                    "message": "The AI is still sideboarding. Try again in a moment.",
+                }
+                raise HTTPException(status_code=409, detail=detail)
+            _start_next(match, req.game_number, played)
     return _view(match)
 
 
