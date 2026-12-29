@@ -135,6 +135,7 @@ class Driver:
         self._wake = threading.Event()
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
+        self._lifecycle = threading.Lock()
         self._internal = threading.local()
 
     def lock(self, game_id: str) -> threading.RLock:
@@ -168,17 +169,19 @@ class Driver:
             self.watch(row.game_id, row.player)
 
     def start(self) -> None:
-        self._stopping.clear()
-        self.load()
-        self._thread = threading.Thread(target=self._loop, name="seat-runs", daemon=True)
-        self._thread.start()
+        with self._lifecycle:
+            self._stopping.clear()
+            self.load()
+            self._thread = threading.Thread(target=self._loop, name="seat-runs", daemon=True)
+            self._thread.start()
 
     def stop(self) -> None:
-        self._stopping.set()
-        self._wake.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-            self._thread = None
+        with self._lifecycle:
+            self._stopping.set()
+            self._wake.set()
+            if self._thread is not None:
+                self._thread.join(timeout=5)
+                self._thread = None
 
     def _loop(self) -> None:
         while not self._stopping.is_set():
