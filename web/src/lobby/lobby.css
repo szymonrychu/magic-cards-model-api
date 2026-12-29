@@ -45,7 +45,7 @@ main.lobby-app.lb-phone {
 .lobby-app ul {
   padding-left: 1.2em;
 }
-.lobby-app :is(button, select, input, textarea, .lb-file) {
+.lobby-app :where(button, select, input, textarea, .lb-file):where(:not(.card)) {
   font: inherit;
   color: inherit;
   min-height: var(--tap);
@@ -54,10 +54,10 @@ main.lobby-app.lb-phone {
   border-radius: 0.5em;
   background: var(--panel2);
 }
-.lobby-app :is(button, select, .lb-file) {
+.lobby-app :where(button, select, .lb-file):where(:not(.card)) {
   cursor: pointer;
 }
-.lobby-app button {
+.lobby-app button:where(:not(.card)) {
   min-width: var(--tap);
 }
 .lobby-app :is(button, input, select, textarea, summary):focus-visible,
@@ -195,7 +195,7 @@ main.lobby-app.lb-phone {
 .lb-pips {
   display: inline-flex;
   flex: none;
-  gap: 0.2em;
+  gap: 0.1em;
   vertical-align: middle;
 }
 .lb-pip {
@@ -407,10 +407,10 @@ main.lobby-app.lb-phone {
   font-size: 0.95em;
 }
 .lb-table th:nth-child(1) {
-  width: 52%;
+  width: 46%;
 }
 .lb-table th:nth-child(2) {
-  width: 26%;
+  width: 33%;
 }
 .lb-table :is(th, td) {
   padding: 0 0.2em;
@@ -437,6 +437,9 @@ main.lobby-app.lb-phone {
   align-items: center;
   gap: 0.35em;
 }
+.lb-table td button > :not(.lb-cut) {
+  flex: none;
+}
 .lb-table th button {
   color: var(--mute);
 }
@@ -447,7 +450,7 @@ main.lobby-app.lb-phone {
   flex: 0 1 auto;
   max-height: 65%;
 }
-.lb-paste textarea {
+.lobby-app .lb-paste textarea {
   min-height: 9em;
 }
 
@@ -535,8 +538,10 @@ main.lobby-app.lb-phone {
   flex-direction: column;
   gap: 0.5em;
 }
-.lb-phone .lb-home-short ~ .lb-veil .lb-versus {
-  flex-direction: row;
+@media (max-height: 499px) {
+  .lb-sheet .lb-versus {
+    flex-direction: row;
+  }
 }
 .lb-side {
   display: flex;
@@ -562,9 +567,14 @@ main.lobby-app.lb-phone {
 }
 .lb-ai > div {
   display: grid;
-  grid-template-columns: 4em repeat(3, minmax(0, 1fr));
+  grid-template-columns: 3.6em repeat(3, minmax(0, 1fr));
   align-items: center;
   gap: 0.3em;
+}
+.lobby-app .lb-ai button {
+  padding: 0;
+  white-space: nowrap;
+  font-size: 0.95em;
 }
 .lobby-app .lb-ai button[aria-pressed="true"] {
   border: 2px solid #d5d5cd;
@@ -672,7 +682,7 @@ main.lobby-app.lb-phone {
   grid-template-rows: minmax(0, 1fr);
 }
 .lb-cols-3 {
-  grid-template-columns: minmax(0, min(27%, 30em)) minmax(0, 1fr) minmax(0, min(29%, 30em));
+  grid-template-columns: minmax(0, min(max(27%, 20em), 30em)) minmax(0, 1fr) minmax(0, min(29%, 30em));
 }
 .lb-cols-2 {
   grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
@@ -685,13 +695,14 @@ main.lobby-app.lb-phone {
 }
 .lb-match-pane {
   display: flex;
-  flex: 3 1 0;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 0.6em;
 }
 .lb-detail-pane {
-  flex: 3 1 0;
+  flex: 1 1 0;
 }
 .lb-games-pane {
-  flex: 2 1 0;
+  flex: 0 1 auto;
+  max-height: 35%;
 }

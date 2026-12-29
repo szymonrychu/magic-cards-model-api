@@ -44,7 +44,7 @@ export function cardFacts(name: string): Promise<Facts | null> {
   if (!found) {
     found = call<{ ok: boolean; card?: { type_line: string; cmc: number }; images?: Record<string, string> }>(
       "GET",
-      `${api()}/cards/${q(name)}`,
+      `${api()}/cards?name=${q(name)}`,
     ).then(
       (answer) =>
         answer.card

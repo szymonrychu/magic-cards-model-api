@@ -62,7 +62,7 @@ export function openGame(row: GameRow) {
 }
 
 const where = (row: GameRow) =>
-  row.turn === null ? "" : `turn ${row.turn}${row.phase ? `, ${row.phase.replaceAll("_", " ").toLowerCase()}` : ""}`;
+  !row.turn ? "" : `turn ${row.turn}${row.phase ? `, ${row.phase.replaceAll("_", " ").toLowerCase()}` : ""}`;
 
 export function Resume({ row }: { row: GameRow }) {
   return (
@@ -70,7 +70,7 @@ export function Resume({ row }: { row: GameRow }) {
       <b>Resume</b>
       <span className="lb-mute lb-cut">
         {" "}
-        vs {row.opponent ?? "?"}, {where(row)}
+        vs {row.opponent ?? "?"}, {where(row) || "not started"}
       </span>
     </button>
   );

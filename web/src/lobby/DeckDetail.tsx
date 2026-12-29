@@ -177,7 +177,7 @@ function Stacks({ main, side }: { main: Entry[]; side: Entry[] }) {
   const known = names.split("\n").every((n) => !n || n in facts);
   const { columns, curve } = stacks(main, facts);
   // at least 3 columns on a phone, 6 in a wide pane
-  const cardWidth = Math.max(64, Math.min(200, Math.floor(width / (width < 700 ? 3.4 : 6.6))));
+  const cardWidth = Math.max(64, Math.min(360, Math.floor(width / (width < 700 ? 3.4 : 6.6))));
   const cardHeight = Math.round(cardWidth * 1.4);
   const step = Math.max(22, Math.round(cardHeight * 0.17));
   const most = Math.max(1, ...curve);
