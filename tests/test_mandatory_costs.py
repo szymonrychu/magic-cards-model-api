@@ -149,3 +149,43 @@ def test_the_candidates_are_never_named_to_the_other_seat(client, game):
 
     assert costs(client, game, card["id"], uid=seats["alice"])
     assert costs(client, game, card["id"], uid=seats["bob"]) == []
+
+
+def test_a_source_its_own_tap_symbol_taps_is_not_offered_for_the_tap_cost(client, game):
+    before = board(client, game, ("Gene Pollinator", "battlefield"))
+    card = find(before["battlefield"], "Gene Pollinator")
+
+    [entry] = costs(client, game, card["id"], ability_index=0)
+    assert card["id"] not in [candidate["id"] for candidate in entry["candidates"]]
+
+
+def test_a_cost_from_a_graveyard_offers_every_graveyard(client, game):
+    board(client, game, ("Thelon of Havenwood", "battlefield"))
+    add_card(client, game, "Mold Shambler", "bob", "graveyard")
+    card = find(state(client, game)["battlefield"], "Thelon of Havenwood")
+
+    [entry] = costs(client, game, card["id"], ability_index=0)
+    assert [candidate["name"] for candidate in entry["candidates"]] == ["Mold Shambler"]
+
+
+def test_an_x_count_stays_marked_once_x_is_sent(client, game):
+    before = board(client, game, ("Nahiri's Wrath", "hand"), ("Shock", "hand"))
+    card = find(before["hands"]["alice"], "Nahiri's Wrath")
+
+    [entry] = costs(client, game, card["id"], x_value=1)
+    assert (entry["count_is_x"], entry["minimum"], entry["maximum"]) == (True, 1, 1)
+
+
+def test_a_discard_of_mana_value_x_offers_only_that_mana_value(client, game):
+    before = board(
+        client,
+        game,
+        ("Kozilek, the Great Distortion", "battlefield"),
+        ("Shock", "hand"),
+        ("Grizzly Bears", "hand"),
+    )
+    card = find(before["battlefield"], "Kozilek, the Great Distortion")
+
+    [entry] = costs(client, game, card["id"], ability_index=0, x_value=1)
+    assert [candidate["name"] for candidate in entry["candidates"]] == ["Shock"]
+    assert entry["count_is_x"] is False

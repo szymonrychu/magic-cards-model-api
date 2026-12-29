@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from uuid import UUID
 
 from magic_cards_model.machines.casting import or_additional_cost_alternatives, substitute_x
 from magic_cards_model.machines.cost import (
@@ -56,9 +57,12 @@ _OBJECT_KINDS = frozenset(_CAST_KEYS) | {
 }
 _SACRIFICE_OR_DISCARD = re.compile(r"(?i)^sacrifice .+ or (?P<discard>discard .+)$")
 _MAY = re.compile(r"(?i)^you may\b")
+#: An X that sizes the objects, not their number ("a card with mana value X").
+_OF_MANA_VALUE_X = re.compile(r"(?i)with mana value X\b")
+_ANY_GRAVEYARD = re.compile(r"(?i)\bfrom a graveyard\b")
 
 
-def _reach(game: Game, component: CostComponent, player: str) -> list[CardState]:
+def _reach(game: Game, component: CostComponent, player: str, phrase: str) -> list[CardState]:
     """The objects this kind of component could name, before legality."""
     battlefield = [
         card for card in game.shared_zones.get(Zone.BATTLEFIELD, []) if isinstance(card, CardState)
@@ -70,6 +74,8 @@ def _reach(game: Game, component: CostComponent, player: str) -> list[CardState]
         return list(seat.hand)
     if kind is ComponentKind.BEHOLD:
         return [*seat.hand, *mine]
+    if component.zone is Zone.GRAVEYARD and _ANY_GRAVEYARD.search(phrase):
+        return [card for each in game.players for card in each.graveyard]
     if kind is ComponentKind.EXILE and component.zone is not Zone.BATTLEFIELD:
         return list(seat.zones.get(component.zone, []))
     if kind is ComponentKind.GAIN_CONTROL:
@@ -105,6 +111,8 @@ def _entry(
     x_value: int | None,
     keys: dict[ComponentKind, str],
     casting: bool,
+    excluded: frozenset[UUID] = frozenset(),
+    mana_value: int | None = None,
 ) -> dict[str, Any]:
     from .affordances import _label
 
@@ -112,20 +120,23 @@ def _entry(
         component.requirement.source_id = source.id
     candidates = [
         {**_label(card), "pays": component.kind.value}
-        for card in _reach(game, component, player)
+        for card in _reach(game, component, player, phrase)
         # CR 601.2a: the spell being cast is on the stack when it is paid for.
-        if not (casting and card.id == source.id) and _can_pay(game, component, card, player)
+        if not (casting and card.id == source.id)
+        and card.id not in excluded
+        and (mana_value is None or card.mana_value == mana_value)
+        and _can_pay(game, component, card, player)
     ]
     required = 1 if component.kind is ComponentKind.PLACE_COUNTERS else component.required
     minimum: int = required
     maximum: int = required
-    count_is_x = False
-    if component.variable_count and component.kind is not ComponentKind.PLACE_COUNTERS:
-        count_is_x = cost_announces_x(phrase)
-        if count_is_x and x_value is not None:
-            minimum = maximum = x_value
-        else:
-            minimum, maximum = (0 if count_is_x else required), len(candidates)
+    count_is_x = component.kind is not ComponentKind.PLACE_COUNTERS and cost_announces_x(
+        _OF_MANA_VALUE_X.sub("", phrase)
+    )
+    if count_is_x:
+        minimum, maximum = (0, len(candidates)) if x_value is None else (x_value, x_value)
+    elif component.variable_count and component.kind is not ComponentKind.PLACE_COUNTERS:
+        maximum = len(candidates)
     return {
         "kind": "blight"
         if casting and component.kind is ComponentKind.PLACE_COUNTERS
@@ -215,6 +226,15 @@ def _activation_costs(
     except (IndexError, ValueError):
         return []
 
+    # A source that {T} already taps can not also be one of the tapped objects.
+    tapped = frozenset(
+        card.id
+        for component in cost.components
+        if component.kind is ComponentKind.TAP
+        for card in component.cards
+    )
+    sized_by_x = any(_OF_MANA_VALUE_X.search(piece.text) for piece in getattr(ability, "costs", ()))
+
     def entry(component: CostComponent) -> dict[str, Any]:
         return _entry(
             game,
@@ -225,6 +245,8 @@ def _activation_costs(
             x_value=x_value,
             keys=keys,
             casting=False,
+            excluded=tapped if component.kind is ComponentKind.TAP else frozenset(),
+            mana_value=x_value if sized_by_x else None,
         )
 
     # A component already holding its object is the source itself ({T},
