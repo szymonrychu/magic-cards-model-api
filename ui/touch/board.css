@@ -241,3 +241,15 @@
     bottom: calc(56px + var(--safe-bottom));
   }
 }
+
+/* The panel is opaque, so it stands where it hides least. A phone on its side
+   has free board right of the cards. */
+@media (max-height: 560px) and (orientation: landscape) {
+  #mtg-board > #stack-row { left: auto; right: 0; width: 50%; justify-content: safe flex-end; }
+}
+
+/* A phone held upright has none: a short panel between the two sides'
+   creatures. */
+@media (orientation: portrait) and (max-width: 600px) {
+  #mtg-board > #stack-row { top: 41.5%; height: 84px; }
+}

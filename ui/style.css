@@ -837,7 +837,12 @@ h3 { font-size: 14px; }
   line-height: 15px;
   color: var(--ink);
   overflow-wrap: anywhere;
+  /* no taller than the card: a longer one scrolls */
+  max-height: var(--card-h);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+.stack-object:has(.stack-yield) .stack-caption { max-height: calc(var(--card-h) - 20px); }
 .stack-caption:empty { margin: 0; }
 
 /* A stack object as a replay's frame writes it: a text chip. */
@@ -857,9 +862,12 @@ h3 { font-size: 14px; }
 
 /* The per-trigger "Always yield" toggle on an opponent-controlled ability
    on the stack (`render/board.js`'s `patchYieldToggle`) - the same compact
-   tick shape `.stops-anything` uses, sized down to fit under a stack card. */
+   tick shape `.stops-anything` uses, sized down to fit under a stack caption. */
 .stack-yield {
   display: flex;
+  align-self: start;
+  justify-self: start;
+  margin-left: 6px;
   align-items: center;
   gap: 4px;
   margin-top: 2px;

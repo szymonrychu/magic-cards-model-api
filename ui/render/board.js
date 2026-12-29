@@ -288,7 +288,7 @@ export function fitBoardRow(row, reserveY, floor) {
 /** The card floor every row of `board` shares, written as the board's
  * `--card-floor` (the rows' `min-height` in `style.css`). It is the height the
  * board has left once its other children, the gaps between them, and each
- * card row's padding, borders and reserved caption (`fitted`, row to
+ * card row's padding, borders and reserved stack panel (`fitted`, row to
  * `reserveY`) are taken off, split across the card rows - so on a window too
  * short for seven 44px-wide cards (a phone in landscape) the floor drops and
  * every row still fits rather than the board scrolling. A row that floats

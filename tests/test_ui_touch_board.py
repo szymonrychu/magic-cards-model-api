@@ -184,34 +184,74 @@ def test_a_floating_row_and_a_strip_are_no_card_rows() -> None:
     assert floor == 40
 
 
-@pytest.mark.parametrize(
-    ("width", "height", "touch"), [(390, 664, True), (844, 340, True), (1280, 800, False)]
-)
+_SCREENS = [(390, 664, True), (844, 340, True), (1280, 800, False)]
+_LONG = [f"Ulamog, the Ceaseless Hunger {n}" for n in range(5)]
+
+
+def _cast(
+    page: TouchPage,
+    monkeypatch: pytest.MonkeyPatch,
+    screen: tuple[int, int, bool],
+    targets: list[str],
+    x_value: int = 2,
+) -> None:
+    """The crowded board with one spell on the stack, on this screen."""
+    spell = _card("s1", "alice", "Instant", "stack", x_value=x_value, targets=targets)
+    monkeypatch.setitem(_READS, _STATE, {**_crowded_state(), "stack": [spell]})
+    width, height, touch = screen
+    page.screen(width, height, touch=touch)
+    page.open(GAME_PATH, ready="#stack-row .card")
+    if touch:
+        page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('board.css'))")
+    page.js(_SETTLED)
+
+
+@pytest.mark.parametrize("long", [False, True])
+@pytest.mark.parametrize("screen", _SCREENS)
 def test_the_stack_stands_on_a_panel_with_its_whole_caption(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
-    width: int,
-    height: int,
-    touch: bool,
+    screen: tuple[int, int, bool],
+    long: bool,
 ) -> None:
-    spell = _card(
-        "s1", "alice", "Instant", "stack", x_value=2, targets=["you", "Thought-Knot Seer"]
-    )
-    monkeypatch.setitem(_READS, _STATE, {**_crowded_state(), "stack": [spell]})
-    touch_page.screen(width, height, touch=touch)
-    touch_page.open(GAME_PATH, ready="#stack-row .card")
-    if touch:
-        touch_page.wait("[...document.styleSheets].some((s) => s.href?.endsWith('board.css'))")
-    touch_page.js(_SETTLED)
-    panel, border, cut, inside = touch_page.js(
+    targets = _LONG if long else ["you", "Thought-Knot Seer"]
+    _cast(touch_page, monkeypatch, screen, targets, x_value=12 if long else 2)
+    panel, border, hidden, inside = touch_page.js(
         "(() => { const p = document.querySelector('#stack-row > .stack-object');"
         " const c = p.querySelector('.stack-caption');"
         " const row = p.parentElement.getBoundingClientRect(), r = p.getBoundingClientRect();"
-        " const t = c.getBoundingClientRect(), style = getComputedStyle(p);"
+        " const style = getComputedStyle(p), over = c.scrollHeight - c.clientHeight;"
+        " c.scrollTop = c.scrollHeight;"
+        " const unreached = c.scrollWidth - c.clientWidth + over - c.scrollTop;"
+        " const scrolls = getComputedStyle(c).overflowY === 'auto';"
         " return [style.backgroundColor, parseFloat(style.borderTopWidth),"
-        " c.scrollWidth > c.clientWidth || t.bottom > r.bottom,"
+        " unreached > 1 || (over > 1 && !scrolls) || c.getBoundingClientRect().bottom > r.bottom"
+        " ? 'unreachable' : over > 1 ? 'scrolls' : 'whole',"
         " r.top >= row.top && r.bottom <= row.bottom + 1"
         " && r.left >= row.left && r.right <= row.right]; })()"
     )
     assert panel == "rgb(24, 29, 39)" and border == 2  # opaque --bg-raised
-    assert not cut and inside
+    assert hidden == ("scrolls" if long else "whole") and inside
+
+
+@pytest.mark.parametrize(
+    "screen", [(375, 553, True), (390, 664, True), (390, 844, True), (844, 340, True)]
+)
+def test_the_stack_panel_leaves_every_permanent_tappable(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    screen: tuple[int, int, bool],
+) -> None:
+    _cast(touch_page, monkeypatch, screen, ["you", "Thought-Knot Seer"])
+    # the share of each permanent that a finger reaches, sampled on a grid
+    assert (
+        touch_page.js(
+            "Math.min(...[...document.querySelectorAll("
+            "'#mtg-board .fit-row:not(#stack-row, #my-hand) .card')].map((c) => {"
+            " const r = c.getBoundingClientRect(); let hit = 0;"
+            " for (let i = 0; i < 100; i++) hit += c.contains(document.elementFromPoint("
+            "r.x + r.width * (i % 10 + 0.5) / 10, r.y + r.height * ((i / 10 | 0) + 0.5) / 10));"
+            " return hit; }))"
+        )
+        >= 40
+    )
