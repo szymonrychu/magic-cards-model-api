@@ -42,6 +42,57 @@ run = 'uv run python -m scripts.play auto "$@"'
 description = "Stop what play:up started"
 run = "uv run python -m scripts.play down"
 
+[tasks."web:install"]
+description = "Install the web UI's packages from the lockfile"
+dir = "{{config_root}}/web"
+run = "npm ci"
+
+[tasks."web:dev"]
+description = "Web UI dev server on http://127.0.0.1:5173, /api proxied to MCM_API_URL (default :8000, `mise run run`)"
+dir = "{{config_root}}/web"
+run = "npm run dev"
+
+[tasks."web:build"]
+description = "Type check and build the web UI into web/dist (serve it with MCM_UI=web)"
+dir = "{{config_root}}/web"
+run = "npm run build"
+
+[tasks."web:lint"]
+description = "ESLint and type check of the web UI"
+dir = "{{config_root}}/web"
+run = "npm run lint"
+
+[tasks."web:test"]
+description = "Unit tests of the web UI"
+dir = "{{config_root}}/web"
+run = "npm test"
+
+[tasks."lan:up"]
+description = "Test build for a phone in the home network: release image + Postgres, NO LOGIN, practice opponent. MCM_LAN_UI=web|ui (web), MCM_LAN_PORT (8138), MCM_LAN_IMAGE (skip the build). Stop with lan:down"
+run = """
+set -eu
+eval "$(uv run python scripts/compose_env.py)"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-lan"
+POSTGRES_PASSWORD="$(./scripts/postgres-password.sh)"
+export POSTGRES_PASSWORD
+compose() { docker compose -f docker-compose.lan.yml "$@"; }
+[ -n "${MCM_LAN_IMAGE:-}" ] || compose build game
+compose up -d --wait postgres
+compose run --rm migrate
+compose up -d --wait game opponent
+uv run python -m scripts.play.lan address "${MCM_LAN_PORT:-8138}" "${MCM_LAN_UI:-web}"
+"""
+
+[tasks."lan:down"]
+description = "Stop the home network test build. Pass -v to drop its games"
+run = """
+set -eu
+eval "$(uv run python scripts/compose_env.py)"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME}-lan"
+export POSTGRES_PASSWORD=unused
+docker compose -f docker-compose.lan.yml --profile migrate down "$@"
+"""
+
 [tasks.test]
 description = "Run the API tests - always docker-free against InMemoryRepository, even if MCM_TEST_DATABASE_URL is set in .env or the shell (use `mise run test:pg` for postgres)"
 run = """
