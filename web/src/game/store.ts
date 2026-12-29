@@ -29,6 +29,10 @@ export type State = {
   /** A special action that needs a number before it can be sent (suspend X). */
   ask: { cardId: string; keyword: string; name: string; minimum: number } | null;
   notices: Notice[];
+  /** Card id to what it can do right now; arrives after the board. */
+  playable: Record<string, string[]>;
+  /** Battlefield card ids in the order last seen. */
+  order: string[];
 };
 
 export const emptyState = (): State => ({
@@ -47,6 +51,8 @@ export const emptyState = (): State => ({
   concedeArmed: false,
   ask: null,
   notices: [],
+  playable: {},
+  order: [],
 });
 
 export type Store = {

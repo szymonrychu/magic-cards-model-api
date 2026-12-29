@@ -85,6 +85,7 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
     flags.attacking && "is-attacking",
     flags.blocking && "is-blocking",
     flags.playable && "is-playable",
+    flags.mark && `is-${flags.mark}`,
     tucked && "is-tucked",
     covered && "is-covered",
   ]

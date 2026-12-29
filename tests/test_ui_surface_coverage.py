@@ -661,10 +661,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "the id-carrying form of `targets`, which is the display-string list the board and "
         "the review timeline already render",
     ),
-    ("UndoView", "permanents"): _Reason(
-        "known-gap",
-        "what can be taken back now; the new web UI's task F4 reads it",
-    ),
 }
 
 

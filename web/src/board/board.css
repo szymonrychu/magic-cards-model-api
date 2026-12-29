@@ -258,3 +258,29 @@
   overflow: hidden;
   z-index: 10;
 }
+.board .card,
+.board .life {
+  touch-action: none;
+}
+button.life {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.life.is-candidate {
+  outline: 3px dashed #ffd34d;
+}
+.life.is-chosen {
+  outline: 4px solid #ffd34d;
+}
+.zone.hand.has-raised {
+  overflow: visible;
+  z-index: 8;
+}
+.button.keep.is-on {
+  border-color: #8ef0ac;
+  color: #8ef0ac;
+}

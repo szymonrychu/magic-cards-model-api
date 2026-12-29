@@ -73,7 +73,9 @@ export type ZoneName =
   | "passUntil"
   | "more"
   | "menu"
-  | "logButton";
+  | "logButton"
+  | "undo"
+  | "keep";
 
 export interface Layout {
   form: Form;
@@ -463,6 +465,7 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
     ["op", 1, "flex"],
     ["mp", 1, "flex"],
     ["until", button, "fixed"],
+    ["tools", button, "fixed"],
     ["main", clamp(B.h * 0.11, 56, 200), "fixed"],
   ]);
   const side = rect(B.x + B.w - right, B.y, right, B.h);
@@ -490,6 +493,8 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       oppPanel: col.op,
       myPanel: col.mp,
       passUntil: col.until,
+      undo: rect(col.tools.x, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
+      keep: rect(col.tools.x + col.tools.w / 2 + 1, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
       main: col.main,
       menu: rail.menu,
       more: null,
@@ -529,15 +534,17 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(st.x, st.y, st.w * 0.32, st.h),
-      logButton: rect(st.x + st.w * 0.34, st.y, st.w * 0.15, st.h),
-      menu: rect(st.x + st.w * 0.51, st.y, st.w * 0.15, st.h),
-      phase: rect(st.x + st.w * 0.68, st.y, st.w * 0.32, st.h),
+      turn: rect(st.x, st.y, st.w * 0.26, st.h),
+      logButton: rect(st.x + st.w * 0.28, st.y, st.w * 0.11, st.h),
+      menu: rect(st.x + st.w * 0.41, st.y, st.w * 0.11, st.h),
+      keep: rect(st.x + st.w * 0.54, st.y, st.w * 0.18, st.h),
+      phase: rect(st.x + st.w * 0.74, st.y, st.w * 0.26, st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
       myHand: rows.mh,
-      myPanel: rect(rows.mp.x, rows.mp.y, rows.mp.w - main - button - 2 * g, rows.mp.h),
+      myPanel: rect(rows.mp.x, rows.mp.y, rows.mp.w - main - 2 * button - 3 * g, rows.mp.h),
+      undo: rect(rows.mp.x + rows.mp.w - main - 2 * button - 2 * g, rows.mp.y, button, rows.mp.h),
       passUntil: rect(rows.mp.x + rows.mp.w - main - button - g, rows.mp.y, button, rows.mp.h),
       main: rect(rows.mp.x + rows.mp.w - main, rows.mp.y, main, rows.mp.h),
       more: null,
@@ -581,8 +588,11 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
-      myHand: rows.mh,
+      myHand: rect(rows.mh.x, rows.mh.y, rows.mh.w - button - g, rows.mh.h),
       myPanel: rect(mp.x, mp.y, mp.w - main - 2 * button - 3 * g, mp.h),
+      // beside the hand, whose cards close up: the bottom bar has no room left
+      keep: rect(B.x + B.w - button, rows.mh.y, button, (rows.mh.h - g) / 2),
+      undo: rect(B.x + B.w - button, rows.mh.y + (rows.mh.h + g) / 2, button, (rows.mh.h - g) / 2),
       passUntil: rect(mp.x + mp.w - main - 2 * button - 2 * g, mp.y, button, mp.h),
       more: rect(mp.x + mp.w - main - button - g, mp.y, button, mp.h),
       main: rect(mp.x + mp.w - main, mp.y, main, mp.h),
@@ -622,7 +632,8 @@ function phoneLandscape(B: Rect): Frame {
   const main = clamp(B.h * 0.14, 52, 96);
   const button = 44;
   const buttonsTop = B.y + B.h - main - button - g;
-  const rail = rect(x, B.y, right, buttonsTop - g - B.y);
+  const toolsTop = buttonsTop - button - g;
+  const rail = rect(x, B.y, right, toolsTop - g - B.y);
   return {
     zones: {
       oppHand: rows.oh,
@@ -636,6 +647,8 @@ function phoneLandscape(B: Rect): Frame {
       phase: rect(B.x, top + label + 1, left, label),
       strip,
       myPanel: rect(B.x, B.y + B.h - panel, left, panel),
+      undo: rect(x, toolsTop, right * 0.6 - g, button),
+      keep: rect(x + right * 0.6, toolsTop, right * 0.4, button),
       passUntil: rect(x, buttonsTop, right * 0.6 - g, button),
       more: rect(x + right * 0.6, buttonsTop, right * 0.4, button),
       main: rect(x, B.y + B.h - main, right, main),

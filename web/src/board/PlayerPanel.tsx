@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { Mark as Lit } from "../cards/describe";
 import type { PlayerView } from "../cards/types";
 import type { Rect } from "./layout";
 
@@ -45,11 +46,14 @@ export interface PlayerPanelProps {
   /** A designation of the game, shown once, by the panel given it. */
   dayNight?: string;
   onZone?: (username: string, zone: Zone) => void;
+  /** The life total is what is tapped to choose the player. */
+  onPlayer?: (username: string) => void;
+  mark?: Lit;
 }
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
-export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone }: PlayerPanelProps) {
+export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone, onPlayer, mark: lit }: PlayerPanelProps) {
   const upright = area.h > area.w * 0.7;
   const marks = playerMarks(player, dayNight);
   const pool = Object.entries(player.mana_pool.floating).filter(([, amount]) => amount);
@@ -73,9 +77,23 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
   return (
     <div className={`panel panel-${side} ${upright ? "panel-column" : "panel-row"}`} style={place(area)}>
       <div className="panel-life">
-        <span role="img" data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
-          {player.life}
-        </span>
+        {onPlayer ? (
+          <button
+            type="button"
+            data-testid={`${side}-life`}
+            data-player={player.username}
+            className={`life${lit ? ` is-${lit}` : ""}`}
+            style={{ fontSize: Math.round(lifeSize) }}
+            aria-label={`${player.username}: ${player.life} life`}
+            onClick={() => onPlayer(player.username)}
+          >
+            {player.life}
+          </button>
+        ) : (
+          <span role="img" data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
+            {player.life}
+          </span>
+        )}
         {upright && <span className="panel-name">{player.username}</span>}
       </div>
       <div className="piles" style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
