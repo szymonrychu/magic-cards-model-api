@@ -9,7 +9,7 @@ import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
 import { deckList, DRAFTS_KEY, loadPicks, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
-import { Cover, Pips, Tag } from "./parts";
+import { Cover, Modal, Pips, Tag } from "./parts";
 import "./lobby.css";
 
 const FORM_KEY = "mcm.form.v1";
@@ -318,8 +318,8 @@ export function Lobby({ buildId }: { buildId: string }) {
       <>
         {home()}
         {screen === "match" && (
-          <div className="lb-veil">
-            <div className="lb-sheet" role="dialog" aria-modal="true" aria-label="Match setup">
+          <Modal label="Match setup" onClose={() => go("home")}>
+            <div className="lb-sheet">
               <div className="lb-row lb-sheet-head">
                 <b className="lb-grow">Match setup</b>
                 <button type="button" onClick={() => go("home")}>
@@ -329,7 +329,7 @@ export function Lobby({ buildId }: { buildId: string }) {
               <div className="lb-sheet-body lb-scroll">{fields}</div>
               <StartBar match={match} />
             </div>
-          </div>
+          </Modal>
         )}
       </>
     );

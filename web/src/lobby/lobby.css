@@ -693,7 +693,14 @@ main.lobby-app.lb-phone {
 .lb-veil {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
   display: flex;
   justify-content: flex-end;
   background: #000a;

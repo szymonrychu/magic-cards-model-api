@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { DeckValidation } from "../api/schema.gen";
 import { coverUrl } from "./api";
 import { problemText, type DeckEntry } from "./model";
@@ -94,5 +94,29 @@ export function Sure({ label, sure, onSure }: { label: string; sure: string; onS
     >
       {asked ? sure : label}
     </button>
+  );
+}
+
+/** A sheet over the page: the browser keeps the focus inside, gives it back on
+ * close and closes it on Escape. */
+export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="lb-veil"
+      aria-label={label}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }
