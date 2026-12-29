@@ -170,7 +170,8 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
 /** The largest size at which the words, wrapped, fit the button. */
 function fitText(text: string, area: Rect, max: number): number {
   const longest = Math.max(...text.split(" ").map((word) => word.length));
-  let size = Math.floor(Math.min(max, (area.w - 8) / (longest * 0.62)));
+  // a wide font and the border included
+  let size = Math.floor(Math.min(max, (area.w - 12) / (longest * 0.88)));
   while (size > 8 && Math.ceil((text.length * size * 0.6) / (area.w - 8)) * size * 1.15 > area.h - 4) size--;
   return Math.max(8, size);
 }

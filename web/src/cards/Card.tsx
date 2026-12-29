@@ -5,6 +5,9 @@ import "./cards.css";
 
 export type Face = "tile" | "whole";
 
+/** A generous character width, in ems, for any normal system font. */
+const CHAR = 0.75;
+
 export interface CardProps {
   card: CardView;
   width: number;
@@ -68,6 +71,12 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
   // with no line left above, the chips share the one of power and toughness
   const shared = chipsBelow && space < font * 1.3 + 2;
   const room = Math.max(1, Math.min(small ? 3 : 5, Math.floor(space / (font * 1.3))));
+  // Left of the card above an upright covered one: the boxes bound its chips and
+  // plate whatever the font, and the widths below only choose what reads whole.
+  const inSight = covered && !turned ? visible - Math.ceil(width * 0.03) - 2 : undefined;
+  const plate = Math.max(String(card.power ?? "").length + String(card.toughness ?? "").length + 1, card.damage ? String(card.damage).length + 1 : 0);
+  const plateFont =
+    inSight === undefined ? undefined : Math.max(8, Math.min(Math.max(10, font * 1.2), (inSight - 6) / (plate * CHAR)));
   const classes = [
     "card",
     `card-${face}`,
@@ -130,13 +139,13 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
       {marks.length > 0 && (
         <span
           className={`card-chips${chipsBelow ? " is-below" : ""}${shared ? " is-shared" : ""}`}
-          style={chipsBelow ? { bottom: shared ? above - statsHeight : above } : { top: face === "tile" ? "26%" : "16%" }}
+          style={chipsBelow ? { bottom: shared ? above - statsHeight : above } : { top: face === "tile" ? "26%" : "16%", maxWidth: inSight }}
         >
           {fitting(marks, room, (chip) => {
             const words = small ? [chip.short] : [chip.text, chip.short];
             if (!covered || chipsBelow) return words[0];
             // an upright covered card: only what fits left of the card above it
-            return words.find((word) => (word.length * 0.62 + 0.9) * font <= visible - width * 0.03 - 2) ?? null;
+            return words.find((word) => (word.length * CHAR + 0.9) * font <= inSight!) ?? null;
           }).map((chip) => (
             <span key={chip.text} className={`chip chip-${chip.tone}`}>
               {chip.text}
@@ -145,7 +154,10 @@ export function Card({ card, width, height, face, flags = {}, style, size = "nor
         </span>
       )}
       {(showStats || corner) && (
-        <span className="card-stats" style={turned ? { bottom: nameBottom + nameHeight } : undefined}>
+        <span
+          className="card-stats"
+          style={turned ? { bottom: nameBottom + nameHeight } : { maxWidth: inSight, fontSize: plateFont }}
+        >
           {corner ? (
             <b className="card-corner">{corner.value}</b>
           ) : (

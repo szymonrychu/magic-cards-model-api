@@ -16,6 +16,8 @@ import { createServer } from "vite";
 
 const SIZES = "390x844 844x390 768x1024 1024x768 884x1104 841x701 600x600 1280x720 1920x1080 2560x1440 5120x2880 382x580 594x368 669x867 951x585";
 const BOARDS = "early normal crowded states combat";
+// Fonts differ by machine: small boxes are checked again in a wide one.
+const WIDE = `* { font-family: Verdana, "DejaVu Sans", monospace !important; letter-spacing: 0.08em !important; }`;
 const [url = "-", shots, sizes, boards] = process.argv.slice(2);
 
 let server = null;
@@ -272,13 +274,19 @@ try {
       // pictures are fetched one by one behind the API's rate limit
       for (let i = 0; i < 300 && !(await run("[...document.images].every((i) => i.complete)")); i++) await sleep(100);
       await sleep(150);
-      const result = await run(`(${inspect})(${JSON.stringify(MUST)})`);
-      smallest.push(result.small);
-      failures += result.fails.length;
-      for (const text of [...new Set(result.fails)]) console.log(`FAIL ${size} ${board}: ${text}`);
       if (shots) {
         const { data } = await send("Page.captureScreenshot", { format: "png" });
         writeFileSync(join(shots, `${size}-${board}.png`), Buffer.from(data, "base64"));
+      }
+      for (const font of Math.min(width, height) <= 600 ? ["", WIDE] : [""]) {
+        if (font) {
+          await run(`document.head.appendChild(document.createElement("style")).textContent = ${JSON.stringify(font)}`);
+          await sleep(50);
+        }
+        const result = await run(`(${inspect})(${JSON.stringify(MUST)})`);
+        smallest.push(result.small);
+        failures += result.fails.length;
+        for (const text of [...new Set(result.fails)]) console.log(`FAIL ${size} ${board}${font ? " wide font" : ""}: ${text}`);
       }
     }
     console.log(`${size}: smallest card ${Math.min(...smallest.filter(Boolean))} px wide`);

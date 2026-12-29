@@ -158,6 +158,11 @@
   flex-direction: column;
   align-items: flex-start;
 }
+.card.is-covered:not(.is-tapped) .card-stats b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .card-count {
   position: absolute;
   left: 0;
