@@ -24,3 +24,7 @@ memory/
 # Local SDD workflow ledger (never committed).
 .superpowers/
 .play/
+
+# The web UI's packages and build output.
+web/node_modules/
+web/dist/

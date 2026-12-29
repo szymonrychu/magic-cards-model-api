@@ -91,12 +91,35 @@ jobs:
       - name: Test postgres
         run: mise run test:pg
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install mise and node
+        uses: jdx/mise-action@v4
+        with:
+          install_args: node
+      - name: Install the web packages
+        run: mise run web:install
+      - name: Generated types match openapi.json
+        run: mise run web:types && git diff --exit-code -- web/src/api/schema.gen.ts
+      - name: Lint
+        run: mise run web:lint
+      - name: Build
+        run: mise run web:build
+      - name: Test
+        run: mise run web:test
+      - name: Board in the runner's Chrome
+        run: mise run web:check
+
   # Builds both images and the chart on every push and PR (verifies them); on main
   # it also releases: next semver from next_version.py, images and chart pushed to
   # Harbor as X.Y.Z only (never a sha tag), and the vX.Y.Z git tag pushed last so
   # a failed run leaves no tag and a re-run repeats the same idempotent pushes.
   images:
-    needs: [test]
+    needs: [test, web]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

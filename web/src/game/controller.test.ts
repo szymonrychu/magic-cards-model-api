@@ -1,0 +1,200 @@
+// The guards against late answers, double presses and stale boards.
+import { afterEach, expect, test, vi } from "vitest";
+import { createController } from "./controller";
+import { localRules } from "./rules";
+import { pollingSource, type BoardSink } from "./source";
+
+type Call = { method: string; path: string; body: Record<string, unknown>; answer(json: unknown, etag?: string): void };
+
+/** Every request waits for the test to answer it. */
+function server() {
+  const calls: Call[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    return new Promise((resolve) => {
+      calls.push({
+        method: init.method ?? "GET",
+        path: url,
+        body: init.body ? JSON.parse(init.body as string) : (init.headers as Record<string, unknown>),
+        answer: (json, etag) =>
+          resolve(new Response(json === 304 ? null : JSON.stringify(json), { status: json === 304 ? 304 : 200, headers: etag ? { ETag: etag } : {} })),
+      });
+    });
+  });
+  const sent = (part: string) => calls.filter((c) => c.path.includes(part));
+  return { calls, sent, last: (part: string) => sent(part).at(-1)! };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve));
+
+const card = { id: "bolt", name: "Bolt", type_line: "Instant", zone: "hand", cast: { needs_x: true } };
+const board = (extra: object = {}) => ({
+  you: "me",
+  players: [{ username: "me" }, { username: "them" }],
+  active_player: "me",
+  priority_holder: "me",
+  step: "precombat_main",
+  battlefield: [],
+  stack: [],
+  exile: [],
+  command: [],
+  hands: { me: [card] },
+  graveyards: {},
+  play_permissions: {},
+  combat: {},
+  drawn: false,
+  winner: null,
+  pending_decision: null,
+  ...extra,
+});
+
+/** A controller whose boards the test hands in itself. */
+function game() {
+  let sink!: BoardSink;
+  const controller = createController({
+    gameId: "g",
+    uid: "u",
+    rules: localRules(null),
+    source: (s) => {
+      sink = s;
+      return { refresh: async () => {}, start() {}, stop() {} };
+    },
+  });
+  sink.board(sink.ticket(), board() as never);
+  return { controller, sink };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("drops a board read that overlaps our request or is older than the one shown", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  const overlapped = sink.ticket();
+  void controller.pass();
+  expect(sink.board(overlapped, board({ step: "stale" }) as never)).toBe(false);
+
+  const older = sink.ticket();
+  const newer = sink.ticket();
+  sink.board(newer, board({ step: "end" }) as never);
+  expect(sink.board(older, board({ step: "stale" }) as never)).toBe(false);
+  expect(controller.board()!.step).toBe("end");
+  api.last("pass-priority").answer({ allowed: true });
+});
+
+test("asks again for a board it dropped instead of calling it unchanged", async () => {
+  const api = server();
+  const controller = createController({ gameId: "g", uid: "u", aiUid: "a", source: pollingSource("g", "u") });
+  void controller.refresh();
+  void controller.passForAiSeat("them");
+  api.sent("/games/g?uid")[0].answer(board(), '"v1"');
+  await tick();
+  void controller.refresh();
+  expect(api.last("/games/g?uid").body).not.toHaveProperty("If-None-Match");
+});
+
+test("sends a double press once", async () => {
+  const api = server();
+  const { controller } = game();
+  void controller.pass();
+  void controller.pass();
+  expect(api.sent("pass-priority")).toHaveLength(1);
+});
+
+test("a refusal for a cancelled cast does not bring it back", async () => {
+  const api = server();
+  const { controller } = game();
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  void controller.cast.setX(2);
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  const probe = api.last("actions/cast");
+  expect(probe.body.dry_run).toBe(true);
+  controller.cancel();
+  probe.answer({ allowed: false, reason: "cannot pay" });
+  await tick();
+  expect(controller.getState().action).toBeNull();
+  expect(api.sent("actions/cast")).toHaveLength(1);
+});
+
+test("drops the dry run of an X that has changed since", async () => {
+  const api = server();
+  const { controller } = game();
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  void controller.cast.setX(2);
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  const forTwo = api.last("actions/cast");
+  void controller.cast.setX(3);
+  forTwo.answer({ allowed: true });
+  await tick();
+  expect(api.sent("actions/cast")).toHaveLength(1);
+});
+
+test("answers the question a command paused on, by its number, before a board shows it", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  void controller.pass();
+  const pending = { kind: "may", player: "me", prompt: "?", generation: 7 };
+  api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
+  await tick();
+  void controller.decide();
+  expect(api.last("/decide").body).toMatchObject({ generation: 7, accept: true });
+  // A board read after the answer no longer has it: forgotten.
+  api.last("/decide").answer({ accepted: true });
+  await tick();
+  sink.board(sink.ticket(), board() as never);
+  expect(controller.question()).toBeNull();
+});
+
+const land = (tapped: boolean) => ({
+  id: "b",
+  name: "Mountain",
+  controller: "me",
+  tapped,
+  zone: "battlefield",
+  type_line: "Land",
+  abilities: [{ index: 0, is_mana_ability: true, cost: "{T}" }],
+});
+const plain = { ...card, cast: {} };
+
+test("a board read during the dry run does not freeze the cast, and no pass follows it", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ hands: { me: [plain] }, battlefield: [land(true)] }) as never);
+  void controller.tapCard("bolt", { direct: true });
+  const probe = api.last("actions/cast");
+  sink.board(sink.ticket(), board({ hands: { me: [plain] }, battlefield: [land(false)] }) as never);
+  probe.answer({ allowed: true });
+  await tick();
+  const cast = api.last("actions/cast");
+  expect(cast.body).not.toHaveProperty("dry_run");
+  cast.answer({ allowed: true });
+  await tick();
+  expect(controller.getState().action).toBeNull();
+  expect(api.sent("pass-priority")).toHaveLength(0);
+});
+
+test("does not answer no attack while a creature can attack", async () => {
+  const api = server();
+  const { sink } = game();
+  const bear = { id: "bear", name: "Bear", controller: "me", tapped: false, zone: "battlefield", type_line: "Creature" };
+  const pending = { kind: "declare_attackers", player: "me", prompt: "?", generation: 1 };
+  sink.board(sink.ticket(), board({ battlefield: [bear], pending_decision: pending }) as never);
+  await tick();
+  expect(api.sent("actions/attack")).toHaveLength(0);
+});
+
+test("keeps a choice made on a paused question when the board that shows it arrives", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  void controller.pass();
+  const pending = { kind: "choose_cards", player: "me", prompt: "?", generation: 7, cards: ["x"] };
+  api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
+  await tick();
+  controller.setDraft({ card_ids: ["x"] });
+  sink.board(sink.ticket(), board({ pending_decision: pending }) as never);
+  expect(controller.getState().decisionDraft).toEqual({ card_ids: ["x"] });
+});

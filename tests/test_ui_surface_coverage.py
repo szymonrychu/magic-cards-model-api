@@ -205,11 +205,18 @@ from pydantic import BaseModel
 from magic_cards_model_api import api_results, schemas, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
+_WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
 
 
 def _ui_files() -> list[Path]:
-    """Every browser module the served UI actually loads, in a stable order."""
-    return sorted(_UI_DIR.glob("*.js")) + sorted((_UI_DIR / "render").glob("*.js"))
+    """Every browser module of the old UI (`ui/`) and the new one (`web/src/`),
+    in a stable order. Generated types and tests read no field."""
+    web = (
+        path
+        for path in _WEB_DIR.rglob("*.ts*")
+        if not path.name.endswith((".gen.ts", ".d.ts", ".test.ts", ".test.tsx"))
+    )
+    return sorted(_UI_DIR.glob("*.js")) + sorted((_UI_DIR / "render").glob("*.js")) + sorted(web)
 
 
 def strip_js_comments(text: str) -> str:
@@ -266,10 +273,14 @@ _SURFACES = {
     "stack ability view": schemas.StackAbilityView,
     "pending decision view": schemas.PendingDecisionView,
     "affordances": schemas.AffordancesResponse,
+    "player marks": schemas.PlayerMarksView,
+    "game marks": schemas.GameMarksView,
+    "playable now": schemas.PlayableResponse,
     "own deck": user_decks.OwnDeck,
     "bundled deck facts": user_decks.BundledDeckFacts,
     "past games": api_results.PastGamesResponse,
     "statistics": api_results.StatisticsResponse,
+    "take-back view": schemas.UndoView,
 }
 
 
@@ -445,6 +456,23 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("Average", "average"): _Reason(
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    # The new web UI reads these (S-820). Not on a guarded surface, so only named
+    # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
+    # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
+    # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
+    # from a same-named field `ui/` already reads need an entry.
+    ("StackAbilityView", "activation"): _Reason(
+        "known-gap", "triggered or activated, read by the new web UI (F5)"
+    ),
+    ("StackAbilityView", "target_states"): _Reason(
+        "known-gap", "arrow state, read by the new web UI (F5)"
+    ),
+    ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
+    ("PendingDecisionView", "quality"): _Reason(
+        "known-gap", "question fact, read by the new web UI (F6)"
     ),
     ("BundledDeckFacts", "file"): _Reason(
         "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
@@ -666,11 +694,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         'whether a requirement\'s count is itself variable ("X target creatures"); '
         "`ui/targeting.js` branches on `count` and `unbounded` only",
     ),
-    ("_CardViewFields", "art_crop"): _Reason(
-        "cosmetic",
-        "a third image crop; `ui/cards.js` picks between `image` and `small_image` and has "
-        "no surface that wants a cropped art box",
-    ),
     ("_CardViewFields", "mana_value"): _Reason(
         "agent-facing",
         "CR 202.3e's stack-aware mana value, for a seat reasoning about mana value; the "
@@ -685,6 +708,10 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "superseded",
         "the id-carrying form of `targets`, which is the display-string list the board and "
         "the review timeline already render",
+    ),
+    ("UndoView", "permanents"): _Reason(
+        "known-gap",
+        "what can be taken back now; the new web UI's task F4 reads it",
     ),
 }
 

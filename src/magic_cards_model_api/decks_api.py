@@ -54,7 +54,7 @@ from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
 from .play_records import UserDeck
 from .repository import RECENT_RECORDS_WINDOW, Advisor, GameUnloadable
-from .schemas import DeckSupportWarning, RequestModel, Username
+from .schemas import DeckSupportWarning, DeckText, RequestModel, Username
 from .sim.config import SimLimits
 from .store import known_players, new_seat_uids, player_for_advisor_uid, store
 
@@ -83,7 +83,7 @@ ALLOWED_SEAT_MODELS: tuple[str, ...] = SimLimits.from_env(os.environ).claude_mod
 
 class NewUiPlayer(RequestModel):
     username: Username
-    decklist_text: str | None = Field(None, min_length=1)
+    decklist_text: DeckText | None = None
     deck_id: str | None = None
     """One of the caller's own decks, instead of `decklist_text`."""
     ai: bool = False

@@ -1,0 +1,23 @@
+:root {
+  --bg: #10131a;
+  --fg: #e6e8ee;
+  --muted: #8b93a7;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

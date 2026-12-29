@@ -9,7 +9,6 @@ import {
   slotsFromAffordance,
   unfill,
 } from "./targeting.js";
-import { touchUi } from "./touch.js";
 import { manaSources, pin, unpin } from "./mana.js";
 
 function castHints(card) {
@@ -562,7 +561,7 @@ function hasChoosableAltCost(action) {
  * happening automatically the moment it is legal: pinned mana was chosen by
  * hand, the cost divides across targets (CR 601.2d), any target slot is
  * "up to"/unbounded, an available alternative cost has not yet been chosen, or,
- * on a touch screen, there is an X to announce or the cast has modes. The
+ * for a finger (`finger`), there is an X to announce or the cast has modes. The
  * "up to" case holds whether or not the slot is currently filled to its cap
  * - a spell offering "up to three targets" that already has three chosen is
  * still one the player might have meant to stop short on, so it is never
@@ -572,11 +571,11 @@ function hasChoosableAltCost(action) {
  * anything, so firing it at full price the instant it becomes legal is
  * exactly as wrong as firing an unbounded target slot empty.
  */
-export function needsExplicitFire(action) {
+export function needsExplicitFire(action, finger = false) {
   return Boolean(
     // A finger sets X one step at a time and picks modes one by one: the
     // first legal moment is rarely the announcement that was meant.
-    (touchUi() && (needsX(action) || (action.kind === "cast" && castHints(action.card).modes))) ||
+    (finger && (needsX(action) || (action.kind === "cast" && castHints(action.card).modes))) ||
       action.pinned.length > 0 ||
       (action.affordance && action.affordance.division) ||
       action.slots.some(isUnboundedSlot) ||
