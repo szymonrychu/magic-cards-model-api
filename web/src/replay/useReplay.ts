@@ -80,7 +80,7 @@ export function useReplay(gameId: string) {
       messages,
       you: replay.perspective(json),
       exact: new Set(review.exact_frames ?? []),
-      turns: turnMarks(steps as never),
+      turnStarts: turnMarks(steps as never),
       moments: keyMoments(review.entries, steps as never),
     };
   }, [review]);
