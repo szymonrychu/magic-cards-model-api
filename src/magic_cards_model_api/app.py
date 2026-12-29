@@ -1910,8 +1910,10 @@ def _post_game(archived: ArchivedGame, entries: list[dict[str, Any]] | None) -> 
     return review.ending_of(entries or []) is not None
 
 
-def _owner_seat(game_id: str, request: Request) -> str | None:
+def _owner_seat(game_id: str, request: Request | None) -> str | None:
     """The human seat of a game the caller's login owns, else `None`."""
+    if request is None:
+        return None
     facts = store.result_facts(game_id)
     if facts is None or facts.owner_user_id is None:
         return None
@@ -1922,7 +1924,7 @@ def _owner_seat(game_id: str, request: Request) -> str | None:
 
 
 def _review_access(
-    game_id: str, uid: str | None, key: str | None, request: Request
+    game_id: str, uid: str | None, key: str | None, request: Request | None
 ) -> tuple[ArchivedGame, visibility.Viewer, list[dict[str, Any]]]:
     """The credential + post-game gate every review-gated route sits behind
     (R2): `game_review` and `game_review_frame` both call this and only
@@ -1996,7 +1998,7 @@ def _review_access(
     response_model_exclude_unset=True,
 )
 def game_review(
-    game_id: str, request: Request, uid: str | None = None, key: str | None = None
+    game_id: str, uid: str | None = None, key: str | None = None, request: Request = None
 ) -> dict[str, Any]:
     """The post-game review: every declaration this game's seats made,
     paired with what actually happened next, over the whole ledger.
@@ -2241,7 +2243,11 @@ def _review_corpora(
     response_model_exclude_unset=True,
 )
 def game_review_frame(
-    game_id: str, seq: int, request: Request, uid: str | None = None, key: str | None = None
+    game_id: str,
+    seq: int,
+    uid: str | None = None,
+    key: str | None = None,
+    request: Request = None,
 ) -> dict[str, Any]:
     """R2: one exact, byte-accurate board from a finished game's ledger -
     `seq` of a `GET .../review` row, not a live board's turn number.
