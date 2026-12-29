@@ -55,6 +55,7 @@ from . import (
     oidc,
     opening,
     page_serving,
+    playable,
     player_control,
     protocol,
     records,
@@ -69,6 +70,7 @@ from . import (
     symbology,
     undo,
     undo_api,
+    user_decks,
     visibility,
 )
 from .action_rows import legal_action_rows
@@ -210,9 +212,11 @@ app = FastAPI(
 app.router.route_class = game_access.GameAccessRoute
 app.include_router(decks_api.router)
 app.include_router(api_decks.router)
+app.include_router(user_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
+app.include_router(playable.router)
 app.include_router(undo_api.router)
 app.include_router(seat_runs_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
@@ -1393,21 +1397,6 @@ def health() -> dict[str, Any]:
     return answer
 
 
-def _me_or_404(request: Request) -> str:
-    """The caller's OIDC subject, or a 404 for a request that carries none -
-    `oidc.current_user` itself already turns an invalid bearer token into a
-    401; this only covers the *anonymous* case, which
-    is not an error this api can distinguish from "no such resource" for a
-    per-user route, and 404 (not 401) is deliberate: it is what lets the play
-    UI's `api()` wrapper fall back to `localStorage` on exactly the same
-    branch it already uses for "this browser has never talked to a signed-in
-    backend", rather than growing a second, 401-shaped fallback path."""
-    user = oidc.current_user(request)
-    if user is None:
-        raise KeyError("no signed-in user for this request")
-    return user.sub
-
-
 @app.get(
     "/api/me/preferences",
     response_model=UserPreferencesResponse,
@@ -1418,7 +1407,7 @@ def get_my_preferences(request: Request) -> dict[str, Any]:
     remembered across every device this OIDC user signs into - `{}` and no
     `updated_at` for a user who has never called `PUT`, so the caller never
     has to special-case a first read."""
-    sub = _me_or_404(request)
+    sub = oidc.require_sub(request)
     stored = store.get_user_preferences(sub)
     if stored is None:
         return {"preferences": {}}
@@ -1435,7 +1424,7 @@ def put_my_preferences(req: UserPreferencesIn, request: Request) -> dict[str, An
     the caller already has the old value from `GET` if it wants to keep part
     of it). Capped at `schemas.USER_PREFERENCES_MAX_BYTES`
     (`UserPreferencesIn`'s own validator, a typed 422)."""
-    sub = _me_or_404(request)
+    sub = oidc.require_sub(request)
     updated_at = store.set_user_preferences(sub, req.preferences)
     return {"preferences": req.preferences, "updated_at": updated_at}
 
@@ -1645,7 +1634,8 @@ def get_game(
 ) -> dict[str, Any] | Response:
     """The board, filtered to what `uid` may see (`visibility.py`).
 
-    `include` is a comma-separated list of extra blocks. The only one is
+    `include` is a comma-separated list of extra blocks. `decklist` adds
+    `decklists`, the caller's own decklist text.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1664,11 +1654,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents"})
+    unknown = sorted(included - {"contents", "decklist"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; the only one is 'contents'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1682,6 +1672,8 @@ def get_game(
         game = game_or_404(game_id)
         response.headers.update(headers)
         view = state_view(game, game_id, include_contents="contents" in included)
+        if "decklist" in included:
+            view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)
 
     # Never inside the pregame's last move. This route takes no game lock by

@@ -173,6 +173,22 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
         "`Game` at all - there is no agent turn, and no ledger row, for "
         "`records.require_reasoning` to gate."
     ),
+    ("POST", "/api/me/decks"): (
+        "the play UI's own decks, keyed on the OIDC subject rather than on any "
+        "seat. No `Game` changes and no ledger row is written."
+    ),
+    ("PUT", "/api/me/decks/{deck_id}"): (
+        "the play UI's own decks, keyed on the OIDC subject rather than on any "
+        "seat. No `Game` changes and no ledger row is written."
+    ),
+    ("POST", "/api/me/decks/{deck_id}/copy"): (
+        "the play UI's own decks, keyed on the OIDC subject rather than on any "
+        "seat. No `Game` changes and no ledger row is written."
+    ),
+    ("DELETE", "/api/me/decks/{deck_id}"): (
+        "the play UI's own decks, keyed on the OIDC subject rather than on any "
+        "seat. No `Game` changes and no ledger row is written."
+    ),
 }
 
 #: MCP tools that read and never mutate, each with the reason.

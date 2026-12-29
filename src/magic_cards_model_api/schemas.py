@@ -92,6 +92,18 @@ class RequestModel(BaseModel):
 Username = Annotated[str, StringConstraints(min_length=1, pattern=r"\A[^\x00-\x1f\x7f]+\z")]
 
 
+MAX_DECK_TEXT_BYTES = 64 * 1024
+
+
+def _storable(text: str) -> str:
+    if "\x00" in text or len(text.encode()) > MAX_DECK_TEXT_BYTES:
+        raise ValueError(f"a deck text is at most {MAX_DECK_TEXT_BYTES} bytes and holds no NUL")
+    return text
+
+
+DeckText = Annotated[str, StringConstraints(min_length=1), AfterValidator(_storable)]
+
+
 class DeckSupportClause(BaseModel):
     """One clause of a `DeckSupportWarning`'s card - `magic_cards_model.
     support.SupportClause`'s own `text`/`outcome`/`reason`, carried verbatim
@@ -2011,6 +2023,54 @@ class TargetRefView(BaseModel):
     name: str
 
 
+class TargetStateView(BaseModel):
+    """Where one target of a stack object is now. `zone` and `owner` are null
+    for a player, a target that is gone, and a card that went where this viewer
+    may not know it."""
+
+    zone: str | None
+    owner: str | None
+    legal: bool
+    """CR 608.2b, as it would be judged now."""
+    amount: int | None = None
+    """This target's share of a divided effect (CR 601.2d)."""
+
+
+class AbilitySourceView(BaseModel):
+    """The object an ability on the stack came from (CR 113.7). `zone` is null
+    when it is gone; `id` and `zone` are null when it went where this viewer
+    may not know it."""
+
+    id: str | None
+    name: str
+    zone: str | None
+
+
+class ModeChoiceView(BaseModel):
+    """One chosen mode (CR 700.2), by its printed position."""
+
+    number: int
+    text: str | None = None
+
+
+class CastChoicesView(BaseModel):
+    """What was chosen while casting besides modes and X (CR 601.2b). Only
+    what was chosen is present."""
+
+    keyword: str | None = None
+    """The keyword whose cost was paid."""
+    kicked: int | None = None
+    replicated: int | None = None
+    casualty_paid: int | None = None
+    conspire_paid: int | None = None
+    offspring_paid: bool | None = None
+    blight_paid: bool | None = None
+    teamwork_paid: bool | None = None
+    waterbend_paid: bool | None = None
+    gift_promised_to: str | None = None
+    beheld_type: str | None = None
+
+
 class TargetRequirementView(BaseModel):
     """One targeting requirement's shape (`affordances._profile_view`'s
     `requirements` entries) - how many targets it wants and, for a modal
@@ -2385,6 +2445,25 @@ class CardFaceView(BaseModel):
     False) on every other face."""
 
 
+class PermanentStatusView(BaseModel):
+    """The marks on a permanent (`serialize._status_view`). Each is left out
+    when the permanent does not have it, and `CardView.status` when none."""
+
+    token: bool | None = None
+    is_copy: bool | None = None
+    goaded_by: list[str] | None = None
+    monstrous: bool | None = None
+    saddled: bool | None = None
+    suspected: bool | None = None
+    exerted: bool | None = None
+    class_level: int | None = None
+    """Only on a Class, level 1 included."""
+    unlocked_doors: list[str] | None = None
+    """A Room's unlocked doors, by face name (CR 709.5c)."""
+    loyalty_used: bool | None = None
+    """A loyalty ability of this permanent was activated this turn (CR 606.3)."""
+
+
 class _CardViewFields(BaseModel):
     """Every field a card view can carry. `CardView` requires the `id`;
     `ContentsCardView` is the same view that never names one."""
@@ -2439,6 +2518,8 @@ class _CardViewFields(BaseModel):
     printed_type_line: str | None = None
     printed_power: int | None = None
     printed_toughness: int | None = None
+    prepared: bool | None = None
+    status: PermanentStatusView | None = None
 
 
 class CardView(_CardViewFields):
@@ -2461,6 +2542,11 @@ class StackSpellView(CardView):
     `kind` discriminator that tells it apart from `StackAbilityView`."""
 
     kind: Literal["spell"] = "spell"
+    is_copy: bool | None = None
+    modes: list[ModeChoiceView] | None = None
+    cast_choices: CastChoicesView | None = None
+    target_states: list[TargetStateView] | None = None
+    """Aligned with `target_refs`."""
 
 
 class StackAbilityView(BaseModel):
@@ -2477,6 +2563,12 @@ class StackAbilityView(BaseModel):
     targets: list[str]
     target_refs: list[TargetRefView]
     zone: Literal["stack"] = "stack"
+    target_states: list[TargetStateView] | None = None
+    """Aligned with `target_refs`."""
+    source: AbilitySourceView | None = None
+    activation: Literal["activated", "triggered"] | None = None
+    modes: list[ModeChoiceView] | None = None
+    x_value: int | None = None
 
 
 StackEntry = Annotated[StackSpellView | StackAbilityView, Field(discriminator="kind")]
@@ -2546,6 +2638,29 @@ class ManaPoolView(BaseModel):
     one entry per distinct effect. Same always-present shape as `restricted`."""
 
 
+class DungeonMarkView(BaseModel):
+    card_id: str
+    name: str
+    room: str
+
+
+class PlayerMarksView(BaseModel):
+    """One player's designations (`serialize._player_marks`), only those held."""
+
+    monarch: bool | None = None
+    citys_blessing: bool | None = None
+    speed: int | None = None
+    ring_temptations: int | None = None
+    ring_bearer_id: str | None = None
+    dungeon: DungeonMarkView | None = None
+    extra_turns: int | None = None
+    """Extra turns this player has waiting (CR 500.7)."""
+
+
+class GameMarksView(BaseModel):
+    day_night: Literal["day", "night"] | None = None
+
+
 class PlayerView(BaseModel):
     """One seat's own block (`serialize._player_view`). No `decklist` or
     `agent` field any more (2b's T8, map's S6): both were lobby-owned state
@@ -2557,6 +2672,9 @@ class PlayerView(BaseModel):
 
     username: str
     life: int
+    starting_life: int | None = None
+    """Optional only so a snapshot recorded before it existed still reads."""
+    marks: PlayerMarksView | None = None
     counters: dict[str, int]
     mana_pool: ManaPoolView
     hand_count: int
@@ -2671,6 +2789,11 @@ class PendingDecisionView(BaseModel):
     player: str
     kind: str
     prompt: str
+    players: list[str] | None = None
+    """`choose_players` only: the players to choose from."""
+    quality: str | None = None
+    """`choose_a_quality` only: what is being chosen ("color", "card_name",
+    "creature_type", ...), when the asker says."""
     generation: int | None = None
     source: str | None = None
     source_card_id: str | None = None
@@ -2741,8 +2864,19 @@ class CombatAttackView(BaseModel):
     blockers: list[str]
 
 
+class AttackStateView(BaseModel):
+    """More about one attack of `CombatView.attacks`."""
+
+    blocked: bool
+    """CR 509.1h: stays true when every blocker has left combat."""
+    defender_kind: Literal["player", "planeswalker", "battle"] | None = None
+    """Absent when the defender is gone."""
+
+
 class CombatView(BaseModel):
     attacks: list[CombatAttackView]
+    attack_states: list[AttackStateView] | None = None
+    """Aligned with `attacks`."""
 
 
 class KnownLibraryCardView(BaseModel):
@@ -2858,6 +2992,13 @@ class GameStateView(BaseModel):
     sideboard_contents: dict[str, list[ContentsEntryView]] | None = None
     """Only with `?include=contents`: the sideboard, shaped like
     `library_contents`."""
+    decklists: dict[str, str] | None = None
+    """Only with `?include=decklist`: the decklist text the game was booted
+    from, cut to the viewer's own entry by redaction."""
+    phased_out: list[CardView] | None = None
+    """Phased-out permanents (CR 702.26); absent when there are none."""
+    marks: GameMarksView | None = None
+    """Designations of the game itself; absent when there are none."""
     winner: str | None = None
     drawn: bool
     losers: list[str]
@@ -2872,6 +3013,14 @@ class GameStateView(BaseModel):
     """Set beside `you` by `visibility.redact_view`: every other player whose
     decisions `you` is making right now (CR 723.5). A priority held by, or a
     decision addressed to, any of them is `you`'s to act on; `[]` otherwise."""
+
+
+class PlayableResponse(BaseModel):
+    """`GET .../playable` (`playable.get_playable`)."""
+
+    last_seq: int
+    playable: dict[str, list[str]]
+    """Card id to the kinds of legal-actions row it has and can be paid for."""
 
 
 class NewGameResponse(GameStateView):

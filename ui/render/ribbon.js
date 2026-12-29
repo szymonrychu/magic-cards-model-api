@@ -1004,7 +1004,7 @@ function touchActions(action, asked, picking, title, handlers, unlessTyping) {
     return [button("Targets", () => handlers.onPicking(true), choicesMade(action))];
   }
   const back = picking && asked ? [h("button", { onClick: () => handlers.onPicking(false) }, "Back")] : [];
-  if (!needsExplicitFire(action) && !action.error) return back;
+  if (!needsExplicitFire(action, touchUi()) && !action.error) return back;
   // `onDone` also ends an "up to" choice, so it is both Done and Cast here.
   return [...back, button(title, handlers.onDone, readyToFire({ ...action, done: true }))];
 }
@@ -1124,7 +1124,7 @@ function renderCastingStrip(el, app, handlers) {
   // and there was no way to try again short of cancelling the whole
   // announcement and rebuilding it. A refusal is exactly the moment the
   // player needs the button.
-  if (!touchUi() && readyToFire(action) && (needsExplicitFire(action) || action.error)) {
+  if (!touchUi() && readyToFire(action) && (needsExplicitFire(action, touchUi()) || action.error)) {
     actions.appendChild(h("button", { class: "primary", onClick: unlessTyping(handlers.onCast) }, title));
   }
 

@@ -919,7 +919,7 @@ async function previewAndMaybeFire() {
     return;
   }
   store.set({ preview: { tapped: probe.tapped || [] } });
-  if (action.kind !== "special" && A.needsExplicitFire(action)) return;
+  if (action.kind !== "special" && A.needsExplicitFire(action, touchUi())) return;
   await fire();
 }
 
