@@ -10,6 +10,7 @@ import { useBoardBox } from "../board/useBoardBox";
 import { emptyState } from "../game/store";
 import { replay } from "../logic/replay";
 import { NamePreview } from "../log/NamePreview";
+import { DeadEnd } from "../nav/DeadEnd";
 import { CardPreview } from "../play/CardPreview";
 import { findCard } from "../play/cards";
 import { useCardGestures } from "../play/useCardGestures";
@@ -74,16 +75,24 @@ export function ReplayPage({ gameId }: { gameId: string }) {
   const closed = error?.status === 409;
   let note: string | null = null;
   if (closed) note = "This replay opens when the game, or its match, is over.";
-  else if (error) note = "This replay can not be opened.";
+  else if (error) note = error.status === 404 ? "This game is no longer there, so it has no replay." : "The replay could not be loaded.";
   else if (!model) note = "Opening the replay...";
   else if (!count) note = "This game has nothing to replay.";
+
+  if (error && !closed) {
+    return (
+      <div className="game-page replay-page is-message" ref={page}>
+        <div className="safe-probe" ref={probe} aria-hidden="true" />
+        <DeadEnd text={note!} retry={error.status !== 404} />
+      </div>
+    );
+  }
 
   if (note || !model || !step) {
     return (
       <div className="game-page replay-page is-message" ref={page}>
         <div className="safe-probe" ref={probe} aria-hidden="true" />
         <p data-testid="replay-note">{note}</p>
-        {error && !closed && <p data-testid="replay-reason">{error.error}</p>}
         {lobby}
       </div>
     );
@@ -135,7 +144,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
     <>
       {model.review.reconstructed && (
         <p className="text-note" data-testid="reconstructed">
-          Rebuilt from the recorded ledger. {model.review.unloadable}
+          This game was played on an older version of the rules, so it is shown as written text.
         </p>
       )}
       {!model.moments.length && <p className="text-note">No key moments without an AI review: the timeline shows turns.</p>}
