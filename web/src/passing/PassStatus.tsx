@@ -10,7 +10,7 @@ export function PassStatus({ passing, board, area }: { passing: ServerPassing; b
   const view = passing.view();
   // Why it stopped is news where it stopped: gone once the game moves on.
   const reason = view?.stopped_because ?? null;
-  const here = [board.turn_number, board.active_player, board.step, board.stack.at(-1)?.id].join("|");
+  const here = [board.turn_number, board.active_player, board.step, board.stack[0]?.id].join("|");
   const [stopped, setStopped] = useState({ reason, here });
   if (stopped.reason !== reason) setStopped({ reason, here });
   const old = stopped.reason === reason && stopped.here !== here;
@@ -18,7 +18,7 @@ export function PassStatus({ passing, board, area }: { passing: ServerPassing; b
   if (!lines.length) return null;
   return (
     <p className="pass-status" data-testid="pass-status" role="status" style={{ left: area.x, top: area.y, maxWidth: area.w, minHeight: area.h }}>
-      {lines.join(" - ")}
+      <span>{lines.join(" - ")}</span>
     </p>
   );
 }

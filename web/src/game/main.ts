@@ -73,7 +73,8 @@ function choose(board: Board, state: State, question: Question | null, view: Vie
   if (question) return ["Opponent decides", null];
   if (priority.advanceOffered(board)) return ["Next step", "advance"];
   if (!priority.passButtonsFor(board).includes("pass")) return ["Opponent's move", null];
-  const top = board.stack[board.stack.length - 1];
+  // the stack is sent top first
+  const top = board.stack[0];
   if (top) return [`Resolve ${top.name}`, "pass"];
   const mine = control.decidesFor(board).has(board.active_player ?? "");
   return [(mine && NEXT[priority.stepPosition(board)]) || "Pass", "pass"];
@@ -87,7 +88,7 @@ export function mainAction(
 ): MainAction {
   const question = board.pending_decision ?? null;
   const [label, run, disabled] = running ? (["Stop", "stop"] as const) : choose(board, state, question, view);
-  const top = board.stack[board.stack.length - 1];
+  const top = board.stack[0];
   return {
     label,
     run,

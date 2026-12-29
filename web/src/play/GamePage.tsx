@@ -10,6 +10,7 @@ import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
 import { PassStatus } from "../passing/PassStatus";
 import { PhaseMenu } from "../passing/PhaseMenu";
+import { AlwaysAnswer } from "../passing/StackActions";
 import { SettingsPage } from "../passing/SettingsPage";
 import type { Settings } from "../passing/settings";
 import { useHaptics, usePassing } from "../passing/usePassing";
@@ -224,6 +225,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
               {!folded && (
                 <>
                   {questions}
+                  <AlwaysAnswer controller={controller} board={board} />
                   {asked?.controls.some((c) => c.type === "targets") && <Candidates controller={controller} board={board} />}
                   {declaring && question.kind === "declare_attackers" && (
                     <button type="button" data-testid="attack-all" onClick={controller.attackAll}>

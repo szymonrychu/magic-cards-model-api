@@ -53,7 +53,7 @@ function PlainStack(props: SlotProps) {
   return (
     <div className="stack-list">
     <ol className="plain-stack" data-testid="stack-row" aria-label="Stack, newest first">
-      {[...board.stack].reverse().map((object) => (
+      {board.stack.map((object) => (
         <li key={object.id}>
           <button type="button" data-card-id={object.id} onClick={() => controller.tapTarget(object.id!)}>
             {object.name}

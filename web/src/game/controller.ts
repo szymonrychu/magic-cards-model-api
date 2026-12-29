@@ -59,7 +59,8 @@ export function createController(options: ControllerOptions) {
 
   function notify(text: string | null | undefined) {
     if (!text) return;
-    set({ notices: [...state().notices, { id: (noticeId += 1), text }].slice(-5) });
+    const said = text[0].toUpperCase() + text.slice(1);
+    set({ notices: [...state().notices, { id: (noticeId += 1), text: said }].slice(-5) });
   }
 
   // ---- the question standing, the board as the actions see it ------------
@@ -252,7 +253,7 @@ export function createController(options: ControllerOptions) {
     else {
       notePause(res);
       const names = (res.tapped || []).map((t) => t.name).filter(Boolean);
-      if (names.length) notify(`tapped: ${names.join(", ")}`);
+      if (names.length) notify(`Tapped ${names.join(", ")}`);
     }
     await refresh();
   }
