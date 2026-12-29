@@ -45,6 +45,11 @@ _DECK_B = "52 Forest\n4 Grizzly Bears\n4 Lightning Bolt"
 #: review - which is the point. A route absent from here and from the gate
 #: fails `test_every_mutating_route_gates_on_reasoning`.
 EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("PUT", "/api/games/{game_id}/passing"): (
+        "a human seat's passing settings. The route refuses an AI seat, so no agent can use it."
+    ),
+    ("POST", "/api/games/{game_id}/passing/run"): "as above: refuses an AI seat.",
+    ("DELETE", "/api/games/{game_id}/passing/run"): "as above, and takes no body.",
     ("POST", "/api/games"): (
         "creates the game. No seat exists yet, so there is no agent seat to "
         "hold to a reason - `is_agent` is what this call *records*."

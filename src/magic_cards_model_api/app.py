@@ -62,6 +62,8 @@ from . import (
     revision,
     scryfall,
     seat_mcp,
+    seat_runs,
+    seat_runs_api,
     serialize,
     symbology,
     visibility,
@@ -189,7 +191,9 @@ validate_agent_env(os.environ)
 app = FastAPI(
     title="magic-cards-model-api",
     version="0.1.0",
-    lifespan=seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan)),
+    lifespan=seat_runs.lifespan(
+        seat_mcp.mount.lifespan(sim_play.mount.lifespan(sim_server.lifespan))
+    ),
 )
 # `FastAPI.__init__` has no `route_class` parameter of its own (it silently
 # swallows an unknown keyword into `**extra` rather than raising, which is
@@ -205,6 +209,7 @@ app.include_router(api_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
+app.include_router(seat_runs_api.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.
@@ -880,6 +885,7 @@ def _acting_as[Request](
     return req, {"allowed": False, "reason": reason, "log_seq": seq}
 
 
+@seat_runs.guarded_command
 def _run_command(
     game_id: str, kind: str, request: Any, *, acting: tuple[Any, str | None] | None = None
 ) -> tuple[commands.RunResult, Game, records.LegalActionsBefore | None, int | None]:
@@ -1252,6 +1258,7 @@ def _respond(
     )
 
 
+@seat_runs.guarded_resume
 def _resume(
     game_id: str,
     command: commands.Command,

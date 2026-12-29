@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import schemas
+from magic_cards_model_api import schemas, seat_runs_api
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 
@@ -266,6 +266,7 @@ _SURFACES = {
     "stack ability view": schemas.StackAbilityView,
     "pending decision view": schemas.PendingDecisionView,
     "affordances": schemas.AffordancesResponse,
+    "passing view": seat_runs_api.PassingView,
 }
 
 
@@ -392,6 +393,21 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
+    ("PassingRun", "until"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "one_time_stops"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "server_answers"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "settings"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "stopped_because"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "
