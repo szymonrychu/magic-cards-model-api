@@ -287,7 +287,9 @@ def _stack_targets(
         entry: dict[str, Any] = {"zone": None, "owner": None}
         state = None if target.is_player else _find_card(board, target.card_id)
         if state is not None:
-            refs[index] = {"kind": "card", "id": str(state.id), "name": state.name}
+            # A face-down card has no name (CR 708.2).
+            name = state.name or "a face-down card"
+            refs[index] = {"kind": "card", "id": str(state.id), "name": name}
             entry = {"owner": state.owner, **_placed(board, state)}
             if state in board.phased_out:
                 entry["zone"] = Zone.BATTLEFIELD.value
@@ -295,7 +297,7 @@ def _stack_targets(
             ability = game.find_ability_by_id(target.card_id)
             if ability is not None:
                 entry = {"zone": Zone.STACK.value, "owner": ability.controller}
-        entry["legal"] = game.legal_target(obj, target) is not None
+        entry["legal"] = board.legal_target(obj, target) is not None
         if shares is not None:
             entry["amount"] = shares[index]
         states.append(entry)

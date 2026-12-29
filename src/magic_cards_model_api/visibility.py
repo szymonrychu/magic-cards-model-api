@@ -518,15 +518,17 @@ def _redact_facedown_object(
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
 
 
-#: What a viewer reads of a card that went where they may not know it.
+#: What a viewer reads of a card that went where they may not know it. A face-down card
+#: in exile shows its id to everybody, so the id would say where it went.
 _MOVED_NAME = "a hidden card"
+_MOVED_ID = "hidden"
 
 
 def _redact_moved(
     entry: dict[str, Any], viewer: Viewer, seen: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
     """A stack entry whose source or target now sits in a hidden zone says
-    neither where that is nor, for a target, which card it is (CR 400.2)."""
+    neither where that is nor which object it is now (CR 400.2)."""
 
     def keep(ref: dict[str, Any], **hidden: Any) -> dict[str, Any]:
         if "lookers" not in ref:
@@ -538,7 +540,7 @@ def _redact_moved(
     if "target_states" in entry:
         pairs = list(zip(entry["target_refs"], entry["target_states"], strict=True))
         entry["target_refs"] = [
-            {**ref, "name": _MOVED_NAME}
+            {**ref, "id": _MOVED_ID, "name": _MOVED_NAME}
             if "lookers" in state and not _looks(state, viewer, seen)
             else ref
             for ref, state in pairs

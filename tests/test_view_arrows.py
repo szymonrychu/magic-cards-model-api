@@ -116,11 +116,12 @@ def test_a_target_and_a_source_in_a_hidden_zone_give_nothing_away(client, game, 
 
     for seat, known in knows.items():
         ability = view(client, game, seats.get(seat))["stack"][0]
-        state, name = ability["target_states"][0], ability["target_refs"][0]["name"]
+        state, ref = ability["target_states"][0], ability["target_refs"][0]
         if "target" in known:
-            assert (state["zone"], name) == (zone.value, "Grizzly Bears")
+            assert (state["zone"], ref["id"], ref["name"]) == (zone.value, bears, "Grizzly Bears")
         else:
-            assert (state["zone"], state["owner"], name) == (None, None, "a hidden card")
+            assert (state["zone"], state["owner"], ref["name"]) == (None, None, "a hidden card")
+            assert bears not in str(ability)
             assert ability["targets"] == ["a hidden card"]
         expected = (source, zone.value) if "source" in known else (None, None)
         assert (ability["source"]["id"], ability["source"]["zone"]) == expected
