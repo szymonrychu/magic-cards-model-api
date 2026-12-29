@@ -1,6 +1,6 @@
 /** The whole card from a tile of a question or a viewer: a long press keeps it
  * up, a resting mouse shows it while it rests. It lies above every window. */
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Card } from "../api/types";
 import type { CardView } from "../cards/types";
@@ -8,17 +8,23 @@ import { CardPreview } from "../play/CardPreview";
 import { hold, HOLD_MS, move, press, type Press } from "../play/gesture";
 import "../play/play.css";
 
+/** A card held open: the next tap, wherever it lands, closes it and does no more. */
+export function HeldPreview({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  // the release of the long press that opened it may click here, and closes nothing
+  const armed = useRef(false);
+  return (
+    <div onPointerDown={() => (armed.current = true)} onClick={(e) => (armed.current || !e.detail) && onClose()}>
+      <div className="backdrop" />
+      <div className="big-preview">{children}</div>
+    </div>
+  );
+}
+
 export function useZoom() {
   const [held, setHeld] = useState<CardView | null>(null);
   const [hover, setHover] = useState<{ card: CardView; left: boolean } | null>(null);
   const state = useRef<Press | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** A press began on the open preview: the click of the long press that
-   * opened it may land there too, and closes nothing. */
-  const armed = useRef(false);
-  const close = (e: MouseEvent) => {
-    if (armed.current || !e.detail) setHeld(null);
-  };
   /** The click that ends a long press does nothing. */
   const swallow = useRef(false);
   const end = () => clearTimeout(timer.current);
@@ -36,7 +42,6 @@ export function useZoom() {
           state.current = hold(state.current!);
           if (!state.current.held) return;
           swallow.current = true;
-          armed.current = false;
           setHeld(card);
         }, HOLD_MS);
       },
@@ -67,17 +72,12 @@ export function useZoom() {
   );
   const view = (held || hover) &&
     createPortal(
-      <div className="zoom-layer" onPointerDown={() => (armed.current = true)}>
+      <div className="zoom-layer">
         {held ? (
-          <>
-            <div className="backdrop" onClick={close} />
-            <div className="big-preview">
-              {preview(held, 320, 0.7)}
-              <button type="button" onClick={close}>
-                Close
-              </button>
-            </div>
-          </>
+          <HeldPreview onClose={() => setHeld(null)}>
+            {preview(held, 320, 0.7)}
+            <button type="button">Close</button>
+          </HeldPreview>
         ) : (
           <div className="hover-preview" style={hover!.left ? { left: 8 } : { right: 8 }}>
             {preview(hover!.card, 240, 0.3)}

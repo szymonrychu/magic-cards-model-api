@@ -17,6 +17,7 @@ import { CastStrip, picking, stripNeeded } from "./CastStrip";
 import { handTap } from "./gesture";
 import { drafted, marksOf } from "./marks";
 import { questionMarks } from "../questions/marks";
+import { HeldPreview } from "../viewers/Zoom";
 import type { ViewerRequest } from "../viewers/CardViewers";
 import { control } from "../logic/control";
 import { Sheets, type SheetName } from "./Sheets";
@@ -227,17 +228,10 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
       {sheet && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} view={(zone) => setViewing({ zone, player: me })} />}
       {large && (
-        <>
-          <div className="backdrop" onClick={() => setPreview(null)} />
-          <div className="big-preview">
-            <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
-            {preview && (
-              <button type="button" onClick={() => setPreview(null)}>
-                Close
-              </button>
-            )}
-          </div>
-        </>
+        <HeldPreview key={large.id} onClose={() => setPreview(null)}>
+          <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
+          {preview && <button type="button">Close</button>}
+        </HeldPreview>
       )}
       {peek.faceDown && (
         <div className="big-preview" data-testid="face-down">
