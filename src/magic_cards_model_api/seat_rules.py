@@ -249,6 +249,9 @@ def _reached(state: dict[str, Any], goal: dict[str, Any]) -> str | None:
         return "the stack is empty"
     if new_turn and (until == "end_of_turn" or (until == "something" and goal.get("this_turn"))):
         return "the turn has ended"
+    if until == "end_of_turn" and position(state) == "end_step" and not _at_origin(goal, state):
+        mine = state.get("active_player") == state["you"]
+        return f"stop at {'your' if mine else 'their'} end step"
     if until == "my_turn" and new_turn and state.get("active_player") == state["you"]:
         return "your turn"
     return None

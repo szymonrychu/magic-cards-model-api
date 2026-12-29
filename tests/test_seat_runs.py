@@ -524,3 +524,28 @@ def test_stop_before_is_the_wanted_state_not_a_toggle(client: TestClient, game: 
     assert [s["object_id"] for s in view["one_time_stops"]] == ["obj"]
     off = passing(client, game, "PUT", stop_before="obj", stop_before_on=False)
     assert off["one_time_stops"] == []
+
+
+def test_until_end_of_turn_stops_in_the_opponents_end_step(client: TestClient, game: str) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.POSTCOMBAT_MAIN, "bob")
+    passing(client, game, "PUT", stops={}, skip_idle_stops=True, auto_pass_nothing=False)
+    bob_passes(client, game)
+    passing(client, game, "POST", "/run", until="end_of_turn")
+    bob_passes(client, game)
+    # the idle pass, on again, must not carry the seat on from where the run left it
+    view = passing(client, game, "PUT", auto_pass_nothing=True)
+    assert view["stopped_because"] == "stop at their end step" and view["run"] is None
+    passed = server_passes(game)
+    seat_runs.driver.drain()
+    board = state(client, game)
+    assert (board["step"], board["active_player"], board["priority_holder"]) == (
+        "end_step",
+        "bob",
+        "alice",
+    )
+    assert server_passes(game) == passed
+
+    passing(client, game, "POST", "/run", until="end_of_turn")
+    assert passing(client, game)["stopped_because"] == "the turn has ended"
+    assert state(client, game)["active_player"] == "alice"
