@@ -1932,7 +1932,7 @@ def _post_game(archived: ArchivedGame, entries: list[dict[str, Any]] | None) -> 
 
 
 def _owner_seat(game_id: str, request: Request | None) -> str | None:
-    """The human seat of a game the caller's login owns, else `None`."""
+    """The login's own seat of a game it owns, else `None`."""
     if request is None:
         return None
     facts = store.result_facts(game_id)
@@ -1941,7 +1941,7 @@ def _owner_seat(game_id: str, request: Request | None) -> str | None:
     user = oidc.current_user(request)
     if user is None or user.sub != facts.owner_user_id:
         return None
-    return next((name for name in facts.players if name not in facts.ai_players), None)
+    return results.login_seat(facts)
 
 
 def _review_access(
@@ -1955,7 +1955,7 @@ def _review_access(
     Extracted verbatim from what `game_review` always did, in the same
     order, with the same messages:
 
-    - the owner's own login, with no `uid`/`key`, reads as the game's human seat.
+    - the owner's own login, with no `uid`/`key`, reads as its own seat.
     - 404 (`KeyError`, same text) for a game that was never created, or for
       a `uid`/`key` that is neither this game's admin key nor one of its
       seat uids - checked against the *archived* row's own credentials, so

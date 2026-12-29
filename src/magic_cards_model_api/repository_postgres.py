@@ -1723,12 +1723,12 @@ class PostgresRepository:
     # -- game results -------------------------------------------------------
 
     def add_game_result(self, result: GameResult) -> bool:
-        stmt = (
-            pg_insert(game_results)
-            .values(**_result_to_row(result))
-            .on_conflict_do_nothing()
-            .returning(game_results.c.game_id)
-        )
+        stmt = pg_insert(game_results).values(**_result_to_row(result))
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[game_results.c.game_id],
+            set_={c.name: stmt.excluded[c.name] for c in game_results.c if not c.primary_key},
+            where=game_results.c.abandoned & ~stmt.excluded.abandoned,
+        ).returning(game_results.c.game_id)
         with self._engine.begin() as conn:
             return conn.execute(stmt).first() is not None
 
@@ -1799,6 +1799,7 @@ class PostgresRepository:
             details = {entry.action: entry for entry in conn.execute(rows)}
             last_row_at = conn.execute(last).scalar_one()
         create, over = details.get("create_game"), details.get("game_over")
+        created = (create.detail or {}) if create else {}
         return ResultFacts(
             owner_user_id=row.owner_user_id,
             lobby=row.ui_game,
@@ -1816,7 +1817,8 @@ class PostgresRepository:
             drawn=bool(row.drawn),
             turns=row.turns or 0,
             ended_at=over.created_at if over else None,
-            first_player=(create.detail or {}).get("first_player") if create else None,
+            first_player=created.get("first_player"),
+            login_player=created.get("login_player"),
             last_row_at=last_row_at,
             match_id=row.match_id,
             game_number=row.game_number,
