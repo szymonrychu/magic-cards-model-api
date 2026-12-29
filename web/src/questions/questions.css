@@ -353,3 +353,13 @@
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* a low window: the move buttons are short, so that the cards stay whole */
+@media (max-height: 800px) and (min-width: 900px) {
+  .question .lane-steps button {
+    min-height: 1.8em;
+  }
+  .question-sheet {
+    gap: 0.25em;
+  }
+}
