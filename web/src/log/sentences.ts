@@ -173,7 +173,8 @@ function words(row: LedgerRow, before: Snapshot, later: Snapshot[], viewer: stri
     case "state_based_actions": {
       const resolved = String(detail.resolved ?? "");
       if (resolved) {
-        const [name, ability] = resolved.split("'s ");
+        // the last "'s" before "... ability": a card may have one in its own name
+        const [, name = resolved, ability] = /^(.+)'s ([^']*ability)$/.exec(resolved) ?? [];
         return [{ card: name }, ability ? `'s ${ability} resolves.` : " resolves."];
       }
       return [player ? `${does("pass", "passes")}.` : "The game moves on."];

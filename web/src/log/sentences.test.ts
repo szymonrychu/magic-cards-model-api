@@ -68,6 +68,13 @@ const cases: [string, Snapshot, Partial<LedgerRow>, Snapshot, string][] = [
     board(),
     "Guide of Souls's triggered ability resolves.",
   ],
+  [
+    "a name with 's",
+    board(),
+    { action: "pass_priority", detail: { player: "you", resolved: "Mishra's Bauble's activated ability" } },
+    board(),
+    "Mishra's Bauble's activated ability resolves.",
+  ],
   ["pass", board(), { action: "pass_priority", detail: { player: "practice" } }, board(), "Practice passes."],
   ["game over", board(), { action: "game_over", detail: { winner: "practice" } }, board(), "Practice wins the game."],
 ];

@@ -44,6 +44,8 @@ export interface BoardProps {
   /** Read only use: when given (null too) none of the game's buttons is drawn,
    * and this lies where they were. */
   controls?: ReactNode;
+  /** Their hand face up where the layout has room, for a finished game. */
+  openHand?: boolean;
 }
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -76,6 +78,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
     height,
     safe,
     face: props.face,
+    openHand: props.openHand,
     hand: model.hand.length,
     oppHand: model.oppHand,
     rows: {
@@ -117,9 +120,24 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       })}
 
       <div className="zone zone-opp" role="group" data-testid="opp-hand" aria-label={`${model.opp.username} hand, ${model.oppHand} cards`} style={place(zones.oppHand!)}>
-        {layout.oppHand.map((r, i) => (
-          <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />
-        ))}
+        {layout.oppOpen
+          ? (view.hands[model.opp.username] ?? []).map((card, i) => {
+              const r = layout.oppHand[i];
+              const next = layout.oppHand[i + 1];
+              return r ? (
+                <Card
+                  key={card.id}
+                  card={card}
+                  face={layout.face}
+                  width={r.w}
+                  height={r.h}
+                  style={{ left: r.x, top: r.y }}
+                  visible={next && next.x < r.x + r.w - 2 ? next.x - r.x : undefined}
+                  onActivate={props.onCard}
+                />
+              ) : null;
+            })
+          : layout.oppHand.map((r, i) => <CardBack key={i} width={r.w} height={r.h} style={{ left: r.x, top: r.y }} />)}
       </div>
 
       <Row name="oppLands" testid="opp-lands" label="Their lands" layout={layout} entries={model.rows.oppLands} onCard={props.onCard} />

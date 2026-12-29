@@ -46,8 +46,9 @@ export function ReplayPage({ gameId }: { gameId: string }) {
         setZone(null);
         setEvents(false);
       }
-      // a focused button or slider answers its own keys
-      if (target.closest("button, input, a") || event.ctrlKey || event.metaKey) return;
+      // the slider takes its own arrows; a button or a link only what presses it
+      const own = event.key === " " ? "button, input, a" : "input";
+      if (target.closest(own) || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "ArrowLeft") act(replay.back);
       else if (event.key === "ArrowRight") act(replay.forward);
       else if (event.key === " ") act(replay.toggle);
@@ -186,6 +187,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
           opened={pointedAt(specs)}
           mainButton={{ label: "" }}
           controls={rail || null}
+          openHand
           onCard={setPreview}
           onZone={(username, name) => setZone({ username, zone: name })}
           slots={{

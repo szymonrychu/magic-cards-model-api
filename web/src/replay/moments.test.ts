@@ -12,6 +12,11 @@ test("turns begin at their first step", () => {
   ]);
 });
 
+test("each player's turn of a round has its own mark", () => {
+  const round = ["a", "a", "b"].map((active_player) => ({ actor: "a", entry: { turn: 1, active_player } }));
+  expect(turnMarks(round).map((m) => m.step)).toEqual([0, 2]);
+});
+
 test("a turning point lands on that player's first step of the turn", () => {
   const review = {
     action: "ai_review",

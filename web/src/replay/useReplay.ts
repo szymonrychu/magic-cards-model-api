@@ -42,6 +42,8 @@ export type Message = { seq: number; kind: string; actor: string | null; title: 
 
 type Loaded = { review: Review; uid: string | null } | { error: string; status?: number } | null;
 /** A frame: the board, or null when the server has none to give. */
+const REST_MS = 150;
+const RETRY_MS = 1500;
 type Frames = ReadonlyMap<number, Board | null>;
 type Clocked = Transport & { lastAt: number };
 
@@ -107,20 +109,32 @@ export function useReplay(gameId: string) {
 
   const [frames, setFrames] = useState<Frames>(new Map());
   const asked = useRef(new Set<number>());
+  /** Counts the reads that failed and are to be tried again. */
+  const [failed, setFailed] = useState(0);
   useEffect(() => {
     if (!model) return;
-    // this step, and the next one so that stepping seldom waits
-    for (const step of model.steps.slice(index, index + 2)) {
-      const seq = step.seq;
-      if (!model.exact.has(seq) || asked.current.has(seq)) continue;
-      asked.current.add(seq);
-      const path = `${config.apiBase()}/games/${gameId}/review/frames/${seq}`;
-      http
-        .api<Board>("GET", uid ? http.withUid(path, uid) : path)
-        .then((board) => setFrames((now) => new Map(now).set(seq, board)))
-        .catch(() => setFrames((now) => new Map(now).set(seq, null)));
+    function ask() {
+      // this step, and the next one so that stepping seldom waits
+      for (const step of model!.steps.slice(index, index + 2)) {
+        const seq = step.seq;
+        if (!model!.exact.has(seq) || asked.current.has(seq)) continue;
+        asked.current.add(seq);
+        const path = `${config.apiBase()}/games/${gameId}/review/frames/${seq}`;
+        http
+          .api<Board>("GET", uid ? http.withUid(path, uid) : path)
+          .then((board) => setFrames((now) => new Map(now).set(seq, board)))
+          .catch((error: { status?: number }) => {
+            // only these say there is no board; anything else is the network's
+            if (error.status === 404 || error.status === 409) return setFrames((now) => new Map(now).set(seq, null));
+            asked.current.delete(seq);
+            setTimeout(() => setFailed((n) => n + 1), RETRY_MS);
+          });
+      }
     }
-  }, [model, index, gameId, uid]);
+    // not for every step a dragged slider runs over
+    const rested = setTimeout(ask, REST_MS);
+    return () => clearTimeout(rested);
+  }, [model, index, gameId, uid, failed]);
 
   // the last exact board stays up while the next one is on its way
   const step = model?.steps[index] ?? null;

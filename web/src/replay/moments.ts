@@ -20,9 +20,15 @@ const turnOf = (step: Step) => (typeof step.entry.turn === "number" ? step.entry
 
 export function turnMarks(steps: Step[]): TurnMark[] {
   const marks: TurnMark[] = [];
+  let last = "";
   steps.forEach((step, index) => {
+    // the ledger's turn number counts rounds: each player's turn has its own mark
     const turn = turnOf(step);
-    if (turn !== null && turn !== marks.at(-1)?.turn) marks.push({ step: index, turn });
+    const whose = `${turn} ${String(step.entry.active_player)}`;
+    if (turn !== null && whose !== last) {
+      marks.push({ step: index, turn });
+      last = whose;
+    }
   });
   return marks;
 }

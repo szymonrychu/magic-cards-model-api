@@ -12,9 +12,9 @@ import type { Message, Row, Step } from "./useReplay";
 export function Timeline({ index, count, turnStarts, moments, seek, numbers = 10 }: { index: number; count: number; turnStarts: TurnMark[]; moments: Moment[]; seek(step: number): void; numbers?: number }) {
   const at = (step: number) => `${count > 1 ? (step / (count - 1)) * 100 : 0}%`;
   // enough room for each number, whatever the length of the game
-  const every = Math.max(1, Math.ceil(turnStarts.length / numbers));
+  const every = Math.max(1, Math.ceil((turnStarts.at(-1)?.turn ?? 1) / numbers));
   // turn 0 is the pregame, a step or two wide
-  const numbered = (i: number, turn: number) => turn > 0 && i % every === 0;
+  const numbered = (i: number, turn: number) => turn > 0 && turn !== turnStarts[i - 1]?.turn && turn % every === 0;
   return (
     <div className="timeline" data-testid="timeline">
       <div className="timeline-marks">
