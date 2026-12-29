@@ -53,6 +53,8 @@ from . import (
     handoff,
     lobby,
     match_metrics,
+    matches,
+    matches_api,
     oidc,
     opening,
     page_serving,
@@ -214,6 +216,7 @@ app.include_router(decks_api.router)
 app.include_router(api_decks.router)
 app.include_router(user_decks.router)
 app.include_router(api_results.router)
+app.include_router(matches_api.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
@@ -1513,6 +1516,8 @@ def mint_seat(game_id: str, req: MintSeatRequest) -> dict[str, Any]:
     with store.locked(game_id) as game:
         if req.player not in {p.username for p in game.players}:
             raise KeyError(f"{req.player!r} is no player in this game")
+        if game.is_over and req.player == matches.closed_opponent(game_id):
+            raise HTTPException(status_code=409, detail=matches.CLOSED)
         uid = uuid4().hex
         store.register_seats(game_id, {**store.seat_uids(game_id), uid: req.player})
     return {"uid": uid, "player": req.player}
@@ -1843,6 +1848,10 @@ def game_log(
             if store.owner_user_id(game_id) == visibility.SIM_OWNER
             else visibility.redact_log_entry
         )
+        opponent = matches.closed_opponent(game_id)
+        if opponent is not None and viewer != opponent:
+            viewer = viewer or ""  # nobody, not the debugger's eye: no hand in the snapshots
+            redact = matches.without_words_of(opponent, redact)
     log: list[dict[str, Any]] = []
     answer: dict[str, Any] = {}
     if limit is not None:
@@ -2001,6 +2010,8 @@ def _review_access(
         else owner_seat
         or next(archived.seat_uids[value] for value in presented if value in archived.seat_uids)
     )
+    if matches.closed_to(game_id, viewer):
+        raise HTTPException(status_code=409, detail=matches.CLOSED)
     ledger = entries if entries is not None else audit.entries(game_id)
     ledger = [entry for entry in ledger if not visibility.hides_script_run(entry, viewer)]
     from . import session_scripts  # lazy: it brings the sim and MCP servers

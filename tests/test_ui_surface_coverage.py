@@ -457,6 +457,10 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
     ),
+    ("MatchTally", "wins"): _Reason(
+        "known-gap",
+        "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.

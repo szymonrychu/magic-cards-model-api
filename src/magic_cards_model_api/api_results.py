@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
-from . import oidc, results
+from . import matches, oidc, results
 from .play_records import GameResult, SeatDeck
 from .store import store
 
@@ -82,8 +82,15 @@ class Average(BaseModel):
     average: float | None
 
 
+class MatchTally(BaseModel):
+    matches: int
+    wins: int
+
+
 class StatisticsResponse(BaseModel):
     overall: Overall
+    matches: MatchTally
+    """Matches that were won or lost; one that was left counts nowhere."""
     over_time: list[Bucket]
     by_deck: list[DeckTally]
     by_opponent_deck: list[DeckTally]
@@ -155,6 +162,10 @@ def statistics(
     opponent_deck: str | None = None,
     days: int | None = Days,
 ) -> dict[str, Any]:
-    rows = store.list_game_results(oidc.require_sub(request))
+    sub = oidc.require_sub(request)
+    rows = store.list_game_results(sub)
     found = results.select(rows, deck=deck, opponent_deck=opponent_deck, days=days)
-    return results.statistics(found, days)
+    return {
+        **results.statistics(found, days),
+        "matches": matches.tally(sub, deck=deck, opponent_deck=opponent_deck, days=days),
+    }
