@@ -150,16 +150,6 @@ button.tile-hit {
   left: 0;
   transform: none;
 }
-.tile-count {
-  position: absolute;
-  z-index: 2;
-  top: 2px;
-  right: 2px;
-  padding: 0 0.3em;
-  border-radius: 6px;
-  background: #000c;
-  font-weight: 700;
-}
 .question .tile button.tile-less {
   position: absolute;
   z-index: 3;

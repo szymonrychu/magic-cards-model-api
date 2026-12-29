@@ -10,7 +10,7 @@ import { group, matches, typesOf, type Group, type Item } from "./model";
 import { useCardRoom } from "./useFit";
 import "./viewers.css";
 
-export function Tile({ item, width, phone }: { item: Item; width: number; phone: boolean }) {
+export function Tile({ item, width, phone, count = 1 }: { item: Item; width: number; phone: boolean; count?: number }) {
   if (!item.card) {
     return (
       <span className="tile-text" style={{ width: width * TEXT, minHeight: width * 0.8 }}>
@@ -22,6 +22,12 @@ export function Tile({ item, width, phone }: { item: Item; width: number; phone:
   return (
     <span className="tile-card" style={{ width, height }} inert>
       <Card card={item.card} width={width} height={height} face={phone ? "tile" : "whole"} />
+      {/* the badge of the board's piles, clear of the name and of the stats */}
+      {count > 1 && (
+        <span className="card-count" style={{ fontSize: Math.max(10, Math.round(width * 0.14)) }}>
+          x{count}
+        </span>
+      )}
     </span>
   );
 }
@@ -79,8 +85,7 @@ export function CardGrid({ items, picked = [], onToggle, plain, size }: CardGrid
       .join(", ");
     return (
       <li key={g.key} className="tile" {...zoom.bind(g.items[0].card)}>
-        <Tile item={g.items[0]} width={width} phone={room.phone} />
-        {g.count > 1 && <span className="tile-count" aria-hidden="true">x{g.count}</span>}
+        <Tile item={g.items[0]} width={width} phone={room.phone} count={g.count} />
         {onToggle ? (
           <button
             type="button"
