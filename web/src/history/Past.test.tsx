@@ -74,5 +74,21 @@ test("Review loads the text when pressed, and says when there is none", async ()
   const { rows, review } = await open([game(1), inMatch(2, 1, "running")]);
   expect(asked.filter((path) => path.endsWith("/review"))).toEqual([]);
   expect(await review(rows[1])).toContain("Mulligan more.");
-  expect(await review(rows[0])).toContain("There is no review of this game yet.");
+  expect(await review(rows[0])).toContain("There is no review of this game.");
+});
+
+test("a single game's record gives the player's own review, or says it failed", async () => {
+  const said = (player: string, text: string, seq: number) => ({ seq, action: "ai_review", detail: { player, text } });
+  vi.stubGlobal("fetch", async (input: string) => {
+    const path = new URL(input, "http://localhost").pathname;
+    const record = path.includes(id(1))
+      ? { entries: [said("ai", "I held the counter.", 1), said("me", "Attack earlier.", 2)], ai_review_failures: [] }
+      : { entries: [said("ai", "I held the counter.", 1)], ai_review_failures: [{ player: "me" }] };
+    return new Response(JSON.stringify(path.endsWith("/review") ? record : { games: [] }));
+  });
+  const { rows, review } = await open([game(1), game(2)]);
+  const first = await review(rows[0]);
+  expect(first).toContain("Attack earlier.");
+  expect(first).not.toContain("I held the counter.");
+  expect(await review(rows[1])).toContain("No review of this game could be written.");
 });

@@ -84,7 +84,7 @@ function ReviewText({ game }: { game: PastGame }) {
   const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
     reviewOf(game).then(
-      (r) => setSaid(r.text ?? (r.failed ? "No review of this game could be written." : "There is no review of this game yet.")),
+      (r) => setSaid(r.text ?? (r.failed ? "No review of this game could be written." : "There is no review of this game.")),
       (e: Error) => setSaid(`Could not load the review: ${e.message}`),
     );
   }, [game]);
