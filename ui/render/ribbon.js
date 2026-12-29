@@ -72,6 +72,7 @@ import {
   optionalCostTimes,
   readyToFire,
   targetSlotIndex,
+  targeting,
   xRange,
 } from "../actions.js";
 import { VERB_LABELS, STEPS, passButtonsFor, advanceOffered, stopSide, nextStopSide } from "../priority.js";
@@ -990,7 +991,10 @@ function choicesMade(action) {
 function touchActions(action, asked, picking, title, handlers, unlessTyping) {
   const button = (label, onClick, enabled = true) =>
     h("button", { class: "primary", disabled: !enabled, onClick: unlessTyping(onClick) }, label);
-  if (action.slots.length && asked && !picking) {
+  // The slots are gone while a new X or mode asks for them again: a tap in that
+  // moment counts, and the targets show as soon as they are there.
+  const targets = action.slots.length || (!action.affordance && targeting(action).targets_anything);
+  if (targets && asked && !picking) {
     return [button("Targets", () => handlers.onPicking(true), choicesMade(action))];
   }
   const back = picking && asked ? [h("button", { onClick: () => handlers.onPicking(false) }, "Back")] : [];

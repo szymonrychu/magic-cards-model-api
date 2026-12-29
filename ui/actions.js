@@ -527,7 +527,7 @@ export function needsX(action) {
   return Boolean(face ? face.needs_x : castHints(action.card).needs_x);
 }
 
-function targeting(action) {
+export function targeting(action) {
   if (action.affordance) return action.affordance;
   const ability = abilityOf(action.card, action.abilityIndex);
   return ability ? ability.targeting || {} : castHints(action.card).targeting || {};
