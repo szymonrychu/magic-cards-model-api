@@ -14,7 +14,7 @@ import { keyOf, type Aim, type End, type Spec } from "./specs";
 import "./arrows.css";
 
 const KEEP = '.zone .card-name, .zone .card-stats b, .zone .chip, .card-count, .life, .mark, [class~="mana"], .panel-name';
-const NEVER = ".panel .life, .panel .pile > span";
+const NEVER = ".panel .life, .panel .pile > span, .pass-status";
 const GROW_MS = 420;
 
 interface Arrow extends Drawing {

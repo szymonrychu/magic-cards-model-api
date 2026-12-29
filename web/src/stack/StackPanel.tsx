@@ -4,7 +4,6 @@
 // `footerActions` (pass until the stack is empty, stop on anything).
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
-import { pressGuard } from "../game/press";
 import { marksOf } from "../play/marks";
 import type { SlotProps } from "../play/slots";
 import { usePlacement } from "./usePlacement";
@@ -31,14 +30,10 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
   // opened by a tap, until the stack changes
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const opened = openedFor === stacked;
-  const [guard] = useState(pressGuard);
   const you = board.you ?? "";
   // the server sends it top first
   const objects = board.stack;
   const marks = marksOf(board, state);
-  const main = controller.main();
-  const passes = main?.run === "pass";
-  const keep = controller.passing.keepPriority();
   const aim = aimOf(board, state);
   const clear = [
     ...pointedAt(arrowSpecs(board, state)),
@@ -107,23 +102,6 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
         })}
       </ol>
       <footer>
-        {passes && (
-          <button
-            type="button"
-            data-testid="resolve-next"
-            disabled={state.busy > 0}
-            // a press that began under another top object passes nothing
-            onPointerDown={() => guard.press(main.meaning)}
-            onPointerCancel={guard.drop}
-            onKeyDown={guard.drop}
-            onClick={() => guard.accept(main.meaning) && void controller.pass()}
-          >
-            Resolve next
-          </button>
-        )}
-        <button type="button" data-testid="stack-keep" aria-pressed={keep} onClick={() => controller.passing.setKeepPriority(!keep)}>
-          Keep priority: {keep ? "on" : "off"}
-        </button>
         {footerActions}
       </footer>
     </section>

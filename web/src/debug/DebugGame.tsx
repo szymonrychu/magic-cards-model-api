@@ -12,7 +12,7 @@ import type { State } from "../game/store";
 import { control } from "../logic/control";
 
 export function DebugGame({ gameId }: { gameId: string }) {
-  const controller = useGame(gameId);
+  const controller = useGame(gameId)?.controller;
 
   return controller ? <Board controller={controller} /> : <p>Opening...</p>;
 }

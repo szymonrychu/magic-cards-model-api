@@ -8,6 +8,8 @@ import type { State } from "../game/store";
 import { combat } from "../logic/combat";
 import { control as seats } from "../logic/control";
 import { decisions, type Control, type DecisionDraft, type ViewModel } from "../logic/decisions";
+import { AlwaysAnswer } from "../passing/StackActions";
+import "../passing/passing.css";
 import { asItem } from "../viewers/CardViewers";
 import { CardGrid } from "../viewers/CardGrid";
 import type { Item } from "../viewers/model";
@@ -158,7 +160,13 @@ function Asked({ controller, state, board, question }: AskedProps) {
     combat: () => ({ mode: "bar" }),
   };
   const shown = body[widget]();
-  return <Frame {...frame} mode={shown.mode} footer={shown.footer ?? footer}>{shown.children}</Frame>;
+  const always = question.kind === "may" && <AlwaysAnswer controller={controller} board={board} />;
+  return (
+    <Frame {...frame} mode={shown.mode} footer={shown.footer ?? footer}>
+      {shown.children}
+      {always}
+    </Frame>
+  );
 }
 
 /** What the lane sorter shows and, when the shown order is itself an answer,

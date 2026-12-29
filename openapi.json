@@ -3091,6 +3091,41 @@
         "title": "AttackStateView",
         "type": "object"
       },
+      "AutoAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "name",
+          "prompt",
+          "answer"
+        ],
+        "title": "AutoAnswer",
+        "type": "object"
+      },
       "AutoAnsweredView": {
         "description": "One decision `decide-forced` answered on the caller's behalf - the\nsame shape `forced_decisions.auto_answer_forced`'s own entries carry,\nminus the bookkeeping (`outcome`/`refused`) that only applies to a run of\nseveral in a row, since this route only ever answers one.",
         "properties": {
@@ -3114,6 +3149,31 @@
           "why"
         ],
         "title": "AutoAnsweredView",
+        "type": "object"
+      },
+      "Average": {
+        "properties": {
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "average"
+        ],
+        "title": "Average",
         "type": "object"
       },
       "BlockPair": {
@@ -3180,6 +3240,30 @@
           "rule"
         ],
         "title": "BlockedCastView",
+        "type": "object"
+      },
+      "Bucket": {
+        "properties": {
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins",
+          "start"
+        ],
+        "title": "Bucket",
         "type": "object"
       },
       "BundledDeckFacts": {
@@ -6491,6 +6575,48 @@
         "title": "DeckSupportWarning",
         "type": "object"
       },
+      "DeckTally": {
+        "properties": {
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deck",
+          "name",
+          "games",
+          "wins"
+        ],
+        "title": "DeckTally",
+        "type": "object"
+      },
       "DeckValidation": {
         "properties": {
           "errors": {
@@ -7086,6 +7212,20 @@
           }
         },
         "title": "GameMarksView",
+        "type": "object"
+      },
+      "GameNumber": {
+        "additionalProperties": false,
+        "properties": {
+          "game_number": {
+            "title": "Game Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "game_number"
+        ],
+        "title": "GameNumber",
         "type": "object"
       },
       "GameReviewResponse": {
@@ -8495,6 +8635,451 @@
         "title": "ManualManaStepView",
         "type": "object"
       },
+      "MatchGameView": {
+        "properties": {
+          "game_id": {
+            "title": "Game Id",
+            "type": "string"
+          },
+          "game_number": {
+            "title": "Game Number",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "won",
+                  "lost",
+                  "drawn",
+                  "abandoned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turns"
+          }
+        },
+        "required": [
+          "game_number",
+          "game_id",
+          "outcome",
+          "turns"
+        ],
+        "title": "MatchGameView",
+        "type": "object"
+      },
+      "MatchReview": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "game_id": {
+            "title": "Game Id",
+            "type": "string"
+          },
+          "game_number": {
+            "title": "Game Number",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "game_id",
+          "game_number",
+          "text",
+          "failed"
+        ],
+        "title": "MatchReview",
+        "type": "object"
+      },
+      "MatchSummary": {
+        "properties": {
+          "ai": {
+            "title": "Ai",
+            "type": "boolean"
+          },
+          "best_of": {
+            "title": "Best Of",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "draws": {
+            "title": "Draws",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/MatchGameView"
+            },
+            "title": "Games",
+            "type": "array"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "match_id": {
+            "title": "Match Id",
+            "type": "string"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "opponent_deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "playing",
+              "between",
+              "won",
+              "lost",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "match_id",
+          "best_of",
+          "status",
+          "player",
+          "opponent",
+          "ai",
+          "wins",
+          "losses",
+          "draws",
+          "deck",
+          "opponent_deck",
+          "created_at",
+          "finished_at",
+          "games"
+        ],
+        "title": "MatchSummary",
+        "type": "object"
+      },
+      "MatchTally": {
+        "properties": {
+          "matches": {
+            "title": "Matches",
+            "type": "integer"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matches",
+          "wins"
+        ],
+        "title": "MatchTally",
+        "type": "object"
+      },
+      "MatchView": {
+        "properties": {
+          "advisor_uid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisor Uid"
+          },
+          "ai": {
+            "title": "Ai",
+            "type": "boolean"
+          },
+          "best_of": {
+            "title": "Best Of",
+            "type": "integer"
+          },
+          "chooser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chooser"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "decklist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklist"
+          },
+          "draws": {
+            "title": "Draws",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "game_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Game Id"
+          },
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/MatchGameView"
+            },
+            "title": "Games",
+            "type": "array"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "match_id": {
+            "title": "Match Id",
+            "type": "string"
+          },
+          "next_game_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Game Number"
+          },
+          "on_the_play": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On The Play"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "opponent_deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "opponent_on_the_play": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent On The Play"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "seat_uid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Uid"
+          },
+          "status": {
+            "enum": [
+              "playing",
+              "between",
+              "won",
+              "lost",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "match_id",
+          "best_of",
+          "status",
+          "player",
+          "opponent",
+          "ai",
+          "wins",
+          "losses",
+          "draws",
+          "deck",
+          "opponent_deck",
+          "created_at",
+          "finished_at",
+          "games",
+          "game_id",
+          "seat_uid",
+          "advisor_uid",
+          "next_game_number",
+          "chooser",
+          "on_the_play",
+          "opponent_on_the_play",
+          "decklist"
+        ],
+        "title": "MatchView",
+        "type": "object"
+      },
+      "MatchesResponse": {
+        "properties": {
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/MatchSummary"
+            },
+            "title": "Matches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matches"
+        ],
+        "title": "MatchesResponse",
+        "type": "object"
+      },
+      "Matchup": {
+        "properties": {
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "opponent_deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent Deck"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins",
+          "deck",
+          "opponent_deck"
+        ],
+        "title": "Matchup",
+        "type": "object"
+      },
       "MintSeatRequest": {
         "additionalProperties": false,
         "description": "2b's T8, the seat back door's mint half. `player` must already be\nregistered on the game (`Game.players`) - this mints a fresh credential\nfor an existing seat, it does not add a player to the game.",
@@ -8650,6 +9235,41 @@
           "text"
         ],
         "title": "ModeOptionView",
+        "type": "object"
+      },
+      "ModelTally": {
+        "properties": {
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins",
+          "model",
+          "effort"
+        ],
+        "title": "ModelTally",
         "type": "object"
       },
       "MoveCard": {
@@ -10092,6 +10712,45 @@
         "title": "ObjectCostsView",
         "type": "object"
       },
+      "OneTimeStop": {
+        "properties": {
+          "object_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "title": "OneTimeStop",
+        "type": "object"
+      },
       "OpeningHandActionRequest": {
         "additionalProperties": false,
         "description": "One CR 103.6 action with a card in this seat's own opening hand -\n\"some cards allow a player to take actions with them from their opening\nhand\".",
@@ -10480,6 +11139,53 @@
         "title": "OptionalCostView",
         "type": "object"
       },
+      "Overall": {
+        "properties": {
+          "draws": {
+            "title": "Draws",
+            "type": "integer"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins",
+          "draws",
+          "low",
+          "high"
+        ],
+        "title": "Overall",
+        "type": "object"
+      },
       "OwnDeck": {
         "properties": {
           "colors": {
@@ -10740,6 +11446,558 @@
           }
         },
         "title": "PassPriorityResponse",
+        "type": "object"
+      },
+      "PassingRun": {
+        "properties": {
+          "passes": {
+            "title": "Passes",
+            "type": "integer"
+          },
+          "until": {
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "passes"
+        ],
+        "title": "PassingRun",
+        "type": "object"
+      },
+      "PassingSettings": {
+        "properties": {
+          "ask_blockers": {
+            "title": "Ask Blockers",
+            "type": "boolean"
+          },
+          "at_own_attack": {
+            "title": "At Own Attack",
+            "type": "boolean"
+          },
+          "auto_answers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Auto Answers",
+            "type": "array"
+          },
+          "auto_forced": {
+            "title": "Auto Forced",
+            "type": "boolean"
+          },
+          "auto_pass_nothing": {
+            "title": "Auto Pass Nothing",
+            "type": "boolean"
+          },
+          "keep_priority": {
+            "title": "Keep Priority",
+            "type": "boolean"
+          },
+          "on_stack": {
+            "title": "On Stack",
+            "type": "boolean"
+          },
+          "order_identical_triggers": {
+            "title": "Order Identical Triggers",
+            "type": "boolean"
+          },
+          "skip_idle_stops": {
+            "title": "Skip Idle Stops",
+            "type": "boolean"
+          },
+          "stops": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Stops",
+            "type": "object"
+          },
+          "yields": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Yields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stops",
+          "on_stack",
+          "at_own_attack",
+          "ask_blockers",
+          "auto_pass_nothing",
+          "skip_idle_stops",
+          "auto_forced",
+          "keep_priority",
+          "order_identical_triggers",
+          "yields",
+          "auto_answers"
+        ],
+        "title": "PassingSettings",
+        "type": "object"
+      },
+      "PassingUpdate": {
+        "additionalProperties": false,
+        "description": "Only what is sent changes; a list replaces the stored one.",
+        "properties": {
+          "ask_blockers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ask Blockers"
+          },
+          "at_own_attack": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Own Attack"
+          },
+          "auto_answers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutoAnswer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Answers"
+          },
+          "auto_forced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Forced"
+          },
+          "auto_pass_nothing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Pass Nothing"
+          },
+          "keep_next": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Next"
+          },
+          "keep_priority": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Priority"
+          },
+          "on_stack": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Stack"
+          },
+          "order_identical_triggers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Identical Triggers"
+          },
+          "skip_idle_stops": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Idle Stops"
+          },
+          "stop_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Before"
+          },
+          "stops": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "mine",
+                    "theirs",
+                    "both"
+                  ],
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "upkeep",
+                    "draw",
+                    "precombat_main",
+                    "beginning_of_combat",
+                    "declare_attackers",
+                    "declare_blockers",
+                    "first_strike_damage",
+                    "combat_damage",
+                    "end_of_combat",
+                    "postcombat_main",
+                    "end_step"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops"
+          },
+          "yields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Yield"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yields"
+          }
+        },
+        "title": "PassingUpdate",
+        "type": "object"
+      },
+      "PassingView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "one_time_stops": {
+            "items": {
+              "$ref": "#/components/schemas/OneTimeStop"
+            },
+            "title": "One Time Stops",
+            "type": "array"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassingRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "server_answers": {
+            "title": "Server Answers",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PassingSettings"
+          },
+          "stopped_because": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped Because"
+          }
+        },
+        "required": [
+          "active",
+          "server_answers",
+          "settings",
+          "run",
+          "one_time_stops",
+          "stopped_because",
+          "seq"
+        ],
+        "title": "PassingView",
+        "type": "object"
+      },
+      "PastGame": {
+        "properties": {
+          "ai_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Effort"
+          },
+          "ai_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Model"
+          },
+          "deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "game_id": {
+            "title": "Game Id",
+            "type": "string"
+          },
+          "game_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Game Number"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PastMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Id"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "on_the_play": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On The Play"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "opponent_deck": {
+            "$ref": "#/components/schemas/ResultDeck"
+          },
+          "outcome": {
+            "enum": [
+              "won",
+              "lost",
+              "drawn",
+              "abandoned"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turns"
+          }
+        },
+        "required": [
+          "game_id",
+          "player",
+          "opponent",
+          "outcome",
+          "finished_at",
+          "turns",
+          "minutes",
+          "deck",
+          "opponent_deck",
+          "ai_model",
+          "ai_effort",
+          "on_the_play",
+          "match_id",
+          "game_number",
+          "match"
+        ],
+        "title": "PastGame",
+        "type": "object"
+      },
+      "PastGamesResponse": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/ResultDeck"
+            },
+            "title": "Decks",
+            "type": "array"
+          },
+          "opponent_decks": {
+            "items": {
+              "$ref": "#/components/schemas/ResultDeck"
+            },
+            "title": "Opponent Decks",
+            "type": "array"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PastGame"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "total",
+          "decks",
+          "opponent_decks"
+        ],
+        "title": "PastGamesResponse",
+        "type": "object"
+      },
+      "PastMatch": {
+        "properties": {
+          "best_of": {
+            "title": "Best Of",
+            "type": "integer"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "finished",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "best_of",
+          "status",
+          "wins",
+          "losses"
+        ],
+        "title": "PastMatch",
         "type": "object"
       },
       "PatchCard": {
@@ -11852,6 +13110,25 @@
           "player"
         ],
         "title": "PlayLandRequest",
+        "type": "object"
+      },
+      "PlayOrDraw": {
+        "additionalProperties": false,
+        "properties": {
+          "game_number": {
+            "title": "Game Number",
+            "type": "integer"
+          },
+          "on_the_play": {
+            "title": "On The Play",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "game_number",
+          "on_the_play"
+        ],
+        "title": "PlayOrDraw",
         "type": "object"
       },
       "PlayPermissionView": {
@@ -14258,6 +15535,38 @@
         "title": "RestrictionView",
         "type": "object"
       },
+      "ResultDeck": {
+        "properties": {
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "deck",
+          "name"
+        ],
+        "title": "ResultDeck",
+        "type": "object"
+      },
       "ReviewAdvice": {
         "description": "One `audit.ADVICE_ACTION` row - the mtg-buddy advisor's own proposal\nto a human seat - paired with whether it was approved and what the seat\ndid about it (`review.py`'s `_advice`).\n\nA stream of its own, beside `declarations` rather than folded into it: a\ndeclaration's window runs from one `plan_declared` row to the next *by\nany seat*; an advice row is per-decision-point and would fragment that\nwindow if it were treated as a second kind of marker. It is not - see\n`_advice`'s own docstring.\n\nNothing here grades the advice either, for the same reason\n`ReviewDeclaration` grades no prediction: whether it was *good* is a\njudgement, not an outcome. What is reported is one of four things:\napproved and followed; approved, attempted, and refused by the engine\n(`did` is `None` - a refusal is a failed attempt, never the outcome -\nbut `refused` carries the row and the engine's own verbatim reason, so\nnothing is lost); never approved and the seat did something else (`did`\nis that row); or never approved and the seat did nothing before the next\npiece of advice (`did` is `None`, `refused` is empty).\n\n`approved` and `followed` are independent, and the pair a reader is most\noften after is `approved: true, followed: false` - the seat agreed to\nthis and then did something else. That takes BOTH fields to see: `did`\nalone cannot say it, and `approved` alone cannot either.",
         "properties": {
@@ -14921,6 +16230,66 @@
           }
         },
         "title": "ReviewerPlayStats",
+        "type": "object"
+      },
+      "RunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "side": {
+            "default": "both",
+            "enum": [
+              "mine",
+              "theirs",
+              "both"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upkeep",
+                  "draw",
+                  "precombat_main",
+                  "beginning_of_combat",
+                  "declare_attackers",
+                  "declare_blockers",
+                  "first_strike_damage",
+                  "combat_damage",
+                  "end_of_combat",
+                  "postcombat_main",
+                  "end_step"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "this_turn": {
+            "default": false,
+            "title": "This Turn",
+            "type": "boolean"
+          },
+          "until": {
+            "enum": [
+              "something",
+              "end_of_turn",
+              "my_turn",
+              "stack_empty",
+              "step"
+            ],
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until"
+        ],
+        "title": "RunRequest",
         "type": "object"
       },
       "ScriptRunIn": {
@@ -15889,6 +17258,26 @@
           "combat"
         ],
         "title": "SetStepResponse",
+        "type": "object"
+      },
+      "Sideboarding": {
+        "additionalProperties": false,
+        "properties": {
+          "decklist": {
+            "minLength": 1,
+            "title": "Decklist",
+            "type": "string"
+          },
+          "game_number": {
+            "title": "Game Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "game_number",
+          "decklist"
+        ],
+        "title": "Sideboarding",
         "type": "object"
       },
       "SpecialActionEntry": {
@@ -17336,6 +18725,78 @@
         "title": "StationRequest",
         "type": "object"
       },
+      "StatisticsResponse": {
+        "properties": {
+          "by_deck": {
+            "items": {
+              "$ref": "#/components/schemas/DeckTally"
+            },
+            "title": "By Deck",
+            "type": "array"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTally"
+            },
+            "title": "By Model",
+            "type": "array"
+          },
+          "by_opponent_deck": {
+            "items": {
+              "$ref": "#/components/schemas/DeckTally"
+            },
+            "title": "By Opponent Deck",
+            "type": "array"
+          },
+          "matches": {
+            "$ref": "#/components/schemas/MatchTally"
+          },
+          "matchups": {
+            "items": {
+              "$ref": "#/components/schemas/Matchup"
+            },
+            "title": "Matchups",
+            "type": "array"
+          },
+          "minutes": {
+            "$ref": "#/components/schemas/Average"
+          },
+          "on_the_draw": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "on_the_play": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "over_time": {
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            },
+            "title": "Over Time",
+            "type": "array"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/Overall"
+          },
+          "turns": {
+            "$ref": "#/components/schemas/Average"
+          }
+        },
+        "required": [
+          "overall",
+          "matches",
+          "over_time",
+          "by_deck",
+          "by_opponent_deck",
+          "matchups",
+          "by_model",
+          "on_the_play",
+          "on_the_draw",
+          "turns",
+          "minutes"
+        ],
+        "title": "StatisticsResponse",
+        "type": "object"
+      },
       "StepUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -17381,6 +18842,24 @@
           "step"
         ],
         "title": "StepUpdate",
+        "type": "object"
+      },
+      "Tally": {
+        "properties": {
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins"
+        ],
+        "title": "Tally",
         "type": "object"
       },
       "TapCardResponse": {
@@ -18189,6 +19668,37 @@
           "x"
         ],
         "title": "XCostView",
+        "type": "object"
+      },
+      "Yield": {
+        "additionalProperties": false,
+        "description": "A stack object by the fields the board view sends for it.",
+        "properties": {
+          "controller": {
+            "title": "Controller",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "controller",
+          "name"
+        ],
+        "title": "Yield",
         "type": "object"
       },
       "Zone": {
@@ -21269,6 +22779,256 @@
         "summary": "Game Log"
       }
     },
+    "/api/games/{game_id}/passing": {
+      "get": {
+        "operationId": "get_passing_api_games__game_id__passing_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Passing",
+        "tags": [
+          "passing"
+        ]
+      },
+      "put": {
+        "description": "Change the seat's settings, and put it on the server's passing.",
+        "operationId": "put_passing_api_games__game_id__passing_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Passing",
+        "tags": [
+          "passing"
+        ]
+      }
+    },
+    "/api/games/{game_id}/passing/run": {
+      "delete": {
+        "description": "Stop: end the run, drop one-time stops and a pass still owed.",
+        "operationId": "stop_run_api_games__game_id__passing_run_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Run",
+        "tags": [
+          "passing"
+        ]
+      },
+      "post": {
+        "operationId": "start_run_api_games__game_id__passing_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Run",
+        "tags": [
+          "passing"
+        ]
+      }
+    },
     "/api/games/{game_id}/plan": {
       "post": {
         "description": "Declare, before acting, how this seat reads the turn it is about to\ntake: what it sees, its own role in the matchup, what it intends to do,\nand what it expects the opponent to do and why (`schemas.DeclarePlanIn`).\n\n**This mutates no `Game`.** It calls `audit.record` and nothing else - no\n`store.replace`, no compare-and-swap, no version bump - because a\ndeclaration is a statement *about* the game rather than a move in it. A\nroute that quietly committed one would make every plan something the\nopponent's client has to notice, and would put a CAS conflict in the way\nof an agent that is only trying to think out loud.\n\n`audit.record` stamps the game's own turn and step from the live game\n(its own docstring), and that stamping is what makes the post-game\npairing in `review.py` possible: the declaration and the opponent's\nlater rows are ordered by the same `seq`, from the same ledger, with no\nsecond clock to reconcile. `turns_taken` is written into the detail\nbeside them because `turn_number` counts rounds of the table rather than\nplayer-turns - see `records.require_plan`.\n\nAuthorised on the seat's own uid, carried in the body: a plan is hidden\ninformation about how a seat means to play, so nobody may write one into\nanother seat's name. An unrecognised uid, or one that opens a different\nseat, is a 404 - the same answer every other seat-scoped route gives,\nand one that does not confirm which uids exist.\n\nNothing stops a human seat declaring a plan; the gate only *requires* one\nof an agent seat (`records.require_plan`).\n\n**`for_turn: \"next\"` plans ahead** (`schemas.DeclarePlanIn.for_turn`):\ncalled while it is NOT this seat's own turn, the row is written against\nthe turn `records.next_own_turn` computes - this seat's own next turn,\nCR 500.7 extra turns skipped over exactly as a real game would skip\nthem - rather than the turn under way right now. `declared_turns_taken`\nrecords what `turns_taken` stood at the moment of declaring, beside the\n`turns_taken` the row is actually filed under, so the ledger shows both\nwithout ambiguity. `for_turn: \"next\"` while this seat's own turn is\nalready in progress is refused - `records.OwnTurnInProgress`, 409.\n\n**F3: three ways to make this cheaper to write, none of them touching\n`prediction`.** `records.latest_declaration` is this seat's own most\nrecent row, read once and reused for all three:\n\n- `board_read` left off fills `board_read_auto` in instead -\n  `playscripts.decision_dsl.compact_board` of this seat's own redacted\n  view at this exact moment (`visibility.redact_view`, the same\n  function `review.py` itself reads a board through), objective and\n  free to produce.\n- `my_role` left off carries the seat's last declared role forward\n  (`my_role_carried: true` on the row) - refused, `records.MissingRole`\n  (422), on this seat's very first declaration, which has nothing to\n  carry.\n- `reuse_previous: true` (with `still_because`) copies `plan` and\n  `prediction` forward from that same latest declaration verbatim,\n  marking the row `reused_from_seq` - refused, `records.\n  NoPriorDeclaration` (422), with nothing to copy from.",
@@ -23158,6 +24918,497 @@
         ]
       }
     },
+    "/api/matches": {
+      "post": {
+        "description": "A best of three and its game 1, from what starts a single game.",
+        "operationId": "create_match_api_matches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUiGame"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Match",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}": {
+      "get": {
+        "operationId": "read_match_api_matches__match_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Match",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/games/{game_number}/review": {
+      "get": {
+        "description": "The text of the human's review of one game, open while the match runs.",
+        "operationId": "review_text_api_matches__match_id__games__game_number__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "game_number",
+            "required": true,
+            "schema": {
+              "title": "Game Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Text",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/leave": {
+      "post": {
+        "description": "Leave the match as abandoned, ending a game still being played.",
+        "operationId": "leave_match_api_matches__match_id__leave_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Leave Match",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/next": {
+      "post": {
+        "description": "Start game `game_number`; asked again, it answers with the game already there.",
+        "operationId": "next_game_api_matches__match_id__next_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameNumber"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Game",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/play-or-draw": {
+      "put": {
+        "operationId": "put_play_or_draw_api_matches__match_id__play_or_draw_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayOrDraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Play Or Draw",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/rematch": {
+      "post": {
+        "description": "A new match with the same decks and settings, against the AI model fixed now. Asked\nagain while that one runs, it answers with it.",
+        "operationId": "rematch_api_matches__match_id__rematch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rematch",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/api/matches/{match_id}/sideboarding": {
+      "put": {
+        "operationId": "put_sideboarding_api_matches__match_id__sideboarding_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sideboarding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Sideboarding",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
     "/api/me/decks": {
       "get": {
         "operationId": "list_own_decks_api_me_decks_get",
@@ -23395,6 +25646,27 @@
         ]
       }
     },
+    "/api/me/matches": {
+      "get": {
+        "operationId": "my_matches_api_me_matches_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Matches",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
     "/api/me/preferences": {
       "get": {
         "description": "The UI's own per-user settings (speed-mode stop opt-outs among them),\nremembered across every device this OIDC user signs into - `{}` and no\n`updated_at` for a user who has never called `PUT`, so the caller never\nhas to special-case a first read.",
@@ -23449,6 +25721,217 @@
           }
         },
         "summary": "Put My Preferences"
+      }
+    },
+    "/api/me/results": {
+      "get": {
+        "operationId": "past_games_api_me_results_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deck",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck"
+            }
+          },
+          {
+            "in": "query",
+            "name": "opponent_deck",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opponent Deck"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "won",
+                    "lost",
+                    "drawn",
+                    "abandoned"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastGamesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Past Games",
+        "tags": [
+          "results"
+        ]
+      }
+    },
+    "/api/me/statistics": {
+      "get": {
+        "operationId": "statistics_api_me_statistics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deck",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck"
+            }
+          },
+          {
+            "in": "query",
+            "name": "opponent_deck",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opponent Deck"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Statistics",
+        "tags": [
+          "results"
+        ]
       }
     },
     "/api/ops/dsl-coverage": {

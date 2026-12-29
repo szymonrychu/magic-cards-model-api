@@ -24,11 +24,11 @@ export function useKeys(controller: Controller, options: Options) {
     live.current = options;
   });
   useEffect(() => {
-    // the keyboard moved the focus, as opposed to a pointer
-    let tabbed = false;
+    // the Space that went down was the main button's
+    let taken = false;
     const run: Record<KeyCommand, () => unknown> = {
       main: () => controller.pressMain(),
-      passSomething: () => controller.passing.passUntil("something"),
+      passSomething: () => controller.passing.passThisTurn(),
       yes: () => controller.answer(true),
       no: () => controller.answer(false),
       cancelAll: () => controller.passing.cancelAll(),
@@ -48,22 +48,29 @@ export function useKeys(controller: Controller, options: Options) {
       if (key === "e") peek("faceDown", on);
     };
     const down = (event: KeyboardEvent) => {
-      if (event.key === "Tab") tabbed = true;
-      const typing = isTextField(event.target);
+      if (event.code === "Space") taken = false;
+      // a page of settings takes the keys, Esc included
+      const typing = isTextField(event.target) || !!document.querySelector("[data-settings]");
       if (!typing) hold(event, true);
-      const onButton = tabbed && !!(event.target as HTMLElement).closest?.("button, a, input, label");
+      const onButton = !!(event.target as HTMLElement).closest?.("button, a, input, label");
       const asked = command(event, { typing, onButton });
       if (!asked) return;
       // or the focused button would be pressed as well
       event.preventDefault();
+      taken = event.code === "Space";
       void run[asked]();
     };
     const up = (event: KeyboardEvent) => {
       hold(event, false);
-      if (event.code === "Space" && !tabbed && !isTextField(event.target)) event.preventDefault();
+      // Firefox presses a focused button on the way up
+      if (event.code === "Space" && taken) event.preventDefault();
+    };
+    // A click of a pointer leaves nothing on the table focused, so that Space
+    // after it is the main button again.
+    const clicked = (event: MouseEvent) => {
+      if (event.detail) (event.target as HTMLElement).closest?.<HTMLElement>(".table button")?.blur();
     };
     const pointed = (event: PointerEvent) => {
-      tabbed = false;
       live.current.held.keep = event.shiftKey || (!MAC && event.ctrlKey);
     };
     const away = () => {
@@ -75,7 +82,9 @@ export function useKeys(controller: Controller, options: Options) {
     addEventListener("keyup", up);
     addEventListener("pointerdown", pointed, true);
     addEventListener("blur", away);
+    addEventListener("click", clicked);
     return () => {
+      removeEventListener("click", clicked);
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
       removeEventListener("pointerdown", pointed, true);

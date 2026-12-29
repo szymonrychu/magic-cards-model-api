@@ -33,6 +33,7 @@ window.fetch = async (input, init) => {
   }
   if (path.endsWith("/log")) return json({ log: [], last_seq: 0 });
   if (path.endsWith("/playable")) return json({ playable: {} });
+  if (path.includes("/passing")) return json({ active: true, run: (current as { run?: object }).run ?? null, one_time_stops: [] });
   if (path.includes("/affordances/")) return json((current as { affordance?: object }).affordance);
   if (init?.method === "POST") window.scene.posts.push({ path, body: JSON.parse(String(init.body)) });
   if (path === "/api/games/scene") {
@@ -75,6 +76,9 @@ if (insets) {
   const style = document.head.appendChild(document.createElement("style"));
   style.textContent = `:root { --safe-top: ${top}; --safe-right: ${right}; --safe-bottom: ${bottom}; --safe-left: ${left}; } .safe-probe { padding: ${top} ${right} ${bottom} ${left} !important; }`;
 }
+
+// the checks measure arrows at rest, as the motion layer leaves them for an automated browser
+if (navigator.webdriver) localStorage.setItem("mcm.settings.v1", JSON.stringify({ passing: null, animation: "off", playmat: "felt" }));
 
 rememberSeat(localStorage, { gameId: "scene", uid: "seat", aiUid: null } as Parameters<typeof rememberSeat>[1]);
 createRoot(document.getElementById("root")!).render(<GamePage gameId="scene" />);

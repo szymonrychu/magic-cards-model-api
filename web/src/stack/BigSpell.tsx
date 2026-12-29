@@ -7,7 +7,7 @@ import { picture, textOf } from "./words";
 export const SHOWN_MS = 1500;
 const ASPECT = 88 / 63;
 const HARD =
-  ".dock > *, [data-testid$=-life], [data-testid$=-library], [data-testid$=-graveyard], [data-testid$=-exile], [data-testid$=-hand-count], [data-testid$=-hand] .card, [data-testid$=-hand] .card-back, [data-testid=phase], [data-testid=turn], .phase-strip, button.button";
+  ".dock > *, [data-testid$=-life], [data-testid$=-library], [data-testid$=-graveyard], [data-testid$=-exile], [data-testid$=-hand-count], [data-testid$=-hand] .card, [data-testid$=-hand] .card-back, [data-testid=phase], [data-testid=turn], .phase-strip, button.button, .pass-status";
 
 /** The largest place beside the stack that covers nothing that matters. */
 function place(root: HTMLElement, stack: DOMRect, targets: string[]) {
