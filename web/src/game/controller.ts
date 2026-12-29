@@ -44,10 +44,12 @@ export function createController(options: ControllerOptions) {
   let autoCombat: number | null = null;
   let autoForced: number | null = null;
   let draftGeneration: number | null = null;
+  let castNumber = 0;
+  let stopped = false;
 
   const state = () => store.get();
   const set = (patch: Partial<State>) => store.set(patch);
-  rules.subscribe(() => set({}));
+  const dropRules = rules.subscribe(() => set({}));
 
   function notify(text: string | null | undefined) {
     if (!text) return;
@@ -103,39 +105,42 @@ export function createController(options: ControllerOptions) {
     if (generationOf(read?.pending_decision) !== pause.generation) set({ pause: null });
   }
 
-  function onQuestion() {
+  /** A draft belongs to one question. */
+  function newDraft() {
     const generation = generationOf(question());
-    // A draft belongs to one question.
-    if (generation !== draftGeneration) {
-      draftGeneration = generation;
-      set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null });
-    }
+    if (generation === draftGeneration) return;
+    draftGeneration = generation;
+    set({ decisionDraft: {}, combatDraft: {}, pendingBlocker: null });
+  }
+
+  function onQuestion() {
+    newDraft();
     void autoAnswer();
   }
 
   const sink: BoardSink = {
     ticket: gate.ticket,
     board(ticket: Ticket, read: Board) {
-      if (!gate.accept(ticket)) return false;
+      if (stopped || !gate.accept(ticket)) return false;
       set({ board: read });
       settle(ticket.seq);
       onQuestion();
       return true;
     },
     unchanged(ticket: Ticket) {
-      if (!gate.accept(ticket)) return;
+      if (stopped || !gate.accept(ticket)) return;
       settle(ticket.seq);
       onQuestion();
     },
     since: () => state().log.lastSeq,
     log(ticket: Ticket, since: number, page: LogPage) {
       // A second read from the same `since` would append the entries twice.
-      if (!gate.current(ticket) || since !== state().log.lastSeq) return;
+      if (stopped || !gate.current(ticket) || since !== state().log.lastSeq) return;
       if (!page.log.length && page.last_seq === since) return;
       set({ log: { entries: [...state().log.entries, ...page.log].slice(-500), lastSeq: page.last_seq } });
     },
     connection(text: string) {
-      if (text !== state().connection) set({ connection: text });
+      if (!stopped && text !== state().connection) set({ connection: text });
     },
   };
 
@@ -162,7 +167,7 @@ export function createController(options: ControllerOptions) {
   ): Promise<T | null> {
     const url = withSeat(path);
     const key = `${method} ${url} ${JSON.stringify(body) ?? ""} ${generationOf(question())}`;
-    if (inFlight.has(key)) return null;
+    if (stopped || inFlight.has(key)) return null;
     inFlight.add(key);
     gate.mutate();
     const submission = method !== "GET" && !body?.dry_run;
@@ -185,6 +190,7 @@ export function createController(options: ControllerOptions) {
         res = failed.body as T;
         set({ pause: null });
       }
+      if (stopped) return null;
       await then?.(res);
       return res;
     } finally {
@@ -203,6 +209,7 @@ export function createController(options: ControllerOptions) {
           ? { generation: pending.generation, pending, readSeq: gate.issued() }
           : null,
     });
+    if (state().pause) newDraft();
   }
 
   /** What follows any answered action. */
@@ -211,7 +218,7 @@ export function createController(options: ControllerOptions) {
     else {
       notePause(res);
       const names = (res.tapped || []).map((t) => t.name).filter(Boolean);
-      if (names.length && rules.stops().tappedToast) notify(`tapped: ${names.join(", ")}`);
+      if (names.length) notify(`tapped: ${names.join(", ")}`);
     }
     await refresh();
   }
@@ -233,31 +240,41 @@ export function createController(options: ControllerOptions) {
 
   type MenuOptions = { direct?: boolean; enrich?: boolean };
 
-  /** Offers `items` for a card. One item runs at once when the caller or the
-   * player's setting says so. */
+  /** Offers `items` for a card. One item runs at once when the caller says so. */
   function openMenu(card: Card, items: MenuItem[], run: (key: string) => unknown, how: MenuOptions = {}): unknown {
     closeMenu();
     if (!items.length) return;
-    if (items.length === 1 && (how.direct || rules.stops().oneClick)) return run(items[0].key);
+    if (items.length === 1 && how.direct) {
+      if (how.enrich) void readRows(card);
+      return run(items[0].key);
+    }
     menuRun = run;
     const token = menuToken;
     set({ menu: { token, cardId: card.id!, title: card.name ?? "", items } });
     if (how.enrich) return enrichMenu(token, card, items);
   }
 
+  /** The engine's rows for a card just tapped, kept for the cast strip (the
+   * bounds of X, the price of each optional cost) whatever the menu does. */
+  async function readRows(card: Card): Promise<ActionRow[] | null> {
+    if (!uid) return null;
+    try {
+      const rows = await legalActions(false);
+      set({ actionRows: { cardId: card.id!, rows } });
+      return rows;
+    } catch {
+      // the rows of another card must not price this one
+      set({ actionRows: null });
+      return null;
+    }
+  }
+
   /** Adds what the engine says about cost and readability to an open menu. */
   async function enrichMenu(token: number, card: Card, items: MenuItem[]) {
-    if (!uid) return;
-    let rows: ActionRow[];
-    try {
-      rows = await legalActions(false);
-    } catch {
-      set({ actionRows: null });
-      return;
-    }
+    const rows = await readRows(card);
     const menu = state().menu;
-    if (menu?.token !== token) return;
-    set({ actionRows: { cardId: card.id!, rows }, menu: { ...menu, items: menus.enrichItems(items, rows) } });
+    if (!rows || menu?.token !== token) return;
+    set({ menu: { ...menu, items: menus.enrichItems(items, rows) } });
   }
 
   async function legalActions(candidates: boolean) {
@@ -356,6 +373,7 @@ export function createController(options: ControllerOptions) {
     } catch {
       // offer what the card itself says
     }
+    set({ actionRows: { cardId: card.id!, rows } });
     if (token !== menuToken) return;
     const own = rows.filter((row) => row.card_id === card.id) as Array<
       ActionRow & { door?: string; unattach?: boolean; targets?: { slots?: Array<{ candidates?: string[] }> } }
@@ -426,6 +444,7 @@ export function createController(options: ControllerOptions) {
   function begin(kind: Action["kind"], card: Card, extra: BeginExtra = {}) {
     closeMenu();
     const action = actions.begin(kind, card, extra);
+    castNumber += 1;
     set({ action, preview: null, concedeArmed: false });
     return action;
   }
@@ -476,18 +495,18 @@ export function createController(options: ControllerOptions) {
     await previewAndMaybeFire();
   }
 
-  function bodyOf(action: Action) {
-    const b = state().board!;
+  function bodyOf(action: Action, b: Board) {
     return actions.bodyFor(action, you(), mana.untappedSources(b, control.actionPlayer(b, action.card)));
   }
 
-  /** The current action, if it still asks what `body` asked. */
-  function stillAsking(action: Action, body: Record<string, unknown>) {
+  /** The current action, if it still asks what `body` asked. `b` is the board
+   * the body was built from: a board read in between does not count. */
+  function stillAsking(action: Action, body: Record<string, unknown>, b: Board) {
     const now = state().action;
     const same =
       now &&
       actions.endpointFor(now) === actions.endpointFor(action) &&
-      JSON.stringify(bodyOf(now)) === JSON.stringify(body);
+      JSON.stringify(bodyOf(now, b)) === JSON.stringify(body);
     return same ? now : null;
   }
 
@@ -495,9 +514,10 @@ export function createController(options: ControllerOptions) {
     const action = state().action;
     if (!action) return;
     if (!actions.readyToFire(action)) return set({ preview: null });
-    const body = bodyOf(action);
+    const b = state().board!;
+    const body = bodyOf(action, b);
     const probe = await send<Outcome>("POST", gamePath(actions.endpointFor(action)), { ...body, dry_run: true });
-    const now = probe && stillAsking(action, body);
+    const now = probe && stillAsking(action, body, b);
     if (!probe || !now) return;
     const preview = { tapped: probe.tapped || [] };
     if (probe.allowed === false) return set({ action: { ...now, error: probe.reason ?? null }, preview });
@@ -510,14 +530,16 @@ export function createController(options: ControllerOptions) {
   async function fire() {
     const action = state().action;
     if (!action || !actions.readyToFire(action)) return;
-    const body = bodyOf(action);
+    const b = state().board!;
+    const body = bodyOf(action, b);
+    const number = castNumber;
     await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
       if (refused(res)) {
-        const now = stillAsking(action, body);
+        const now = stillAsking(action, body, b);
         if (now) set({ action: { ...now, error: res.reason ?? null } });
         return notify(res.reason);
       }
-      set({ action: null, preview: null });
+      if (number === castNumber) set({ action: null, preview: null });
       await settled(res);
     });
   }
@@ -566,6 +588,7 @@ export function createController(options: ControllerOptions) {
 
   function cancel() {
     closeMenu();
+    castNumber += 1;
     set({ action: null, preview: null, ask: null, concedeArmed: false });
   }
 
@@ -699,29 +722,31 @@ export function createController(options: ControllerOptions) {
   }
 
   const pregame = {
-    mulligan: (take: boolean, bottom?: string[]) =>
-      act("pregame/mulligan", { player: you(), take, ...(bottom?.length ? { bottom } : {}) }),
+    mulligan: (take: boolean, bottom?: string[]) => {
+      // A new hand: the cards picked for the bottom are gone.
+      if (take) setDraft({ bottom: [] });
+      return act("pregame/mulligan", { player: you(), take, ...(bottom?.length ? { bottom } : {}) });
+    },
     openingHandAction: (cardId: string) => act("pregame/opening-hand/action", { player: you(), card_id: cardId }),
     openingHandFinish: () => act("pregame/opening-hand/finish", { player: you() }),
   };
 
-  /** Declarations that cannot be anything but "none" (or that the player asked
-   * not to be asked about), and questions with one legal answer. */
+  /** Declarations that cannot be anything but "none" (or an attack the player
+   * asked not to be asked about), and questions with one legal answer. */
   async function autoAnswer() {
     const b = board();
     const pending = question();
     if (!b || !uid || !mine(pending)) return;
     const generation = generationOf(pending);
-    const stops = rules.stops();
     if (pending.kind === "declare_attackers" || pending.kind === "declare_blockers") {
       if (generation !== null && generation === autoCombat) return;
       const attacking = pending.kind === "declare_attackers";
       const possible = attacking ? combat.attackCandidates(b).length : combat.blockCandidates(b).length;
-      if (possible && (attacking ? stops.askAttackers : stops.askBlockers)) return;
+      if (possible && (!attacking || rules.stops().askAttackers)) return;
       autoCombat = generation;
       notify(attacking ? "no attack (auto)" : "no blocks (auto)");
       await (attacking ? attack({}) : block({}));
-    } else if (stops.autoForced && generation !== null && generation !== autoForced) {
+    } else if (generation !== null && generation !== autoForced) {
       autoForced = generation;
       await send("POST", gamePath("decide-forced"), { player: you(), generation }, async (res) => {
         if (!res.auto_answered) return;
@@ -786,7 +811,12 @@ export function createController(options: ControllerOptions) {
     getState: store.get,
     subscribe: store.subscribe,
     start: source.start,
-    stop: source.stop,
+    /** For good: nothing is read, sent or published afterwards. */
+    stop() {
+      stopped = true;
+      dropRules();
+      source.stop();
+    },
     refresh,
     board,
     question,

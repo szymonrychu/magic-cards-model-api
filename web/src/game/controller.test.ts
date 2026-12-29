@@ -85,7 +85,7 @@ test("asks again for a board it dropped instead of calling it unchanged", async 
   const controller = createController({ gameId: "g", uid: "u", aiUid: "a", source: pollingSource("g", "u") });
   void controller.refresh();
   void controller.passForAiSeat("them");
-  api.calls[0].answer(board(), '"v1"');
+  api.sent("/games/g?uid")[0].answer(board(), '"v1"');
   await tick();
   void controller.refresh();
   expect(api.last("/games/g?uid").body).not.toHaveProperty("If-None-Match");
@@ -147,4 +147,42 @@ test("answers the question a command paused on, by its number, before a board sh
   await tick();
   sink.board(sink.ticket(), board() as never);
   expect(controller.question()).toBeNull();
+});
+
+const land = (tapped: boolean) => ({
+  id: "b",
+  name: "Mountain",
+  controller: "me",
+  tapped,
+  zone: "battlefield",
+  type_line: "Land",
+  abilities: [{ index: 0, is_mana_ability: true, cost: "{T}" }],
+});
+const plain = { ...card, cast: {} };
+
+test("a board read during the dry run does not freeze the cast, and no pass follows it", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ hands: { me: [plain] }, battlefield: [land(true)] }) as never);
+  void controller.tapCard("bolt", { direct: true });
+  const probe = api.last("actions/cast");
+  sink.board(sink.ticket(), board({ hands: { me: [plain] }, battlefield: [land(false)] }) as never);
+  probe.answer({ allowed: true });
+  await tick();
+  const cast = api.last("actions/cast");
+  expect(cast.body).not.toHaveProperty("dry_run");
+  cast.answer({ allowed: true });
+  await tick();
+  expect(controller.getState().action).toBeNull();
+  expect(api.sent("pass-priority")).toHaveLength(0);
+});
+
+test("does not answer no attack while a creature can attack", async () => {
+  const api = server();
+  const { sink } = game();
+  const bear = { id: "bear", name: "Bear", controller: "me", tapped: false, zone: "battlefield", type_line: "Creature" };
+  const pending = { kind: "declare_attackers", player: "me", prompt: "?", generation: 1 };
+  sink.board(sink.ticket(), board({ battlefield: [bear], pending_decision: pending }) as never);
+  await tick();
+  expect(api.sent("actions/attack")).toHaveLength(0);
 });

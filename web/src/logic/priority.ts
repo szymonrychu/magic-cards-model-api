@@ -15,7 +15,8 @@ export type Stops = {
   tappedToast: boolean;
   yieldTo: unknown[];
 };
-export type StopFlag = Exclude<keyof Stops, "mine" | "theirs" | "yieldTo">;
+/** The switches of the approved settings list; the rest of `Stops` is fixed. */
+export type StopFlag = "onStack" | "keepPriorityByDefault" | "askAttackers" | "autoPassNothing";
 
 export const priority = raw as unknown as {
   STEPS: string[];
