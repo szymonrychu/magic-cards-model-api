@@ -573,7 +573,8 @@ export type LobbyGamesResponse = {
 };
 
 export type LoyaltyHintView = {
-  "amount": number;
+  "amount"?: number | null;
+  "amount_from"?: "x" | null;
   "label": string;
 };
 

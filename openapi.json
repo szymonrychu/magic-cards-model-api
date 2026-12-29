@@ -8552,8 +8552,27 @@
         "description": "CR 606.2's loyalty symbol (`affordances.ability_hints`'s `loyalty`\nkey) - present only for a loyalty ability.",
         "properties": {
           "amount": {
-            "title": "Amount",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "amount_from": {
+            "anyOf": [
+              {
+                "const": "x",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount From"
           },
           "label": {
             "title": "Label",
@@ -8561,7 +8580,6 @@
           }
         },
         "required": [
-          "amount",
           "label"
         ],
         "title": "LoyaltyHintView",

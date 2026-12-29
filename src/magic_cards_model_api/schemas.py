@@ -2266,8 +2266,10 @@ class LoyaltyHintView(BaseModel):
     """CR 606.2's loyalty symbol (`affordances.ability_hints`'s `loyalty`
     key) - present only for a loyalty ability."""
 
-    amount: int
+    amount: int | None = None
+    """`None` for "-X"; `amount_from` says where it comes from."""
     label: str
+    amount_from: Literal["x"] | None = None
 
 
 class AbilityView(BaseModel):

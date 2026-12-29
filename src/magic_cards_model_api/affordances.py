@@ -323,10 +323,15 @@ def ability_hints(
         # CR 107.7's `[+N]`/`[0]`/`[-N]`. `amount` is signed, so the sign is
         # the whole display: a UI showing "+1" and "-2" next to a loyalty
         # total is showing the player what the counters will do.
-        hints["loyalty"] = {
-            "amount": loyalty.amount,
-            "label": f"+{loyalty.amount}" if loyalty.amount > 0 else str(loyalty.amount),
-        }
+        if loyalty.amount is None:
+            # "-X": the player chooses, announced like any other X.
+            hints["loyalty"] = {"amount": None, "label": "-X", "amount_from": "x"}
+            hints["needs_x"] = True
+        else:
+            hints["loyalty"] = {
+                "amount": loyalty.amount,
+                "label": f"+{loyalty.amount}" if loyalty.amount > 0 else str(loyalty.amount),
+            }
     # A mana ability that offers a choice of colour needs one announced -
     # `Game.activate_ability`'s `color` argument, and `ActivateRequest.color`.
     # A Cavern of Souls or a Ravnica dual is unusable from a UI that never
@@ -985,8 +990,8 @@ def object_costs(game: Game, state: CardState, player: str) -> dict[str, Any]:
             "rule": "CR 702.126a",
             "candidates": eligible(improvise_offer(), battlefield),
         }
-    if is_vehicle(state.card):
-        number = crew_number(state.card)
+    # A Vehicle with no "Crew N" animates by an ordinary ability, if at all.
+    if is_vehicle(state.card) and (number := crew_number(state.card)) is not None:
         out["crew"] = {
             "rule": "CR 702.122a",
             "number": number,
