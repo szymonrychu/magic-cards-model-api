@@ -888,6 +888,20 @@ async function refreshAffordance() {
   await previewAndMaybeFire();
 }
 
+/** The current action, if it still asks what `body` asked for `action`: not
+ * cancelled, and changed at most in what is never sent (keep priority, the
+ * focused slot). `app` is the one `body` was built from, so a board poll in
+ * between does not count. A refusal of anything else is stale: writing it would
+ * bring the old announcement back. */
+function stillAsking(app, action, body) {
+  const now = store.get().action;
+  const same =
+    now &&
+    A.endpointFor(now) === A.endpointFor(action) &&
+    JSON.stringify(actionRequestBody({ ...app, action: now }, you())) === JSON.stringify(body);
+  return same ? now : null;
+}
+
 async function previewAndMaybeFire() {
   const app = store.get();
   const action = app.action;
@@ -896,15 +910,12 @@ async function previewAndMaybeFire() {
     store.set({ preview: null });
     return;
   }
-  const body = { ...actionRequestBody(app, you()), dry_run: true };
-  const probe = await send("POST", gamePath(A.endpointFor(action)), body);
+  const body = actionRequestBody(app, you());
+  const probe = await send("POST", gamePath(A.endpointFor(action)), { ...body, dry_run: true });
   if (probe === null) return;
   if (probe.allowed === false) {
-    // A late refusal of an announcement since changed or cancelled is dropped:
-    // writing it would bring the old one back.
-    if (store.get().action === action) {
-      store.set({ action: { ...action, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
-    }
+    const now = stillAsking(app, action, body);
+    if (now) store.set({ action: { ...now, error: probe.reason }, preview: { tapped: probe.tapped || [] } });
     return;
   }
   store.set({ preview: { tapped: probe.tapped || [] } });
@@ -930,7 +941,8 @@ export async function fire() {
   const res = await send("POST", gamePath(A.endpointFor(action)), body);
   if (res === null) return;
   if (refused(res)) {
-    if (store.get().action === action) store.set({ action: { ...action, error: res.reason } });
+    const now = stillAsking(app, action, body);
+    if (now) store.set({ action: { ...now, error: res.reason } });
     toast(res.reason);
     return;
   }
@@ -2691,9 +2703,8 @@ async function main() {
     onPicking: (picking) => store.set((s) => ({ action: s.action && { ...s.action, picking } })),
     onSetShare: (id, n) => store.set((s) => ({ action: A.setShare(s.action, id, n) })),
     onDone: () => {
-      // A second tap can land after the answer cleared the action. One already
-      // done stays the same object, so `fire()` still knows its own refusal.
-      store.set((s) => ({ action: s.action && !s.action.done ? A.markDone(s.action) : s.action }));
+      // A second tap can land after the answer cleared the action.
+      store.set((s) => ({ action: s.action && A.markDone(s.action) }));
       fire();
     },
     onCast: () => fire(),

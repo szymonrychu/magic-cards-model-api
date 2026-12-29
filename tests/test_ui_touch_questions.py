@@ -395,6 +395,37 @@ def test_a_late_refusal_leaves_a_changed_x_alone(
     assert touch_page.js(f"[{_X}, !!{_STRIP_ERROR}]") == ["1", False]
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_refusal_is_shown_after_keep_priority_is_ticked(
+    touch_page: TouchPage,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    dry_run: bool,
+) -> None:
+    answered, sent = threading.Event(), threading.Event()
+
+    def answer(path: str, body: Any) -> Any:
+        if bool(body.get("dry_run")) is dry_run:
+            sent.set()
+            answered.wait(10)
+            return {"allowed": False, "reason": "not now"}
+        return {"allowed": True}
+
+    _serve_posts(monkeypatch, answer)
+    _announce(touch_page, monkeypatch)
+    touch_page.tap(_RAISE)
+    if not dry_run:
+        touch_page.wait(f"!!document.querySelector('{_GO}:not(:disabled)')")
+        touch_page.tap(_GO)
+    assert sent.wait(10)
+    keep = "#casting-strip input[type=checkbox]"
+    ticked = touch_page.js(f"document.querySelector('{keep}').checked")
+    touch_page.tap(keep)
+    touch_page.wait(f"document.querySelector('{keep}').checked !== {json.dumps(ticked)}")
+    answered.set()
+    touch_page.wait(f"{_STRIP_ERROR}?.textContent.includes('not now')")
+    assert touch_page.js(f"document.querySelector('{keep}').checked") is not ticked
+
+
 def test_a_typed_x_takes_one_tap_on_targets(
     touch_page: TouchPage,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
