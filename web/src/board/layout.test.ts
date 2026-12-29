@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { computeLayout, layoutForm, MAX_CARD, MIN_PHONE_CARD, type LayoutInput, type Placed, type Rect, type Slot } from "./layout";
+
+const SIZES: [number, number][] = [
+  [390, 844], [844, 390], [768, 1024], [1024, 768], [884, 1104], [1280, 720], [1920, 1080], [2560, 1440], [5120, 2880],
+  [382, 580], [594, 368], [669, 867], [951, 585],
+];
+
+const slot = (tapped = false, under = 0): Slot => ({ tapped, under: Array(under).fill(false), pile: false });
+const many = (n: number, tapped = 0) => Array.from({ length: n }, (_, i) => slot(i < tapped));
+
+const crowded = (width: number, height: number): LayoutInput => ({
+  width,
+  height,
+  rows: { oppLands: many(8, 3), oppCreatures: many(8, 1), myCreatures: [...many(7, 2), slot(false, 2)], myLands: many(8, 4) },
+  hand: 7,
+  oppHand: 6,
+});
+
+const inside = (r: Rect, w: number, h: number) => r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h;
+const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe("layout", () => {
+  it("chooses the form by the box alone", () => {
+    expect(layoutForm(382, 580)).toBe("phone-portrait");
+    expect(layoutForm(594, 368)).toBe("phone-landscape");
+    expect(layoutForm(669, 867)).toBe("desk-portrait");
+    expect(layoutForm(951, 585)).toBe("desk-landscape");
+    expect(layoutForm(900, 1000)).toBe("desk-landscape");
+  });
+
+  it.each(SIZES)("keeps whole-pixel zones apart and inside %ix%i", (width, height) => {
+    const layout = computeLayout(crowded(width, height));
+    const zones = Object.entries(layout.zones).filter((z): z is [string, Rect] => !!z[1]);
+    for (const [name, r] of zones) {
+      expect(Object.values(r).every(Number.isInteger), name).toBe(true);
+      expect(inside(r, width, height), name).toBe(true);
+      expect(r.w > 0 && r.h > 0, name).toBe(true);
+    }
+    zones.forEach(([a, r], i) => {
+      for (const [b, s] of zones.slice(i + 1)) expect(overlap(r, s), `${a} and ${b}`).toBe(false);
+    });
+  });
+
+  it.each(SIZES)("fits every card of a crowded board into its row at %ix%i", (width, height) => {
+    const layout = computeLayout(crowded(width, height));
+    for (const [name, placed] of Object.entries(layout.rows) as [keyof typeof layout.rows, Placed[]][]) {
+      const zone = layout.zones[name]!;
+      for (const p of placed) {
+        expect(p.cardW).toBeLessThanOrEqual(MAX_CARD);
+        expect(inside(p, zone.w, zone.h), `${name} ${JSON.stringify(p)} in ${zone.w}x${zone.h}`).toBe(true);
+      }
+    }
+  });
+
+  it("never moves a zone for the cards in it", () => {
+    for (const [width, height] of SIZES) {
+      const empty = computeLayout({ width, height, rows: { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] }, hand: 0, oppHand: 0 });
+      expect(computeLayout(crowded(width, height)).zones).toEqual(empty.zones);
+    }
+  });
+
+  it("overlaps tapped cards before it shrinks them", () => {
+    const at = (tapped: number) =>
+      computeLayout({ ...crowded(1280, 720), rows: { ...crowded(1280, 720).rows, myCreatures: many(10, tapped) } }).rows.myCreatures;
+    const full = at(9);
+    expect(full[0].cardW).toBeGreaterThanOrEqual(at(0)[0].cardW);
+    expect(full[1].x).toBeLessThan(full[0].x + full[0].w);
+  });
+
+  it("keeps phone cards at 44 px by overlapping the whole row", () => {
+    const input = crowded(382, 580);
+    const row = computeLayout({ ...input, rows: { ...input.rows, myLands: many(14) } }).rows.myLands;
+    expect(row[0].cardW).toBe(MIN_PHONE_CARD);
+    expect(row[1].x).toBeLessThan(row[0].x + row[0].w);
+  });
+
+  it("breaks a phone's creatures into two lines when one would make them small", () => {
+    const row = computeLayout(crowded(390, 844)).rows.myCreatures;
+    expect(new Set(row.map((p) => Math.round((p.y + p.h / 2) / 10))).size).toBe(2);
+    expect(row[0].cardW).toBeGreaterThan(MIN_PHONE_CARD);
+  });
+
+  it("stops growing cards at 300 px", () => {
+    const layout = computeLayout({ ...crowded(5120, 2880), rows: { oppLands: [], oppCreatures: [], myCreatures: many(1), myLands: [] }, hand: 1 });
+    expect(layout.rows.myCreatures[0].cardW).toBe(MAX_CARD);
+    expect(layout.hand[0].w).toBeLessThanOrEqual(MAX_CARD);
+  });
+
+  it("keeps clear of the safe areas", () => {
+    const layout = computeLayout({ ...crowded(390, 844), safe: { top: 47, bottom: 34 } });
+    for (const r of Object.values(layout.zones)) if (r) expect(r.y >= 47 && r.y + r.h <= 844 - 34).toBe(true);
+  });
+});
