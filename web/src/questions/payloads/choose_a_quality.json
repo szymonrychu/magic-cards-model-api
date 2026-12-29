@@ -1,0 +1,263 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 1,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "choice",
+    "answer_with": "decide(choice=\"<one of pending_decision.options>\", generation=1)",
+    "card_labels": [],
+    "cards": [],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "choose_a_quality",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+    ],
+    "player": "alice",
+    "players": [],
+    "prompt": "choose a color",
+    "quality": "color",
+    "source": "Utopia Sprawl",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "precombat_main",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Utopia%20Sprawl&size=art_crop",
+      "card_name": "Utopia Sprawl",
+      "colors": [
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Utopia%20Sprawl&size=normal",
+      "keywords": [
+        "Enchant"
+      ],
+      "kind": "spell",
+      "mana_cost": "{G}",
+      "mana_value": 1.0,
+      "name": "Utopia Sprawl",
+      "oracle_text": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Utopia%20Sprawl&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [
+        {
+          "id": "00000000-0000-0000-0000-000000000004",
+          "kind": "card",
+          "name": "Forest"
+        }
+      ],
+      "targets": [
+        "Forest"
+      ],
+      "toughness": null,
+      "type_line": "Enchantment \u2014 Aura",
+      "zone": "stack"
+    }
+  ],
+  "step": "precombat_main",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

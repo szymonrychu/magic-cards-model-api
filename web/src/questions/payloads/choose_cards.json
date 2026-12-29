@@ -1,0 +1,333 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {B}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+      "card_name": "Swamp",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Swamp&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Swamp",
+      "oracle_text": "({T}: Add {B}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Swamp&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Swamp",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {G}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Forest&size=art_crop",
+      "card_name": "Forest",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Forest&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Forest",
+      "oracle_text": "({T}: Add {G}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Forest&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Forest",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 0,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {B}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Swamp&size=art_crop",
+      "card_name": "Swamp",
+      "colors": [],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000006",
+      "image": "/api/card-art?name=Swamp&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Swamp",
+      "oracle_text": "({T}: Add {B}.)",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Swamp&size=small",
+      "summoning_sick": false,
+      "tapped": true,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Swamp",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 1,
+    "answer_field": "card_ids",
+    "answer_with": "decide(card_ids=\"<one of pending_decision.cards>\", generation=1)",
+    "card_details": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+        "card_name": "Grizzly Bears",
+        "colors": [
+          "G"
+        ],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000003",
+        "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+        "keywords": [],
+        "mana_cost": "{1}{G}",
+        "mana_value": 2.0,
+        "name": "Grizzly Bears",
+        "oracle_text": "",
+        "owner": "alice",
+        "power": 2,
+        "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+        "summoning_sick": true,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": 2,
+        "type_line": "Creature \u2014 Bear",
+        "zone": "library"
+      }
+    ],
+    "card_labels": [
+      "Grizzly Bears"
+    ],
+    "cards": [
+      "00000000-0000-0000-0000-000000000003"
+    ],
+    "default_cards": [
+      "00000000-0000-0000-0000-000000000003"
+    ],
+    "default_may": null,
+    "exact": false,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "choose_cards",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "choose up to 1 card(s) to find while searching your library",
+    "source": "Dina's Guidance",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "precombat_main",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 2,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Dina%27s%20Guidance&size=art_crop",
+      "card_name": "Dina's Guidance",
+      "colors": [
+        "B",
+        "G"
+      ],
+      "controller": "alice",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Dina%27s%20Guidance&size=normal",
+      "keywords": [],
+      "kind": "spell",
+      "mana_cost": "{1}{B}{G}",
+      "mana_value": 3.0,
+      "name": "Dina's Guidance",
+      "oracle_text": "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Dina%27s%20Guidance&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Instant",
+      "zone": "stack"
+    }
+  ],
+  "step": "precombat_main",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

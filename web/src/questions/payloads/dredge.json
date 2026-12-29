@@ -1,0 +1,185 @@
+{
+  "active_player": "alice",
+  "battlefield": [],
+  "combat": {
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [
+      {
+        "abilities": [],
+        "art_crop": null,
+        "card_name": "FD5 Test Dredge Bears",
+        "colors": [
+          "G"
+        ],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000002",
+        "image": null,
+        "keywords": [
+          "Dredge"
+        ],
+        "mana_cost": "{1}{G}",
+        "mana_value": 2.0,
+        "name": "FD5 Test Dredge Bears",
+        "oracle_text": "Dredge 2",
+        "owner": "alice",
+        "power": 2,
+        "small_image": null,
+        "summoning_sick": true,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": 2,
+        "type_line": "Creature \u2014 Bear",
+        "zone": "graveyard"
+      }
+    ],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "alice": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "card_ids",
+    "answer_with": "decide(card_ids=\"<at most one of pending_decision.cards, or empty to draw normally>\", generation=1)",
+    "card_details": [
+      {
+        "abilities": [],
+        "art_crop": null,
+        "card_name": "FD5 Test Dredge Bears",
+        "colors": [
+          "G"
+        ],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000002",
+        "image": null,
+        "keywords": [
+          "Dredge"
+        ],
+        "mana_cost": "{1}{G}",
+        "mana_value": 2.0,
+        "name": "FD5 Test Dredge Bears",
+        "oracle_text": "Dredge 2",
+        "owner": "alice",
+        "power": 2,
+        "small_image": null,
+        "summoning_sick": true,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": 2,
+        "type_line": "Creature \u2014 Bear",
+        "zone": "graveyard"
+      }
+    ],
+    "card_labels": [
+      "FD5 Test Dredge Bears"
+    ],
+    "cards": [
+      "00000000-0000-0000-0000-000000000002"
+    ],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 1,
+    "kept_label": "",
+    "kind": "dredge",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "alice",
+    "players": [],
+    "prompt": "alice is about to draw a card; replace it by dredging one of FD5 Test Dredge Bears instead? (CR 702.52a)",
+    "source": null,
+    "source_card_id": null,
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "beginning",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 1,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 2,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [],
+  "step": "draw",
+  "turn_number": 2,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "alice"
+}

@@ -1,0 +1,436 @@
+{
+  "active_player": "alice",
+  "battlefield": [
+    {
+      "abilities": [
+        {
+          "cost": "+1",
+          "index": 0,
+          "is_mana_ability": false,
+          "loyalty": {
+            "amount": 1,
+            "label": "+1"
+          },
+          "mana": false,
+          "mana_amount": null,
+          "mana_choice_count": null,
+          "mana_cost_value": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "+1: Each player discards a card."
+        },
+        {
+          "cost": "\u22122",
+          "index": 1,
+          "is_mana_ability": false,
+          "loyalty": {
+            "amount": -2,
+            "label": "-2"
+          },
+          "mana": false,
+          "mana_amount": null,
+          "mana_choice_count": null,
+          "mana_cost_value": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 1,
+            "minimum": 1,
+            "requirements": [
+              {
+                "count": 1,
+                "minimum": 1,
+                "mode": null,
+                "mode_text": null,
+                "phrase": "target player",
+                "unbounded": false,
+                "variable_count": false
+              }
+            ],
+            "targets_anything": true,
+            "understood": true
+          },
+          "text": "\u22122: Target player sacrifices a creature."
+        },
+        {
+          "cost": "\u22126",
+          "index": 2,
+          "is_mana_ability": false,
+          "loyalty": {
+            "amount": -6,
+            "label": "-6"
+          },
+          "mana": false,
+          "mana_amount": null,
+          "mana_choice_count": null,
+          "mana_cost_value": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 1,
+            "minimum": 1,
+            "requirements": [
+              {
+                "count": 1,
+                "minimum": 1,
+                "mode": null,
+                "mode_text": null,
+                "phrase": "target player",
+                "unbounded": false,
+                "variable_count": false
+              }
+            ],
+            "targets_anything": true,
+            "understood": true
+          },
+          "text": "\u22126: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Liliana%20of%20the%20Veil&size=art_crop",
+      "card_name": "Liliana of the Veil",
+      "colors": [
+        "B"
+      ],
+      "controller": "alice",
+      "counters": {
+        "loyalty": 3
+      },
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "image": "/api/card-art?name=Liliana%20of%20the%20Veil&size=normal",
+      "keywords": [],
+      "mana_cost": "{1}{B}{B}",
+      "mana_value": 3.0,
+      "name": "Liliana of the Veil",
+      "oracle_text": "+1: Each player discards a card.\n\u22122: Target player sacrifices a creature.\n\u22126: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice.",
+      "owner": "alice",
+      "power": null,
+      "small_image": "/api/card-art?name=Liliana%20of%20the%20Veil&size=small",
+      "status": {
+        "loyalty_used": true
+      },
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Legendary Planeswalker \u2014 Liliana",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+      "card_name": "Grizzly Bears",
+      "colors": [
+        "G"
+      ],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000003",
+      "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+      "keywords": [],
+      "mana_cost": "{1}{G}",
+      "mana_value": 2.0,
+      "name": "Grizzly Bears",
+      "oracle_text": "",
+      "owner": "bob",
+      "power": 2,
+      "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 2,
+      "type_line": "Creature \u2014 Bear",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [],
+      "art_crop": "/api/card-art?name=Savannah%20Lions&size=art_crop",
+      "card_name": "Savannah Lions",
+      "colors": [
+        "W"
+      ],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000004",
+      "image": "/api/card-art?name=Savannah%20Lions&size=normal",
+      "keywords": [],
+      "mana_cost": "{W}",
+      "mana_value": 1.0,
+      "name": "Savannah Lions",
+      "oracle_text": "",
+      "owner": "bob",
+      "power": 2,
+      "small_image": "/api/card-art?name=Savannah%20Lions&size=small",
+      "summoning_sick": true,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": 1,
+      "type_line": "Creature \u2014 Cat",
+      "zone": "battlefield"
+    },
+    {
+      "abilities": [
+        {
+          "cost": "{T}",
+          "index": 0,
+          "is_mana_ability": true,
+          "mana": true,
+          "mana_amount": 1,
+          "mana_choice_count": 0,
+          "mana_cost_value": 0,
+          "mana_options": null,
+          "needs_x": false,
+          "restriction": null,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          },
+          "text": "{T}: Add {R}."
+        }
+      ],
+      "art_crop": "/api/card-art?name=Mountain&size=art_crop",
+      "card_name": "Mountain",
+      "colors": [],
+      "controller": "bob",
+      "counters": {},
+      "damage": 0,
+      "face_up": true,
+      "id": "00000000-0000-0000-0000-000000000005",
+      "image": "/api/card-art?name=Mountain&size=normal",
+      "keywords": [],
+      "mana_cost": "",
+      "mana_value": 0.0,
+      "name": "Mountain",
+      "oracle_text": "({T}: Add {R}.)",
+      "owner": "bob",
+      "power": null,
+      "small_image": "/api/card-art?name=Mountain&size=small",
+      "summoning_sick": false,
+      "tapped": false,
+      "target_refs": [],
+      "targets": [],
+      "toughness": null,
+      "type_line": "Basic Land \u2014 Mountain",
+      "zone": "battlefield"
+    }
+  ],
+  "combat": {
+    "attacks": []
+  },
+  "command": [],
+  "conceded": [],
+  "deciding_for": [],
+  "drawn": false,
+  "exile": [],
+  "exile_pile": [],
+  "first_strike_damage_step": false,
+  "game_id": "00000000000000000000000000000001",
+  "graveyards": {
+    "alice": [],
+    "bob": []
+  },
+  "hands": {
+    "alice": [],
+    "bob": []
+  },
+  "known_cards": {
+    "bob": {
+      "hand": [],
+      "library": [],
+      "sideboard": []
+    }
+  },
+  "losers": [],
+  "pending_decision": {
+    "affirmative_is_legal": true,
+    "amount": 0,
+    "answer_field": "pile_one",
+    "answer_with": "decide(pile_one=<true for pile one (pending_decision.cards), false for the other pile>, generation=2)",
+    "card_details": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
+        "card_name": "Grizzly Bears",
+        "colors": [
+          "G"
+        ],
+        "controller": "bob",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000003",
+        "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
+        "keywords": [],
+        "mana_cost": "{1}{G}",
+        "mana_value": 2.0,
+        "name": "Grizzly Bears",
+        "oracle_text": "",
+        "owner": "bob",
+        "power": 2,
+        "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
+        "summoning_sick": true,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": 2,
+        "type_line": "Creature \u2014 Bear",
+        "zone": "battlefield"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Savannah%20Lions&size=art_crop",
+        "card_name": "Savannah Lions",
+        "colors": [
+          "W"
+        ],
+        "controller": "bob",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000004",
+        "image": "/api/card-art?name=Savannah%20Lions&size=normal",
+        "keywords": [],
+        "mana_cost": "{W}",
+        "mana_value": 1.0,
+        "name": "Savannah Lions",
+        "oracle_text": "",
+        "owner": "bob",
+        "power": 2,
+        "small_image": "/api/card-art?name=Savannah%20Lions&size=small",
+        "summoning_sick": true,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": 1,
+        "type_line": "Creature \u2014 Cat",
+        "zone": "battlefield"
+      }
+    ],
+    "card_labels": [
+      "Grizzly Bears",
+      "Savannah Lions"
+    ],
+    "cards": [
+      "00000000-0000-0000-0000-000000000003",
+      "00000000-0000-0000-0000-000000000004"
+    ],
+    "default_cards": null,
+    "default_may": null,
+    "exact": true,
+    "generation": 2,
+    "kept_label": "",
+    "kind": "choose_pile",
+    "lethal_damage": [],
+    "mana_sources": [],
+    "moved_label": "",
+    "options": [],
+    "player": "bob",
+    "players": [],
+    "prompt": "choose a pile to sacrifice",
+    "source": "Liliana of the Veil",
+    "source_card_id": "00000000-0000-0000-0000-000000000002",
+    "target_maximum": null,
+    "target_minimum": 0,
+    "targets": [],
+    "trample": false
+  },
+  "phase": "precombat_main",
+  "play_permissions": {
+    "alice": [],
+    "bob": []
+  },
+  "player_control": {},
+  "players": [
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 1,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "alice"
+    },
+    {
+      "counters": {},
+      "decisions_made_by": null,
+      "graveyard_count": 0,
+      "hand_count": 0,
+      "land_allowance": 1,
+      "lands_played": 0,
+      "library_count": 0,
+      "life": 20,
+      "mana_pool": {
+        "floating": {},
+        "restricted": [],
+        "snow": {},
+        "spend_effects": []
+      },
+      "maximum_hand_size": 7,
+      "own_turns_taken": 0,
+      "sideboard_count": 0,
+      "starting_life": 20,
+      "username": "bob"
+    }
+  ],
+  "pregame": null,
+  "priority_holder": "alice",
+  "stack": [
+    {
+      "controller": "alice",
+      "id": "00000000-0000-0000-0000-000000000006",
+      "kind": "ability",
+      "name": "Liliana of the Veil",
+      "target_refs": [
+        {
+          "id": "bob",
+          "kind": "player",
+          "name": "bob"
+        }
+      ],
+      "targets": [
+        "bob"
+      ],
+      "text": "\u22126: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice.",
+      "zone": "stack"
+    }
+  ],
+  "step": "precombat_main",
+  "turn_number": 1,
+  "turns_taken": 1,
+  "winner": null,
+  "you": "bob"
+}
