@@ -54,6 +54,7 @@ from . import (
     match_metrics,
     oidc,
     opening,
+    playable,
     player_control,
     protocol,
     records,
@@ -205,6 +206,7 @@ app.include_router(api_decks.router)
 app.include_router(ai_seat_api.router)
 app.include_router(symbology.router)
 app.include_router(assets.router)
+app.include_router(playable.router)
 # Mounted before every static mount at the end of this file: a StaticFiles mount at "/" would
 # otherwise swallow /sim. The mount carries its own bearer check (MTG_SIM_TOKEN).
 # The more specific path first: `/sim` would swallow it.
@@ -1622,7 +1624,8 @@ def get_game(
 ) -> dict[str, Any] | Response:
     """The board, filtered to what `uid` may see (`visibility.py`).
 
-    `include` is a comma-separated list of extra blocks. The only one is
+    `include` is a comma-separated list of extra blocks. `decklist` adds
+    `decklists`, the caller's own decklist text.
     `contents`: `library_contents` and `sideboard_contents`, the caller's own
     library and sideboard as unordered `{card, count}` lists (CR 401.2 keeps
     the order from everyone). They are left off by default because the
@@ -1641,11 +1644,11 @@ def get_game(
     nothing here to be evidence for.
     """
     included = {part.strip() for part in (include or "").split(",") if part.strip()}
-    unknown = sorted(included - {"contents"})
+    unknown = sorted(included - {"contents", "decklist"})
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"unknown include value(s) {unknown}; the only one is 'contents'",
+            detail=f"unknown include value(s) {unknown}; known: 'contents', 'decklist'",
         )
 
     def read() -> dict[str, Any] | Response:
@@ -1659,6 +1662,8 @@ def get_game(
         game = game_or_404(game_id)
         response.headers.update(headers)
         view = state_view(game, game_id, include_contents="contents" in included)
+        if "decklist" in included:
+            view["decklists"] = store.decklists(game_id)
         return visibility.redact_view(view, viewer)
 
     # Never inside the pregame's last move. This route takes no game lock by

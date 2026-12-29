@@ -941,6 +941,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 3,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "alice"
     },
     {
@@ -961,6 +962,7 @@
       "maximum_hand_size": 7,
       "own_turns_taken": 2,
       "sideboard_count": 0,
+      "starting_life": 20,
       "username": "bob"
     }
   ],

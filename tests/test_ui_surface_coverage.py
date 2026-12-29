@@ -266,6 +266,9 @@ _SURFACES = {
     "stack ability view": schemas.StackAbilityView,
     "pending decision view": schemas.PendingDecisionView,
     "affordances": schemas.AffordancesResponse,
+    "player marks": schemas.PlayerMarksView,
+    "game marks": schemas.GameMarksView,
+    "playable now": schemas.PlayableResponse,
 }
 
 
@@ -392,6 +395,66 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
+    # The new web UI reads these (S-820). Not on a guarded surface, so only named
+    # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    ("PermanentStatusView", "class_level"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "exerted"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "goaded_by"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "is_copy"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "loyalty_used"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "monstrous"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "saddled"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "suspected"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PermanentStatusView", "unlocked_doors"): _Reason(
+        "known-gap", "permanent fact, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "citys_blessing"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "dungeon"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "extra_turns"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "monarch"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "ring_bearer_id"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "ring_temptations"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("PlayerMarksView", "speed"): _Reason(
+        "known-gap", "player mark, read by the new web UI (F3)"
+    ),
+    ("GameMarksView", "day_night"): _Reason(
+        "known-gap", "game mark, read by the new web UI (F3)"
+    ),
+    ("PendingDecisionView", "quality"): _Reason(
+        "known-gap", "question fact, read by the new web UI (F6)"
+    ),
+    ("PlayableResponse", "playable"): _Reason(
+        "known-gap", "playable now, read by the new web UI (F4)"
+    ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "

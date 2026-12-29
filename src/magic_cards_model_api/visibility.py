@@ -223,7 +223,7 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
             player: [_redact_permission(entry, viewer, seen) for entry in entries]
             for player, entries in view["play_permissions"].items()
         }
-    for zone_key in ("battlefield", "stack"):
+    for zone_key in ("battlefield", "stack", "phased_out"):
         if zone_key in view:
             view[zone_key] = [
                 _redact_facedown_object(card, viewer, seen) for card in view[zone_key]
@@ -267,7 +267,7 @@ def seen_by(view: dict[str, Any], viewer: Viewer) -> frozenset[str]:
 
 #: The own-only, unordered zone summaries `serialize.state_view` adds on
 #: request (`include_contents`), each shaped `{username: [{card, count}]}`.
-_CONTENTS_KEYS = ("library_contents", "sideboard_contents")
+_CONTENTS_KEYS = ("library_contents", "sideboard_contents", "decklists")
 
 
 def _own_entry_only(block: Any, viewer: Viewer) -> dict[str, Any]:
@@ -492,6 +492,7 @@ _FACE_DOWN_PUBLIC = (
     "targets",
     "target_refs",
     "attached_to",
+    "status",
 )
 
 
@@ -505,6 +506,9 @@ def _redact_facedown_object(
     if _looks(card, viewer, seen):
         return {key: value for key, value in card.items() if key != "lookers"}
     stub = {key: card[key] for key in _FACE_DOWN_PUBLIC if key in card}
+    if "status" in stub:
+        # A door names a face of the hidden card.
+        stub["status"] = {k: v for k, v in stub["status"].items() if k != "unlocked_doors"}
     return {**stub, "card_name": None, "mana_cost": None, "oracle_text": None, "abilities": []}
 
 
