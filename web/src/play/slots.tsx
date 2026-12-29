@@ -75,12 +75,13 @@ export const defaultSlots: GameSlots = {
       <MotionLayer board={board} />
     </>
   ),
-  phase: ({ controller, menu }) => {
+  phase: ({ controller, board, menu }) => {
     const passing = serverOf(controller.rules);
-    if (!passing) return undefined;
+    // an ended game has no stops to set
+    if (!passing || board.winner || board.drawn) return undefined;
     const allowed = (step: string) => {
       if (!NO_STOP.includes(step)) return true;
-      controller.notify("no stop there: no priority");
+      controller.notify("No stop here: nobody gets priority");
       return false;
     };
     return {

@@ -216,20 +216,26 @@
   color: #08210f;
   opacity: 1;
 }
+.step:active:not(.no-stop) span {
+  transform: scale(0.8);
+}
+.step:active:not(.no-stop, .is-current) {
+  background: rgba(255, 255, 255, 0.28);
+}
 .stop {
   position: absolute;
   left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
   border-radius: 50%;
 }
 .stop-theirs {
-  top: 1px;
+  top: 0;
   background: #e8805f;
 }
 .stop-mine {
-  bottom: 1px;
+  bottom: 0;
   background: #64b5f6;
 }
 .button {

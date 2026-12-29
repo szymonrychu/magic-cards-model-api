@@ -160,3 +160,13 @@ test("Stop does not wait behind a setting that hangs", async () => {
   await soon();
   expect(sent).toEqual(["PUT", "DELETE"]);
 });
+
+test("a tap on a step's icon says what is now set", async () => {
+  vi.stubGlobal("fetch", async (url: string) => (url.includes("/me/") ? reply({}, 404) : reply(viewOf({}))));
+  const passing = createServerPassing("g", "u", createSettings("g", storageOf()));
+  await passing.read!();
+  const said: string[] = [];
+  passing.attach!({ held: () => null, say: (text) => said.push(text) });
+  await passing.cycle("upkeep");
+  expect(said).toEqual(["Stop at upkeep: your turn"]);
+});

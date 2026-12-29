@@ -64,7 +64,7 @@ function useHold(onHold?: (step: string) => void) {
 export function PhaseStrip({ area, columns, step, stops, onPhase, onHold, onMenu }: PhaseStripProps) {
   const hold = useHold(onHold);
   const rows = Math.ceil(STEPS.length / columns);
-  const icon = Math.floor(Math.min((area.w / columns) * 0.7, (area.h / rows) * 0.62, 34));
+  const icon = Math.floor(Math.min((area.w / columns) * 0.7, (area.h / rows) * 0.52, 34));
   return (
     <div
       className="phase-strip"

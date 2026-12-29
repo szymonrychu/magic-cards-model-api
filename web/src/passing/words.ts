@@ -39,6 +39,11 @@ function stopped(reason: string, board: Board): string {
   return `Stopped: ${reason}`;
 }
 
+const TURNS: Record<string, string> = { mine: "your turn", theirs: "their turn", both: "both turns", off: "off" };
+
+/** What a tap on a step's icon has just set. */
+export const stopSet = (step: string, side: string) => `Stop at ${stepWords(step)}: ${TURNS[side]}`;
+
 export function passingLines(view: PassingView, board: Board): string[] {
   const lines: string[] = [];
   // a run to a step has its stop last

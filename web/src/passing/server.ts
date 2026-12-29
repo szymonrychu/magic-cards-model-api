@@ -7,6 +7,7 @@ import { config, http } from "../logic/api";
 import { priority, type Stops } from "../logic/priority";
 import type { Answer, PassRules, PassUntil } from "../game/rules";
 import { READ_MS } from "../game/source";
+import { stopSet } from "./words";
 import { keptPassing, type KeptPassing, type Settings, type Side } from "./settings";
 
 export type AutoAnswer = PassingSettings["auto_answers"][number];
@@ -253,7 +254,10 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     cycle(step: string) {
       const now = side(step);
       const lit = (which: Side) => (now === which || now === "both" ? [step] : []);
-      return setSide(step, priority.nextStopSide({ ...boardStops(), mine: lit("mine"), theirs: lit("theirs") }, step));
+      const next = priority.nextStopSide({ ...boardStops(), mine: lit("mine"), theirs: lit("theirs") }, step);
+      // a refusal says so after it
+      page.say(stopSet(step, next));
+      return setSide(step, next);
     },
     async passUntilStep(step: string) {
       const answer = await start({ until: "step", step: step as RunRequest["step"], side: "both" });
