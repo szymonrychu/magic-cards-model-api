@@ -168,6 +168,7 @@ class SessionSeats:
         after: Sequence[AfterGame] = (),
         note_pending: Callable[[str, str], bool] | None = None,
         read_pool: Callable[[str], Mapping[str, Any]] | None = None,
+        sim_pool: str | None = None,
     ) -> None:
         self.client = client
         self.pools = dict(pools)
@@ -190,6 +191,8 @@ class SessionSeats:
         self._stopped: set[str] = set()
         self._halt = threading.Event()
         self.buddy_pool = buddy_pool
+        #: Test matches on the first pool's pair sit here, so they take no player's place.
+        self.sim_pool = sim_pool
         self._buddy_brief = buddy_brief or brief
         self._buddy_uid_of = buddy_uid_of or advisor_uid
         self._after = tuple(after)
@@ -283,6 +286,15 @@ class SessionSeats:
         else:
             refused = refusal_for(self.pools, agent.model, agent.effort)
             pool = self.pools.get((agent.model, agent.effort), "")
+            if self.sim_pool and pool == next(iter(self.pools.values()), None):
+                from .store import store
+                from .visibility import SIM_OWNER
+
+                try:
+                    if store.owner_user_id(game_id) == SIM_OWNER:
+                        pool = self.sim_pool
+                except Exception as exc:  # noqa: BLE001 - the seat stays in the first pool
+                    logger.warning("game owner could not be read (%s)", type(exc).__name__)
         if refused is None:
             seat = _Seat(uid, game_id, player, pool, self._clock(), role=role)
             seat.begun = self._wall()
@@ -379,10 +391,8 @@ class SessionSeats:
     # -- the monitor -------------------------------------------------------------
 
     def tick(self) -> None:
-        steps = [
-            (pool, self._tick_pool)
-            for pool in dict.fromkeys([*self.pools.values(), self.buddy_pool])
-        ]
+        seat_pools = [*self.pools.values(), self.sim_pool, self.buddy_pool]
+        steps = [(pool, self._tick_pool) for pool in dict.fromkeys(filter(None, seat_pools))]
         steps += [(after.pool, partial(self._tick_after, after)) for after in self._after]
         for pool, step in steps:
             try:
@@ -777,6 +787,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
         after=after,
         note_pending=note_pending if lobby else None,
         read_pool=pool_reader(namespace),
+        sim_pool=env.get("SEAT_SIM_POOL") or None,
     )
 
 
