@@ -51,6 +51,7 @@ from ..audit import (
     SCRIPT_RUN_ACTION,
     SCRIPT_RUN_OFFERED_ACTION,
     SCRIPT_RUN_STARTED_ACTION,
+    without_taken_back,
 )
 from ..records import SCRIPT_STAGED_ACTION
 from . import decision_dsl
@@ -655,7 +656,7 @@ def _hand_played_counts(
 ) -> dict[str, int]:
     """How often `seat` played each line by hand: its own allowed casts,
     activations and land plays that no script run of its own covered."""
-    all_records = list(records)
+    all_records = without_taken_back(records)
     spans = _script_spans(all_records, game_id, seat)
     names = _card_names(all_records)
     counts: dict[str, int] = {}

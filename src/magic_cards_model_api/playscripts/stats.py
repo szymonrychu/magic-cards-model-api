@@ -50,7 +50,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from ..audit import SCRIPT_RUN_ACTION, SCRIPT_RUN_STARTED_ACTION
+from ..audit import SCRIPT_RUN_ACTION, SCRIPT_RUN_STARTED_ACTION, without_taken_back
 from ..records import ADHOC_SCRIPT_ID_PREFIX, SCRIPT_STAGED_ACTION
 from .report import DECLINED, PASSED_OVER, TAKEN, _offer_outcomes, _payload
 
@@ -286,6 +286,7 @@ def _manual_chains(records: list[Mapping[str, Any]], seat: str) -> tuple[dict[st
         seqs.clear()
         kinds.clear()
 
+    records = without_taken_back(records)
     for record in records:
         payload = _payload(record)
         detail = payload.get("detail") or {}
