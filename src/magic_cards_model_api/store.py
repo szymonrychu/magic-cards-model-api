@@ -123,6 +123,8 @@ def select_store(env: Mapping[str, str] | None = None) -> GameRepository:
 store: GameRepository = select_store()
 """The one instance every request shares. See this module's docstring for
 why nothing may rebind this name after import."""
+#: The app's own store derives the game events of what it writes (`events.Recorder`).
+store.derives_events = True
 
 
 def new_seat_uids(game: Game) -> dict[str, str]:
