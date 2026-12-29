@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -48,3 +50,14 @@ def test_the_test_user_is_every_anonymous_caller(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("MCM_TEST_USER", "lan-test")
     user = oidc.current_user(request)
     assert user is not None and user.sub == "lan-test"
+
+
+def test_only_a_starting_server_needs_the_built_page(tmp_path: Path) -> None:
+    assert page_serving.chosen_dir({}, tmp_path) == tmp_path / "web" / "dist"
+
+    async def start() -> None:
+        async with page_serving.lifespan(nullcontext, {}, tmp_path)(None):
+            pass
+
+    with pytest.raises(RuntimeError, match="not built"):
+        asyncio.run(start())

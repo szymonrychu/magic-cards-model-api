@@ -2,24 +2,46 @@
 
 from __future__ import annotations
 
+import os
 import re
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 
 
-def page_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
-    """`MCM_UI`: `web` (default), which must have been built, or `ui`."""
+def chosen_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
+    """`MCM_UI`: `web` (default) or `ui`. The directory need not be there yet."""
     choice = env.get("MCM_UI") or "web"
     if choice == "ui":
         return repo / "ui"
     if choice != "web":
         raise RuntimeError(f"MCM_UI must be 'ui' or 'web', got {choice!r}")
-    built = repo / "web" / "dist"
-    if not (built / "index.html").is_file():
-        raise RuntimeError(f"{built} is not built, run `mise run web:build` or set MCM_UI=ui")
-    return built
+    return repo / "web" / "dist"
+
+
+def page_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
+    """The chosen directory; `web` must have been built."""
+    chosen = chosen_dir(env, repo)
+    if chosen == repo / "web" / "dist" and not (chosen / "index.html").is_file():
+        raise RuntimeError(f"{chosen} is not built, run `mise run web:build` or set MCM_UI=ui")
+    return chosen
+
+
+def lifespan(
+    inner: Callable[[Any], Any], env: Mapping[str, str] = os.environ, repo: Path = REPO
+) -> Callable[[Any], Any]:
+    """A server does not start without its page. Importing the app needs none."""
+
+    @asynccontextmanager
+    async def run(app: Any) -> AsyncIterator[Any]:
+        page_dir(env, repo)
+        async with inner(app) as state:
+            yield state
+
+    return run
 
 
 def build_id(directory: Path) -> str | None:
