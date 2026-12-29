@@ -41,4 +41,20 @@ describe("what moved", () => {
     ]);
     expect(planMotion(prev, next, board, board, [], "You").map((m) => [m.kind, m.id])).toEqual([["shift", "a"]]);
   });
+
+  // the stream's first events can already be on the loaded board
+  it("moves nothing for events the board already shows", () => {
+    const drawn = new Map([["a", spot(10)]]);
+    const board = new Map([
+      ["a", at("battlefield", "Them")],
+      ["piled", at("battlefield", "Them")],
+    ]);
+    const events = [
+      { number: 8, type: "move", card: { id: "a" }, from: { zone: "hand", player: "Them" } },
+      { number: 9, type: "created", card: { id: "piled" } },
+      { number: 10, type: "damage", card: { id: "a" }, amount: 2 },
+    ];
+    const next = new Map([...drawn, ["piled", spot(80)]]);
+    expect(planMotion(drawn, next, board, board, events, "You")).toEqual([]);
+  });
 });
