@@ -1560,7 +1560,6 @@ ADVISE_WAKE_REASON = (
     "move, and you still hold no priority of your own"
 )
 
-#: The same, for a call that recorded no proposal (a pass, a refusal, a draft).
 ADVISE_NO_STOPS = (
     "you are an advisor: the stops belong to the seat you advise, and only that seat "
     "reads or sets them"
@@ -1570,6 +1569,7 @@ NO_OWN_MAIN_STOP = (
     "no own main phase is ticked: `something` can run past your land drop and main-phase casts"
 )
 
+#: The same, for a call that recorded no proposal (a pass, a refusal, a draft).
 ADVISE_NOTHING_PROPOSED = (
     "nothing was proposed or performed: see outcome. Nothing has moved - it is "
     "still their move, and you still hold no priority of your own"
@@ -4640,6 +4640,34 @@ def _carried_over(resume: dict[str, Any] | None) -> dict[str, Any]:
     return {key: resume[key] for key in _CARRIED_OVER if key in (resume or {})}
 
 
+#: A run's switches, and what each is when neither the call nor `resume` says.
+AUTOPASS_SWITCHES = {
+    "stop_on_stack": True,
+    "stop_when_attacked": False,
+    "stop_when_you_can_attack": False,
+}
+
+
+def autopass_switches(
+    resume: dict[str, Any] | None, until: str, step: str, **given: bool | None
+) -> dict[str, bool]:
+    """A switch the call gives wins over the one `resume` carries. Another
+    destination keeps only those that add a stop."""
+    token = resume or {}
+    if until == "step":
+        same = "until" not in token and token.get("step") == step
+    else:
+        same = token.get("until") == until
+    switches = {}
+    for name, default in AUTOPASS_SWITCHES.items():
+        value = given.get(name)
+        if value is None:
+            kept = token.get(name, default)
+            value = kept if same or name != "stop_on_stack" else default
+        switches[name] = bool(value)
+    return switches
+
+
 def start_destination(
     resume: dict[str, Any] | None, state: dict[str, Any], until: str
 ) -> dict[str, Any]:
@@ -4743,8 +4771,13 @@ def resume_autopass(
     rather than the token, so a caller that changes its destination mid-run
     gets the new one; every other field is the token's.
     """
-    if not resume or "until" in resume:
-        return {**start_autopass(state, until_step, whose_turn), **_carried_over(resume)}
+    if not resume:
+        return start_autopass(state, until_step, whose_turn)
+    if "until" in resume:
+        # A combat question waiting now was never offered to this run, so none is
+        # exempt as the one it started on.
+        fresh = start_autopass(state, until_step, whose_turn)
+        return {**fresh, "started_pending_kind": None, **_carried_over(resume)}
     run = dict(resume)
     run["step"] = until_step
     run["whose_turn"] = whose_turn
@@ -5778,9 +5811,9 @@ def pass_until(
     until: str = "step",
     until_step: str = "",
     whose_turn: str = "mine",
-    stop_on_stack: bool = True,
-    stop_when_attacked: bool = False,
-    stop_when_you_can_attack: bool = False,
+    stop_on_stack: bool | None = None,
+    stop_when_attacked: bool | None = None,
+    stop_when_you_can_attack: bool | None = None,
     resume: dict[str, Any] | None = None,
     reasoning: str | None = None,
     max_seconds: float = 0.0,
@@ -5963,9 +5996,9 @@ def _pass_until_bounded(
     until: str,
     until_step: str,
     whose_turn: str,
-    stop_on_stack: bool,
-    stop_when_attacked: bool,
-    stop_when_you_can_attack: bool,
+    stop_on_stack: bool | None,
+    stop_when_attacked: bool | None,
+    stop_when_you_can_attack: bool | None,
     resume: dict[str, Any] | None,
     reasoning: str | None,
     max_seconds: float,
@@ -6064,7 +6097,7 @@ def _pass_until_bounded(
             should_stop,
             include_actions,
             reached_run,
-            stop_on_stack,
+            reached_run.get("stop_on_stack", True),
         )
     # L2: still only waiting - on the opponent (a retryable hand-back this
     # attempt's own bound ran out on), or on this seat's own priority at an
@@ -6114,9 +6147,9 @@ def _pass_until_once(
     until: str = "step",
     until_step: str = "",
     whose_turn: str = "mine",
-    stop_on_stack: bool = True,
-    stop_when_attacked: bool = False,
-    stop_when_you_can_attack: bool = False,
+    stop_on_stack: bool | None = None,
+    stop_when_attacked: bool | None = None,
+    stop_when_you_can_attack: bool | None = None,
     resume: dict[str, Any] | None = None,
     reasoning: str | None = None,
     include_actions: bool = True,
@@ -6244,6 +6277,16 @@ def _pass_until_once(
         if until == "step"
         else start_destination(resume, before, until)
     )
+    switches = autopass_switches(
+        resume,
+        until,
+        until_step,
+        stop_on_stack=stop_on_stack,
+        stop_when_attacked=stop_when_attacked,
+        stop_when_you_can_attack=stop_when_you_can_attack,
+    )
+    run.update(switches)
+    stop_on_stack, stop_when_attacked, stop_when_you_can_attack = switches.values()
     passes = 0
 
     def answer(

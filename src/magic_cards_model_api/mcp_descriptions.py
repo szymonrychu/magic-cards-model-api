@@ -395,9 +395,9 @@ postcombat_main, end_step. `whose_turn`: "mine" (default; not a turn you control
 "opponent", "any".
 
 `finished: true`: a stop, named in `stopped_because`. `finished: false`: the opponent holds \
-priority or must answer; pass `resume` back verbatim as `resume` (with `max_seconds`) and the \
-run continues as one, same destination. Without it a fresh run starts where you stand, and no \
-stop fires in the step a run starts in. `passes` counts passes this call.
+priority or must answer; pass `resume` back verbatim (with `max_seconds`): the run goes on, \
+switches kept. Without it a fresh run starts where you stand, and no stop fires in the step a \
+run starts in.
 
 Background: after `finished: false` the server keeps that run going through the opponent's turn, \
 so you can `declare_plan(for_turn="next")` meanwhile. It halts before any pass on your turn and \

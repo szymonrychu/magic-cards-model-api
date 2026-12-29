@@ -346,3 +346,134 @@ def test_the_tools_are_served() -> None:
     assert {"player_uid", "stops"} <= set(tools["set_stops"]["properties"])
     assert "until" in tools["pass_until"]["properties"]
     assert "step" not in tools["pass_until"].get("required", [])
+
+
+SOURCES: dict[str, dict[str, str]] = {
+    "step": {"until_step": "end_step", "whose_turn": "opponent"},
+    "something": {"until": "something"},
+    "my_turn": {"until": "my_turn"},
+    "end_of_turn": {"until": "end_of_turn"},
+    "stack_empty": {"until": "stack_empty"},
+}
+
+
+def both_pass(client: TestClient, game_id: str, first: str) -> None:
+    second = "alice" if first == "bob" else "bob"
+    act(client, game_id, "actions/pass-priority", first)
+    act(client, game_id, "actions/pass-priority", second)
+
+
+def a_waiting_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, game_id: str, source: str
+) -> tuple[Any, dict[str, Any]]:
+    """A run to `source`, handed back on bob's turn with his Bolt known, which
+    then resolves."""
+    libraries(client, game_id)
+    force_turn_position(game_id, Step.UPKEEP, "bob")
+    a_bolt_on_the_stack(client, game_id)
+    seats, uids = wired(monkeypatch, game_id)
+    alice = seats.seat_for(uids["alice"])
+    started = seatkit.pass_until(alice, **SOURCES[source])
+    assert started["finished"] is False, started["stopped_because"]
+    both_pass(client, game_id, "bob")
+    assert state(client, game_id)["stack"] == []
+    return alice, started["resume"]
+
+
+def a_block_question(client: TestClient, game_id: str) -> None:
+    bear = a_bear_that_can_attack(client, game_id, "bob")
+    add_card(client, game_id, "Grizzly Bears", "alice", "battlefield")
+    force_turn_position(game_id, Step.BEGINNING_OF_COMBAT, "bob")
+    both_pass(client, game_id, "bob")
+    response = client.post(
+        f"/api/games/{game_id}/actions/attack",
+        params={"uid": uid(game_id, "bob")},
+        json={"attackers": [{"card_id": bear, "defender": "alice"}]},
+    )
+    assert response.status_code == 200, response.text
+    both_pass(client, game_id, "bob")
+
+
+def an_attack_question(client: TestClient, game_id: str) -> None:
+    a_bear_that_can_attack(client, game_id, "alice")
+    force_turn_position(game_id, Step.BEGINNING_OF_COMBAT, "alice")
+    both_pass(client, game_id, "alice")
+
+
+def an_unanswered_object(client: TestClient, game_id: str) -> None:
+    alice_can_answer(client, game_id)
+    a_bolt_on_the_stack(client, game_id)
+    act(client, game_id, "actions/pass-priority", "bob")
+
+
+WAITING = {
+    "block": (a_block_question, "declare_blockers"),
+    "attack": (an_attack_question, "declare_attackers"),
+    "object": (an_unanswered_object, None),
+}
+
+
+@pytest.mark.parametrize("waiting", WAITING)
+@pytest.mark.parametrize("target", SOURCES)
+@pytest.mark.parametrize("source", SOURCES)
+def test_no_change_of_destination_passes_what_waits_for_the_seat(
+    client: TestClient,
+    game: str,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    target: str,
+    waiting: str,
+) -> None:
+    alice, resume = a_waiting_run(client, monkeypatch, game, source)
+    arrange, question = WAITING[waiting]
+    arrange(client, game)
+    change: dict[str, Any] = dict(SOURCES[target])
+    if target == "step":
+        if source != "step":
+            change = {"until_step": "postcombat_main", "whose_turn": "any"}
+        change |= {"stop_when_attacked": True, "stop_when_you_can_attack": True}
+
+    result = seatkit.pass_until(alice, resume=resume, **change)
+
+    board = state(client, game)
+    assert result["finished"] is True and result["passes"] == 0, result["stopped_because"]
+    if question:
+        assert board["pending_decision"]["kind"] == question, result["stopped_because"]
+    else:
+        assert board["stack"], result["stopped_because"]
+
+
+@pytest.mark.parametrize("front", ["tool", "command"])
+@pytest.mark.parametrize("asked", [None, False])
+def test_resume_alone_keeps_the_switches_and_a_given_one_wins(
+    client: TestClient,
+    game: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
+    front: str,
+    asked: bool | None,
+) -> None:
+    alice, _ = a_waiting_run(client, monkeypatch, game, "something")
+    started = seatkit.pass_until(
+        alice, until_step="end_step", whose_turn="opponent", stop_when_attacked=True
+    )
+    a_block_question(client, game)
+
+    if front == "tool":
+        seats = wired(monkeypatch, game)[0]
+        extra = {} if asked is None else {"stop_when_attacked": asked}
+        call(
+            build_server(seats),
+            "pass_until",
+            player_uid=alice.uid,
+            resume=json.dumps(started["resume"]),
+            **extra,
+        )
+    else:
+        argv = ["--uid", alice.uid, "--game", game, "pass-until"]
+        argv += ["--resume", json.dumps(started["resume"])]
+        argv += [] if asked is None else ["--no-stop-when-attacked"]
+        assert seat_cli.run(argv) == 0, capsys.readouterr().out
+
+    waiting = state(client, game)["pending_decision"]
+    assert (waiting is not None and waiting["kind"] == "declare_blockers") is (asked is None)
