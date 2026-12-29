@@ -8,8 +8,8 @@ container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
 - 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
-  before the key-shape check. Its log is redacted per viewer and card ids of another hand or
-  library are never resolved to names.
+  before the key-shape check. Its log takes the blind redaction in every game, and a card id is
+  named only if the player saw or owns it (an allow-list), else it reads `card`.
 - 2026-12-29 a stack object on the live board is an opaque panel, caption beside
   the card: a floating bare card read as a permanent on a phone, and a caption
   one card wide was cut off.

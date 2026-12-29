@@ -14,11 +14,14 @@ from typing import Any
 from .sim.redact import REDACTED
 
 #: Seat uids, buddy uids and admin keys are `uuid4().hex`; the rest are the shapes of tokens
-#: (Anthropic, GitHub, JWT, a bearer header).
+#: (Anthropic, GitHub, JWT, an authorization header, and after
+#: a bare "Bearer" only a value with a digit: "Ring-bearer attacking" is a sentence).
 CREDENTIAL = re.compile(
     r"[0-9a-fA-F]{32,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}"
     r"|github_pat_\w{16,}"
-    r"|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?<=[Bb]earer )[\w.~+/=-]{8,}"
+    r"|eyJ[\w-]+\.[\w-]+\.[\w-]+"
+    r"|(?<=[Aa]uthorization: [Bb]earer )[\w.~+/=-]{8,}"
+    r"|(?<=[Bb]earer )(?=[A-Za-z_.~+/=-]*\d)[\w.~+/=-]{8,}"
 )
 
 

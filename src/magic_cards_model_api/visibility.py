@@ -111,7 +111,7 @@ def redact_blind_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, A
         if redacted.get("action") in _BLIND_OPAQUE:
             detail = {k: v for k, v in detail.items() if k == "player"}
         else:
-            public = _public_names(entry.get("snapshot") or {})
+            public = public_names(entry.get("snapshot") or {})
             detail = {
                 k: _public_refs(v, public) if k in _BLIND_REFS else v
                 for k, v in detail.items()
@@ -120,7 +120,7 @@ def redact_blind_log_entry(entry: dict[str, Any], viewer: Viewer) -> dict[str, A
     return {**redacted, "detail": detail}
 
 
-def _public_names(snapshot: dict[str, Any]) -> str:
+def public_names(snapshot: dict[str, Any]) -> str:
     """Everything a snapshot shows the whole table, as one text to search."""
     snapshot = redact_snapshot(snapshot, "")
     words = [*(snapshot.get("life") or {}), *(snapshot.get("battlefield") or [])]

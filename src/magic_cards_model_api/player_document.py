@@ -18,6 +18,7 @@ from . import audit, review, visibility
 from .repository import ArchivedGame
 from .seat_thoughts import CREDENTIAL
 from .sim import gamelog
+from .sim.claude import visible_ids
 from .store import store
 
 #: One decision's thinking is cut to this many characters.
@@ -45,6 +46,10 @@ class Refused(Exception):
     """A key is in the text. Carries nothing of it."""
 
 
+class StillRunning(Exception):
+    """The game is not over: there is no document yet."""
+
+
 def path(game_id: str, player: str) -> str | None:
     """Where `player`'s document of the game lives: by seat number, never by name."""
     archived = store.archived(game_id)
@@ -67,6 +72,11 @@ def _names_removed(archived: ArchivedGame, player: str, text: str) -> str:
     words = {name.casefold(): "opponent" for name in archived.seat_uids.values()}
     words[player.casefold()] = "me"
     # A digit may follow: the log writes `alice20` for a life total.
+    # The log folds to ASCII (`Micha?`), so that form of a name goes too.
+    for name, word in list(words.items()):
+        folded = gamelog.ascii_text(name).casefold()
+        if any(char.isalnum() for char in folded):
+            words[folded] = word
     names = "|".join(re.escape(name) for name in sorted(words, key=len, reverse=True))
     return re.sub(
         rf"(?<!\w)(?:{names})(?![^\W\d])",
@@ -84,24 +94,37 @@ def _refuse_keys(secrets: Iterable[str | None], texts: Iterable[str], shapes: bo
 
 
 def _card_names(archived: ArchivedGame, player: str, rows: list[dict[str, Any]]) -> gamelog.Names:
-    """Names by card id, except of cards in the hand or library of someone else."""
-    game = archived.game
-    hidden = {
-        card.id
-        for other in (game.players if game else [])
-        if other.username != player
-        for card in [*other.hand, *other.library, *other.sideboard]
-    }
-    recorded = {k: v for r in rows for k, v in (r["payload"].get("card_names") or {}).items()}
+    """Names by card id, only of cards `player` saw or owns: every other card reads `card`.
+
+    Seen is the table and the own hand at the end, what a row's board showed by name when it
+    was written, and the cards of the player's own moves.
+    """
+    seen = {str(card_id) for card_id in visible_ids(archived.game, player)}
+    recorded: dict[str, str] = {}
+    for row in rows:
+        payload = row["payload"]
+        named = payload.get("card_names") or {}
+        recorded |= named
+        public = visibility.public_names(payload.get("snapshot") or {})
+        seen |= {
+            card_id
+            for card_id, name in named.items()
+            if any(face in public for face in name.casefold().split(" // "))
+        }
+        detail = payload.get("detail") or {}
+        if detail.get("player") == player:
+            seen.add(str(detail.get("card")))
+            seen |= {str(a.get("card")) for a in detail.get("attackers") or []}
+            seen |= {str(b.get("blocker")) for b in detail.get("blocks") or []}
 
     def names(value: str) -> str | None:
         try:
             card_id = UUID(value)
         except ValueError:
             return None
-        if card_id in hidden:
+        if value not in seen:
             return "card"
-        found = game.find_by_id(card_id) if game else None
+        found = archived.game.find_by_id(card_id) if archived.game else None
         return getattr(found, "name", None) or recorded.get(value)
 
     return names
@@ -129,17 +152,12 @@ def _decisions(
     thoughts: list[dict[str, Any]],
 ) -> list[str]:
     """The log as `player` saw it, each own move followed by the thinking that led to it."""
-    redact = (
-        visibility.redact_blind_log_entry
-        if archived.owner_user_id == visibility.SIM_OWNER
-        else visibility.redact_log_entry
-    )
     names = _card_names(archived, player, rows)
     seen = [
         {**row, "payload": payload}
         for row in rows
         if row["payload"].get("action") not in _AFTERWORDS
-        if (payload := redact(row["payload"], player)) is not None
+        if (payload := visibility.redact_blind_log_entry(row["payload"], player)) is not None
     ]
     own = [
         (index, _when(row["payload"].get("ts")))
@@ -173,9 +191,9 @@ def _decisions(
 
 
 def build(game_id: str, player: str) -> str | None:
-    """`player`'s document, or `None` while the game runs and for games none is kept of.
+    """`player`'s document, or `None` for games none is kept of.
 
-    Raises `Refused` when a key is in the text.
+    Raises `StillRunning` before the game is over, and `Refused` when a key is in the text.
     """
     from .app import _gate_entries, _post_game
 
@@ -183,7 +201,7 @@ def build(game_id: str, player: str) -> str | None:
     if archived is None or not (kind := _kind(archived, player)):
         return None
     if not _post_game(archived, _gate_entries(archived)):
-        return None
+        raise StillRunning("the game of a game document is not over")
     rows = store.records(game_id)
     thoughts = store.seat_thoughts(game_id, player)
     secrets = [
