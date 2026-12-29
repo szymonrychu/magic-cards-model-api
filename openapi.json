@@ -1,6 +1,44 @@
 {
   "components": {
     "schemas": {
+      "AbilitySourceView": {
+        "description": "The object an ability on the stack came from (CR 113.7). `zone` is null\nwhen it is gone; `id` and `zone` are null when it went where this viewer\nmay not know it.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "zone"
+        ],
+        "title": "AbilitySourceView",
+        "type": "object"
+      },
       "AbilityView": {
         "description": "One activated ability this card could be asked to activate right now\n(`engine_api.list_abilities`, `serialize._card_view`'s `abilities`\nkey) - its own index (what `ActivateRequest.ability_index` names), plus\neverything `affordances.ability_hints` reports about what activating it\nwould ask for.",
         "properties": {
@@ -3012,6 +3050,36 @@
         "title": "AttackRequest",
         "type": "object"
       },
+      "AttackStateView": {
+        "description": "More about one attack of `CombatView.attacks`.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "defender_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "player",
+                  "planeswalker",
+                  "battle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defender Kind"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "AttackStateView",
+        "type": "object"
+      },
       "AutoAnsweredView": {
         "description": "One decision `decide-forced` answered on the caller's behalf - the\nsame shape `forced_decisions.auto_answer_forced`'s own entries carry,\nminus the bookkeeping (`outcome`/`refused`) that only applies to a run of\nseveral in a row, since this route only ever answers one.",
         "properties": {
@@ -3101,6 +3169,70 @@
           "rule"
         ],
         "title": "BlockedCastView",
+        "type": "object"
+      },
+      "BundledDeckFacts": {
+        "properties": {
+          "colors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "cover_card": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Card"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "file",
+          "name"
+        ],
+        "title": "BundledDeckFacts",
+        "type": "object"
+      },
+      "BundledDeckFactsResponse": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/BundledDeckFacts"
+            },
+            "title": "Decks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decks"
+        ],
+        "title": "BundledDeckFactsResponse",
         "type": "object"
       },
       "BundledDeckText": {
@@ -4185,6 +4317,134 @@
         "title": "CardView",
         "type": "object"
       },
+      "CastChoicesView": {
+        "description": "What was chosen while casting besides modes and X (CR 601.2b). Only\nwhat was chosen is present.",
+        "properties": {
+          "beheld_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beheld Type"
+          },
+          "blight_paid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blight Paid"
+          },
+          "casualty_paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Casualty Paid"
+          },
+          "conspire_paid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conspire Paid"
+          },
+          "gift_promised_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gift Promised To"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword"
+          },
+          "kicked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kicked"
+          },
+          "offspring_paid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offspring Paid"
+          },
+          "replicated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replicated"
+          },
+          "teamwork_paid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teamwork Paid"
+          },
+          "waterbend_paid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waterbend Paid"
+          }
+        },
+        "title": "CastChoicesView",
+        "type": "object"
+      },
       "CastHintsView": {
         "description": "What casting this hand/exile card asks for - X, modes, targets, the\nfaces it may be cast as, and the optional additional costs it may be\nannounced with (`affordances.cast_hints`).",
         "properties": {
@@ -4661,6 +4921,35 @@
         "title": "CastRequest",
         "type": "object"
       },
+      "ChangedDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text",
+          "updated_at"
+        ],
+        "title": "ChangedDeck",
+        "type": "object"
+      },
       "ChoiceView": {
         "description": "CR 614.12a's \"as this enters, choose ...\" answer\n(`serialize._card_view`'s `choice` key, from `models.card_state.Choice`).",
         "properties": {
@@ -4720,6 +5009,20 @@
       },
       "CombatView": {
         "properties": {
+          "attack_states": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AttackStateView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attack States"
+          },
           "attacks": {
             "items": {
               "$ref": "#/components/schemas/CombatAttackView"
@@ -5385,6 +5688,27 @@
           "candidates"
         ],
         "title": "ConvokeCostView",
+        "type": "object"
+      },
+      "CopyDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CopyDeck",
         "type": "object"
       },
       "CrewCostView": {
@@ -8215,6 +8539,31 @@
         "title": "ModalHintsView",
         "type": "object"
       },
+      "ModeChoiceView": {
+        "description": "One chosen mode (CR 700.2), by its printed position.",
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "ModeChoiceView",
+        "type": "object"
+      },
       "ModeOptionView": {
         "properties": {
           "notice": {
@@ -8849,6 +9198,29 @@
         "title": "MulliganResponse",
         "type": "object"
       },
+      "NewDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "NewDeck",
+        "type": "object"
+      },
       "NewGame": {
         "additionalProperties": false,
         "properties": {
@@ -9435,10 +9807,28 @@
             "title": "Buddy",
             "type": "boolean"
           },
+          "deck_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
           "decklist_text": {
-            "minLength": 1,
-            "title": "Decklist Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklist Text"
           },
           "effort": {
             "anyOf": [
@@ -9477,8 +9867,7 @@
           }
         },
         "required": [
-          "username",
-          "decklist_text"
+          "username"
         ],
         "title": "NewUiPlayer",
         "type": "object"
@@ -10013,6 +10402,144 @@
           "affordable"
         ],
         "title": "OptionalCostView",
+        "type": "object"
+      },
+      "OwnDeck": {
+        "properties": {
+          "colors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "cover_card": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Card"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/DeckProblem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mainboard_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mainboard Size"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sideboard_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sideboard Size"
+          },
+          "support_warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DeckSupportWarning"
+            },
+            "title": "Support Warnings",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/DeckProblem"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "valid",
+          "errors",
+          "warnings",
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OwnDeck",
+        "type": "object"
+      },
+      "OwnDecksResponse": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/OwnDeck"
+            },
+            "title": "Decks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decks"
+        ],
+        "title": "OwnDecksResponse",
         "type": "object"
       },
       "PassPriorityRequest": {
@@ -15515,6 +16042,21 @@
       "StackAbilityView": {
         "description": "An activated or triggered ability on the stack (CR 113.1c, CR 603) -\n`serialize._stack_view`'s other shape. No `CardView` fields: an ability\nis \"an object that's not a card\" (CR 603.3), so it carries its own\nsource name and ability text instead.",
         "properties": {
+          "activation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "activated",
+                  "triggered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation"
+          },
           "controller": {
             "anyOf": [
               {
@@ -15536,9 +16078,33 @@
             "title": "Kind",
             "type": "string"
           },
+          "modes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ModeChoiceView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modes"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbilitySourceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target_refs": {
             "items": {
@@ -15546,6 +16112,20 @@
             },
             "title": "Target Refs",
             "type": "array"
+          },
+          "target_states": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TargetStateView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target States"
           },
           "targets": {
             "items": {
@@ -15557,6 +16137,17 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "x_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X Value"
           },
           "zone": {
             "const": "stack",
@@ -15628,6 +16219,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CastHintsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cast_choices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CastChoicesView"
               },
               {
                 "type": "null"
@@ -15751,6 +16352,17 @@
             ],
             "title": "Image"
           },
+          "is_copy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Copy"
+          },
           "keywords": {
             "anyOf": [
               {
@@ -15792,6 +16404,20 @@
               }
             ],
             "title": "Mana Value"
+          },
+          "modes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ModeChoiceView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modes"
           },
           "name": {
             "title": "Name",
@@ -15933,6 +16559,20 @@
               }
             ],
             "title": "Target Refs"
+          },
+          "target_states": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TargetStateView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target States"
           },
           "targets": {
             "anyOf": [
@@ -16915,6 +17555,55 @@
         "title": "TargetSlotCandidates",
         "type": "object"
       },
+      "TargetStateView": {
+        "description": "Where one target of a stack object is now. `zone` and `owner` are null\nfor a player, a target that is gone, and a card that went where this viewer\nmay not know it.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "legal": {
+            "title": "Legal",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          }
+        },
+        "required": [
+          "zone",
+          "owner",
+          "legal"
+        ],
+        "title": "TargetStateView",
+        "type": "object"
+      },
       "TargetingProfileView": {
         "description": "What an announcement's targeting looks like right now\n(`affordances._profile_view`) - shared by `CardView.cast.targeting`,\nevery `AbilityView.targeting`, and `AffordancesResponse` itself.",
         "properties": {
@@ -17609,6 +18298,27 @@
           }
         },
         "summary": "Lookup Card"
+      }
+    },
+    "/api/deck-facts": {
+      "get": {
+        "operationId": "bundled_deck_facts_api_deck_facts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundledDeckFactsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bundled Deck Facts",
+        "tags": [
+          "decks"
+        ]
       }
     },
     "/api/decks": {
@@ -22223,6 +22933,243 @@
         "summary": "Seat Pairs",
         "tags": [
           "lobby"
+        ]
+      }
+    },
+    "/api/me/decks": {
+      "get": {
+        "operationId": "list_own_decks_api_me_decks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDecksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Own Decks",
+        "tags": [
+          "decks"
+        ]
+      },
+      "post": {
+        "operationId": "create_own_deck_api_me_decks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Own Deck",
+        "tags": [
+          "decks"
+        ]
+      }
+    },
+    "/api/me/decks/{deck_id}": {
+      "delete": {
+        "operationId": "delete_own_deck_api_me_decks__deck_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Own Deck",
+        "tags": [
+          "decks"
+        ]
+      },
+      "get": {
+        "operationId": "get_own_deck_api_me_decks__deck_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Own Deck",
+        "tags": [
+          "decks"
+        ]
+      },
+      "put": {
+        "operationId": "change_own_deck_api_me_decks__deck_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangedDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Own Deck",
+        "tags": [
+          "decks"
+        ]
+      }
+    },
+    "/api/me/decks/{deck_id}/copy": {
+      "post": {
+        "operationId": "copy_own_deck_api_me_decks__deck_id__copy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copy Own Deck",
+        "tags": [
+          "decks"
         ]
       }
     },

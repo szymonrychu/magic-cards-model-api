@@ -163,17 +163,17 @@ def test_an_aura_that_phased_out_with_its_host_names_it(client, game):
 
 def test_playable_read_during_a_command_is_not_kept_under_the_new_tag(client, game, monkeypatch):
     seats = uids(client, game)
-    read = store.get
+    read = type(store).get
 
-    def read_then_commit(game_id):
-        found = read(game_id)
+    def read_then_commit(self, game_id):
+        found = read(self, game_id)
         revision.bump(game_id)
         return found
 
     url = f"/api/games/{game}/playable"
     params = {"player": "alice", "uid": seats["alice"]}
     with monkeypatch.context() as patched:
-        patched.setattr(store, "get", read_then_commit)
+        patched.setattr(type(store), "get", read_then_commit)
         stale = client.get(url, params=params).headers["etag"]
     assert client.get(url, params=params, headers={"If-None-Match": stale}).status_code == 200
 

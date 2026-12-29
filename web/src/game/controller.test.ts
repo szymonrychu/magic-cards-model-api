@@ -186,3 +186,15 @@ test("does not answer no attack while a creature can attack", async () => {
   await tick();
   expect(api.sent("actions/attack")).toHaveLength(0);
 });
+
+test("keeps a choice made on a paused question when the board that shows it arrives", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  void controller.pass();
+  const pending = { kind: "choose_cards", player: "me", prompt: "?", generation: 7, cards: ["x"] };
+  api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
+  await tick();
+  controller.setDraft({ card_ids: ["x"] });
+  sink.board(sink.ticket(), board({ pending_decision: pending }) as never);
+  expect(controller.getState().decisionDraft).toEqual({ card_ids: ["x"] });
+});

@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import schemas
+from magic_cards_model_api import schemas, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
@@ -276,6 +276,8 @@ _SURFACES = {
     "player marks": schemas.PlayerMarksView,
     "game marks": schemas.GameMarksView,
     "playable now": schemas.PlayableResponse,
+    "own deck": user_decks.OwnDeck,
+    "bundled deck facts": user_decks.BundledDeckFacts,
     "take-back view": schemas.UndoView,
 }
 
@@ -406,8 +408,28 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
+    # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
+    # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
+    # from a same-named field `ui/` already reads need an entry.
+    ("StackAbilityView", "activation"): _Reason(
+        "known-gap", "triggered or activated, read by the new web UI (F5)"
+    ),
+    ("StackAbilityView", "target_states"): _Reason(
+        "known-gap", "arrow state, read by the new web UI (F5)"
+    ),
+    ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
+    ),
+    ("BundledDeckFacts", "file"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
+    ),
+    ("DeckFacts", "cover_card"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) draws it; the old lobby shows no decks"
+    ),
+    ("OwnDeck", "updated_at"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) sends it back when it saves a deck"
     ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
