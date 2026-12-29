@@ -11,7 +11,7 @@
  * page six times. Frame times of the burst are printed, not judged: machines
  * differ. */
 /* global process, console */
-/* global document, innerWidth, innerHeight, getComputedStyle */
+/* global document, innerWidth, innerHeight, getComputedStyle, window, performance, addEventListener */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDriver } from "./driver.mjs";
@@ -166,12 +166,38 @@ async function open(scene) {
   await until("[...document.images].every((i) => i.complete)", 30000);
 }
 
+/** Runs in the page: keeps what the page got and did during a cast, to print
+ * when the cast fails. Listeners are passive and change nothing. */
+function record() {
+  const log = (window.castLog = []);
+  const name = (e) => (e?.closest ? `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").trim().replace(/ +/g, ".")}${e.closest("[data-card-id]") ? `#${e.closest("[data-card-id]").dataset.cardId}` : ""}` : String(e));
+  const state = () => {
+    const main = document.querySelector("[data-testid=main-button]");
+    const page = document.querySelector(".game-page");
+    const marked = [...document.querySelectorAll(".card.is-candidate, .card.is-chosen")].map((c) => c.dataset.cardId);
+    return `aiming=${page.classList.contains("is-aiming")} raised=${!!document.querySelector(".has-raised")} marked=${marked} main="${main?.textContent}" disabled=${main?.disabled}`;
+  };
+  const add = (text) => log.push(`${Math.round(performance.now())} ${text}`);
+  window.castNote = (text) => add(`-- ${text}: ${state()}`);
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "click", "contextmenu"]) {
+    addEventListener(type, (e) => add(`${type} at=${Math.round(e.timeStamp)} ${Math.round(e.clientX ?? e.changedTouches?.[0]?.clientX)},${Math.round(e.clientY ?? e.changedTouches?.[0]?.clientY)} ${name(e.target)}${type === "pointerdown" || type === "click" ? ` ${state()}` : ""}`), { capture: true, passive: true });
+  }
+  // a click that reaches here was not stopped on the way
+  addEventListener("click", () => add(`click passed through: ${state()}`), { passive: true });
+  const send = window.fetch;
+  window.fetch = (url, init) => {
+    if (init?.method === "POST") add(`POST ${url} ${init.body}`);
+    return send(url, init);
+  };
+}
+
 /** A targeted spell cast from the hand: an arrow from the card to the mouse or
  * finger, snapping to what may be chosen, and the cast sent with that target. */
 async function castAndAim(size, width, height, finger) {
   const how = `${size} cast by ${finger ? "finger" : "mouse"}`;
   await driver.resize(width, height, finger);
   await open("cast");
+  await run(`(${record})()`);
   const middle = (selector) => run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 20), y: r.y + Math.min(r.height / 2, 20) }; })()`);
   const card = await middle("[data-testid=my-hand] .card");
   const cardId = await run('document.querySelector("[data-testid=my-hand] .card").dataset.cardId');
@@ -205,9 +231,11 @@ async function castAndAim(size, width, height, finger) {
     await driver.lift();
     if ((await settled(async () => ((await aimedAt()) ? [1] : []))).length) fail(`${how}: the arrow stayed after the finger left`);
   }
+  await run(`window.castNote("press on the target at ${goal.x},${goal.y}")`);
   await press(goal);
   if (!(await until(`window.scene.posts.some((p) => p.path.endsWith("actions/cast") && !p.body.dry_run && p.body.targets?.includes(${JSON.stringify(goal.id)}))`))) {
-    fail(`${how}: the cast was not sent: ${await run("JSON.stringify(window.scene.posts)")}`);
+    await run('window.castNote("gave up")');
+    fail(`${how}: the cast was not sent: ${await run("JSON.stringify(window.scene.posts)")}\n  ${await run('window.castLog.join("\\n  ")')}`);
   }
 }
 
