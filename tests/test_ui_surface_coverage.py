@@ -601,12 +601,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "`Game.may`'s own 'you may shuffle' deviation); the decision window renders the "
         "same yes/no buttons for every `may` and offers no one-click default either way",
     ),
-    ("PendingDecisionView", "trample"): _Reason(
-        "superseded",
-        "the engine already puts the defending player or planeswalker in `targets` (with "
-        "`lethal_damage` 0) exactly when trample lets damage reach it, so "
-        "`assignDamageRows` carries the fact without the flag",
-    ),
     ("SpecialActionEntry", "time_counters"): _Reason(
         "cosmetic",
         "how many time counters a suspend would start with; the special-action menu shows "
