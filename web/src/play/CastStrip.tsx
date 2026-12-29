@@ -472,8 +472,8 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
         <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
           Cancel
         </button>
-        {state.busy === 0 && (targets.length > 0 || action.freeTargets.length > 0) && (
-          <button type="button" data-testid="reset-targets" onClick={cast.resetTargets}>
+        {(action.slots.length > 0 || action.freeTargets.length > 0 || (affordance?.understood === false && affordance.targets_anything)) && (
+          <button type="button" data-testid="reset-targets" disabled={state.busy > 0 || !(targets.length || action.freeTargets.length)} onClick={cast.resetTargets}>
             Reset targets
           </button>
         )}
