@@ -93,11 +93,14 @@ import jwt
 from fastapi import HTTPException, Request
 from jwt import PyJWKClient
 
+TEST_USER_ENV = "MCM_TEST_USER"
+
 __all__ = [
     "AuthenticatedUser",
     "OidcSettings",
     "current_user",
     "oidc_settings",
+    "validate_test_user",
 ]
 
 
@@ -229,6 +232,13 @@ def _validate_bearer_token(token: str, settings: OidcSettings) -> AuthenticatedU
     return AuthenticatedUser(sub=sub, email=claims.get("email"))
 
 
+def validate_test_user(env: Mapping[str, str]) -> None:
+    """`MCM_TEST_USER` signs every anonymous request in as that one user, for a
+    test build in the home network. Never beside a real login."""
+    if env.get(TEST_USER_ENV) and env.get("OIDC_ISSUER"):
+        raise RuntimeError(f"{TEST_USER_ENV} is refused when OIDC_ISSUER is configured")
+
+
 def current_user(request: Request) -> AuthenticatedUser | None:
     """The caller `request` asserts, or `None` for an anonymous one.
 
@@ -244,7 +254,8 @@ def current_user(request: Request) -> AuthenticatedUser | None:
     """
     header = request.headers.get("authorization")
     if not header:
-        return None
+        sub = os.environ.get(TEST_USER_ENV)
+        return AuthenticatedUser(sub=sub) if sub else None
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(status_code=401, detail="malformed Authorization header")

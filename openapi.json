@@ -7411,6 +7411,17 @@
       },
       "HealthResponse": {
         "properties": {
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
           "protocol_version": {
             "title": "Protocol Version",
             "type": "string"
