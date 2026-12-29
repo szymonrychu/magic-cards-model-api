@@ -26,11 +26,11 @@ from typing import Any
 
 from fastapi import APIRouter
 from magic_cards_model.models import Card, Deck, DeckIllegal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from . import scryfall
 from .decks import deck_support_warnings_from_cards, parse_decklist
-from .schemas import DeckSupportWarning, RequestModel
+from .schemas import DeckSupportWarning, DeckText, RequestModel
 
 router = APIRouter(prefix="/api", tags=["decks"])
 
@@ -40,6 +40,10 @@ router = APIRouter(prefix="/api", tags=["decks"])
 #: from this file: `src/magic_cards_model_api/api_decks.py`). `DECKS_DIR` in
 #: the environment points it at lists from outside the image.
 DECKS_DIR = Path(os.environ.get("DECKS_DIR") or Path(__file__).resolve().parents[2] / "decks")
+
+
+#: Main and side together. Checked before a card is looked up or a list expanded.
+MAX_DECK_CARDS = 500
 
 
 class BundledDecksResponse(BaseModel):
@@ -52,7 +56,7 @@ class BundledDeckText(BaseModel):
 
 
 class ValidateRequest(RequestModel):
-    text: str = Field(min_length=1)
+    text: DeckText
 
 
 class DeckProblem(BaseModel):
@@ -131,6 +135,8 @@ def deck_facts(text: str, name: str = "", skip: frozenset[str] = frozenset()) ->
         mainboard, _ = parse_decklist(text)
     except ValueError:
         return facts
+    if sum(count for count, _ in mainboard) > MAX_DECK_CARDS:
+        return facts
     colors: set[str] = set()
     best: tuple[int, int, float] = (0, 0, 0.0)
     for count, card in sorted(mainboard, key=lambda entry: entry[1]):
@@ -184,6 +190,10 @@ def validate_decklist_text(text: str) -> dict[str, Any]:
         mainboard, sideboard = parse_decklist(text)
     except ValueError as exc:
         return {"valid": False, "errors": [{"card": None, "message": str(exc)}], "warnings": []}
+
+    if sum(count for count, _ in [*mainboard, *sideboard]) > MAX_DECK_CARDS:
+        message = f"more than {MAX_DECK_CARDS} cards, the most a deck may hold here"
+        return {"valid": False, "errors": [{"card": None, "message": message}], "warnings": []}
 
     names = [name for _, name in [*mainboard, *sideboard]]
     resolved, errors = _resolve_all(names)

@@ -16,30 +16,21 @@ from functools import lru_cache
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import AfterValidator, BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints
 
 from . import api_decks, oidc, scryfall
 from .api_decks import DeckFacts, DeckValidation
 from .decks import parse_decklist
 from .play_records import SeatDeck, UserDeck
-from .schemas import RequestModel
+from .schemas import DeckText, RequestModel
 from .store import store
 
 router = APIRouter(prefix="/api", tags=["decks"])
 
 MAX_DECKS_PER_LOGIN = 100
-MAX_TEXT_BYTES = 64 * 1024
 MAX_NAME_LENGTH = 100
-#: A legal 60+15 has at most 75. Each distinct name can cost a Scryfall request.
-MAX_DISTINCT_CARDS = 250
 
 _create_lock = threading.Lock()
-
-
-def _storable(text: str) -> str:
-    if "\x00" in text or len(text.encode()) > MAX_TEXT_BYTES:
-        raise ValueError(f"a deck text is at most {MAX_TEXT_BYTES} bytes and holds no NUL")
-    return text
 
 
 DeckName = Annotated[
@@ -51,7 +42,6 @@ DeckName = Annotated[
         pattern=r"\A[^\x00-\x1f\x7f]+\z",
     ),
 ]
-DeckText = Annotated[str, StringConstraints(min_length=1), AfterValidator(_storable)]
 
 
 class NewDeck(RequestModel):
@@ -110,13 +100,6 @@ def _hour() -> int:
 @lru_cache(maxsize=1024)
 def _report(text: str, name: str, hour: int) -> dict[str, Any]:
     """Problems and facts of one own deck. The result is shared: do not change it."""
-    try:
-        distinct = len({card for board in parse_decklist(text) for _, card in board})
-    except ValueError:
-        distinct = 0
-    if distinct > MAX_DISTINCT_CARDS:
-        message = f"{distinct} different cards, at most {MAX_DISTINCT_CARDS} are checked"
-        return {"valid": False, "errors": [{"card": None, "message": message}], "warnings": []}
     check = api_decks.validate_decklist_text(text)
     unknown = frozenset(error["card"] for error in check["errors"] if error["card"])
     return {**check, **api_decks.deck_facts(text, name, unknown)}

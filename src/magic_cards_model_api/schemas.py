@@ -92,6 +92,18 @@ class RequestModel(BaseModel):
 Username = Annotated[str, StringConstraints(min_length=1, pattern=r"\A[^\x00-\x1f\x7f]+\z")]
 
 
+MAX_DECK_TEXT_BYTES = 64 * 1024
+
+
+def _storable(text: str) -> str:
+    if "\x00" in text or len(text.encode()) > MAX_DECK_TEXT_BYTES:
+        raise ValueError(f"a deck text is at most {MAX_DECK_TEXT_BYTES} bytes and holds no NUL")
+    return text
+
+
+DeckText = Annotated[str, StringConstraints(min_length=1), AfterValidator(_storable)]
+
+
 class DeckSupportClause(BaseModel):
     """One clause of a `DeckSupportWarning`'s card - `magic_cards_model.
     support.SupportClause`'s own `text`/`outcome`/`reason`, carried verbatim

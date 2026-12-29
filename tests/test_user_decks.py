@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from oidc_testkit import ISSUER, bearer_header, generate_keypair, jwks, token
 
-from magic_cards_model_api import user_decks
+from magic_cards_model_api import schemas, user_decks
 from magic_cards_model_api.store import store
 
 LEGAL = "52 Mountain\n4 Grizzly Bears\n4 Lightning Bolt"
@@ -90,12 +90,28 @@ def test_another_login_and_no_login_find_nothing(client: TestClient, login) -> N
 def test_the_limits(client: TestClient, login, monkeypatch: pytest.MonkeyPatch) -> None:
     me = login("a")
     monkeypatch.setattr(user_decks, "MAX_DECKS_PER_LOGIN", 1)
-    long = "#" * (user_decks.MAX_TEXT_BYTES + 1)
+    long = "#" * (schemas.MAX_DECK_TEXT_BYTES + 1)
     response = client.post("/api/me/decks", json={"name": "x", "text": long}, headers=me)
     assert response.status_code == 422
     deck = _create(client, me)
     response = client.post(f"/api/me/decks/{deck['id']}/copy", json={}, headers=me)
     assert response.status_code == 409
+
+
+def test_a_deck_over_the_card_cap_is_saved_but_starts_no_game(client: TestClient, login) -> None:
+    me = login("a")
+    huge = "999999999 Mountain"
+    deck = _create(client, me, text=huge)
+    assert deck["valid"] is False and "500" in deck["errors"][0]["message"]
+    checked = client.post("/api/decks/validate", json={"text": huge}).json()
+    assert checked["errors"] == deck["errors"]
+    start = {
+        "players": [
+            {"username": "me", "deck_id": deck["id"]},
+            {"username": "them", "decklist_text": LEGAL},
+        ]
+    }
+    assert client.post("/api/lobby/games", json=start, headers=me).status_code == 400
 
 
 def test_a_game_keeps_its_own_copy_and_the_deck_stays_private(client: TestClient, login) -> None:
