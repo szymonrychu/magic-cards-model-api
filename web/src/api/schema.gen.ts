@@ -645,6 +645,13 @@ export type MatchGameView = {
   "turns": number | null;
 };
 
+export type MatchReview = {
+  "failed": boolean;
+  "game_id": string;
+  "game_number": number;
+  "text": string | null;
+};
+
 export type MatchSummary = {
   "ai": boolean;
   "best_of": number;
@@ -670,6 +677,7 @@ export type MatchTally = {
 export type MatchView = {
   "advisor_uid": string | null;
   "ai": boolean;
+  "ai_answer": "awaited" | "arrived" | "fallback" | null;
   "best_of": number;
   "chooser": string | null;
   "created_at": string;

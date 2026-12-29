@@ -1,0 +1,155 @@
+.mt-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.8em;
+}
+.mt-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.mt-deck {
+  flex: 1;
+  padding: 0.6em;
+}
+.mt-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(15em, 27%, 30em);
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.mt-side-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6em;
+  padding: 0.6em;
+}
+.mt-go,
+.mt-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.4em;
+  padding: 0.5em 0.6em;
+  border-top: 1px solid var(--line);
+  background: #101311;
+}
+.mt-app .mt-start {
+  min-height: max(2.8em, var(--tap));
+}
+@media (max-width: 699px) {
+  .mt-body {
+    flex-direction: column;
+  }
+}
+@media (max-height: 499px) {
+  .mt-app .lb-top {
+    padding-block: 0.2em;
+  }
+  .mt-side-scroll,
+  .mt-go {
+    gap: 0.3em;
+    padding: 0.35em 0.5em;
+  }
+}
+.mt-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.mt-tools .lb-small {
+  white-space: nowrap;
+}
+.mt-review p {
+  margin-top: 0.4em;
+  white-space: pre-wrap;
+}
+.mt-boards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+}
+.mt-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.mt-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.mt-columns > div > p {
+  white-space: nowrap;
+}
+.mt-slot {
+  position: absolute;
+  left: 0;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.mt-slot .card {
+  top: 0;
+  left: 0;
+  touch-action: manipulation;
+}
+/* the count lies on the right end of the name strip */
+.mt-slot .card-name,
+.mt-slot .card-drawn-name {
+  padding-right: 1.9em;
+}
+.mt-count {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 0.3em;
+  border-radius: 1em;
+  background: #f2b33d;
+  color: #111;
+  font-size: 11.5px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.mt-drop {
+  position: fixed;
+  z-index: 15;
+  left: var(--safe-left);
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 5em;
+  border: 2px dashed var(--act);
+  background: #342c17ee;
+  font-weight: 700;
+}
+.mt-ghost {
+  position: fixed;
+  z-index: 16;
+  transform: translate(-50%, -150%);
+  padding: 0.2em 0.6em;
+  border: 1px solid var(--act);
+  border-radius: 0.5em;
+  background: #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mt-over {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+.mt-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.mt-actions > * {
+  min-height: max(2.8em, var(--tap));
+}
