@@ -99,6 +99,58 @@ def bundled_deck_text(name: str) -> dict[str, Any]:
     return {"name": name, "text": candidate.read_text()}
 
 
+_ARCHETYPES = ("Aggro", "Control", "Combo", "Midrange", "Tempo", "Ramp")
+_RARITIES = {"common": 0, "uncommon": 1, "rare": 2, "mythic": 3}
+
+
+def deck_title(text: str) -> str | None:
+    """`# Boros aggro - pilot ...`, the first line of a bundled deck file, as `Boros aggro`."""
+    first = text.lstrip().split("\n", 1)[0].strip()
+    if not first.startswith(("#", "//")):
+        return None
+    return first.lstrip("#/ ").split(" - ")[0].strip() or None
+
+
+class DeckFacts(BaseModel):
+    type: str | None = None
+    colors: list[str] = []
+    cover_card: str | None = None
+
+
+def deck_facts(text: str, name: str = "", skip: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """Colours of the mainboard's nonland cards, the one of them to show on the deck
+    (most copies, then rarest, then most expensive) and the archetype, only when
+    the deck's name or title says it. `skip` names cards known not to resolve."""
+    named = f"{deck_title(text) or ''} {name}".casefold().replace("_", " ").split()
+    facts: dict[str, Any] = {
+        "type": next((word for word in _ARCHETYPES if word.casefold() in named), None),
+        "colors": [],
+        "cover_card": None,
+    }
+    try:
+        mainboard, _ = parse_decklist(text)
+    except ValueError:
+        return facts
+    colors: set[str] = set()
+    best: tuple[int, int, float] = (0, 0, 0.0)
+    for count, card in sorted(mainboard, key=lambda entry: entry[1]):
+        if card in skip:
+            continue
+        try:
+            raw = scryfall.fetch_card(card)
+        except Exception:  # noqa: BLE001 - an unknown card is the deck check's to report
+            continue
+        front = (raw.get("card_faces") or [raw])[0]
+        if "Land" in (front.get("type_line") or raw.get("type_line") or ""):
+            continue
+        colors.update(raw.get("colors", front.get("colors", [])))
+        rank = (count, _RARITIES.get(raw.get("rarity", ""), 0), float(raw.get("cmc") or 0))
+        if rank > best:
+            best, facts["cover_card"] = rank, raw.get("name", card)
+    facts["colors"] = [color for color in "WUBRG" if color in colors]
+    return facts
+
+
 def _resolve_all(names: list[str]) -> tuple[dict[str, Card], list[dict[str, Any]]]:
     """Every distinct card name resolved to a real Scryfall printing.
 
