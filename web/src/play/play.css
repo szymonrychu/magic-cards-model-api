@@ -401,3 +401,13 @@
 .dock-rail .strip.is-compact {
   overflow: auto;
 }
+/* a large screen reads from further away */
+@media (min-width: 2200px) and (min-height: 1100px) {
+  .strip,
+  .question,
+  .card-menu,
+  .sheet,
+  .toasts {
+    font-size: 20px;
+  }
+}
