@@ -1719,9 +1719,10 @@ def test_match_round_trip_partial_update_and_place_hold(repo: GameRepository) ->
     assert repo.update_match("no-such-match", status="over") is None
 
 
-def test_match_sideboarding_replaces_one_seat_of_one_game(repo: GameRepository) -> None:
+def test_match_sideboarding_sets_only_the_named_fields_of_one_seat(repo: GameRepository) -> None:
     repo.put_match_sideboarding("m1", 2, "bob", decklist="first")
-    repo.put_match_sideboarding("m1", 2, "alice", decklist="a", on_the_play=False)
+    repo.put_match_sideboarding("m1", 2, "alice", decklist="a")
+    repo.put_match_sideboarding("m1", 2, "alice", on_the_play=False)
     repo.put_match_sideboarding("m1", 2, "bob", decklist="second")
 
     assert [(e.player, e.decklist, e.on_the_play) for e in repo.match_sideboardings("m1")] == [

@@ -17,6 +17,7 @@ MATCH_FIELDS = (
     "seen_at",
     "finished_at",
 )
+SIDEBOARDING_FIELDS = ("decklist", "on_the_play")
 SEAT_RUN_FIELDS = (
     "stops",
     "one_time_stops",

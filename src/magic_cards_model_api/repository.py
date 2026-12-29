@@ -79,6 +79,7 @@ from .events import Recorder
 from .play_records import (
     MATCH_FIELDS,
     SEAT_RUN_FIELDS,
+    SIDEBOARDING_FIELDS,
     GameEvent,
     GameResult,
     Match,
@@ -1068,15 +1069,9 @@ class GameRepository(Protocol):
     def matches_holding_places(self) -> list[Match]: ...
 
     def put_match_sideboarding(
-        self,
-        match_id: str,
-        game_number: int,
-        player: str,
-        *,
-        decklist: str | None = None,
-        on_the_play: bool | None = None,
+        self, match_id: str, game_number: int, player: str, **changes: Any
     ) -> None:
-        """Insert or replace one seat's entry for one game."""
+        """Set the named `SIDEBOARDING_FIELDS` of one seat's entry for one game, creating it."""
         ...
 
     def match_sideboardings(self, match_id: str) -> list[MatchSideboarding]:
@@ -1123,7 +1118,8 @@ class GameRepository(Protocol):
     # -- game results -------------------------------------------------------
 
     def add_game_result(self, result: GameResult) -> bool:
-        """Store the game's one row; `False`, changing nothing, if it has one."""
+        """Store the game's one row; `False`, changing nothing, if it has one. The first
+        row stays for good, so write it only for a finished or abandoned game."""
         ...
 
     def list_game_results(
@@ -1745,6 +1741,9 @@ class InMemoryRepository(Recorder):
 
     @changes_game
     def delete(self, game_id: str) -> bool:
+        from . import undo  # lazy: it imports the engine's commands, which import this
+
+        undo.forget(game_id)
         # `self._records` is deliberately NOT popped here (T10, matching
         # `db.py`'s dropped `ForeignKey` on the postgres side) - the audit
         # trail outlives the game it describes, on purpose: a reset's own
@@ -2026,19 +2025,14 @@ class InMemoryRepository(Recorder):
             return copy.deepcopy([m for m in self._matches.values() if m.held_pool is not None])
 
     def put_match_sideboarding(
-        self,
-        match_id: str,
-        game_number: int,
-        player: str,
-        *,
-        decklist: str | None = None,
-        on_the_play: bool | None = None,
+        self, match_id: str, game_number: int, player: str, **changes: Any
     ) -> None:
-        entry = MatchSideboarding(
-            match_id, game_number, player, datetime.now(UTC), decklist, on_the_play
-        )
+        check_fields(changes, SIDEBOARDING_FIELDS)
+        key = (match_id, game_number, player)
+        now = datetime.now(UTC)
         with self._lock:
-            self._match_sideboardings[(match_id, game_number, player)] = entry
+            entry = self._match_sideboardings.get(key) or MatchSideboarding(*key, now)
+            self._match_sideboardings[key] = replace(entry, **changes, updated_at=now)
 
     def match_sideboardings(self, match_id: str) -> list[MatchSideboarding]:
         with self._lock:

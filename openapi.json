@@ -2291,6 +2291,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -3121,6 +3135,42 @@
           "decks"
         ],
         "title": "BundledDecksResponse",
+        "type": "object"
+      },
+      "CancelCastRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "CancelCastRequest",
         "type": "object"
       },
       "CandidateView": {
@@ -7258,6 +7308,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -7443,6 +7507,17 @@
       },
       "HealthResponse": {
         "properties": {
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
           "protocol_version": {
             "title": "Protocol Version",
             "type": "string"
@@ -8648,6 +8723,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -9182,6 +9271,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -10481,6 +10584,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -12157,6 +12274,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -12713,6 +12844,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -13389,6 +13534,20 @@
               }
             ],
             "title": "Turns Taken"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
           },
           "winner": {
             "anyOf": [
@@ -15049,6 +15208,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -16281,6 +16454,20 @@
             ],
             "title": "Turns Taken"
           },
+          "undo": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/UndoView"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
           "winner": {
             "anyOf": [
               {
@@ -16898,6 +17085,82 @@
           "card_id"
         ],
         "title": "TurnFaceUpRequest",
+        "type": "object"
+      },
+      "UndoRequest": {
+        "additionalProperties": false,
+        "description": "Take back a mana ability: the newest of `card_id`, or the newest of all.",
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "UndoRequest",
+        "type": "object"
+      },
+      "UndoView": {
+        "description": "What the reading seat can take back now. `player` is whose it is, and\nthe one to name in the request (CR 723.5).",
+        "properties": {
+          "cancel": {
+            "title": "Cancel",
+            "type": "boolean"
+          },
+          "permanents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permanents",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "permanents",
+          "cancel"
+        ],
+        "title": "UndoView",
         "type": "object"
       },
       "UnlockDoorRequest": {
@@ -17852,6 +18115,72 @@
           }
         },
         "summary": "Action Attack"
+      }
+    },
+    "/api/games/{game_id}/actions/cancel-cast": {
+      "post": {
+        "description": "Drop a cast that is waiting for a question before it is finished. The\ncommitted game was never touched by it.",
+        "operationId": "action_cancel_cast_api_games__game_id__actions_cancel_cast_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelCastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Cancel Cast"
       }
     },
     "/api/games/{game_id}/actions/cast": {
@@ -18940,6 +19269,72 @@
           }
         },
         "summary": "Action Turn Face Up"
+      }
+    },
+    "/api/games/{game_id}/actions/undo": {
+      "post": {
+        "description": "Take back a mana ability whose mana is unspent: the newest one of\n`card_id`, or the newest of all.",
+        "operationId": "action_undo_api_games__game_id__actions_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "game_id",
+            "required": true,
+            "schema": {
+              "title": "Game Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Undo"
       }
     },
     "/api/games/{game_id}/actions/unlock-door": {

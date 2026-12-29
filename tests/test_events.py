@@ -219,3 +219,18 @@ def test_an_open_stream_sends_what_happens_and_ends_with_the_game(client, game, 
         return json.loads(line)
 
     assert asyncio.run(follow())["type"] == "created"
+
+
+def test_taking_back_a_tap_gives_events_that_lead_to_the_board(client, game):
+    add_card(client, game, "Forest", "alice", "battlefield")
+    admin, uids = seats(client, game)
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    forest = state(client, game)["battlefield"][0]["id"]
+    post(client, game, "actions/activate", player="alice", card_id=forest)
+    before = len(read(client, game, admin))
+
+    post(client, game, "actions/undo", player="alice", card_id=forest)
+
+    assert [(e["type"], e["card"]["id"]) for e in read(client, game, uids["bob"], before)] == [
+        ("untapped", forest)
+    ]

@@ -30,7 +30,7 @@ from magic_cards_model.models.game import KnownCard
 from magic_cards_model.models.mana import ManaPool
 from magic_cards_model.models.token import is_token
 
-from . import assets, commands, player_control, scryfall
+from . import assets, commands, player_control, scryfall, undo
 from .affordances import cast_hints
 from .alternative_cost_names import canonical_value
 from .board_scope import on_one_board, read_on_one_board
@@ -1505,7 +1505,8 @@ def state_view(game: Game, game_id: str, *, include_contents: bool = False) -> d
     # The same replay is the half-applied game `_known_cards_view` reads: one
     # replay per view, and its boards are computed inside the scope below.
     known_paused = board if board is not committed else None
-    return read_on_one_board(
+    offer = undo.view(game_id, committed, paused)
+    view = read_on_one_board(
         lambda: _state_view_on(
             game_id,
             game,
@@ -1519,6 +1520,9 @@ def state_view(game: Game, game_id: str, *, include_contents: bool = False) -> d
         game,
         board,
     )
+    if offer:
+        view["undo"] = offer
+    return view
 
 
 def frame_view(game: Game, game_id: str, *, you: str | None) -> dict[str, Any]:

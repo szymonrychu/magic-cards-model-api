@@ -459,6 +459,8 @@ _BODY_PLAYER_ROUTES = frozenset(
         "actions/level-up",
         "actions/reconfigure",
         "actions/play-land",
+        "actions/undo",
+        "actions/cancel-cast",
         "actions/pass-priority",
         "actions/concede",
         "advance",
