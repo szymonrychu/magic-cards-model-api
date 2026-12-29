@@ -9048,6 +9048,22 @@
             "title": "Ai",
             "type": "boolean"
           },
+          "ai_answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "awaited",
+                  "arrived",
+                  "fallback"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Answer"
+          },
           "best_of": {
             "title": "Best Of",
             "type": "integer"
@@ -9217,7 +9233,8 @@
           "chooser",
           "on_the_play",
           "opponent_on_the_play",
-          "decklist"
+          "decklist",
+          "ai_answer"
         ],
         "title": "MatchView",
         "type": "object"

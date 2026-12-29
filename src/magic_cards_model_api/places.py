@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import session_seats
+from . import matches, session_seats
 from .repository import GameUnloadable
 from .store import store
 
@@ -48,24 +48,31 @@ class Places(BaseModel):
 
 
 @contextmanager
-def hold(pools: Sequence[str], buddies: int, *, keep: bool = True) -> Iterator[Places]:
+def hold(
+    pools: Sequence[str], buddies: int, *, keep: bool = True, own: Sequence[str] = ()
+) -> Iterator[Places]:
     """Claim one place in each of `pools` and `buddies` places in the buddy pool, until the
     block ends. With `keep=False` only look. Yields the first refusal, or the first pool's
-    numbers."""
+    numbers. `own` names the pools where the caller's match already holds its place: nothing
+    is claimed there, and only the weekly limit can refuse."""
     if not pools and not buddies:
         yield Places()
         return
     seats = session_seats.manager()
     wanted = [(pool, "full") for pool in pools] + [(seats.buddy_pool, "no_buddy")] * buddies
     claimed: list[str] = []
+    held = list(own)
     try:
         answer: Places | None = None
         for pool, refusal in wanted:
-            one = _take(seats, pool, refusal, keep)
+            mine = pool in held
+            if mine:
+                held.remove(pool)
+            one = _take(seats, pool, refusal, keep and not mine, mine)
             if one.reason is not None:
                 answer = one
                 break
-            if keep and one.places is not None:
+            if keep and not mine and one.places is not None:
                 claimed.append(pool)
             answer = answer or one
         yield answer or Places()
@@ -79,6 +86,7 @@ def _take(
     pool: str,
     refusal: Literal["full", "no_buddy"],
     keep: bool,
+    mine: bool,
 ) -> Places:
     try:
         found = seats.read_pool(pool)
@@ -92,12 +100,13 @@ def _take(
     except Exception as exc:  # noqa: BLE001 - an unreadable pool never blocks a game
         logger.warning("pool %s could not be read (%s)", pool, type(exc).__name__)
         return Places()
-    taken, free = seats.claim(pool, limit, reported, keep=keep and not spent)
+    idle = matches.held_places(pool, seats.games_in(pool))
+    taken, free = seats.claim(pool, limit, reported, keep=keep and not spent, held=idle)
     answer = Places(running=min(taken, limit), places=limit)
     if spent:
         answer.reason = "weekly_limit"
         answer.resets_at = resets.group(1) if resets else None
-    elif not free:
+    elif not free and not mine:
         answer.reason = refusal
         answer.turn, answer.minutes = _next_free(seats, pool)
     return answer

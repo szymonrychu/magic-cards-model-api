@@ -1871,10 +1871,10 @@ def game_log(
             if store.owner_user_id(game_id) == visibility.SIM_OWNER
             else visibility.redact_log_entry
         )
-        opponent = matches.closed_opponent(game_id)
-        if opponent is not None and viewer != opponent:
+        closed = matches.words_closed_to(game_id, viewer)
+        if closed is not None:
             viewer = viewer or ""  # nobody, not the debugger's eye: no hand in the snapshots
-            redact = matches.without_words_of(opponent, redact)
+            redact = matches.without_words_of(closed, redact)
     log: list[dict[str, Any]] = []
     answer: dict[str, Any] = {}
     if limit is not None:

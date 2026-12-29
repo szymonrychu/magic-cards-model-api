@@ -92,7 +92,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from . import ai_pregame, ai_seat, audit, k8s_seats, results, session_seats
+from . import ai_pregame, ai_seat, audit, k8s_seats, match_ai, results, session_seats
 from .repository import RECENT_RECORDS_WINDOW, GameUnloadable
 from .store import known_players, store
 from .visibility import SIM_OWNER
@@ -685,6 +685,9 @@ def reset_game(
         "players": players,
         **_release_runners(game_id),
     }
+    # Nobody is left to answer a match's question about this game.
+    for player in store.ai_players(game_id):
+        match_ai.give_up(game_id, player)
     if game is not None or unloadable is not None:
         # Recorded *before* the delete, so the entry still carries this game's
         # own snapshot: the last thing in its transcript is the state it was

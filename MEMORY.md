@@ -3756,3 +3756,7 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   log, seats list and the simulator's game tools, and `matches.withheld_seat` keeps an AI opponent's seat id out of
   the lobby row and the mint (that id would open everything; not under `MCM_TEST_USER`, for scripts/play/lan.py).
   The event stream needs no rule of its own. The AI's swaps and choice (B9) are its `match_sideboardings` row.
+- 2026-12-29 (S-820 B9) the AI between games (`match_ai.py`): the seat monitor sends one followup to the Session that
+  played (message id `sideboard-<game>`, never a new Session) and lets it linger until `post_sideboarding` or 180 s.
+  A match holds its places in `matches.held_pool` (comma list: seat pool, buddy pool), freed lazily by
+  `matches.holding`; `places` counts a held one only while the match has no seat in that pool.

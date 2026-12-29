@@ -14,13 +14,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import audit, oidc, visibility
+from . import audit, oidc, session_seats, visibility
 from .play_records import Match, MatchSeat
 from .store import store
 
 BEST_OF = 3
 WINS_NEEDED = BEST_OF // 2 + 1
 CLOSED = "this opens when the match is over"
+#: How long a match keeps its places with no sign of its player.
+IDLE_SECONDS = 1800.0
 
 #: Rows of the opponent's own post-game words, which can name cards it holds.
 _OWN_WORDS = frozenset(
@@ -109,7 +111,42 @@ def refresh(match: Match, played: list[MatchGame] | None = None) -> Match:
     else:
         return match
     ended = played[-1].ended_at or datetime.now(UTC)
-    return store.update_match(match.id, status=status, winner=winner, finished_at=ended) or match
+    return (
+        store.update_match(
+            match.id, status=status, winner=winner, finished_at=ended, held_pool=None
+        )
+        or match
+    )
+
+
+def holding(match: Match) -> list[str]:
+    """The pools `match` holds a place in (the AI's, and the buddy's). Frees them once the
+    match ended or nothing was heard of its player for `IDLE_SECONDS`."""
+    match = refresh(match)
+    if match.held_pool is None:
+        return []
+    signs = [(match.seen_at or match.created_at).timestamp()]
+    played = games(match.id)
+    if played:
+        latest = played[-1]
+        # A finished game's later rows (reviews, notes) are no sign of the player.
+        if not latest.finished:
+            signs.append(session_seats.moved_at_of(latest.game_id))
+        elif latest.ended_at is not None:
+            signs.append(latest.ended_at.timestamp())
+    if match.status != "playing" or datetime.now(UTC).timestamp() - max(signs) >= IDLE_SECONDS:
+        store.update_match(match.id, held_pool=None)
+        return []
+    return match.held_pool.split(",")
+
+
+def held_places(pool: str, seated: list[str]) -> int:
+    """How many places of `pool` matches hold that have no seat among the games `seated`."""
+    return sum(
+        holding(match).count(pool)
+        for match in store.matches_holding_places()
+        if not set(seated) & {game_id for _, game_id in store.match_games(match.id)}
+    )
 
 
 def _running_opponent(game_id: str) -> MatchSeat | None:
@@ -143,6 +180,16 @@ def closed_to(game_id: str, viewer: visibility.Viewer) -> bool:
 
 
 Redact = Callable[[dict[str, Any], visibility.Viewer], dict[str, Any] | None]
+
+
+def words_closed_to(game_id: str, viewer: visibility.Viewer) -> str | None:
+    """Whose own words `viewer` may not read while the game's match runs: the opponent's, and
+    for the opponent those of the match's player. `None` outside a running match."""
+    opponent = closed_opponent(game_id)
+    if opponent is None or viewer != opponent:
+        return opponent
+    match = store.get_match(store.game_match(game_id)[0])
+    return player_seat(match).player
 
 
 def without_words_of(opponent: str, redact: Redact) -> Redact:
