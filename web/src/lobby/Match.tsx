@@ -118,6 +118,7 @@ export function useMatch(
     starting,
     retry,
     start,
+    withoutBuddy: form.buddy && withoutBuddy,
     startWithoutBuddy: () => setWithoutBuddy(true),
     rearmBuddy: () => setWithoutBuddy(false),
   };
@@ -125,7 +126,7 @@ export function useMatch(
 
 export function PlacesNote({ match }: { match: Match }) {
   if (!match.full) return null;
-  const view = lobby.waitPopupModel(match.full);
+  const view = lobby.waitPopupModel(match.full, true);
   return (
     <div className="lb-note lb-err" role="status" data-testid="places-full">
       <p>
@@ -238,15 +239,15 @@ export function MatchFields({
       <button
         type="button"
         role="switch"
-        aria-checked={form.buddy}
+        aria-checked={form.buddy && !match.withoutBuddy}
         className="lb-switch"
         onClick={() => {
           match.rearmBuddy();
-          onForm({ ...form, buddy: !form.buddy });
+          if (!match.withoutBuddy) onForm({ ...form, buddy: !form.buddy });
         }}
       >
         <span aria-hidden="true" />
-        AI buddy proposes plays
+        AI buddy proposes plays{match.withoutBuddy && ", not in this game"}
       </button>
       <div className="lb-two">
         {field("name", "Your name", "you")}

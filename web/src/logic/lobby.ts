@@ -16,7 +16,8 @@ export type LobbyRow = {
 
 export const lobby = raw as unknown as {
   shortGameId(gameId: string): string;
-  waitPopupModel(places: Places): { text: string; detail: string };
+  /** `waiting` puts the time a buddy takes into `detail`. */
+  waitPopupModel(places: Places, waiting?: boolean): { text: string; detail: string };
   relativeTime(iso: string, now?: number): string;
   seatEntry(seat: { username: string; decklistText: string; ai: boolean; buddy?: boolean }): object;
   seatsFromRow(row: LobbyGame, savedUid: string | null): { me: string | null; myUid: string | null; aiUid: string | null };
