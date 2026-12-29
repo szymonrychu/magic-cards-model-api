@@ -661,9 +661,8 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
         elif owner is not None and not seats:
             continue
         is_over = bool(summary["is_over"]) if summary else False
-        if is_over and (opponent := matches.closed_opponent(game_id)) is not None:
-            # Its uid would open the opponent's hand of a match still running.
-            seats = {n: u for n, u in seats.items() if n != opponent or u in mine}
+        if (withheld := matches.withheld_seat(game_id)) is not None:
+            seats = {n: u for n, u in seats.items() if n != withheld or u in mine}
         games.append(
             {
                 "game_id": game_id,

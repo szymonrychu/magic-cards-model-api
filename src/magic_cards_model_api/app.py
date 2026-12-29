@@ -1527,7 +1527,7 @@ def mint_seat(game_id: str, req: MintSeatRequest) -> dict[str, Any]:
     with store.locked(game_id) as game:
         if req.player not in {p.username for p in game.players}:
             raise KeyError(f"{req.player!r} is no player in this game")
-        if game.is_over and req.player == matches.closed_opponent(game_id):
+        if req.player == matches.withheld_seat(game_id):
             raise HTTPException(status_code=409, detail=matches.CLOSED)
         uid = uuid4().hex
         store.register_seats(game_id, {**store.seat_uids(game_id), uid: req.player})
