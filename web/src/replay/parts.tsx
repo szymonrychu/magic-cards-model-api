@@ -8,16 +8,18 @@ import { replay } from "../logic/replay";
 import type { Moment, TurnMark } from "./moments";
 import type { Message, Row } from "./useReplay";
 
-export function Timeline({ index, count, turns, moments, seek }: { index: number; count: number; turns: TurnMark[]; moments: Moment[]; seek(step: number): void }) {
+export function Timeline({ index, count, turns, moments, seek, numbers = 10 }: { index: number; count: number; turns: TurnMark[]; moments: Moment[]; seek(step: number): void; numbers?: number }) {
   const at = (step: number) => `${count > 1 ? (step / (count - 1)) * 100 : 0}%`;
   // enough room for each number, whatever the length of the game
-  const every = Math.max(1, Math.ceil(turns.length / 10));
+  const every = Math.max(1, Math.ceil(turns.length / numbers));
+  // turn 0 is the pregame, a step or two wide
+  const numbered = (i: number, turn: number) => turn > 0 && i % every === 0;
   return (
     <div className="timeline" data-testid="timeline">
       <div className="timeline-marks">
         {turns.map((mark, i) => (
-          <span key={mark.step} className={`turn-mark${i % every ? " is-plain" : ""}`} style={{ left: at(mark.step) }} data-turn={mark.turn}>
-            {i % every ? "" : mark.turn}
+          <span key={mark.step} className={`turn-mark${numbered(i, mark.turn) ? "" : " is-plain"}`} style={{ left: at(mark.step) }} data-turn={mark.turn}>
+            {numbered(i, mark.turn) ? mark.turn : ""}
           </span>
         ))}
         {moments.map((moment, i) => (
@@ -128,30 +130,49 @@ export function TextBoard({ row, you }: { row: Row; you: string }) {
   );
   return (
     <div className="text-board" data-testid="text-board">
-      <p className="text-note">No exact board was recorded for this step. This is the written record.</p>
+      <p className="text-note">No exact board was recorded for this step. This is the written record; library counts are not in it.</p>
+      <table data-testid="text-counts">
+        <thead>
+          <tr>
+            {["", "Life", "Library", "Hand", "Graveyard", "Exile"].map((title) => (
+              <th key={title}>{title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {players.map((player) => (
+            <tr key={player}>
+              <th>{player}</th>
+              <td>{s.life?.[player] ?? "?"}</td>
+              <td>?</td>
+              <td>{s.hands?.[player]?.length ?? "?"}</td>
+              <td>{s.graveyards?.[player]?.length ?? "?"}</td>
+              {player === players[0] && <td rowSpan={players.length}>{s.exile?.length ?? 0} in all</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <p data-testid="text-turn">
         Turn {row.turn ?? "?"}, {row.step ? stepName(row.step) : "unknown step"}
         {row.active_player ? `, ${row.active_player === you ? "your" : "their"} turn` : ""}
       </p>
-      {players.map((player) => (
-        <section key={player} aria-label={player}>
-          <h2>
-            {player}: {s.life?.[player] ?? "?"} life
-          </h2>
-          <p>
-            <b>Library:</b> not recorded
-          </p>
-          {list("Hand", s.hands?.[player] ?? [])}
-          {list("Battlefield", owned(s.battlefield, player))}
-          {list("Graveyard", s.graveyards?.[player] ?? [])}
-        </section>
-      ))}
-      {list(
-        "Stack",
-        (s.stack ?? []).map((o) => `${o.name} (${o.controller})${o.targets?.length ? ` to ${o.targets.join(", ")}` : ""}`),
-      )}
-      {list("Exile, of both players", s.exile ?? [])}
-      {!!s.combat?.length && list("Combat", s.combat)}
+      <div className="text-lists">
+        {players.map((player) => (
+          <section key={player} aria-label={player}>
+            <h2>{player}</h2>
+            {list("Hand", s.hands?.[player] ?? [])}
+            {list("Battlefield", owned(s.battlefield, player))}
+            {list("Graveyard", s.graveyards?.[player] ?? [])}
+          </section>
+        ))}
+        {list(
+          "Stack",
+          (s.stack ?? []).map((o) => `${o.name} (${o.controller})${o.targets?.length ? ` to ${o.targets.join(", ")}` : ""}`),
+        )}
+        {list("Exile, of both players", s.exile ?? [])}
+        {/* an attacked planeswalker is written by its id */}
+        {!!s.combat?.length && list("Combat", s.combat.map((line) => line.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "a permanent")))}
+      </div>
     </div>
   );
 }

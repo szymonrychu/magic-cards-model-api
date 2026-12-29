@@ -10,6 +10,10 @@
 .replay-page.is-bottom {
   flex-direction: column;
 }
+.replay-page.is-message .replay-button {
+  flex: none;
+  width: 200px;
+}
 .replay-page.is-message {
   flex-direction: column;
   align-items: center;
@@ -262,10 +266,26 @@
   gap: 8px;
 }
 .text-board {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
-  overflow: auto;
+  min-height: 0;
   font-size: 14px;
+}
+.text-lists {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.text-board table {
+  border-collapse: collapse;
+  text-align: center;
+}
+.text-board th,
+.text-board td {
+  padding: 1px 6px;
+  border: 1px solid #456;
 }
 .text-board p {
   margin: 2px 0;

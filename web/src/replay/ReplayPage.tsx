@@ -80,7 +80,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
     );
   }
 
-  const timeline = <Timeline index={index} count={count} turns={model.turns} moments={model.moments} seek={seek} />;
+  const timeline = <Timeline index={index} count={count} turns={model.turns} moments={model.moments} seek={seek} numbers={form === "rail" ? 4 : 10} />;
   const stepButtons = (
     <>
       <button type="button" className="replay-button" data-testid="step-back" aria-label="Step back" disabled={index <= 0} onClick={() => act(replay.back)}>
@@ -144,7 +144,9 @@ export function ReplayPage({ gameId }: { gameId: string }) {
   );
 
   const specs = board ? arrowSpecs(board, NOTHING) : [];
-  const large = board && preview ? findCard(board, preview) : null;
+  // an ability on the stack is no card: its source is shown
+  const ability = board?.stack.find((o) => o.id === preview && o.kind === "ability");
+  const large = board && preview ? findCard(board, ability && "source" in ability ? (ability.source?.id ?? "") : preview) : null;
   const hovered = board && !large && gestures.hover && form === "side" ? findCard(board, gestures.hover.id) : null;
 
   let table = <div className="board replay-wait">Loading the board...</div>;
