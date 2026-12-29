@@ -36,3 +36,11 @@ test("tells two lists with one name apart", () => {
   expect(name("aaaa11")).toBe("Boros (aaaa)");
   expect(name("cccc33")).toBe("Own list cccc33");
 });
+
+test("a match takes its result and score from the server, and a running one is never won", () => {
+  const of = (status: "running" | "finished" | "abandoned", wins: number) =>
+    ({ ...game("a", "won", "m", 1), match: { best_of: 3, status, wins, losses: 0 } }) as PastGame;
+  expect(matchRows([of("running", 1)], false)[0]).toMatchObject({ result: "Running", score: "1-0" });
+  expect(matchRows([of("abandoned", 1)], false)[0].result).toBe("Abandoned");
+  expect(matchRows([of("finished", 2)], false)[0]).toMatchObject({ result: "Won", score: "2-0" });
+});

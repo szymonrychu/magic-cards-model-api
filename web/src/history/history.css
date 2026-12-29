@@ -375,3 +375,15 @@ main.hi-app.hi-phone {
 .hi-grid p {
   margin-top: 0.3em;
 }
+.hi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5em;
+  margin-left: auto;
+}
+.hi-app button.lb-bad {
+  border-color: var(--down);
+  color: #f5c96b;
+}

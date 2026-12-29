@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { leaveMatch } from "../lobby/matches";
+import { Sure } from "../lobby/parts";
 import { GameItem, openGame, Resume } from "../games/GameItem";
 import { useBox, useLiveGames, usePastGames } from "./hooks";
 import { NO_FILTERS, plural } from "./model";
@@ -8,6 +10,7 @@ export function HistoryPage() {
   const [filters, setFilters] = useState(NO_FILTERS);
   const past = usePastGames(filters);
   const live = useLiveGames();
+  const [refused, setRefused] = useState("");
   const { width, height } = useBox();
   const rows = live.rows ?? [];
   const data = past.data;
@@ -23,6 +26,7 @@ export function HistoryPage() {
         </a>
         <h3>Live games{live.rows ? ` (${rows.length})` : ""}</h3>
         {live.error && <p className="hi-note">{live.error}</p>}
+        {refused && <p className="hi-note">{refused}</p>}
         {live.rows && !rows.length && <p className="hi-mute">No live games.</p>}
         <ul className="hi-games">
           {rows.map((row) => (
@@ -31,11 +35,26 @@ export function HistoryPage() {
                 <button type="button" onClick={() => openGame(row)}>
                   Open
                 </button>
+                {row.match?.running && (
+                  <Sure
+                    label="Leave match"
+                    sure="Leave it?"
+                    onSure={() =>
+                      void leaveMatch(row.match!.id, row.myUid).then(
+                        () => {
+                          live.refresh();
+                          past.reload();
+                        },
+                        (e: Error) => setRefused(`Could not leave the match: ${e.message}`),
+                      )
+                    }
+                  />
+                )}
               </GameItem>
             </li>
           ))}
         </ul>
-        <h3>Finished{data && !past.anonymous ? ` (${plural(data.total, "game")})` : ""}</h3>
+        <h3>Past games{data && !past.anonymous ? ` (${plural(data.total, "game")})` : ""}</h3>
         {past.error && <p className="hi-note">{past.error}</p>}
         {past.anonymous ? (
           <p className="hi-note" data-testid="signed-out">

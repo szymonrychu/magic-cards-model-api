@@ -72,6 +72,7 @@ export function usePastGames(filters: Filters) {
     error,
     anonymous,
     busy,
+    reload: () => load(0),
     more: () => {
       if (!data) return;
       setBusy(true);
@@ -102,5 +103,5 @@ export function useLiveGames() {
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [visit]);
-  return { rows, error };
+  return { rows, error, refresh: () => setVisit((n) => n + 1) };
 }

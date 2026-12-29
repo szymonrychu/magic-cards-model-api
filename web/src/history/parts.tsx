@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { rememberSeat, gameAddress } from "../game/seats";
+import { bundledDecks, ownDecks, type ApiError } from "../lobby/api";
+import { useRestored } from "../lobby/hooks";
+import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
+import { deckList, FORM_KEY, PICKS_KEY, rematchPicks } from "../lobby/model";
+import { Sure } from "../lobby/parts";
+import { lobby } from "../logic/lobby";
 import { Nav } from "../nav/Nav";
 import { useBox } from "./hooks";
-import { deckNamer, matchRows, plural, when, type Filters, type MatchRow } from "./model";
+import { deckNamer, matchRows, plural, when, type Filters, type MatchRow, type PastGame } from "./model";
 import type { PastGames } from "./hooks";
 import "./history.css";
 
@@ -28,7 +35,68 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
 
 type Namer = ReturnType<typeof deckNamer>;
 
-function Row({ row, mine, theirs }: { row: MatchRow; mine: Namer; theirs: Namer }) {
+/** Opens the lobby's New game with the decks of a single past game; the player starts it. */
+async function setUpAgain(game: PastGame) {
+  const [bundled, own] = await Promise.all([bundledDecks(), ownDecks()]);
+  const picks = rematchPicks(deckList(bundled, own ?? [], { me: "", opp: "" }), game.deck.deck, game.opponent_deck.deck);
+  if (!picks) throw new Error("A deck of this game is no longer among your decks. Choose the decks in New game.");
+  localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
+  const form = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
+  localStorage.setItem(FORM_KEY, JSON.stringify({ ...form, bo3: false }));
+  location.assign("/#match");
+}
+
+/** A new match as the old one was, started at once. */
+async function matchAgain(matchId: string) {
+  const made = await rematch(matchId);
+  rememberSeat(localStorage, { gameId: made.game_id!, uid: made.seat_uid!, aiUid: null });
+  rememberMatch(localStorage, made.game_id!, made.match_id);
+  location.assign(gameAddress(made.game_id!));
+}
+
+function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useRestored(() => setBusy(false));
+  const game = row.games[row.games.length - 1];
+  const run = (what: () => Promise<unknown>) => {
+    setBusy(true);
+    setMessage("");
+    what().catch((e: ApiError) => {
+      const detail = e.detail as { reason?: string } | undefined;
+      setMessage(detail?.reason ? lobby.waitPopupModel(e.detail as never, true).text : e.message);
+      setBusy(false);
+    });
+  };
+  return (
+    <div className="hi-actions">
+      {row.match?.status === "running" ? (
+        <Sure
+          label="Leave match"
+          sure="Leave it?"
+          onSure={() => run(() => leaveMatch(game.match_id!).then(() => (setBusy(false), onChanged())))}
+        />
+      ) : busy ? (
+        <button type="button" disabled>
+          Starting...
+        </button>
+      ) : row.match ? (
+        <Sure label="Rematch" sure="Start it?" onSure={() => run(() => matchAgain(game.match_id!))} />
+      ) : (
+        <button type="button" onClick={() => run(() => setUpAgain(game))}>
+          Rematch
+        </button>
+      )}
+      {message && (
+        <p className="hi-note" role="alert">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Row({ row, mine, theirs, onChanged }: { row: MatchRow; mine: Namer; theirs: Namer; onChanged: () => void }) {
   const last = row.games[row.games.length - 1];
   const turns = row.games.map((g) => g.turns ?? "?").join(", ");
   const abandoned = row.games.filter((g) => g.outcome === "abandoned").length;
@@ -45,12 +113,16 @@ function Row({ row, mine, theirs }: { row: MatchRow; mine: Namer; theirs: Namer 
         </div>
         <div className="hi-small hi-mute">
           {[
+            row.match ? `best of ${row.match.best_of === 3 ? "three" : row.match.best_of}` : "",
             row.games.length > 1
               ? `${plural(row.games.length, "game")}, turns ${turns}`
               : last.turns
                 ? plural(last.turns, "turn")
                 : "no turns played",
-            row.games.length === 1 && last.match_id && last.game_number ? `game ${last.game_number} of a match` : "",
+            // a row of one game of a match, as a result filter leaves it
+            row.match && row.games.length === 1 && row.result !== "Running" && last.game_number
+              ? `game ${last.game_number} of the match (${row.match.status} ${row.match.wins}-${row.match.losses})`
+              : "",
             row.games.length > 1 && abandoned ? `${abandoned} abandoned` : "",
             when(last.finished_at),
             `against ${last.opponent}`,
@@ -60,6 +132,7 @@ function Row({ row, mine, theirs }: { row: MatchRow; mine: Namer; theirs: Namer 
             .join(", ")}
         </div>
       </div>
+      <Actions row={row} onChanged={onChanged} />
     </li>
   );
 }
@@ -76,7 +149,7 @@ export function MatchList({ past, filters }: { past: PastGames; filters: Filters
     <>
       <ul className="hi-games" aria-busy={past.stale}>
         {rows.map((row) => (
-          <Row key={row.key} row={row} mine={mine} theirs={theirs} />
+          <Row key={row.key} row={row} mine={mine} theirs={theirs} onChanged={past.reload} />
         ))}
       </ul>
       {left > 0 && (

@@ -41,26 +41,35 @@ export type MatchRow = {
   key: string;
   /** Oldest first. */
   games: PastGame[];
-  result: "Won" | "Lost" | "Level" | "Drawn" | "Abandoned";
+  result: "Won" | "Lost" | "Level" | "Drawn" | "Abandoned" | "Running";
   score: string;
+  /** As the server knows the whole match; null for a single game. */
+  match: PastGame["match"];
 };
 
-function summary(key: string, games: PastGame[]): MatchRow {
+function summary(key: string, games: PastGame[], split: boolean): MatchRow {
+  const match = games[0].match ?? null;
+  // a row of one game of a match shows that game's result; the match is named beside it
+  if (match && !split) {
+    const result =
+      match.status === "running" ? "Running" : match.status === "abandoned" ? "Abandoned" : match.wins > match.losses ? "Won" : "Lost";
+    return { key, games, match, result, score: `${match.wins}-${match.losses}` };
+  }
   const count = (outcome: string) => games.filter((g) => g.outcome === outcome).length;
   const won = count("won");
   const lost = count("lost");
   const counted = games.length - count("abandoned");
-  const match = games.length > 1;
+  const several = games.length > 1;
   const result = !counted
     ? "Abandoned"
     : won > lost
       ? "Won"
       : lost > won
         ? "Lost"
-        : match
+        : several
           ? "Level"
           : "Drawn";
-  return { key, games, result, score: match && counted ? `${won}-${lost}` : "" };
+  return { key, games, match, result, score: several && counted ? `${won}-${lost}` : "" };
 }
 
 /** One row per match, newest first. `games` is newest first. With `more` to
@@ -75,7 +84,7 @@ export function matchRows(games: PastGame[], more: boolean, split = false): Matc
   }
   return [...groups]
     .filter(([, found]) => split || !more || !found[0].match_id || (found[0].game_number ?? 1) <= 1)
-    .map(([key, found]) => summary(key, found));
+    .map(([key, found]) => summary(key, found, split));
 }
 
 const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());

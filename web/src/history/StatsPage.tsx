@@ -101,6 +101,11 @@ export function StatsPage() {
     const share = rate(all);
     const overall = (
       <Panel title="Win rate" id="overall">
+        {data.matches.matches > 0 && (
+          <div className="hi-small" data-testid="match-record">
+            Matches: {data.matches.wins} won, {data.matches.matches - data.matches.wins} lost ({data.matches.matches})
+          </div>
+        )}
         {share === null ? (
           <>
             <div className="hi-num hi-few-text">not enough games</div>
