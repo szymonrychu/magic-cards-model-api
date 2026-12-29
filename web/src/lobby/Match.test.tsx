@@ -77,3 +77,14 @@ test("a failed read of the list is said, tried again, and Start waits for it", a
   await page.press();
   expect(page.games[0].players[1]).toMatchObject(listed.pairs[0]);
 });
+
+test("a read of the list that hangs is given up and tried again", async () => {
+  let up = false;
+  const page = await open(() => (up ? Promise.resolve(answer()) : new Promise<Response>(() => {})));
+  await wait(10_000);
+  expect(page.element.textContent).toContain("The list of AI models could not be read. Trying again.");
+  up = true;
+  await wait(15_000);
+  await page.press();
+  expect(page.games[0].players[1]).toMatchObject(listed.pairs[0]);
+});

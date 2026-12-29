@@ -11,6 +11,8 @@ export type Form = { name: string; opponent: string; seed: string; buddy: boolea
 /** How often the lobby asks whether a place is free. */
 const PLACES_POLL_MS = 15000;
 const PAIRS_RETRY_MS = 3000;
+/** A read that has not answered by now counts as failed: a phone may let it hang. */
+const PAIRS_READ_MS = 10_000;
 
 export type Match = ReturnType<typeof useMatch>;
 
@@ -51,17 +53,21 @@ export function useMatch(
   useEffect(() => {
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
-    const read = () =>
-      seatPairs().then(
+    const read = () => {
+      const late = new Promise<never>((_, fail) => (timer = setTimeout(fail, PAIRS_READ_MS)));
+      return Promise.race([seatPairs(), late]).then(
         (answer) => {
+          clearTimeout(timer);
           if (!stale) setListed(answer);
         },
         () => {
+          clearTimeout(timer);
           if (stale) return;
           setUnread(true);
           timer = setTimeout(read, PAIRS_RETRY_MS);
         },
       );
+    };
     void read();
     return () => {
       stale = true;
