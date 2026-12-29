@@ -36,6 +36,8 @@ export interface BoardProps {
   onCard?: (id: string) => void;
   onZone?: (username: string, zone: Zone) => void;
   onPhase?: (step: string) => void;
+  onPhaseHold?: (step: string) => void;
+  onPhaseMenu?: (step: string) => void;
   onMain?: () => void;
   onPassUntil?: () => void;
   onMore?: () => void;
@@ -129,7 +131,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
       <div className="label" data-testid="phase" style={labelStyle(zones.phase!, font, stepName(step))}>
         {stepName(step)}
       </div>
-      <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} />
+      <PhaseStrip area={zones.strip!} columns={layout.stripColumns} step={step} stops={stops} onPhase={props.onPhase} onHold={props.onPhaseHold} onMenu={props.onPhaseMenu} />
 
       <div
         className={`zone zone-my hand${layout.form === "phone-landscape" ? " hand-half" : ""}${raisedHand ? " has-raised" : ""}`}

@@ -406,18 +406,6 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    ("PassingView", "one_time_stops"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "server_answers"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "settings"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "stopped_because"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.

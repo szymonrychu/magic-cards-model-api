@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
+import { StackFooterActions, StackRowActions } from "../passing/StackActions";
+import { serverOf } from "../passing/server";
 import { Ask, Pregame, Question } from "./PlainQuestions";
 
 export interface SlotProps {
@@ -11,6 +13,15 @@ export interface SlotProps {
   board: Board;
   state: State;
 }
+
+export interface PhaseActions {
+  tap(step: string): void;
+  hold(step: string): void;
+  menu(step: string): void;
+}
+
+/** The steps nobody gets priority in. */
+const NO_STOP = ["untap", "cleanup"];
 
 export type GameSlots = {
   /** Answers to what the engine asks (F6). */
@@ -21,7 +32,7 @@ export type GameSlots = {
   stack: (props: SlotProps) => ReactNode;
   arrows: (props: SlotProps) => ReactNode;
   /** What a tap on the phase strip does (F7). */
-  phase: (props: SlotProps) => ((step: string) => void) | undefined;
+  phase: (props: SlotProps & { menu(step: string): void }) => PhaseActions | undefined;
   /** Buddy, log and game menu (F8). */
   buddy: (props: SlotProps) => ReactNode;
   log: (props: SlotProps) => ReactNode;
@@ -36,18 +47,23 @@ function PlainQuestions({ controller, board, state }: SlotProps) {
   return view && question ? <Question controller={controller} view={view} state={state} /> : null;
 }
 
-function PlainStack({ controller, board }: SlotProps) {
+function PlainStack(props: SlotProps) {
+  const { controller, board } = props;
   if (!board.stack.length) return null;
   return (
+    <div className="stack-list">
     <ol className="plain-stack" data-testid="stack-row" aria-label="Stack, newest first">
       {[...board.stack].reverse().map((object) => (
         <li key={object.id}>
           <button type="button" data-card-id={object.id} onClick={() => controller.tapTarget(object.id!)}>
             {object.name}
           </button>
+          <StackRowActions {...props} object={object} />
         </li>
       ))}
     </ol>
+    <StackFooterActions {...props} />
+    </div>
   );
 }
 
@@ -57,7 +73,20 @@ export const defaultSlots: GameSlots = {
   viewers: () => null,
   stack: (props) => (props.board.stack.length ? <PlainStack {...props} /> : null),
   arrows: () => null,
-  phase: () => undefined,
+  phase: ({ controller, menu }) => {
+    const passing = serverOf(controller.rules);
+    if (!passing) return undefined;
+    const allowed = (step: string) => {
+      if (!NO_STOP.includes(step)) return true;
+      controller.notify("no stop there: nobody gets priority in it");
+      return false;
+    };
+    return {
+      tap: (step) => void (allowed(step) && passing.cycle(step)),
+      hold: (step) => void (allowed(step) && passing.passUntilStep(step)),
+      menu: (step) => void (allowed(step) && menu(step)),
+    };
+  },
   buddy: () => null,
   log: () => null,
   menu: () => null,

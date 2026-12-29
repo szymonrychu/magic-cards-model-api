@@ -8,6 +8,12 @@ import { useBoardBox, type BoardBox } from "../board/useBoardBox";
 import { Card as CardPicture } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
+import { PassStatus } from "../passing/PassStatus";
+import { PhaseMenu } from "../passing/PhaseMenu";
+import { SettingsPage } from "../passing/SettingsPage";
+import type { Settings } from "../passing/settings";
+import { useHaptics, usePassing } from "../passing/usePassing";
+import "../passing/passing.css";
 import { CardMenu } from "./CardMenu";
 import { CardPreview } from "./CardPreview";
 import { findCard } from "./cards";
@@ -23,8 +29,8 @@ import "./play.css";
 
 export function GamePage({ gameId, slots = defaultSlots }: { gameId: string; slots?: GameSlots }) {
   const [held] = useState<Held>(() => ({ w: false, keep: false }));
-  const controller = useGame(gameId, { heldKeep: () => held.keep });
-  return controller ? <Table controller={controller} slots={slots} held={held} /> : <p>Opening...</p>;
+  const game = useGame(gameId, { heldKeep: () => held.keep });
+  return game ? <Table controller={game.controller} settings={game.settings} slots={slots} held={held} /> : <p>Opening...</p>;
 }
 
 const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -54,8 +60,11 @@ function emptyLayout(box: BoardBox) {
   return computeLayout({ ...box, rows: empty, hand: 0, oppHand: 0 });
 }
 
-function Table({ controller, slots, held }: { controller: Controller; slots: GameSlots; held: Held }) {
+function Table({ controller, settings, slots, held }: { controller: Controller; settings: Settings; slots: GameSlots; held: Held }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const passing = usePassing(controller, settings);
+  useHaptics(controller, settings);
+  const [stepMenu, setStepMenu] = useState<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const size = useBoardBox(page, probe);
@@ -79,6 +88,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
     peek: (what, on) => setPeek((now) => (now[what] === on ? now : { ...now, [what]: on })),
     escape: () => {
       if (preview) setPreview(null);
+      else if (stepMenu) setStepMenu(null);
       else if (sheet) setSheet(null);
       else if (raised) setRaised(null);
       else void controller.escape();
@@ -138,9 +148,10 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const wide = size && size.width >= size.height * 0.9 && Math.min(size.width, size.height) >= 500;
   const hidden = [...board.battlefield, ...board.exile].filter((c) => !c.face_up && c.card_name && c.owner === me);
   const stack = slots.stack(props);
+  const phase = slots.phase({ ...props, menu: setStepMenu });
 
   return (
-    <div className="game-page" ref={page} {...gestures.bind}>
+    <div className="game-page" ref={page} data-playmat={settings.account().playmat} {...gestures.bind}>
       <div className="safe-probe" ref={probe} aria-hidden="true" />
       <span hidden data-testid="game-id">
         {board.game_id}
@@ -153,12 +164,15 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         opened={Object.keys(marks).filter((id) => marks[id] === "chosen")}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
+        face={settings.device().face}
         mainButton={{ label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}
         onMain={() => void controller.pressMain()}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}
         onZone={(username, name) => setZone({ username, zone: name })}
-        onPhase={slots.phase(props)}
+        onPhase={phase?.tap}
+        onPhaseHold={phase?.hold}
+        onPhaseMenu={phase?.menu}
         onPassUntil={() => setSheet("until")}
         onUndo={canUndo ? () => void (undoable.cancel ? controller.cancelCast() : controller.undo()) : undefined}
         keepPriority={controller.passing.keepPriority()}
@@ -173,6 +187,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         }}
       />
       {slots.arrows(props)}
+      {passing && size && <PassStatus passing={passing} board={board} area={emptyLayout(size).zones.oppHand!} />}
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(240, size.width * 0.3)} />
@@ -216,7 +231,9 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
       {slots.viewers({ ...props, open: zone, close: () => setZone(null) })}
 
       {state.menu && <CardMenu menu={state.menu} choose={(key) => void controller.choose(key)} close={controller.closeMenu} />}
-      {sheet && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} />}
+      {sheet && sheet !== "settings" && <Sheets name={sheet} open={setSheet} controller={controller} menu={slots.menu(props)} />}
+      {sheet === "settings" && <SettingsPage controller={controller} settings={settings} close={() => setSheet(null)} />}
+      {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (
         <>
           <div className="backdrop" onClick={() => setPreview(null)} />
