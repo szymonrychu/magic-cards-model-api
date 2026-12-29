@@ -25,7 +25,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
   const page = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const size = useBoardBox(page, probe);
-  const { error, model, step, transport, board: frame, text, act, speed, nextSpeed } = useReplay(gameId);
+  const { error, model, step, transport, board: frame, text, loading, act, speed, nextSpeed } = useReplay(gameId);
   const [preview, setPreview] = useState<string | null>(null);
   const [zone, setZone] = useState<{ username: string; zone: Zone } | null>(null);
   const [events, setEvents] = useState(false);
@@ -180,7 +180,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       <span hidden data-testid="game-id">
         {gameId}
       </span>
-      <div className="replay-board" {...gestures.bind}>
+      <div className="replay-board" data-loading={loading || undefined} {...gestures.bind}>
         {table}
       </div>
 

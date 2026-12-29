@@ -36,6 +36,9 @@
 .replay-page.is-side .board > .safe-probe {
   padding-right: 0 !important;
 }
+.replay-board[data-loading] .table {
+  opacity: 0.6;
+}
 .replay-wait {
   display: flex;
   align-items: center;

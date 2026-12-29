@@ -134,6 +134,8 @@ export function useReplay(gameId: string) {
     transport,
     board: exact ? (arrived ?? last) : null,
     text: !!step && !exact,
+    /** The board shown is still that of an earlier step. */
+    loading: exact && !arrived,
     act,
     speed: SPEEDS[speed][0],
     nextSpeed() {

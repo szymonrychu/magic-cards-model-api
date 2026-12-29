@@ -144,13 +144,13 @@ export function TextBoard({ row, you }: { row: Row; you: string }) {
           {list("Hand", s.hands?.[player] ?? [])}
           {list("Battlefield", owned(s.battlefield, player))}
           {list("Graveyard", s.graveyards?.[player] ?? [])}
-          {list("Exile", owned(s.exile, player))}
         </section>
       ))}
       {list(
         "Stack",
         (s.stack ?? []).map((o) => `${o.name} (${o.controller})${o.targets?.length ? ` to ${o.targets.join(", ")}` : ""}`),
       )}
+      {list("Exile, of both players", s.exile ?? [])}
       {!!s.combat?.length && list("Combat", s.combat)}
     </div>
   );
