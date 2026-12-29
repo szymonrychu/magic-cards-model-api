@@ -1,6 +1,11 @@
 // The named places of the game page that other parts plug into. Each gets the
 // controller and the page's state; replace a default to plug in.
 import type { ReactNode } from "react";
+import { ArrowLayer } from "../arrows/ArrowLayer";
+import { aimOf, arrowSpecs } from "../arrows/specs";
+import { MotionLayer } from "../motion/MotionLayer";
+import { BigSpell } from "../stack/BigSpell";
+import { StackPanel } from "../stack/StackPanel";
 import type { Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
@@ -36,27 +41,18 @@ function PlainQuestions({ controller, board, state }: SlotProps) {
   return view && question ? <Question controller={controller} view={view} state={state} /> : null;
 }
 
-function PlainStack({ controller, board }: SlotProps) {
-  if (!board.stack.length) return null;
-  return (
-    <ol className="plain-stack" data-testid="stack-row" aria-label="Stack, newest first">
-      {[...board.stack].reverse().map((object) => (
-        <li key={object.id}>
-          <button type="button" data-card-id={object.id} onClick={() => controller.tapTarget(object.id!)}>
-            {object.name}
-          </button>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export const defaultSlots: GameSlots = {
   // called, not mounted: nothing asked is nothing drawn
   questions: PlainQuestions,
   viewers: () => null,
-  stack: (props) => (props.board.stack.length ? <PlainStack {...props} /> : null),
-  arrows: () => null,
+  stack: (props) => (props.board.stack.length ? <StackPanel {...props} /> : null),
+  arrows: ({ board, state }) => (
+    <>
+      <BigSpell board={board} />
+      <ArrowLayer board={board} specs={arrowSpecs(board, state)} aim={aimOf(board, state)} />
+      <MotionLayer board={board} />
+    </>
+  ),
   phase: () => undefined,
   buddy: () => null,
   log: () => null,

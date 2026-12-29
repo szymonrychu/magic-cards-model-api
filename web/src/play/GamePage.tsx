@@ -2,6 +2,7 @@
 // the menu at a card, the cast strip, the keys and the slots others plug into.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board as GameBoard, Card } from "../api/types";
+import { arrowSpecs, pointedAt } from "../arrows/specs";
 import { Board } from "../board/Board";
 import { computeLayout, type Rect } from "../board/layout";
 import { useBoardBox, type BoardBox } from "../board/useBoardBox";
@@ -35,7 +36,12 @@ const style = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h });
  * choices over our own rows. */
 function dockStyle(box: BoardBox, onBoard: boolean, stacked: boolean) {
   const layout = emptyLayout(box);
-  if (layout.form.endsWith("landscape")) return { rail: true, style: style(layout.slots.stack) };
+  // with a stack, its head with the number keeps a place above the question
+  const head = stacked ? 48 : 0;
+  if (layout.form.endsWith("landscape")) {
+    const at = layout.slots.stack;
+    return { rail: true, style: style({ ...at, y: at.y + head, h: at.h - head }) };
+  }
   const { zones, slots } = layout;
   const left = box.safe.left + 4;
   const right = box.safe.right + 4;
@@ -150,7 +156,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         playable={state.playable}
         order={state.order}
         marks={marks}
-        opened={Object.keys(marks).filter((id) => marks[id] === "chosen")}
+        opened={[...Object.keys(marks).filter((id) => marks[id] === "chosen"), ...pointedAt(arrowSpecs(board, state))]}
         raised={raised && hand.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
         mainButton={{ label: main.label, meaning: main.meaning, disabled: main.disabled || state.busy > 0 }}

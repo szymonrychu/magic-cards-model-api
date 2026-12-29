@@ -7,6 +7,11 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-29 (S-820) game events are derived in the repository (`events.Recorder`), so every
+  writer of the board is covered; only the app's store has `derives_events`, a bare repository
+  stores what it is handed. Each card reference stores who saw it then; a stream is cut per
+  viewer and no event is ever dropped, so numbers and counts say nothing. A look (a `Reveal`
+  with `viewers`) makes no event.
 - 2026-12-29 game ids are 32 hex, the shape of a uid: `player_document` takes its own id out
   before the key-shape check. Its log takes the blind redaction in every game, and a card id is
   named only if the player saw or owns it (an allow-list), else it reads `card`. Accepted limit:
@@ -3741,3 +3746,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (S-805) uploads to any-rag (`player_upload.py`): the row in `player_documents` is written when the seat's Session stops and carries the game kind, because a match leaves `SCORED_GAMES` at its cleanup. A game that ended before `playerDocuments.since` gets no row: after the release a restart meets old Sessions again (decision 2778). any-rag gives a `meta` part to the file part before it, so their order counts.
 - 2026-12-29 SQLAlchemy reports `rowcount` -1 for an INSERT: with `on_conflict_do_nothing`, ask `.returning(...)` whether a row was written (`add_game_result`).
 - 2026-12-29 (S-820 B6) `user_decks` holds no problems or facts: both are worked out on read and cached for an hour. A lobby game records `SeatDeck` for both seats; a pasted text equal to a bundled list (same fingerprint) takes that deck's name.
+- 2026-12-29 web/ arrows, motion and events (F5): both layers read card places from the DOM, not from React state, so they follow any layout change. The event stream only hints at motion and triggers a board read; polling stays at full rate because a change of priority raises no event. Motion is off under `navigator.webdriver` unless `mcm.motion` is set.

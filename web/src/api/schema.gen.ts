@@ -503,6 +503,7 @@ export type GameStateView = {
   "graveyards": Record<string, Array<CardView>>;
   "hands": Record<string, Array<CardView>>;
   "known_cards"?: Record<string, KnownCardsView> | null;
+  "last_event"?: number | null;
   "libraries"?: Record<string, Array<CardView>> | null;
   "library_contents"?: Record<string, Array<ContentsEntryView>> | null;
   "losers": Array<string>;
