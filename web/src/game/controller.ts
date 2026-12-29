@@ -42,6 +42,8 @@ export type ControllerOptions = {
 const PICKING = ["choose_targets", "choose_cards", "dredge"];
 export const DOUBLE_CLICK_MS = 500;
 export const UNSEEN_MS = 400;
+/** The longest the first board waits for the passing to be read. */
+export const FIRST_READ_MS = 1500;
 /** An action that has not answered by now is given up, never sent again. */
 export const SEND_MS = 15_000;
 /** "2 Plains, Forest": equal names are counted. */
@@ -124,9 +126,13 @@ export function createController(options: ControllerOptions) {
   store.subscribe(() => {
     const b = state().board;
     if (!b) return;
-    const generation = generationOf(question());
+    const asking = question();
+    // one for the opponent puts nothing under our finger
+    const generation = mine(asking) ? generationOf(asking) : null;
     const you_ = b.you ?? "";
-    const hand = b.pregame ? JSON.stringify([b.pregame.mulligans_taken?.[you_], b.hands[you_]?.map((c) => c.id)]) : null;
+    const hand = b.pregame
+      ? JSON.stringify([b.pregame.step, b.pregame.opening_hand_actor, b.pregame.mulligans_taken?.[you_], b.hands[you_]?.map((c) => c.id)])
+      : null;
     // the first board of a page replaced nothing under a finger
     if (looked && ((generation !== null && generation !== lastAsked) || (hand !== null && hand !== dealt))) {
       unseenUntil = Date.now() + UNSEEN_MS;
@@ -1181,7 +1187,9 @@ export function createController(options: ControllerOptions) {
     /** The passing is read first, so that the first board has its ledger position. */
     start() {
       if (!rules.read) return source.start();
-      void rules.read().then(() => stopped || source.start());
+      // a read that hangs must not leave the page empty
+      const late = new Promise<void>((done) => setTimeout(done, FIRST_READ_MS));
+      void Promise.race([rules.read(), late]).then(() => stopped || source.start());
     },
     /** For good: nothing is read, sent or published afterwards. */
     stop() {

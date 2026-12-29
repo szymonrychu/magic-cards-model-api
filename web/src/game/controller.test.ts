@@ -290,3 +290,35 @@ test("a cast cancelled while keep priority is being set is not sent", async () =
   await tick();
   expect(api.sent("actions/cast").filter((c) => !c.body.dry_run)).toEqual([]);
 });
+
+const pregame = (step: string, actor: string | null) => ({
+  step,
+  awaiting_mulligan: step === "mulligan" ? ["me"] : [],
+  opening_hand_actor: actor,
+  opening_hand_options: {},
+  mulligans_taken: { me: 0 },
+  cards_to_bottom: {},
+  can_mulligan: { me: true },
+});
+
+test("a second press on Keep does not answer the opening hand unseen", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ pregame: pregame("mulligan", null) }) as never);
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
+  void controller.pressMain();
+  api.last("mulligan").answer({ accepted: true });
+  await tick();
+  sink.board(sink.ticket(), board({ pregame: pregame("opening_hand", "me") }) as never);
+  void controller.pressMain();
+  expect(api.sent("opening-hand")).toHaveLength(0);
+});
+
+test("a question for the opponent swallows no press of ours", () => {
+  const { controller, sink } = game();
+  const ask = (player: string) => board({ pending_decision: { kind: "may", player, prompt: "?", generation: 3 } });
+  sink.board(sink.ticket(), ask("them") as never);
+  expect(controller.unseen()).toBe(false);
+  sink.board(sink.ticket(), ask("me") as never);
+  expect(controller.unseen()).toBe(true);
+});
