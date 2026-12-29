@@ -141,6 +141,20 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
     help: () => setSheet("keys"),
   });
 
+  // what was open over a running game closes when it ends
+  const over = !!state.board && (!!state.board.winner || state.board.drawn);
+  const [wasOver, setWasOver] = useState(over);
+  if (over !== wasOver) {
+    setWasOver(over);
+    if (over) {
+      setSheet(null);
+      setStepMenu(null);
+    }
+  }
+  useEffect(() => {
+    if (over) controller.cancel();
+  }, [controller, over]);
+
   // a concede armed in the menu does not outlive it
   useEffect(() => {
     if (sheet !== "more") controller.disarmConcede();

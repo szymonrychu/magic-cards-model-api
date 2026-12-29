@@ -51,7 +51,8 @@ export function MotionLayer({ board, feed = gameFeed }: { board: Board; feed?: F
     const layer = document.createElement("div");
     layer.className = "motion-flight";
     layer.setAttribute("aria-hidden", "true");
-    document.body.appendChild(layer);
+    // inside the page, or it would be drawn over the page's own sheets
+    root.appendChild(layer);
     const runner = createRunner(layer, root, () => now.current.you ?? "");
     let last: Shot | null = null;
 
@@ -73,7 +74,7 @@ export function MotionLayer({ board, feed = gameFeed }: { board: Board; feed?: F
     }
 
     const observer = new MutationObserver((records) => {
-      const own = (node: Node) => !!(node as Element).closest?.(".arrow-layer, .pass-status");
+      const own = (node: Node) => !!(node as Element).closest?.(".motion-flight, .arrow-layer, .pass-status");
       if (records.some((r) => !own(r.target))) check();
     });
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });

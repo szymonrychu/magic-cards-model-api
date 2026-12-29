@@ -76,7 +76,7 @@ async function open(extra: object, log: object[] = []) {
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 50))));
   await settle();
   await settle();
-  return { element, posts, settle };
+  return { element, board, posts, settle };
 }
 
 test("Space with 'Since you left' open sends nothing", async () => {
@@ -117,4 +117,14 @@ test("Space with a card's menu open sends nothing", async () => {
   await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space" })));
   await page.settle();
   expect(page.posts).toEqual([]);
+});
+
+test("the game ending closes the open menu", async () => {
+  const page = await open({});
+  await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "?" })));
+  expect(page.element.querySelector(".sheet")).not.toBeNull();
+  Object.assign(page.board, { winner: "them", conceded: ["me"] });
+  await act(async () => void (await new Promise((done) => setTimeout(done, 1500))));
+  expect(page.element.querySelectorAll(".sheet:not(.game-over)")).toHaveLength(0);
+  expect(page.element.querySelector(".game-over")).not.toBeNull();
 });

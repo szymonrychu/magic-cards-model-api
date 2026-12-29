@@ -24,7 +24,8 @@ export interface PhaseStripProps {
 }
 
 export function stepName(step: string): string {
-  return STEPS.find((s) => s.id === step)?.name ?? step.replaceAll("_", " ");
+  const other = step.replaceAll("_", " ");
+  return STEPS.find((s) => s.id === step)?.name ?? other.charAt(0).toUpperCase() + other.slice(1);
 }
 
 /** A step held still for long enough; the click that ends it does nothing. */
