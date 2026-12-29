@@ -15,7 +15,7 @@ from .sim.redact import REDACTED
 
 #: Seat uids, buddy uids and admin keys are `uuid4().hex`; the rest are the shapes of tokens
 #: (Anthropic, GitHub, JWT, a bearer header).
-_CREDENTIAL = re.compile(
+CREDENTIAL = re.compile(
     r"[0-9a-fA-F]{32,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}"
     r"|github_pat_\w{16,}"
     r"|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?<=[Bb]earer )[\w.~+/=-]{8,}"
@@ -31,7 +31,7 @@ def extract(events: Iterable[Mapping[str, Any]], secrets: Iterable[str]) -> list
         text = text.replace("\x00", "")
         for secret in known:
             text = text.replace(secret, REDACTED)
-        return _CREDENTIAL.sub(REDACTED, text)
+        return CREDENTIAL.sub(REDACTED, text)
 
     thoughts: list[dict[str, Any]] = []
     waiting: list[dict[str, Any]] = []  # thoughts that no tool call has followed yet
