@@ -43,6 +43,9 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   let queue: Promise<unknown> = Promise.resolve();
   let page: { held(): string | null; say(text: string): void } = { held: () => null, say: () => {} };
   let reading: Promise<void> | null = null;
+  /** Runs asked for and not answered; `sent` is one the server already has. */
+  let starting: { until: PassUntil; sent: Promise<Answer> | null }[] = [];
+  let stops = 0;
   let opened = false;
   const listeners = new Set<() => void>();
   const tell = () => {
@@ -57,28 +60,41 @@ export function createServerPassing(gameId: string, uid: string | null, settings
     if (changed) tell();
   }
 
+  /** A write that is not answered in time is given up. */
+  async function send(method: string, rest: string, body: unknown, mine: number): Promise<Answer> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error("no answer")), READ_MS)));
+    try {
+      const next = await Promise.race([http.api<PassingView>(method, url(rest), body), late]);
+      if (mine === writes) take(next);
+      return { ok: true };
+    } catch (error) {
+      // what the page shows may never have arrived
+      if (mine === writes) void read();
+      return { ok: false, reason: (error as Error).message };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function write(method: string, rest: string, body?: unknown): Promise<Answer> {
     if (!uid) return Promise.resolve({ ok: false, reason: "you are watching this game" });
     const mine = (writes += 1);
-    const sent = queue.then(async (): Promise<Answer> => {
-      try {
-        const next = await http.api<PassingView>(method, url(rest), body);
-        if (mine === writes) take(next);
-        return { ok: true };
-      } catch (error) {
-        // what the page shows may never have arrived
-        if (mine === writes) void read();
-        return { ok: false, reason: (error as Error).message };
-      }
-    });
+    // Stop does not wait behind a write that hangs.
+    if (method === "DELETE") {
+      const sent = send(method, rest, body, mine);
+      queue = Promise.all([queue, sent]);
+      return sent;
+    }
+    const sent = queue.then(() => send(method, rest, body, mine));
     queue = sent;
     return sent;
   }
 
   /** A change of a setting that was refused says so. */
-  async function said(answer: Promise<Answer>) {
+  async function said(answer: Promise<Answer>, what = "Not changed") {
     const result = await answer;
-    if (!result.ok) page.say(`Not changed: ${result.reason}`);
+    if (!result.ok) page.say(`${what}: ${result.reason}`);
     return result;
   }
 
@@ -116,7 +132,12 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   async function update(patch: PassingUpdate, keep = false): Promise<Answer> {
     const before = current();
     if (view) {
-      view = { ...view, settings: { ...view.settings, ...(patch as Partial<PassingSettings>) } };
+      let one_time_stops = view.one_time_stops;
+      if (patch.stop_before) {
+        one_time_stops = one_time_stops.filter((s) => s.object_id !== patch.stop_before);
+        if (patch.stop_before_on) one_time_stops = [...one_time_stops, { object_id: patch.stop_before }];
+      }
+      view = { ...view, one_time_stops, settings: { ...view.settings, ...(patch as Partial<PassingSettings>) } };
       tell();
     }
     if (keep) settings.setPassing(patch as KeptPassing, keptPassing(before));
@@ -135,8 +156,33 @@ export function createServerPassing(gameId: string, uid: string | null, settings
   // every kind of run starts here
   const start = (body: RunRequest): Promise<Answer> => {
     const held = page.held();
-    return held ? Promise.resolve({ ok: false, reason: held }) : write("POST", "/run", body);
+    if (held || !uid) return held ? Promise.resolve({ ok: false, reason: held }) : write("POST", "/run", body);
+    const mine = { until: body.until as PassUntil, sent: null as Promise<Answer> | null };
+    const at = stops;
+    const before = queue;
+    const mineWrite = (writes += 1);
+    starting.push(mine);
+    tell();
+    const answer = before.then((): Promise<Answer> | Answer => {
+      // Stop was pressed while it still waited its turn
+      if (at !== stops) return { ok: true };
+      return (mine.sent = send("POST", "/run", body, mineWrite));
+    });
+    queue = answer;
+    return answer.finally(() => {
+      starting = starting.filter((s) => s !== mine);
+      tell();
+    });
   };
+
+  async function stop(): Promise<Answer> {
+    stops += 1;
+    const sent = starting.flatMap((s) => s.sent ?? []);
+    const answer = write("DELETE", "/run");
+    // a start still on its way may reach the server after the stop
+    if (sent.length) void Promise.all(sent).then(() => write("DELETE", "/run"));
+    return said(answer, "Not stopped");
+  }
 
   const boardStops = (): Stops => {
     const now = current();
@@ -158,12 +204,12 @@ export function createServerPassing(gameId: string, uid: string | null, settings
 
   const rules: PassRules = {
     stops: boardStops,
-    running: () => (view?.run?.until as PassUntil | undefined) ?? null,
+    running: () => (view?.run?.until as PassUntil | undefined) ?? starting[0]?.until ?? null,
     passUntil: (until) => start({ until }),
     passThisTurn: () => start({ until: "something", this_turn: true }),
-    stop: async () => void (await write("DELETE", "/run")),
+    stop: async () => void (await stop()),
     async cancelAll() {
-      await write("DELETE", "/run");
+      await stop();
       await update({ yields: [], auto_answers: [], order_identical_triggers: false, skip_idle_stops: false });
     },
     stackTriggers: () => update({ order_identical_triggers: true }),
@@ -209,8 +255,7 @@ export function createServerPassing(gameId: string, uid: string | null, settings
       if (!answer.ok) page.say(answer.reason!);
       return answer;
     },
-    /** Put on, or taken off by a second call. */
-    stopBefore: (objectId: string) => update({ stop_before: objectId }),
+    stopBefore: (objectId: string, on: boolean) => update({ stop_before: objectId, stop_before_on: on }),
     takeBackYield(entry: PassingSettings["yields"][number]) {
       const list = current().yields as NonNullable<PassingUpdate["yields"]>;
       const same = (y: (typeof list)[number]) => y.controller === entry.controller && y.name === entry.name && (y.text ?? null) === (entry.text ?? null);

@@ -312,20 +312,26 @@ function decision(detail: Record<string, unknown>, before: Snapshot, seen: Snaps
     case "order_triggers":
       return [`${does("order")} the triggered abilities.`];
     case "pay_energy":
-      return [detail.accept ? `${does("pay", "pays")} ${/\d+/.exec(asked)?.[0] ?? ""} energy.` : `${does("decline")} to pay energy.`];
+      return [detail.accept ? [does("pay", "pays"), /\d+/.exec(asked)?.[0], "energy."].filter(Boolean).join(" ") : `${does("decline")} to pay energy.`];
     case "pay_energy_amount":
       return [`${does("pay", "pays")} ${Number(detail.energy_amount ?? 0) || "no"} energy.`];
     case "pay_life":
-      return [detail.accept === false ? `${does("decline")} to pay life.` : `${does("pay", "pays")} ${/\d+/.exec(prompt)?.[0] ?? ""} life.`];
+      return [detail.accept === false ? `${does("decline")} to pay life.` : [does("pay", "pays"), /\d+/.exec(prompt)?.[0], "life."].filter(Boolean).join(" ")];
     case "choose_a_mode":
     {
       const choice = String(detail.choice ?? "a mode").replace(/\.$/, "");
       return [choice.startsWith("Choose ") ? `${does("choose")} ${choice.slice(7)}.` : `${does("choose")}: ${choice}.`];
     }
   }
-  if (prompt.startsWith("discard")) {
-    const cards = gone(before.hands?.[player], after.hands?.[player]);
-    return [`${does("discard")} `, ...(cards.length ? cards.flatMap((name, i): Part[] => [i ? " and " : "", { card: name }]) : [prompt.replace("discard ", "").replace("card(s)", "card")]), "."];
+  const left = gone(before.hands?.[player], after.hands?.[player]);
+  const buried = gone(after.graveyards?.[player], before.graveyards?.[player]);
+  // another seat's question comes without its words: the graveyard tells a discard
+  const unsaid = kind === "choose_cards" && !prompt && left.length > 0 && left.length === picked.length && buried.length === left.length;
+  if (prompt.startsWith("discard") || unsaid) {
+    // a hidden hand says how many left it; what lies in the graveyard now says which
+    const cards = left.includes("<hidden>") ? (buried.length === left.length ? buried : []) : left;
+    const many = left.length ? `${left.length} card${left.length > 1 ? "s" : ""}` : prompt.replace("discard ", "").replace("card(s)", "card");
+    return [`${does("discard")} `, ...(cards.length ? cards.flatMap((name, i): Part[] => [i ? " and " : "", { card: name }]) : [many]), "."];
   }
   if (prompt.startsWith("search your library")) return [`${does("search", "searches")} the library.`];
   if (prompt.includes("while searching your library")) return [`${does("pick")} from the library.`];
@@ -345,8 +351,10 @@ export function sentences(rows: LedgerRow[], viewer: string): Map<number, Line> 
     const passing = (row.action === "pass_priority" || row.action === "advance") && !detail.resolved && detail.allowed !== false;
     const boilerplate = !row.reasoning || SIGNATURE.test(row.reasoning);
     const why = detail.allowed === false && detail.reason ? `Refused: ${String(detail.reason)}` : "";
+    // what another seat tried and was refused did not happen
+    const theirRefusal = detail.allowed === false && detail.player !== viewer;
     out.set(row.seq, {
-      parts: words(row, before, later, viewer).filter((part) => part !== ""),
+      parts: theirRefusal ? [] : words(row, before, later, viewer).filter((part) => part !== ""),
       reason: noRules([said, why].filter(Boolean).join("\n")),
       quiet: passing && boilerplate,
     });

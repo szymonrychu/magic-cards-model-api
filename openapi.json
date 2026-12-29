@@ -11928,6 +11928,11 @@
             ],
             "title": "Stop Before"
           },
+          "stop_before_on": {
+            "default": true,
+            "title": "Stop Before On",
+            "type": "boolean"
+          },
           "stops": {
             "anyOf": [
               {

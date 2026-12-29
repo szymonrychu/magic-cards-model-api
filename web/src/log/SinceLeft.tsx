@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sentence } from "./LogPanel";
 import type { LogLine } from "./lines";
 import "./log.css";
 
 const key = (gameId: string) => `mcm.seen.${gameId}`;
 const SHOWN = 6;
+/** Longer than this out of sight is having left. */
+const AWAY_MS = 60_000;
+/** How long after a return its first log may take. */
+const BACK_MS = 10_000;
 
 function seenBefore(gameId: string): number {
   try {
@@ -14,13 +18,34 @@ function seenBefore(gameId: string): number {
   }
 }
 
-/** What happened since this browser last showed the game. Read once, on the
- * first log that arrives; the position is kept as the game goes on. */
+/** What happened since this browser last showed the game: on the first log of
+ * the page, and again after a return. The position is kept as the game goes on. */
 export function SinceLeft({ gameId, lines, lastSeq, show, openLog }: { gameId: string; lines: LogLine[]; lastSeq: number; show(card: string): void; openLog(): void }) {
-  const [from] = useState(() => seenBefore(gameId));
+  const [since, setSince] = useState(() => ({ from: seenBefore(gameId), after: 0 }));
   const [upTo, setUpTo] = useState<number | null>(null);
   const [closed, setClosed] = useState(false);
-  if (upTo === null && lastSeq > 0) setUpTo(lastSeq);
+  useEffect(() => {
+    let left: { at: number; from: number } | null = null;
+    let tooLate: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => {
+      if (document.visibilityState !== "visible") {
+        left = { at: Date.now(), from: seenBefore(gameId) };
+      } else if (left && Date.now() - left.at > AWAY_MS) {
+        setSince({ from: left.from, after: left.from });
+        clearTimeout(tooLate);
+        tooLate = setTimeout(() => setSince((now) => ({ ...now, after: Infinity })), BACK_MS);
+        setUpTo(null);
+        setClosed(false);
+      }
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      clearTimeout(tooLate);
+      document.removeEventListener("visibilitychange", changed);
+    };
+  }, [gameId]);
+  const from = since.from;
+  if (upTo === null && lastSeq > since.after) setUpTo(lastSeq);
   if (lastSeq > 0 && document.visibilityState === "visible") {
     try {
       localStorage.setItem(key(gameId), String(lastSeq));

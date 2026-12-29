@@ -3,6 +3,7 @@ import type { Rect } from "../board/layout";
 import type { Controller } from "../game/controller";
 import type { Settings } from "../passing/settings";
 import type { State } from "../game/store";
+import { pressGuard } from "../game/press";
 import { proposalOf } from "./model";
 import { placeBubble, type Placement } from "./place";
 import "./buddy.css";
@@ -36,6 +37,9 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
   const over = !!state.board?.winner || !!state.board?.drawn;
   const proposal = settings.muted() || over || !you ? null : proposalOf(state.log.entries, you, dismissed);
   const bubble = useRef<HTMLDivElement>(null);
+  // "Do it" is for the proposal the finger went down on
+  const [press] = useState(pressGuard);
+  const held = state.busy > 0 || !!state.action || !!state.ask || controller.rules.running() !== null;
   const [placed, setPlaced] = useState<Placement | null>(null);
 
   // after every render: cards move when rows fill, and the window turns
@@ -66,6 +70,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
   if (!proposal) return null;
   return (
     <div
+      key={proposal.seq}
       className={`buddy tail-${placed?.tail ?? "down"}`}
       data-testid="buddy"
       role="dialog"
@@ -78,7 +83,16 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
         {proposal.reason && <p>{proposal.reason}</p>}
       </div>
       <div className="buddy-actions">
-        <button type="button" className="primary" disabled={state.busy > 0} onClick={() => void controller.approveAdvice(proposal)}>
+        <button
+          type="button"
+          className="primary"
+          disabled={held}
+          onPointerDown={() => press.press(String(proposal.seq))}
+          onPointerCancel={() => press.drop()}
+          onClick={() => {
+            if (press.accept(String(proposal.seq))) void controller.approveAdvice(proposal);
+          }}
+        >
           Do it
         </button>
         <button type="button" onClick={() => dismiss(proposal.seq)}>

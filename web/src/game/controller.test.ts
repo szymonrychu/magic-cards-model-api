@@ -1,6 +1,6 @@
 // The guards against late answers, double presses and stale boards.
 import { afterEach, expect, test, vi } from "vitest";
-import { createController } from "./controller";
+import { createController, SEND_MS } from "./controller";
 import { localRules } from "./rules";
 import { pollingSource, type BoardSink } from "./source";
 
@@ -215,5 +215,17 @@ test("a double tap does not concede, and an armed concede does not stay", () => 
   vi.advanceTimersByTime(700);
   void controller.concede();
   expect(api.sent("concede")).toHaveLength(1);
+  vi.useRealTimers();
+});
+
+test("an action that gets no answer is given up and not sent again", async () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller } = game();
+  void controller.pass();
+  await vi.advanceTimersByTimeAsync(SEND_MS);
+  expect(controller.getState().busy).toBe(0);
+  expect(controller.getState().notices).toHaveLength(1);
+  expect(api.sent("pass-priority")).toHaveLength(1);
   vi.useRealTimers();
 });

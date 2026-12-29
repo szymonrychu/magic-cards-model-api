@@ -72,6 +72,8 @@ class PassingUpdate(RequestModel):
     """Keep priority, or not, for the next cast or activation only."""
     stop_before: str | None = None
     """A stack object id: stop, once, when it is about to resolve."""
+    stop_before_on: bool = True
+    """With `stop_before`: put that stop on, or take it off."""
 
 
 class RunRequest(RequestModel):
@@ -190,11 +192,9 @@ def put_passing(game_id: str, req: PassingUpdate, uid: str | None = None) -> dic
         if "keep_next" in sent:
             run = {**run, "keep_next": sent["keep_next"]}
         if "stop_before" in sent:
-            # a second time takes it off
-            kept = [s for s in one_time if s.get("object_id") != sent["stop_before"]]
-            if len(kept) == len(one_time):
-                kept.append({"object_id": sent["stop_before"]})
-            one_time = kept
+            one_time = [s for s in one_time if s.get("object_id") != sent["stop_before"]]
+            if sent["stop_before_on"]:
+                one_time.append({"object_id": sent["stop_before"]})
         stack = (
             seat_runs.light_view(store.get(game_id), game_id, player)["stack"]
             if "yields" in sent

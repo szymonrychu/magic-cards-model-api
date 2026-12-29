@@ -515,3 +515,12 @@ def test_a_wrong_tap_is_not_passed_away_by_a_restart(
     restarted.load()
     restarted.drain()
     assert server_passes(game) == 0
+
+
+def test_stop_before_is_the_wanted_state_not_a_toggle(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "alice")
+    for _ in range(2):
+        view = passing(client, game, "PUT", stop_before="obj", stop_before_on=True, **QUIET)
+    assert [s["object_id"] for s in view["one_time_stops"]] == ["obj"]
+    off = passing(client, game, "PUT", stop_before="obj", stop_before_on=False)
+    assert off["one_time_stops"] == []
