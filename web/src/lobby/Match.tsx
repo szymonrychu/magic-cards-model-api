@@ -217,26 +217,6 @@ export function MatchFields({
           );
         })}
       </div>
-      <h3>Opponent AI: model and effort</h3>
-      <div className="lb-ai">
-        {AI_MODELS.map((model) => (
-          <div key={model}>
-            <span className="lb-small">{model}</span>
-            {EFFORTS.map((effort) => (
-              <button
-                key={effort}
-                type="button"
-                disabled
-                aria-label={`${model} ${effort}`}
-                aria-pressed={model === "Sonnet" && effort === "high"}
-              >
-                {effort}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <p className="lb-mute lb-small">Fixed to Sonnet high for now.</p>
       <div className="lb-switches">
         <button
           type="button"
@@ -263,6 +243,26 @@ export function MatchFields({
           AI buddy proposes plays{match.withoutBuddy && ", not in this game"}
         </button>
       </div>
+      <h3>Opponent AI: model and effort</h3>
+      <div className="lb-ai">
+        {AI_MODELS.map((model) => (
+          <div key={model}>
+            <span className="lb-small">{model}</span>
+            {EFFORTS.map((effort) => (
+              <button
+                key={effort}
+                type="button"
+                disabled
+                aria-label={`${model} ${effort}`}
+                aria-pressed={model === "Sonnet" && effort === "high"}
+              >
+                {effort}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      <p className="lb-mute lb-small">Fixed to Sonnet high for now.</p>
       <div className="lb-two">
         {field("name", "Your name", "you")}
         {field("opponent", "Opponent name", "claude")}
