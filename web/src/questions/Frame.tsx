@@ -189,8 +189,8 @@ export function Frame({ mode, title, text, named, narrow, low, prompt, folded, o
         {!low && prompt && <p className="question-prompt">{prompt}</p>}
         {children && <div className="question-body">{children}</div>}
         <footer>
-          {footer}
           {low && showBoard}
+          {footer}
         </footer>
       </section>
     </div>

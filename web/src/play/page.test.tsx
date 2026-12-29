@@ -128,3 +128,27 @@ test("the game ending closes the open menu", async () => {
   expect(page.element.querySelectorAll(".sheet:not(.game-over)")).toHaveLength(0);
   expect(page.element.querySelector(".game-over")).not.toBeNull();
 });
+
+const mainButton = (element: HTMLElement) => element.querySelector<HTMLButtonElement>("[data-testid=main-button]")!;
+
+test("the opening hand is kept in its window, not by the main button", async () => {
+  const pregame = { step: "mulligan", awaiting_mulligan: ["me"], can_mulligan: { me: true }, cards_to_bottom: { me: 0 }, opening_hand_options: {} };
+  const page = await open({ pregame });
+  expect([...page.element.querySelectorAll(".question footer button")].map((b) => b.textContent)).toEqual(["Mulligan", "Keep hand"]);
+  expect([mainButton(page.element).textContent, mainButton(page.element).disabled]).toEqual(["Answer above", true]);
+  await act(async () => page.element.querySelector<HTMLElement>(".question footer .primary")!.click());
+  await page.settle();
+  expect(page.posts).toEqual(["pregame/mulligan"]);
+});
+
+test("a cast is decided in its strip", async () => {
+  const card = { id: "c", name: "Golem", type_line: "Artifact Creature - Golem", zone: "battlefield", controller: "me", owner: "me", face_up: true, abilities: [{ text: "a", cost: "{1}", is_mana_ability: false, needs_x: true }] };
+  const page = await open({ battlefield: [card] });
+  await act(async () => page.element.querySelector<HTMLElement>('[data-card-id="c"]')!.click());
+  await page.settle();
+  expect([...page.element.querySelectorAll(".strip-foot button")].map((b) => b.textContent)).toEqual(["Cancel", "Activate"]);
+  expect(mainButton(page.element).textContent).toBe("Answer above");
+  await act(async () => page.element.querySelector<HTMLElement>(".strip-foot .primary")!.click());
+  await page.settle();
+  expect(page.posts).toEqual(["actions/activate"]);
+});

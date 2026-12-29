@@ -49,7 +49,8 @@ export const actionVerb = (action: Action) => (action.kind === "special" ? (acti
 function choose(board: Board, state: State, question: Question | null, view: ViewModel | null, onward?: string): [string, MainRun | null, boolean?, Record<string, unknown>?] {
   const you = board.you ?? "";
   if (board.winner || board.drawn) return ["Game over", null];
-  const pregame = board.pregame;
+  // a question comes first, before the game too: its window is what shows
+  const pregame = question && control.decisionIsMine(board, question) ? null : board.pregame;
   if (pregame) {
     if (state.folded) return ["Answer the question", "decide"];
     if (pregame.step === "mulligan" && pregame.awaiting_mulligan.includes(you)) {

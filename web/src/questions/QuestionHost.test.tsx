@@ -262,3 +262,12 @@ test("a long press on a searched card shows it whole and does not pick it", asyn
   expect(document.querySelector("[data-testid=card-preview]")).not.toBeNull();
   expect(tile.getAttribute("aria-pressed")).toBe("false");
 });
+
+test("a press that began before the window's answer changed does not give it", async () => {
+  const game = await open("declare_attackers");
+  const button = game.one("[data-testid=decision-confirm]");
+  await act(async () => void button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  await game.click("[data-testid=attack-all]");
+  await game.confirm();
+  expect(() => game.sent().body).toThrow();
+});

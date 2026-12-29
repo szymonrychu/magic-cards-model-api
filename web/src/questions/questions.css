@@ -128,6 +128,15 @@
   border-color: #63e08a;
   font-weight: 700;
 }
+/* apart from a choice that can not be taken back */
+.question footer button.primary {
+  margin-left: 16px;
+}
+@media (pointer: coarse), (max-width: 499px), (max-height: 499px) {
+  .question footer button:not(.card) {
+    min-height: 44px;
+  }
+}
 .question button:disabled {
   opacity: 0.45;
 }
@@ -372,4 +381,18 @@
 }
 .question.is-low footer {
   justify-content: space-between;
+}
+/* the low rail leaves the stack's head its room */
+@media (max-height: 499px) and (orientation: landscape) {
+  .question.question-bar {
+    gap: 3px;
+    padding: 4px;
+  }
+  .question-bar footer {
+    gap: 3px;
+  }
+  /* the button says what to do */
+  .question-bar .question-hint {
+    display: none;
+  }
 }

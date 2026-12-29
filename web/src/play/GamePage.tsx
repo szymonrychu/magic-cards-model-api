@@ -181,11 +181,13 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
   const action = stripNeeded(state.action) ? state.action : null;
   const question = controller.question();
   const pregame = board.pregame;
-  const answering = pregame
-    ? pregame.awaiting_mulligan.includes(me) || pregame.opening_hand_actor === me
-    : !!question && control.decisionIsMine(board, question);
+  const answering =
+    (!!question && control.decisionIsMine(board, question)) ||
+    (!!pregame && ((pregame.step === "mulligan" && pregame.awaiting_mulligan.includes(me)) || pregame.opening_hand_actor === me));
   // a folded window comes back with the main button, before the game too
   const back = asked?.main ?? (pregame && answering && state.folded ? { label: "Answer the question", onMain: () => controller.fold(false) } : null);
+  // what a window asks, only the window answers; Stop stays
+  const above = (answering || !!action || !!state.ask) && main.run !== "stop" ? { label: "Answer above", disabled: true } : null;
   const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
   // the zones that hold a card the next tap may choose
   const candidates = Object.keys(marks).filter((id) => marks[id] === "candidate");
@@ -241,7 +243,7 @@ function Table({ controller, settings, slots, held }: { controller: Controller; 
         raised={raised && drawn.some((c) => c.id === raised) ? raised : null}
         stops={controller.rules.stops()}
         face={settings.device().face}
-        mainButton={back ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || (state.busy > 0 && main.run !== "stop") }}
+        mainButton={back ?? above ?? { label: main.label, meaning: main.meaning, disabled: main.disabled || (state.busy > 0 && main.run !== "stop") }}
         onMain={back?.onMain ?? (() => void controller.pressMain())}
         onCard={onCard}
         onPlayer={(username) => void controller.tapTarget(username)}

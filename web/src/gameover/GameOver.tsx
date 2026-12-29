@@ -135,16 +135,6 @@ export function GameOver({ controller, board }: { controller: Controller; board:
         </dl>
         {error && <p className="error">{error}</p>}
         <div className="over-actions">
-          {running && (
-            <button type="button" className="primary" data-testid="next-game" onClick={() => location.assign(nextGamePath(gameId))}>
-              Next game
-            </button>
-          )}
-          {known && !running && board.you && controller.uid && (
-            <button type="button" className="primary" data-testid="rematch" disabled={busy} onClick={again}>
-              Rematch
-            </button>
-          )}
           {/* a running match keeps the replay closed */}
           {known && !running && <a href={`/${gameId}/replay`}>Replay</a>}
           {seats?.ai && (
@@ -156,6 +146,16 @@ export function GameOver({ controller, board }: { controller: Controller; board:
           <button type="button" onClick={() => setHidden(true)}>
             Show board
           </button>
+          {running && (
+            <button type="button" className="primary" data-testid="next-game" onClick={() => location.assign(nextGamePath(gameId))}>
+              Next game
+            </button>
+          )}
+          {known && !running && board.you && controller.uid && (
+            <button type="button" className="primary" data-testid="rematch" disabled={busy} onClick={again}>
+              Rematch
+            </button>
+          )}
         </div>
       </div>
     </>
