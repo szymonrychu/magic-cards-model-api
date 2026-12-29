@@ -62,7 +62,7 @@ export function BigSpell({ board }: { board: Board }) {
   const fresh = board.stack.filter((o) => !seen.has(o.id));
   if (fresh.length) {
     setSeen(new Set([...seen, ...fresh.map((o) => o.id)]));
-    const theirs = fresh.filter((o) => o.controller !== board.you).at(-1);
+    const theirs = fresh.find((o) => o.controller !== board.you);
     if (theirs) setShown({ id: theirs.id!, kept: false });
   }
   const object = shown && board.stack.find((o) => o.id === shown.id);

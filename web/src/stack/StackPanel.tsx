@@ -31,7 +31,8 @@ export function StackPanel({ controller, board, state, rowActions, footerActions
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const opened = openedFor === stacked;
   const you = board.you ?? "";
-  const objects = [...board.stack].reverse();
+  // the server sends it top first
+  const objects = board.stack;
   const marks = marksOf(board, state);
   const passes = controller.main()?.run === "pass";
   const keep = controller.passing.keepPriority();

@@ -31,7 +31,7 @@ export function useSourceText(board: Board, question: Question): { name: string;
   }, [name, own]);
   if (!name) return null;
   // on the stack is what asks: the ability of this source, or the spell itself
-  const asking = [...board.stack].reverse().find((o) => o.kind === "ability" && !!question.source_card_id && o.source?.id === question.source_card_id);
+  const asking = board.stack.find((o) => o.kind === "ability" && !!question.source_card_id && o.source?.id === question.source_card_id);
   const ability = asking && "text" in asking ? (asking.text as string) : null;
   const spell = board.stack.some((o) => o.kind !== "ability" && o.id === question.source_card_id);
   return { name, text: ability ?? own ?? looked[name] ?? "", named: ability !== null || spell, card };

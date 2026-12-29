@@ -28,7 +28,7 @@ export function usePlacement(ref: RefObject<HTMLElement | null>, clear: string[]
       const lands = root.querySelector("[data-testid=opp-lands]")?.getBoundingClientRect();
       const creatures = root.querySelector("[data-testid=opp-creatures]")?.getBoundingClientRect();
       const width = area.width;
-      const rects = [...root.querySelectorAll(".dock > *")].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+      const rects = [...root.querySelectorAll(".dock > *, .question-layer .question")].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
       // a panel the player opened covers cards if it must
       if (floating && !opened) {
         for (const id of clear) {

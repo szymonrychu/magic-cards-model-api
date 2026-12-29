@@ -80,7 +80,7 @@ export function scenes(view: GameView) {
     // a question while something is on the stack
     asked: {
       ...base,
-      stack: [strike, verdict],
+      stack: [verdict, strike],
       pending_decision: {
         kind: "choose_targets",
         player: ME,
@@ -114,7 +114,7 @@ export function scenes(view: GameView) {
     },
     counter: {
       ...base,
-      stack: [strike, spell("s-negate", "Negate", THEM, "Counter target noncreature spell.", [{ ref: { kind: "card", id: "s-strike", name: "Lightning Strike" }, state: { zone: "stack", owner: ME, legal: true } }])],
+      stack: [spell("s-negate", "Negate", THEM, "Counter target noncreature spell.", [{ ref: { kind: "card", id: "s-strike", name: "Lightning Strike" }, state: { zone: "stack", owner: ME, legal: true } }]), strike],
     },
     blocks: { ...base, step: "declare_blockers", active_player: THEM, combat: { attacks: three } },
     // ten arrows: five spell targets, four blocks and one attack on a planeswalker
@@ -166,6 +166,6 @@ export function scenes(view: GameView) {
         targets: [find("Typhoid Rats", THEM)].map((c) => ({ id: c.id, name: c.name, kind: "card" })),
       },
     },
-    big: { ...base, stack: [strike], next: [strike, verdict] },
+    big: { ...base, stack: [strike], next: [verdict, strike] },
   } as unknown as Record<SceneName, GameView & { stack: unknown[]; next?: unknown[] }>;
 }
