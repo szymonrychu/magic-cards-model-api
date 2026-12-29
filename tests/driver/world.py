@@ -458,6 +458,7 @@ def build_world(tmp_path, clock=None, sleep=None, channel=Channel.OFF) -> Simple
         http_addr=":8090",
         agent_boot_wait=1.0,
         agent_retry_interval=0.01,
+        redispatch_ready_wait=1.0,
         seat_agent_channel=channel,
     )
     client = TestClient(
