@@ -218,6 +218,32 @@ def test_a_yield_passes_over_that_object(client: TestClient, game: str) -> None:
     assert state(client, game)["stack"] == []
 
 
+def test_always_yes_answers_the_question_a_run_stopped_on(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    for name, zone in (("Soul's Attendant", "battlefield"), ("Plains", "battlefield")):
+        add_card(client, game, name, "alice", zone)
+    add_card(client, game, "Savannah Lions", "alice", "hand")
+    passing(client, game, "PUT", on_stack=False, keep_priority=True, **QUIET)
+    board = state(client, game, uid=uid(game))
+    lions = find(board["hands"]["alice"], "Savannah Lions")["id"]
+    act(client, game, "actions/cast", "alice", card_id=lions)
+    for _ in range(3):
+        passing(client, game, "POST", "/run", until="end_of_turn")
+        question = state(client, game, uid=uid(game))["pending_decision"]
+        if question:
+            break
+        bob_passes(client, game)
+    assert question["kind"] == "may", question
+    answer = {
+        "name": question["source"],
+        "text": state(client, game)["stack"][0].get("text"),
+        "prompt": question["prompt"],
+        "answer": True,
+    }
+    passing(client, game, "PUT", auto_answers=[answer])
+    assert state(client, game, uid=uid(game))["pending_decision"] is None
+
+
 def test_the_opponents_question_does_not_end_a_run(client: TestClient, game: str) -> None:
     force_turn_position(game, Step.PRECOMBAT_MAIN, "bob")
     passing(client, game, "PUT", on_stack=False, **QUIET)

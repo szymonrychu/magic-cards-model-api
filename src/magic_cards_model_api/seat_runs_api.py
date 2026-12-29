@@ -184,11 +184,17 @@ def put_passing(game_id: str, req: PassingUpdate, uid: str | None = None) -> dic
         columns, run, one_time = _open(game_id, player)
         sent = req.model_dump(exclude_none=True)
         old_yields = columns["yields"]
+        if sent.keys() & {"auto_answers", "order_identical_triggers"}:
+            seat_runs.driver.retry((game_id, player))
         columns = seat_rules.apply_settings(columns, sent)
         if "keep_next" in sent:
             run = {**run, "keep_next": sent["keep_next"]}
         if "stop_before" in sent:
-            one_time = [*one_time, {"object_id": sent["stop_before"]}]
+            # a second time takes it off
+            kept = [s for s in one_time if s.get("object_id") != sent["stop_before"]]
+            if len(kept) == len(one_time):
+                kept.append({"object_id": sent["stop_before"]})
+            one_time = kept
         stack = (
             seat_runs.light_view(store.get(game_id), game_id, player)["stack"]
             if "yields" in sent

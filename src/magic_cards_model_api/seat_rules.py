@@ -55,7 +55,9 @@ def settings_from_account(preferences: dict[str, Any]) -> dict[str, Any]:
         side: [s for s in old.get(side) or () if s in STOP_STEPS] for side in ("mine", "theirs")
     }
     for key, (old_key, default) in _BOOLEANS.items():
-        stops[key] = bool(old.get(old_key, default))
+        # only a tick the new page has a switch for: another could never be set back
+        switched = key in ("on_stack", "at_own_attack")
+        stops[key] = bool(old.get(old_key, default)) if switched else default
     yields = old.get("yieldTo")
     return {
         "stops": stops,
