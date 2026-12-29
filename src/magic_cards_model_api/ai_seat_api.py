@@ -95,9 +95,12 @@ class SeatPair(BaseModel):
 class SeatPairsResponse(BaseModel):
     pairs: list[SeatPair]
     sessions: bool
+    practice: bool = False
+    """No AI plays here: a scripted practice opponent takes every AI seat (the LAN test
+    build, `scripts/play/lan.py`). Left out when false."""
 
 
-@router.get("/seat-pairs", response_model=SeatPairsResponse)
+@router.get("/seat-pairs", response_model=SeatPairsResponse, response_model_exclude_defaults=True)
 def seat_pairs() -> dict[str, Any]:
     """The model and effort pairs an AI seat may be asked to play on (`SEAT_POOLS`),
     the default first."""
@@ -105,6 +108,7 @@ def seat_pairs() -> dict[str, Any]:
     return {
         "pairs": [{"model": model, "effort": effort} for model, effort in pools],
         "sessions": ai_seat.ai_seat_mode() == session_seats.MECHANISM,
+        "practice": bool(os.environ.get("MCM_PRACTICE_OPPONENT")),
     }
 
 

@@ -55,7 +55,9 @@ def settings_from_account(preferences: dict[str, Any]) -> dict[str, Any]:
         side: [s for s in old.get(side) or () if s in STOP_STEPS] for side in ("mine", "theirs")
     }
     for key, (old_key, default) in _BOOLEANS.items():
-        stops[key] = bool(old.get(old_key, default))
+        # only a tick the new page has a switch for: another could never be set back
+        switched = key in ("on_stack", "at_own_attack")
+        stops[key] = bool(old.get(old_key, default)) if switched else default
     yields = old.get("yieldTo")
     return {
         "stops": stops,
@@ -247,9 +249,33 @@ def _reached(state: dict[str, Any], goal: dict[str, Any]) -> str | None:
         return "the stack is empty"
     if new_turn and (until == "end_of_turn" or (until == "something" and goal.get("this_turn"))):
         return "the turn has ended"
+    if until == "end_of_turn" and position(state) == "end_step" and not _at_origin(goal, state):
+        mine = state.get("active_player") == state["you"]
+        return f"stop at {'your' if mine else 'their'} end step"
     if until == "my_turn" and new_turn and state.get("active_player") == state["you"]:
         return "your turn"
     return None
+
+
+#: Steps every turn has; the blocks and damage come only with an attack.
+_SURE_STEPS = frozenset(STOP_STEPS) - {"declare_blockers", FIRST_STRIKE_DAMAGE, "combat_damage"}
+
+
+def own_new_turn(state: dict[str, Any], goal: dict[str, Any]) -> bool:
+    """Whether a run "until something happens" has reached the seat's next turn."""
+    return (
+        goal["until"] == "something"
+        and goal["turn"] != turn_of(state)
+        and state.get("active_player") == state["you"]
+    )
+
+
+def _nothing_ahead(
+    state: dict[str, Any], settings: dict[str, Any], one_time: list[dict[str, Any]]
+) -> bool:
+    """Whether this turn of the seat has no stop of its own that is sure to come."""
+    once = {s.get("step") for s in one_time if s.get("side") in ("mine", "both")}
+    return not _SURE_STEPS & (set(settings["stops"]["mine"]) | once)
 
 
 def stop_reason(
@@ -285,6 +311,9 @@ def stop_reason(
     reached = _reached(state, goal)
     if reached is not None:
         return reached
+    # a run never plays a whole turn of the seat away
+    if own_new_turn(state, goal) and _nothing_ahead(state, settings, one_time):
+        return "your turn"
     mine = state.get("active_player") == state["you"]
     side = stops["mine" if mine else "theirs"]
     ticked = goal["until"] == "something" and not goal.get("this_turn")

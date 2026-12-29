@@ -43,6 +43,7 @@ services:
       REQUIRE_POSTGRES: "1"
       MCM_TEST_USER: lan-test
       MCM_UI: ${MCM_LAN_UI:-web}
+      MCM_PRACTICE_OPPONENT: "1"
     volumes:
       - scryfall-cache:/app/.scryfall-cache
     healthcheck:

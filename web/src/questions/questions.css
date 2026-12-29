@@ -84,7 +84,7 @@
   text-transform: uppercase;
 }
 .question-text {
-  max-height: 3.9em;
+  min-height: 1.3em;
   overflow: auto;
   white-space: pre-line;
   color: #aab3c5;
@@ -127,6 +127,15 @@
   background: #2f7d52;
   border-color: #63e08a;
   font-weight: 700;
+}
+/* apart from a choice that can not be taken back */
+.question footer button.primary {
+  margin-left: 16px;
+}
+@media (pointer: coarse), (max-width: 499px), (max-height: 499px) {
+  .question footer button:not(.card) {
+    min-height: 44px;
+  }
 }
 .question button:disabled {
   opacity: 0.45;
@@ -178,14 +187,17 @@
   padding: 0;
   list-style: none;
 }
+.question .stepper {
+  flex-wrap: nowrap;
+}
 .number,
 .stepper {
   display: flex;
   gap: 0.4em;
   align-items: center;
 }
-.stepper input {
-  width: 5em;
+.question .stepper input {
+  width: 3.4em;
   text-align: center;
 }
 .divide {
@@ -202,20 +214,24 @@
 }
 .lanes {
   display: flex;
-  flex-direction: column;
-  gap: 0.5em;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  overflow: auto;
 }
 .lane {
+  box-sizing: border-box;
+  flex: none;
   min-height: 4em;
-  padding: 0.3em;
+  padding: 5px;
   border: 1px dashed #7a869e;
   border-radius: 8px;
 }
 .lane ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em;
-  margin: 0.3em 0 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -223,7 +239,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2em;
+  gap: 2px;
 }
 .question button.lane-card {
   position: relative;
@@ -238,7 +254,13 @@
 }
 .lane-steps {
   display: flex;
-  gap: 0.2em;
+  gap: 2px;
+  width: 100%;
+}
+.question .lane-steps button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
 }
 @media (max-width: 499px) and (orientation: portrait) {
   .question-layer.is-sheet {
@@ -253,8 +275,8 @@
   .question-bar {
     width: calc(100vw - 12px);
   }
-  .question .question-text {
-    max-height: 1.3em;
+  .question .question-text.is-named {
+    max-height: 2.6em;
   }
   .question-sheet {
     font-size: 13px;
@@ -267,24 +289,6 @@
   .question-sheet:has(.lanes) .question-prompt {
     display: none;
   }
-  .question-sheet .lane li {
-    position: relative;
-  }
-  .question-sheet .lane-card .tile-order {
-    top: 0;
-    bottom: auto;
-  }
-  .question-sheet .lane-steps {
-    position: absolute;
-    bottom: 0;
-    width: 100%;
-    justify-content: space-between;
-  }
-  .question-sheet .lane-steps button {
-    min-height: 2.2em;
-    min-width: 2em;
-    padding: 0;
-  }
 }
 @media (max-height: 499px) and (orientation: landscape) {
   .question-layer {
@@ -293,9 +297,15 @@
   .question-layer.is-sheet {
     justify-content: flex-end;
   }
+  .question-sheet .question-text.is-named {
+    max-height: 1.3em;
+  }
+  /* as tall as what it holds: the rows below stay in sight */
+  .question-layer.is-sheet {
+    align-items: flex-start;
+  }
   .question-sheet {
     width: min(100%, 40em);
-    height: 100%;
   }
   .question button:not(.card),
   .question input,
@@ -303,20 +313,10 @@
     min-height: 2.9em;
   }
 }
+/* on a phone only the ability that asks, never a whole card */
 @media (max-width: 499px), (max-height: 499px) {
-  .question-sheet .lanes {
-    flex-direction: row;
-    align-items: stretch;
-  }
-  .question-sheet .lane {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    padding: 0.2em;
-  }
-  .question-sheet .lane ol {
-    gap: 0.3em;
-    margin-top: 0.1em;
+  .question .question-text:not(.is-named) {
+    display: none;
   }
   .question button.lane-card {
     touch-action: pan-y;
@@ -328,11 +328,75 @@
 }
 
 .question > header,
-.question > p,
-.question > footer {
+.question > footer,
+.question > .question-prompt {
   flex: none;
+}
+
+/* two lanes lie side by side, and the prompt says nothing they do not */
+.question-sheet:has(.lanes) .question-prompt {
+  display: none;
+}
+
+/* the rule text shrinks first, the cards last */
+.question > .question-text {
+  flex: 0 1000 auto;
 }
 
 .question > .question-body {
   flex: 0 1 auto;
+}
+
+.stepper input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* a low window: the move buttons are short, so that the cards stay whole */
+@media (max-height: 800px) and (min-width: 900px) {
+  .question .lane-steps button {
+    min-height: 1.8em;
+  }
+  .question-sheet {
+    gap: 0.25em;
+  }
+}
+
+.question.is-low {
+  padding: 0.3em;
+}
+.question.is-low footer {
+  justify-content: space-between;
+}
+/* the low rail leaves the stack's head its room */
+@media (max-height: 499px) and (orientation: landscape) {
+  .question.question-bar {
+    gap: 3px;
+    padding: 4px;
+  }
+  .question-bar footer {
+    gap: 3px;
+  }
+  /* the button says what to do */
+  .question-bar .question-hint {
+    display: none;
+  }
+}
+
+/* a window of cards is as large as they need */
+@media (min-width: 500px) {
+  .question-sheet:has(.grid, .lanes) {
+    width: max-content;
+    min-width: min(30em, 100%);
+    max-width: 100%;
+  }
+  .question-sheet:has(.grid, .lanes) > p {
+    width: 0;
+    min-width: 100%;
+  }
 }

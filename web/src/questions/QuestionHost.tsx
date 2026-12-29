@@ -1,23 +1,27 @@
 /** Shows the right widget for the question standing. Mount it once beside the
  * board: <QuestionHost controller={controller} />. The page passes
- * `questionMarks` to the board, so that pickable cards are marked. */
-import { useSyncExternalStore } from "react";
+ * `questionMarks` to the board, so that pickable cards are marked. Every button
+ * that decides the question is in its window. */
+import { useState, useSyncExternalStore } from "react";
 import type { Board, Card, Question } from "../api/types";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
 import { combat } from "../logic/combat";
 import { control as seats } from "../logic/control";
 import { decisions, type Control, type DecisionDraft, type ViewModel } from "../logic/decisions";
+import { AlwaysAnswer } from "../passing/StackActions";
+import "../passing/passing.css";
 import { asItem } from "../viewers/CardViewers";
 import { CardGrid } from "../viewers/CardGrid";
 import type { Item } from "../viewers/model";
+import { Decide } from "./Decide";
 import { Frame } from "./Frame";
-import { ordersAll, widgetFor, zoneOf, type Widget } from "./kinds";
+import { widgetFor, zoneOf, type Widget } from "./kinds";
 import { LaneSorter, type Lane } from "./LaneSorter";
 import { pickableIds } from "./marks";
 import { sourceCard, useSourceText } from "./source";
 import { DivideBody, NameBody, NumberBody, OptionsBody } from "./widgets";
-import { confirmWords, nameOf, whyNot } from "./words";
+import { confirmWords, nameOf, orderAnswer, promptLine, whyNot } from "./words";
 import "./questions.css";
 
 export function QuestionHost({ controller }: { controller: Controller }) {
@@ -47,6 +51,14 @@ const TITLES: Record<string, string> = {
 
 /** A card the question offers, from its details, the board or its label. */
 function itemOf(board: Board, question: Question, id: string): Item {
+  const item = foundItem(board, question, id);
+  const card = item.card;
+  // a permanent is its controller's to lose, any other card its owner's
+  const whose = card?.zone === "battlefield" || card?.zone === "stack" ? card.controller : card?.owner;
+  return whose ? { ...item, mine: whose === board.you } : item;
+}
+
+function foundItem(board: Board, question: Question, id: string): Item {
   const detail = question.card_details?.find((c) => c.id === id) as (Card & { kind?: string; text?: string }) | undefined;
   if (detail && detail.kind !== "ability") return asItem(detail, id);
   const onBoard = [...board.battlefield, ...board.exile, ...Object.values(board.hands).flat(), ...Object.values(board.graveyards).flat()];
@@ -67,7 +79,9 @@ function Asked({ controller, state, board, question }: AskedProps) {
   const frame = {
     title: source?.name ?? TITLES[question.kind] ?? view?.title ?? question.kind,
     text: source?.text ?? "",
-    prompt: question.kind === "order_triggers" ? "Put them in the order they should resolve." : question.prompt,
+    named: source?.named,
+    narrow: ["two-way", "number", "options", "divide"].includes(widget ?? "") && question.kind !== "choose_pile",
+    prompt: question.kind === "order_triggers" ? "Put them in the order they should resolve." : promptLine(question),
     folded: state.folded,
     onFold: fold,
     beside: question.source_card_id,
@@ -85,31 +99,35 @@ function Asked({ controller, state, board, question }: AskedProps) {
   }
 
   const why = whyNot(question, view, draft);
-  const confirm = (answer?: Record<string, unknown>, words = confirmWords(board, question, view, draft), disabled = why !== null, primary = true) => (
-    <>
-      {why && disabled && <span className="question-why">{why}</span>}
-      <button type="button" className={primary ? "primary" : undefined} data-testid="decision-confirm" disabled={disabled} onClick={() => controller.decide(answer)}>
-        {words}
-      </button>
-    </>
-  );
-  // "find nothing" and "choose none" are the confirm button while nothing is picked
-  const none = !(draft.card_ids as string[] | undefined)?.length && ["choose_cards", "choose_players"].includes(question.kind);
-  // a mulligan is not what a press should drift to
+  // a mulligan is not what a press should drift to: the green button keeps
   const keeps = question.kind === "mulligan";
-  const second = view.secondary && !none && (
-    <button type="button" className={keeps ? "primary" : undefined} data-testid="decision-secondary" onClick={() => controller.decide(view.secondary!.answer)}>
-      {view.secondary.label}
-    </button>
-  );
+  // "find nothing" and "choose none" are the green button while nothing is picked
+  const none = !(draft.card_ids as string[] | undefined)?.length && ["choose_cards", "choose_players"].includes(question.kind);
   const footer = (
     <>
-      {second}
-      {confirm(undefined, none && view.secondary ? view.secondary.label : undefined, undefined, !keeps)}
+      {why && <span className="question-why">{why}</span>}
+      {question.kind === "choose_targets" && !!(draft.targets as string[] | undefined)?.length && (
+        <button type="button" data-testid="reset-targets" onClick={() => controller.setDraft({ targets: [] })}>
+          Reset targets
+        </button>
+      )}
+      {keeps ? (
+        <button type="button" data-testid="decision-confirm" disabled={why !== null} onClick={() => controller.decide()}>
+          {confirmWords(board, question, view, draft)}
+        </button>
+      ) : (
+        view.secondary &&
+        !none && (
+          <button type="button" data-testid="decision-secondary" onClick={() => controller.decide(view.secondary!.answer)}>
+            {view.secondary.label}
+          </button>
+        )
+      )}
+      <Decide controller={controller} testid={keeps ? "decision-secondary" : "decision-confirm"} />
     </>
   );
   const control = view.controls[0];
-  const body: Record<Widget, () => { mode: "bar" | "sheet"; children?: React.ReactNode; footer?: React.ReactNode }> = {
+  const body: Record<Widget, () => { mode: "bar" | "sheet"; children?: React.ReactNode }> = {
     "two-way": () => ({ mode: question.kind === "choose_pile" ? "sheet" : "bar", children: <TwoWayExtra board={board} question={question} draft={draft} /> }),
     number: () => ({ mode: "bar", children: <NumberBody control={control as Extract<Control, { type: "number" }>} setDraft={controller.setDraft} /> }),
     options: () => ({
@@ -138,25 +156,30 @@ function Asked({ controller, state, board, question }: AskedProps) {
     board: () => ({ mode: "bar", children: <BoardPick controller={controller} board={board} question={question} draft={draft} /> }),
     lane: () => {
       const lanes = sorter(controller, board, question, view, draft);
-      return {
-        mode: "sheet",
-        children: <LaneSorter lanes={lanes.lanes} items={lanes.items} onMove={lanes.onMove} />,
-        footer: lanes.answer ? confirm(lanes.answer, lanes.words, false) : footer,
-      };
+      return { mode: "sheet", children: <LaneSorter lanes={lanes.lanes} items={lanes.items} onMove={lanes.onMove} /> };
     },
     divide: () => ({ mode: "sheet", children: <DivideBody control={control as Extract<Control, { type: "damage" }>} setDraft={controller.setDraft} /> }),
     combat: () => ({ mode: "bar" }),
   };
   const shown = body[widget]();
-  return <Frame {...frame} mode={shown.mode} footer={shown.footer ?? footer}>{shown.children}</Frame>;
+  const always = question.kind === "may" && <AlwaysAnswer controller={controller} board={board} />;
+  return (
+    <Frame {...frame} mode={shown.mode} footer={footer}>
+      {shown.children}
+      {always}
+    </Frame>
+  );
 }
 
-/** What the lane sorter shows and, when the shown order is itself an answer,
- * that answer: no card has to be moved first. */
+/** Only a place in a library keeps an order, and not a random one. */
+const inOrder = (label: string) => /\b(top|bottom)\b/i.test(label) && !/random/i.test(label);
+
+/** What the lane sorter shows. */
 function sorter(controller: Controller, board: Board, question: Question, view: ViewModel, draft: DecisionDraft) {
   const items = new Map((question.cards ?? []).map((id) => [id, itemOf(board, question, id)]));
+  const given = orderAnswer(question, draft);
   if (question.kind === "order_triggers") {
-    const order = decisions.shownTriggerOrder(question, draft);
+    const { order } = given!;
     for (const [id, item] of items) {
       const detail = question.card_details?.find((c) => c.id === id) as { source_card_id?: string; text?: string } | undefined;
       const source = sourceCard(board, { ...question, source_card_id: detail?.source_card_id, source: item.name });
@@ -164,37 +187,29 @@ function sorter(controller: Controller, board: Board, question: Question, view: 
     }
     return {
       items,
-      lanes: [{ key: "order", label: "Resolves first to last", ids: order }],
+      lanes: [{ key: "order", label: "Resolves first to last", ids: order, ordered: true }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ order: decisions.placeInList(order, id, at) }),
-      answer: decisions.viewModel(question, { order }).submit!.answer,
-      words: "Put on the stack",
     };
   }
-  if (ordersAll(question)) {
-    const offered = question.cards ?? [];
-    const drafted = (draft.card_ids as string[] | undefined) ?? [];
-    const order = drafted.length === offered.length ? drafted : offered;
+  if (given) {
+    const { order } = given;
     return {
       items,
-      lanes: [{ key: "order", label: "First to last", ids: order }],
+      lanes: [{ key: "order", label: "First to last", ids: order, ordered: true }],
       onMove: (id: string, _lane: string, at: number) => controller.setDraft({ card_ids: decisions.placeInList(order, id, at) }),
-      answer: { card_ids: order },
-      words: "Confirm this order",
     };
   }
   const split = view.controls[0] as Extract<Control, { type: "split" }>;
   const moved = (draft.moved as string[] | undefined) ?? [];
   const lanes: Lane[] = [
-    { key: "kept", label: split.keptLabel, ids: split.order },
-    { key: "moved", label: split.movedLabel, ids: moved },
+    { key: "kept", label: split.keptLabel, ids: split.order, ordered: inOrder(split.keptLabel) },
+    { key: "moved", label: split.movedLabel, ids: moved, ordered: inOrder(split.movedLabel) },
   ];
   return {
     items,
     lanes,
     onMove: (id: string, lane: string, at: number) =>
       controller.setDraft(decisions.placeInSplit(moved, split.order, id, lane === "moved" ? "moved" : "kept", at)),
-    answer: undefined,
-    words: "",
   };
 }
 
@@ -255,13 +270,18 @@ function BoardPick({ controller, board, question, draft }: { controller: Control
 
 type FrameBase = Omit<Parameters<typeof Frame>[0], "mode" | "footer" | "children">;
 
+/** One low strip: the count, which opens the list of who fights whom, All
+ * attack and Show board. The arrows and frames show the rest. */
 function Combat({ controller, state, board, question, frame }: AskedProps & { frame: FrameBase }) {
+  const [listed, setListed] = useState(false);
   const attacking = question.kind === "declare_attackers";
   const draft = Object.entries(state.combatDraft);
   const name = (id: string) => nameOf(board, question, id);
-  const words = attacking
-    ? draft.length ? `Attack with ${draft.length}` : "No attack"
-    : draft.length ? `Block with ${draft.length}` : "No block";
+  const count = state.pendingBlocker
+    ? "Tap an attacker"
+    : draft.length
+      ? `${draft.length} ${attacking ? "attacking" : "blocking"}`
+      : `Tap ${attacking ? "attackers" : "a blocker"}`;
   const remove = (from: string, to: string) => {
     if (attacking) void controller.tapCard(from);
     else {
@@ -274,27 +294,22 @@ function Combat({ controller, state, board, question, frame }: AskedProps & { fr
     <Frame
       {...frame}
       mode="bar"
+      low
       footer={
         <>
+          <button type="button" className="combat-count" aria-expanded={listed} disabled={!draft.length} onClick={() => setListed(!listed)}>
+            {count}
+          </button>
           {attacking && (
             <button type="button" data-testid="attack-all" disabled={!candidates.length} onClick={controller.attackAll}>
               All attack
             </button>
           )}
-          <button type="button" className="primary" data-testid="decision-confirm" onClick={() => (attacking ? controller.attack() : controller.block())}>
-            {words}
-          </button>
+          <Decide controller={controller} testid="decision-confirm" />
         </>
       }
     >
-      <p className="question-hint">
-        {attacking
-          ? "Tap your creatures to attack with them."
-          : state.pendingBlocker
-            ? `Now tap the attacker ${name(state.pendingBlocker)} blocks.`
-            : "Tap your creature, then the attacker it blocks."}
-      </p>
-      {draft.length > 0 && (
+      {listed && draft.length > 0 && (
         <ul className="picked">
           {draft.map(([from, to]) => (
             <li key={from}>
@@ -326,11 +341,7 @@ function Pregame({ controller, state, board }: { controller: Controller; state: 
         {...frame}
         title="Before the game"
         prompt="Cards in your hand that act before the first turn."
-        footer={
-          <button type="button" className="primary" data-testid="decision-secondary" onClick={() => controller.pregame.openingHandFinish()}>
-            Done
-          </button>
-        }
+        footer={<Decide controller={controller} testid="decision-secondary" />}
       >
         <div className="options">
           {options.map((o) => (
@@ -342,7 +353,6 @@ function Pregame({ controller, state, board }: { controller: Controller; state: 
       </Frame>
     );
   }
-  const short = owed - bottom.length;
   return (
     <Frame
       {...frame}
@@ -353,10 +363,7 @@ function Pregame({ controller, state, board }: { controller: Controller; state: 
           <button type="button" data-testid="decision-secondary" disabled={!pregame.can_mulligan?.[you]} onClick={() => controller.pregame.mulligan(true)}>
             Mulligan
           </button>
-          {short > 0 && <span className="question-why">Pick {short} for the bottom</span>}
-          <button type="button" className="primary" data-testid="decision-confirm" disabled={short !== 0} onClick={() => controller.pregame.mulligan(false, bottom)}>
-            {owed ? `Keep, ${owed} to the bottom` : `Keep ${hand.length} cards`}
-          </button>
+          <Decide controller={controller} testid="decision-confirm" />
         </>
       }
     >

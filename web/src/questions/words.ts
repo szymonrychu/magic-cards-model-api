@@ -1,6 +1,14 @@
 /** What the confirm button says, and why it cannot be pressed. */
 import type { Board, Question } from "../api/types";
-import type { Control, DecisionDraft, ViewModel } from "../logic/decisions";
+import { decisions, type Control, type DecisionDraft, type ViewModel } from "../logic/decisions";
+import { ordersAll } from "./kinds";
+
+/** The engine's words, left out where the title says them already. */
+export function promptLine(question: Question): string {
+  const { kind, prompt } = question;
+  if (kind === "mulligan" || kind.startsWith("declare_") || kind === "choose_a_mode") return "";
+  return prompt.charAt(0).toUpperCase() + prompt.slice(1);
+}
 
 export function nameOf(board: Board, question: Question, id: string): string {
   if (board.players.some((p) => p.username === id)) return id;
@@ -12,6 +20,32 @@ export function nameOf(board: Board, question: Question, id: string): string {
 
 const list = (board: Board, question: Question, ids: string[]) =>
   ids.length === 1 ? nameOf(board, question, ids[0]) : `${ids.length} cards`;
+
+/** Where a lane's cards go, read off the label the question carries. */
+function goes(label: string, n: string): string {
+  if (/exile/i.test(label)) return `exile ${n}${/face down/i.test(label) ? " face down" : ""}`;
+  if (/graveyard/i.test(label)) return `${n} to graveyard`;
+  if (/hand/i.test(label)) return `${n} to hand`;
+  if (/battlefield/i.test(label)) return `${n} onto the battlefield`;
+  if (/reveal/i.test(label)) return `reveal ${n}`;
+  if (/bottom/i.test(label)) return `${n} to bottom`;
+  return /top/i.test(label) ? `${n} on top` : `${n} to library`;
+}
+
+/** What a split sends, lane by lane; an empty lane is not said. */
+export function splitWords(movedLabel: string, moved: number, keptLabel: string, kept: number): string {
+  const lanes = [
+    { label: movedLabel, n: moved },
+    { label: keptLabel, n: kept },
+  ].filter((lane) => lane.n > 0);
+  const onTop = (label: string) => goes(label, "").trim() === "on top";
+  // what stays on top is said first
+  if (lanes.length === 2 && onTop(lanes[1].label) && !onTop(lanes[0].label)) lanes.reverse();
+  const all = lanes.length === 1 && lanes[0].n > 1;
+  const said = lanes.map((lane) => goes(lane.label, all ? `all ${lane.n}` : `${lane.n}`)).join(", ");
+  if (all && onTop(lanes[0].label)) return `Keep ${said}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
 
 const ENERGY: Record<string, string> = { pay_energy_amount: "energy", pay_life_amount: "life" };
 
@@ -52,9 +86,22 @@ export function confirmWords(board: Board, question: Question, view: ViewModel, 
   if (view.kind === "scry" || view.kind === "surveil") {
     const split = view.controls[0] as Extract<Control, { type: "split" }>;
     const moved = split.cards.filter((c) => c.moved).length;
-    return `Keep ${split.cards.length - moved} on top, ${moved} to ${split.movedLabel}`;
+    return splitWords(split.movedLabel, moved, split.keptLabel, split.cards.length - moved);
   }
   return view.submit?.label ?? "Confirm";
+}
+
+/** Where the shown order is itself the answer: it, with the words for it. */
+export function orderAnswer(question: Question, draft: DecisionDraft) {
+  if (question.kind === "order_triggers") {
+    const order = decisions.shownTriggerOrder(question, draft);
+    return { order, answer: decisions.viewModel(question, { order }).submit!.answer, words: "Put on the stack" };
+  }
+  if (!ordersAll(question)) return null;
+  const offered = question.cards ?? [];
+  const drafted = (draft.card_ids as string[] | undefined) ?? [];
+  const order = drafted.length === offered.length ? drafted : offered;
+  return { order, answer: { card_ids: order } as Record<string, unknown>, words: "Confirm this order" };
 }
 
 /** Why the answer is not legal yet, or null. */

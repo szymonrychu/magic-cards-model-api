@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { Mark as Lit } from "../cards/describe";
 import type { PlayerView } from "../cards/types";
 import type { Rect } from "./layout";
 
@@ -45,11 +46,17 @@ export interface PlayerPanelProps {
   /** A designation of the game, shown once, by the panel given it. */
   dayNight?: string;
   onZone?: (username: string, zone: Zone) => void;
+  /** The life total is what is tapped to choose the player. */
+  onPlayer?: (username: string) => void;
+  mark?: Lit;
+  badge?: ReactNode;
+  /** Zones with cards the player has seen. */
+  seen?: Zone[];
 }
 
 const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
-export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone }: PlayerPanelProps) {
+export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone, onPlayer, mark: lit, badge, seen }: PlayerPanelProps) {
   const upright = area.h > area.w * 0.7;
   const marks = playerMarks(player, dayNight);
   const pool = Object.entries(player.mana_pool.floating).filter(([, amount]) => amount);
@@ -72,10 +79,25 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
   const words = upright ? area.w > 150 : area.w > 420;
   return (
     <div className={`panel panel-${side} ${upright ? "panel-column" : "panel-row"}`} style={place(area)}>
+      {badge && <div className="panel-badge">{badge}</div>}
       <div className="panel-life">
-        <span role="img" data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
-          {player.life}
-        </span>
+        {onPlayer ? (
+          <button
+            type="button"
+            data-testid={`${side}-life`}
+            data-player={player.username}
+            className={`life${lit ? ` is-${lit}` : ""}`}
+            style={{ fontSize: Math.round(lifeSize) }}
+            aria-label={`${player.username}: ${player.life} life`}
+            onClick={() => onPlayer(player.username)}
+          >
+            {player.life}
+          </button>
+        ) : (
+          <span role="img" data-testid={`${side}-life`} className="life" style={{ fontSize: Math.round(lifeSize) }} aria-label={`${player.username}: ${player.life} life`}>
+            {player.life}
+          </span>
+        )}
         {upright && <span className="panel-name">{player.username}</span>}
       </div>
       <div className="piles" style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
@@ -83,10 +105,10 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
           <button
             key={zone}
             type="button"
-            className="pile"
+            className={`pile${seen?.includes(zone) ? " has-seen" : ""}`}
             data-testid={`${side}-${zone === "hand" ? "hand-count" : zone}`}
             data-zone={zone}
-            aria-label={`${player.username} ${zone}: ${count}`}
+            aria-label={`${player.username} ${zone}: ${count}${seen?.includes(zone) ? ", some seen" : ""}`}
             style={{ height: cellHeight, fontSize: Math.max(10, Math.min(cellHeight * 0.55, cellWidth * 0.3, font * 1.2)) }}
             onClick={() => onZone?.(player.username, zone)}
           >

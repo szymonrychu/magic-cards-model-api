@@ -1,43 +1,18 @@
 // The board as text, driven through the controller. For tests and debugging;
 // the real view replaces it.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { Card } from "../api/types";
-import { createController, type Controller } from "../game/controller";
-import { localRules } from "../game/rules";
-import { resolveSeat } from "../game/seats";
-import { mirrorWaiting } from "../game/waiting";
+import type { Controller } from "../game/controller";
 import { advice } from "../logic/api";
+import { AskX } from "../play/AskX";
+import { useGame } from "../play/useGame";
 import { QuestionHost } from "../questions/QuestionHost";
 import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
 import type { State } from "../game/store";
 import { control } from "../logic/control";
 
 export function DebugGame({ gameId }: { gameId: string }) {
-  const [controller, setController] = useState<Controller | null>(null);
-
-  useEffect(() => {
-    let live: Controller | null = null;
-    let unmirror = () => {};
-    let gone = false;
-    void resolveSeat(localStorage, gameId).then((seat) => {
-      if (gone) return;
-      live = createController({
-        gameId,
-        uid: seat.uid,
-        aiUid: seat.aiUid,
-        rules: localRules(localStorage),
-        finger: () => matchMedia("(pointer: coarse)").matches,
-      });
-      unmirror = mirrorWaiting(live, document.body);
-      live.start();
-      setController(live);
-    });
-    return () => {
-      gone = true;
-      unmirror();
-      live?.stop();
-    };
-  }, [gameId]);
+  const controller = useGame(gameId)?.controller;
 
   return controller ? <Board controller={controller} /> : <p>Opening...</p>;
 }
@@ -124,7 +99,7 @@ function Board({ controller }: { controller: Controller }) {
         </div>
       )}
       <CastStrip controller={controller} state={state} />
-      {state.ask && <Ask key={state.ask.cardId} controller={controller} ask={state.ask} />}
+      {state.ask && <AskX key={state.ask.cardId} controller={controller} ask={state.ask} />}
 
       {board.pregame ? null : question && !control.decisionIsMine(board, question) && <p>Waiting for {question.player} to decide.</p>}
       <p data-testid="viewers">
@@ -202,15 +177,5 @@ function CastStrip({ controller, state }: { controller: Controller; state: State
       <button onClick={cast.done}>Cast</button>
       <button onClick={controller.cancel}>Cancel</button>
     </div>
-  );
-}
-
-function Ask({ controller, ask }: { controller: Controller; ask: NonNullable<State["ask"]> }) {
-  const [x, setX] = useState(ask.minimum);
-  return (
-    <p>
-      X for {ask.name} <input type="number" min={ask.minimum} value={x} onChange={(e) => setX(Number(e.target.value))} />
-      <button onClick={() => controller.special(ask.cardId, ask.keyword, x)}>Set X</button>
-    </p>
   );
 }

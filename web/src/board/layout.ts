@@ -45,6 +45,10 @@ export interface Placed {
   backs: { x: number; y: number }[];
   /** When the next card covers its right side: the width left in sight. */
   visible?: number;
+  /** When the card before covers its left side: the width out of sight. */
+  hidden?: number;
+  /** Which card lies on which, among the row's. */
+  z: number;
 }
 
 export type RowName = "oppLands" | "oppCreatures" | "myCreatures" | "myLands";
@@ -58,6 +62,8 @@ export interface LayoutInput {
   oppHand: number;
   /** "auto": tiles on phones, whole cards elsewhere. */
   face?: Face | "auto";
+  /** Their hand face up, where the layout has room for it (the replay). */
+  openHand?: boolean;
 }
 
 export type ZoneName =
@@ -73,7 +79,12 @@ export type ZoneName =
   | "passUntil"
   | "more"
   | "menu"
-  | "logButton";
+  | "logButton"
+  | "notices"
+  | "undo"
+  | "keep"
+  | "decklist"
+  | "sideboard";
 
 export interface Layout {
   form: Form;
@@ -84,7 +95,7 @@ export interface Layout {
   font: number;
   zones: Record<ZoneName, Rect | null>;
   /** Places of the pop-ups; none of them moves a zone. */
-  slots: { stack: Rect; preview: Rect | null; log: Rect; buddy: Rect };
+  slots: { stack: Rect; preview: Rect | null; log: Rect; buddy: Rect; message: Rect };
   stripColumns: number;
   rows: Record<RowName, Placed[]>;
   /** Rows so full that upright cards cover each other too. */
@@ -93,6 +104,8 @@ export interface Layout {
   lift: number;
   hand: Rect[];
   oppHand: Rect[];
+  /** `oppHand` places cards to read, not backs. */
+  oppOpen: boolean;
 }
 
 export const WHOLE_ASPECT = 88 / 63;
@@ -158,7 +171,8 @@ function visual(tapped: boolean, dx: number, dy: number, w: number, h: number): 
 function shape(slot: Slot, w: number, h: number): Placed {
   const tx = Math.round(w * TUCK_X);
   const ty = Math.round(w * TUCK_Y);
-  const under = slot.under.map((tapped, i) => ({ tapped, dx: (i + 1) * tx, dy: -(i + 1) * ty }));
+  // A title shows along the top, of a tapped card along the right.
+  const under = slot.under.map((tapped, i) => ({ tapped, dx: (i + 1) * (tapped ? ty : tx), dy: -(i + 1) * (tapped ? tx : ty) }));
   const backs = slot.pile ? [1, 2].map((k) => ({ dx: Math.round(k * w * 0.05), dy: -Math.round(k * w * 0.03) })) : [];
   const front = visual(slot.tapped, 0, 0, w, h);
   // Under cards sit against the front card as seen, whichever way each is turned.
@@ -181,6 +195,7 @@ function shape(slot: Slot, w: number, h: number): Placed {
     y: Math.round(box.y - top - (tapped ? (h - w) / 2 : 0)),
   });
   return {
+    z: 0,
     x: 0,
     y: 0,
     w: right - left,
@@ -222,6 +237,21 @@ interface Squeeze {
   upright: boolean;
 }
 
+/** Whether the card before the boundary lies on the one after it: a tapped card
+ * lies on its right neighbour, whose name it leaves at the top, and under the
+ * card before it. Upright cards lie on the card before them. */
+const leftOnTop = (slots: Slot[], i: number) => slots[i - 1].tapped || slots[i].tapped;
+
+/** The card that is covered where cards `i - 1` and `i` overlap. */
+const under = (slots: Slot[], i: number) => (leftOnTop(slots, i) ? i : i - 1);
+
+/** The share of the row's measure a boundary may take from the card it covers: a
+ * card covered from both sides gives half to each. */
+function part(slots: Slot[], i: number): number {
+  const j = under(slots, i);
+  return j > 0 && j < slots.length - 1 && leftOnTop(slots, j) && !leftOnTop(slots, j + 1) ? 0.5 : 1;
+}
+
 /** One line of the row no wider than `width`, closed up only as far as that
  * takes: first the gaps, then tapped cards give way, then upright ones, all of
  * a kind by the same amount. A card that is held open is never covered. */
@@ -241,10 +271,14 @@ function close(
     const places = Array.from({ length: n - 1 }, (_, i) => i + 1);
     const gaps = shapes.map(() => gap);
     need = share(need, gaps, taken, places);
-    const open = (i: number) => keep && !!slots[i - 1].open;
-    const limits = shapes.map((_, i) => (i && !open(i) ? gap + Math.floor(shapes[i - 1].w * limit) : gap));
-    need = share(need, limits, taken, places.filter((i) => slots[i - 1].tapped));
-    need = share(need, limits, taken, places.filter((i) => !slots[i - 1].tapped));
+    const limits = shapes.map((_, i) => {
+      if (!i) return gap;
+      const j = under(slots, i);
+      // by the card's width: a tapped one keeps its name, power and toughness above the cover
+      return keep && slots[j].open ? gap : gap + Math.floor(shapes[j].cardW * limit * part(slots, i));
+    });
+    need = share(need, limits, taken, places.filter((i) => slots[under(slots, i)].tapped));
+    need = share(need, limits, taken, places.filter((i) => !slots[under(slots, i)].tapped));
     if (need > 0.01) return null;
   }
   const xs: number[] = [];
@@ -256,7 +290,7 @@ function close(
     xs.push(Math.round(x));
     const over = taken[i] - gap;
     if (over > cover) cover = over;
-    if (over >= 1 && !slots[i - 1].tapped) upright = true;
+    if (over >= 1 && !slots[under(slots, i)].tapped) upright = true;
   });
   return { xs, cover, upright };
 }
@@ -316,23 +350,25 @@ function arrange(
   return { lines, upright: parts.some((p) => p.upright) };
 }
 
-/** The last resort of a row too full for any measure: every step shrinks by the
- * same factor until the widest right edge is inside. Cards held open keep their
- * whole step while the others can make up for it. */
+/** The last resort of a row too full for any measure: every card is covered by
+ * the same share of its width until the widest right edge is inside. Cards held
+ * open stay whole while the others can make up for it. */
 function pack(shapes: Placed[], slots: Slot[], width: number): Placed[] {
   const place = (keep: boolean) => {
-    let held = 0;
-    let loose = 0;
-    const steps = shapes.map((s, i) => {
-      if (i) {
-        if (keep && slots[i - 1].open) held += shapes[i - 1].w;
-        else loose += shapes[i - 1].w;
-      }
-      return { s, held, loose };
+    const covers = shapes.map((_, i) => {
+      if (!i) return 0;
+      const j = under(slots, i);
+      return keep && slots[j].open ? 0 : shapes[j].cardW * part(slots, i);
     });
-    const scale = Math.min(1, ...steps.filter((t) => t.loose > 0).map((t) => (width - t.s.w - t.held) / t.loose));
-    if (scale < 0 || steps.some((t) => t.held + t.s.w > width)) return false;
-    steps.forEach((t) => (t.s.x = Math.floor(t.held + t.loose * scale)));
+    const all = shapes.reduce((sum, s) => sum + s.w, 0);
+    const may = covers.reduce((sum, c) => sum + c, 0);
+    const k = Math.max(0, all - width) / (may || 1);
+    if (k > 1) return false;
+    let x = 0;
+    shapes.forEach((s, i) => {
+      if (i) x += shapes[i - 1].w - covers[i] * k;
+      s.x = Math.floor(x);
+    });
     return true;
   };
   if (!place(true)) place(false);
@@ -392,11 +428,14 @@ function placeRow(
   let fit = fitRow(slots, area, aspect, MAX_CARD, floor, 1, false);
   if (twoLines && slots.length > 1 && (fit?.w ?? 0) < TWO_LINES_BELOW) {
     const two = fitRow(slots, area, aspect, MAX_CARD, floor, 2, false);
-    if (two && two.w > (fit?.w ?? 0)) fit = two;
+    // no smaller and covering less: two lines
+    if (two && two.w >= (fit?.w ?? 0)) fit = two;
   }
   const spread = fitRow(slots, area, aspect, MAX_CARD, floor, 1, true)!;
   if (!fit || (spread.w > fit.w && !(twoLines && fit.lines.length > 1))) fit = spread;
   const gap = Math.max(3, Math.round(fit.w * 0.07));
+  // the row's first card of each line, to find a card's neighbours among the slots
+  const first = fit.lines.map((_, i) => fit.lines.slice(0, i).reduce((sum, line) => sum + line.length, 0));
   // the line nearest the middle holds the row's first slots
   const lines = side === "opp" ? [...fit.lines].reverse() : fit.lines;
   const heights = lines.map((line) => Math.max(...line.map((s) => s.h)));
@@ -411,9 +450,17 @@ function placeRow(
       item.y = y + Math.floor((heights[i] - item.h) / 2);
     }
     y += heights[i] + gap;
+    const from = first[fit.lines.indexOf(line)];
     line.forEach((item, at) => {
+      item.z = at ? item.z : slots.length;
       const next = line[at + 1];
-      if (next && item.x + item.w - next.x > Math.max(2, item.cardW * 0.04)) item.visible = next.x - item.x;
+      if (!next) return;
+      const onTop = leftOnTop(slots, from + at + 1);
+      next.z = item.z + (onTop ? -1 : 1);
+      const over = item.x + item.w - next.x;
+      if (over <= Math.max(2, item.cardW * 0.04)) return;
+      if (onTop) next.hidden = over;
+      else item.visible = next.x - item.x;
     });
   });
   // back to the order the slots came in
@@ -436,7 +483,10 @@ interface Frame {
   halfHand: boolean;
 }
 
-function deskLandscape(B: Rect, u: number, g: number): Frame {
+/** The height of their hand's row when its cards are to be read. */
+const openRow = (B: Rect) => clamp(B.h * 0.13, 70, MAX_CARD * WHOLE_ASPECT + 4);
+
+function deskLandscape(B: Rect, u: number, g: number, open: boolean): Frame {
   const narrow = B.w < 900;
   const left = narrow ? clamp(B.w * 0.14, 80, 120) : clamp(B.w * 0.11, 120, 17 * u);
   const right = narrow ? clamp(B.w * 0.2, 96, 180) : clamp(B.w * 0.2, 200, 1150);
@@ -450,7 +500,7 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
     ? labelRow + 2 + (stripColumns === 6 ? 68 : 40)
     : clamp(u * 4.2, 46, Math.max(46, B.h * 0.085));
   const rows = column(mid, g, [
-    ["oh", clamp(B.h * 0.05, 24, 120), "fixed"],
+    ["oh", open ? openRow(B) : clamp(B.h * 0.05, 24, 120), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1, "flex"],
     ["ph", track, "fixed"],
@@ -463,11 +513,13 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
     ["op", 1, "flex"],
     ["mp", 1, "flex"],
     ["until", button, "fixed"],
+    ["tools", button, "fixed"],
     ["main", clamp(B.h * 0.11, 56, 200), "fixed"],
   ]);
   const side = rect(B.x + B.w - right, B.y, right, B.h);
   const rail = column(side, g, [
     ["menu", button, "fixed"],
+    ["decks", button, "fixed"],
     ["rail", 1, "flex"],
     ["log", button, "fixed"],
   ]);
@@ -490,12 +542,25 @@ function deskLandscape(B: Rect, u: number, g: number): Frame {
       oppPanel: col.op,
       myPanel: col.mp,
       passUntil: col.until,
+      undo: rect(col.tools.x, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
+      keep: rect(col.tools.x + col.tools.w / 2 + 1, col.tools.y, col.tools.w / 2 - 1, col.tools.h),
       main: col.main,
       menu: rail.menu,
+      // our deck and sideboard under the toolbar
+      decklist: rect(rail.decks.x, rail.decks.y, rail.decks.w / 2 - 2, rail.decks.h),
+      sideboard: rect(rail.decks.x + rail.decks.w / 2 + 2, rail.decks.y, rail.decks.w / 2 - 2, rail.decks.h),
       more: null,
-      logButton: rail.log,
+      logButton: rect(rail.log.x, rail.log.y, rail.log.w / 2 - 2, rail.log.h),
+      notices: rect(rail.log.x + rail.log.w / 2 + 2, rail.log.y, rail.log.w / 2 - 2, rail.log.h),
     },
-    slots: { stack: rail.rail, preview: rail.rail, log: rail.rail, buddy: rail.rail },
+    slots: {
+      stack: rail.rail,
+      preview: rail.rail,
+      log: rail.rail,
+      buddy: rail.rail,
+      // the foot of our numbers box
+      message: rect(col.mp.x + 2, col.mp.y + col.mp.h - 40, col.mp.w - 4, 38),
+    },
     stripColumns,
     halfHand: false,
   };
@@ -506,11 +571,11 @@ function floating(B: Rect, from: Rect, to: Rect, w: number): Rect {
   return rect(B.x + B.w - w, from.y, w, to.y + to.h - from.y);
 }
 
-function deskPortrait(B: Rect, u: number, g: number): Frame {
+function deskPortrait(B: Rect, u: number, g: number, open: boolean): Frame {
   const bar = clamp(B.h * 0.075, 56, 140);
   const rows = column(B, g, [
     ["op", bar, "fixed"],
-    ["oh", clamp(B.h * 0.035, 24, 90), "fixed"],
+    ["oh", open ? openRow(B) * 0.8 : clamp(B.h * 0.035, 24, 90), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1.45, "flex"],
     ["st", clamp(u * 1.8, 44, 64), "fixed"],
@@ -529,15 +594,20 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       oppHand: rows.oh,
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(st.x, st.y, st.w * 0.32, st.h),
-      logButton: rect(st.x + st.w * 0.34, st.y, st.w * 0.15, st.h),
-      menu: rect(st.x + st.w * 0.51, st.y, st.w * 0.15, st.h),
-      phase: rect(st.x + st.w * 0.68, st.y, st.w * 0.32, st.h),
+      turn: rect(st.x, st.y, st.w * 0.12, st.h),
+      logButton: rect(st.x + st.w * 0.41, st.y, st.w * 0.1, st.h),
+      menu: rect(st.x + st.w * 0.52, st.y, st.w * 0.1, st.h),
+      notices: rect(st.x + st.w * 0.63, st.y, st.w * 0.13, st.h),
+      keep: rect(st.x + st.w * 0.77, st.y, st.w * 0.11, st.h),
+      phase: rect(st.x + st.w * 0.89, st.y, st.w * 0.11, st.h),
+      decklist: null,
+      sideboard: null,
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
       myHand: rows.mh,
-      myPanel: rect(rows.mp.x, rows.mp.y, rows.mp.w - main - button - 2 * g, rows.mp.h),
+      myPanel: rect(rows.mp.x, rows.mp.y, rows.mp.w - main - 2 * button - 3 * g, rows.mp.h),
+      undo: rect(rows.mp.x + rows.mp.w - main - 2 * button - 2 * g, rows.mp.y, button, rows.mp.h),
       passUntil: rect(rows.mp.x + rows.mp.w - main - button - g, rows.mp.y, button, rows.mp.h),
       main: rect(rows.mp.x + rows.mp.w - main, rows.mp.y, main, rows.mp.h),
       more: null,
@@ -547,16 +617,22 @@ function deskPortrait(B: Rect, u: number, g: number): Frame {
       preview: null,
       log: rect(B.x + B.w * 0.15, rows.oc.y, B.w * 0.7, rows.mc.y + rows.mc.h - rows.oc.y),
       buddy: rect(B.x, rows.ph.y - 4, B.w, rows.ph.h + 8),
+      message: rect(st.x + st.w * 0.13, st.y, st.w * 0.27, st.h),
     },
     stripColumns: 12,
     halfHand: false,
   };
 }
 
-function phonePortrait(B: Rect, u: number, g: number): Frame {
+/** Under this height an upright phone has no row to spare for their hand. */
+const PHONE_OPEN = 620;
+
+function phonePortrait(B: Rect, u: number, g: number, open: boolean): Frame {
+  const room = open && B.h >= PHONE_OPEN;
   const bar = clamp(B.h * 0.075, 44, 72);
   const rows = column(B, g, [
     ["op", bar, "fixed"],
+    ...(room ? ([["oh", 60, "fixed"]] as [string, number, "fixed"][]) : []),
     ["ol", 0.8, "flex"],
     ["oc", 1.4, "flex"],
     ["st", clamp(u * 1.8, 20, 28), "fixed"],
@@ -572,28 +648,35 @@ function phonePortrait(B: Rect, u: number, g: number): Frame {
   const mp = rows.mp;
   return {
     zones: {
-      oppPanel: rect(B.x, rows.op.y, B.w - hand - g, rows.op.h),
-      oppHand: rect(B.x + B.w - hand, rows.op.y, hand, rows.op.h),
+      oppPanel: rect(B.x, rows.op.y, room ? B.w : B.w - hand - g, rows.op.h),
+      oppHand: room ? rows.oh : rect(B.x + B.w - hand, rows.op.y, hand, rows.op.h),
       oppLands: rows.ol,
       oppCreatures: rows.oc,
-      turn: rect(B.x, rows.st.y, B.w * 0.48, rows.st.h),
-      phase: rect(B.x + B.w * 0.52, rows.st.y, B.w * 0.48, rows.st.h),
+      turn: rect(B.x, rows.st.y, B.w * 0.23, rows.st.h),
+      phase: rect(B.x + B.w * 0.77, rows.st.y, B.w * 0.23, rows.st.h),
       strip: rows.ph,
       myCreatures: rows.mc,
       myLands: rows.ml,
-      myHand: rows.mh,
+      myHand: rect(rows.mh.x, rows.mh.y, rows.mh.w - button - g, rows.mh.h),
       myPanel: rect(mp.x, mp.y, mp.w - main - 2 * button - 3 * g, mp.h),
+      // beside the hand, whose cards close up: the bottom bar has no room left
+      keep: rect(B.x + B.w - button, rows.mh.y, button, (rows.mh.h - g) / 2),
+      undo: rect(B.x + B.w - button, rows.mh.y + (rows.mh.h + g) / 2, button, (rows.mh.h - g) / 2),
       passUntil: rect(mp.x + mp.w - main - 2 * button - 2 * g, mp.y, button, mp.h),
       more: rect(mp.x + mp.w - main - button - g, mp.y, button, mp.h),
       main: rect(mp.x + mp.w - main, mp.y, main, mp.h),
       menu: null,
       logButton: null,
+      decklist: null,
+      sideboard: null,
+      notices: null,
     },
     slots: {
       stack: floating(B, rows.ol, rows.oc, clamp(B.w * 0.36, 122, 200)),
       preview: null,
       log: rect(B.x, rows.oc.y, B.w, rows.mc.y + rows.mc.h - rows.oc.y),
       buddy: rect(B.x, rows.st.y, B.w, rows.st.h + rows.ph.h + g),
+      message: rect(B.x + B.w * 0.24, rows.st.y, B.w * 0.52, rows.st.h),
     },
     stripColumns: 12,
     halfHand: false,
@@ -622,7 +705,9 @@ function phoneLandscape(B: Rect): Frame {
   const main = clamp(B.h * 0.14, 52, 96);
   const button = 44;
   const buttonsTop = B.y + B.h - main - button - g;
-  const rail = rect(x, B.y, right, buttonsTop - g - B.y);
+  const toolsTop = buttonsTop - button - g;
+  const message = rect(x, toolsTop - g - 34, right, 34);
+  const rail = rect(x, B.y, right, message.y - g - B.y);
   return {
     zones: {
       oppHand: rows.oh,
@@ -636,13 +721,18 @@ function phoneLandscape(B: Rect): Frame {
       phase: rect(B.x, top + label + 1, left, label),
       strip,
       myPanel: rect(B.x, B.y + B.h - panel, left, panel),
+      undo: rect(x, toolsTop, right * 0.6 - g, button),
+      keep: rect(x + right * 0.6, toolsTop, right * 0.4, button),
       passUntil: rect(x, buttonsTop, right * 0.6 - g, button),
       more: rect(x + right * 0.6, buttonsTop, right * 0.4, button),
       main: rect(x, B.y + B.h - main, right, main),
       menu: null,
       logButton: null,
+      decklist: null,
+      sideboard: null,
+      notices: null,
     },
-    slots: { stack: rail, preview: rail, log: rail, buddy: rail },
+    slots: { stack: rail, preview: rail, log: rail, buddy: rail, message },
     stripColumns: strip.h / 6 >= 30 ? 2 : strip.h / 4 >= 26 ? 3 : 4,
     halfHand: true,
   };
@@ -664,13 +754,14 @@ export function computeLayout(input: LayoutInput): Layout {
     height - safe.top - safe.bottom - 2 * pad,
   );
   const g = Math.round(clamp(width * 0.004, 3, 12));
+  const open = !!input.openHand;
   const frame =
     form === "desk-landscape"
-      ? deskLandscape(B, u, g)
+      ? deskLandscape(B, u, g, open)
       : form === "desk-portrait"
-        ? deskPortrait(B, u, g)
+        ? deskPortrait(B, u, g, open)
         : form === "phone-portrait"
-          ? phonePortrait(B, u, g)
+          ? phonePortrait(B, u, g, open)
           : phoneLandscape(B);
   const zones = frame.zones;
   const creatureRow = zones.myCreatures!;
@@ -695,7 +786,9 @@ export function computeLayout(input: LayoutInput): Layout {
     Math.min(MAX_CARD, Math.floor(((mine.h - 4) * (frame.halfHand ? 1.8 : 1)) / aspect), Math.floor(mine.w / 3.2)),
   );
   const theirs = zones.oppHand!;
+  const oppOpen = open && form !== "phone-landscape" && (!phone || B.h >= PHONE_OPEN);
   const backW = Math.max(8, Math.min(Math.floor((theirs.h - 4) / WHOLE_ASPECT), Math.floor(theirs.w / 4)));
+  const openW = Math.min(MAX_CARD, Math.floor((theirs.h - 4) / aspect), Math.floor(theirs.w / 3.2));
   const placed = {
     oppLands: row("oppLands"),
     oppCreatures: row("oppCreatures"),
@@ -716,6 +809,7 @@ export function computeLayout(input: LayoutInput): Layout {
     squeezed: each((name) => placed[name].squeezed),
     lift,
     hand: strip(input.hand, mine, handW, aspect, 1.04),
-    oppHand: strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
+    oppOpen,
+    oppHand: oppOpen ? strip(input.oppHand, theirs, openW, aspect, 1.04) : strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
   };
 }

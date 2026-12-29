@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#10131a" />
 <title>magic-cards-model: play</title>
+<!-- Relative, so that an install from a game reopens that game. `use-credentials`:
+     behind the login a manifest fetched without cookies gets the login page. -->
+<link vite-ignore rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
 </head>
 <body>
 <div id="root"></div>

@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
-import type { Places } from "../api/schema.gen";
+import type { Places, SeatPairsResponse } from "../api/schema.gen";
 import { lobby } from "../logic/lobby";
 import { places as askPlaces, seatPairs, startGame, type ApiError } from "./api";
 import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./hooks";
-import type { DeckEntry, Side } from "./model";
+import { AI_MODELS, chosenPair, EFFORTS, listedPair, type DeckEntry, type Pair, type Side } from "./model";
 import { Checks, Pips } from "./parts";
 
-export type Form = { name: string; opponent: string; seed: string; buddy: boolean; bo3: boolean };
+export type Form = { name: string; opponent: string; seed: string; buddy: boolean; bo3: boolean; pair?: Pair };
 
 /** How often the lobby asks whether a place is free. */
 const PLACES_POLL_MS = 15000;
-
-const AI_MODELS = ["Opus", "Sonnet"];
-const EFFORTS = ["high", "medium", "low"];
+const PAIRS_RETRY_MS = 3000;
+/** A read that has not answered by now counts as failed: a phone may let it hang. */
+const PAIRS_READ_MS = 10_000;
 
 export type Match = ReturnType<typeof useMatch>;
 
@@ -34,12 +34,16 @@ export function useMatch(
   const theirCheck = useCheck(theirs?.text);
   const online = useOnline();
   const [places, setPlaces] = useState<{ buddy: boolean; answer: Places } | null>(null);
-  const [pairs, setPairs] = useState<{ model: string; effort: string }[]>([]);
+  const [listed, setListed] = useState<SeatPairsResponse | null>(null);
+  const [unread, setUnread] = useState(false);
+  const pairs = listed?.pairs ?? [];
+  const practice = !!listed?.practice;
   const [withoutBuddy, setWithoutBuddy] = useState(false);
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const [visit, setVisit] = useState(0);
   const buddy = form.buddy && !withoutBuddy;
+  const pair = practice ? undefined : chosenPair(pairs, form.pair);
   useRestored(() => {
     setStarting(false);
     setError("");
@@ -47,10 +51,28 @@ export function useMatch(
   });
 
   useEffect(() => {
-    seatPairs().then(
-      (r) => setPairs(r.pairs),
-      () => setPairs([]),
-    );
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const read = () => {
+      const late = new Promise<never>((_, fail) => (timer = setTimeout(fail, PAIRS_READ_MS)));
+      return Promise.race([seatPairs(), late]).then(
+        (answer) => {
+          clearTimeout(timer);
+          if (!stale) setListed(answer);
+        },
+        () => {
+          clearTimeout(timer);
+          if (stale) return;
+          setUnread(true);
+          timer = setTimeout(read, PAIRS_RETRY_MS);
+        },
+      );
+    };
+    void read();
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -83,8 +105,10 @@ export function useMatch(
       ? "The two players need different names."
       : invalid
         ? "Fix the deck first."
-        : (mine?.error ?? theirs?.error ?? "");
-  const ready = !!(mine?.text.trim() && theirs?.text.trim()) && !blocked && !full && !starting;
+        : !listed && unread
+          ? "The list of AI models could not be read. Trying again."
+          : (mine?.error ?? theirs?.error ?? "");
+  const ready = !!(mine?.text.trim() && theirs?.text.trim()) && !!listed && !blocked && !full && !starting;
 
   const seat = (label: string, deck: DeckText) =>
     deck.own ? { name: label, deckId: deck.own.id } : { name: label, text: deck.text };
@@ -98,7 +122,7 @@ export function useMatch(
       buddy,
       bo3: form.bo3,
       seed: form.seed,
-      pairs,
+      pair,
     }).then(
       (id) => location.assign(`/${id}/`),
       (e: ApiError) => {
@@ -112,6 +136,10 @@ export function useMatch(
 
   return {
     checks: { me: myCheck, opp: theirCheck },
+    pairs,
+    pair,
+    practice,
+    listed: !!listed,
     full,
     blocked,
     error,
@@ -243,31 +271,44 @@ export function MatchFields({
           AI buddy proposes plays{match.withoutBuddy && ", not in this game"}
         </button>
       </div>
-      <h3>Opponent AI: model and effort</h3>
-      <div className="lb-ai">
-        {AI_MODELS.map((model) => (
-          <div key={model}>
-            <span className="lb-small">{model}</span>
-            {EFFORTS.map((effort) => (
-              <button
-                key={effort}
-                type="button"
-                disabled
-                aria-label={`${model} ${effort}`}
-                aria-pressed={model === "Sonnet" && effort === "high"}
-              >
-                {effort}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <p className="lb-mute lb-small">Fixed to Sonnet high for now.</p>
+      <AiPicker match={match} onPick={(pair) => onForm({ ...form, pair })} />
       <div className="lb-two">
         {field("name", "Your name", "you")}
         {field("opponent", "Opponent name", "claude")}
       </div>
       {field("seed", "Seed (optional)", "random")}
     </div>
+  );
+}
+
+/** One model and effort of those the server can start. */
+function AiPicker({ match, onPick }: { match: Match; onPick: (pair: Pair) => void }) {
+  const { pairs, pair, practice } = match;
+  const offered = practice ? [] : pairs;
+  const all = AI_MODELS.every((model) => EFFORTS.every((effort) => listedPair(offered, model, effort)));
+  const why = !match.listed ? "Reading the list of AI models..." : practice ? "This server has no AI: a scripted practice opponent plays" : all ? "" : "Greyed: not set up on this server.";
+  return (
+    <fieldset className="lb-ai" aria-describedby={why ? "lb-ai-why" : undefined}>
+      <legend>Opponent AI: model and effort</legend>
+      {AI_MODELS.map((model) => (
+        <div key={model}>
+          <span className="lb-small">{model}</span>
+          {EFFORTS.map((effort) => {
+            const found = listedPair(offered, model, effort);
+            return (
+              <label key={effort} title={found ? undefined : why}>
+                <input type="radio" name="ai-pair" aria-label={`${model} ${effort}`} disabled={!found} checked={!!found && found === pair} onChange={() => onPick(found!)} />
+                <span>{effort}</span>
+              </label>
+            );
+          })}
+        </div>
+      ))}
+      {why && (
+        <p id="lb-ai-why" className="lb-mute lb-small">
+          {why}
+        </p>
+      )}
+    </fieldset>
   );
 }

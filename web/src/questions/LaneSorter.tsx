@@ -1,17 +1,41 @@
 /** Cards in one or two lanes, in order. A tap moves a card to the other lane,
  * the small buttons and the arrow keys reorder it, and it can be dragged. */
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { Tile, useTileWidth } from "../viewers/CardGrid";
+import { Tile, TEXT } from "../viewers/CardGrid";
+import { fit } from "../viewers/fit";
+import { useCardRoom } from "../viewers/useFit";
 import type { Item } from "../viewers/model";
+import { useZoom } from "../viewers/Zoom";
 
 export interface Lane {
   key: string;
   label: string;
   ids: string[];
+  /** The order of these cards means something. */
+  ordered: boolean;
 }
 
+const GAP = 6;
+const HEAD = 40;
+/** The lane's padding and border. */
+const SIDE = 12;
+
 export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map<string, Item>; onMove: (id: string, lane: string, index: number) => void }) {
-  const width = useTileWidth();
+  const room = useCardRoom();
+  // what the two buttons under a card take
+  const steps = room.phone ? { w: 66, h: 40 } : { w: 80, h: 42 };
+  const stepped = (lane: Lane) => lane.ordered && lane.ids.length > 1;
+  const size = fit(
+    lanes.map((lane) => ({
+      count: lane.ids.length,
+      scale: lane.ids.some((id) => !items.get(id)?.card) ? TEXT : 1,
+      least: stepped(lane) ? steps.w : 0,
+      below: stepped(lane) ? steps.h : 0,
+    })),
+    room.boxes.map((b) => ({ w: b.w, h: b.h - SIDE })),
+    { ...room, gap: GAP, side: SIDE, between: 8, head: HEAD },
+  );
+  const zoom = useZoom();
   const drag = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
 
   const other = (lane: string) => lanes.find((l) => l.key !== lane)?.key;
@@ -50,20 +74,26 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
   };
 
   return (
-    <div className="lanes">
-      {lanes.map((lane) => (
-        <section key={lane.key} className="lane" data-lane={lane.key} aria-label={lane.label}>
+    <div className="lanes" style={{ maxHeight: size.scrolls ? size.h + SIDE : undefined }}>
+      {lanes.map((lane, n) => (
+        <section
+          key={lane.key}
+          className="lane"
+          data-lane={lane.key}
+          aria-label={lane.label}
+          style={{ width: size.columns[n] * (size.cells[n] + GAP) - GAP + SIDE }}
+        >
           <h3>{lane.label}</h3>
-          <ol>
+          <ol style={{ gridTemplateColumns: `repeat(${size.columns[n]}, ${size.cells[n]}px)` }}>
             {lane.ids.map((id, at) => {
               const item = items.get(id) ?? { id, name: id };
               return (
-                <li key={id} data-at={at}>
+                <li key={id} data-at={at} {...zoom.bind(item.card)}>
                   <button
                     type="button"
                     className="lane-card"
                     data-pick
-                    aria-label={`${at + 1}. ${item.name}${item.text ? `, ${item.text}` : ""}, ${lane.label}`}
+                    aria-label={`${lane.ordered ? `${at + 1}. ` : ""}${item.name}${item.text ? `, ${item.text}` : ""}, ${lane.label}`}
                     onPointerDown={down(id)}
                     onPointerMove={move}
                     onPointerUp={up}
@@ -71,10 +101,10 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
                     onClick={tap(id, lane.key)}
                     onKeyDown={keys(id, lane, at)}
                   >
-                    <span className="tile-order">{at + 1}</span>
-                    <Tile item={item} width={width} />
+                    {lane.ordered && <span className="tile-order">{at + 1}</span>}
+                    <Tile item={item} width={size.width} phone={room.phone} />
                   </button>
-                  {lane.ids.length > 1 && (
+                  {stepped(lane) && (
                     <span className="lane-steps">
                       <button type="button" aria-label={`Move ${item.name} earlier`} disabled={at === 0} onClick={() => onMove(id, lane.key, at - 1)}>
                         &lt;
@@ -90,6 +120,7 @@ export function LaneSorter({ lanes, items, onMove }: { lanes: Lane[]; items: Map
           </ol>
         </section>
       ))}
+      {zoom.view}
     </div>
   );
 }

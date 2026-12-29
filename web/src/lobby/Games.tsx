@@ -15,6 +15,7 @@ export function useGames() {
   const [rows, setRows] = useState<GameRow[] | null>(null);
   const [error, setError] = useState("");
   const [sessions, setSessions] = useState(false);
+  const [practice, setPractice] = useState(false);
   const refresh = useCallback(
     () =>
       games(localStorage).then(
@@ -29,7 +30,10 @@ export function useGames() {
   useEffect(() => {
     void refresh();
     seatPairs().then(
-      (r) => setSessions(r.sessions),
+      (r) => {
+        setSessions(r.sessions);
+        setPractice(!!r.practice);
+      },
       () => undefined,
     );
     const back = () => {
@@ -53,7 +57,7 @@ export function useGames() {
 
   const leave = act(async (_, row) => void (await leaveMatch(row.match!.id, row.myUid)), "leave the match of");
 
-  return { rows, error, sessions, leave, end: act(endGame, "end"), forget: act(forgetGame, "forget") };
+  return { rows, error, sessions, practice, leave, end: act(endGame, "end"), forget: act(forgetGame, "forget") };
 }
 
 export type Games = ReturnType<typeof useGames>;
@@ -93,7 +97,7 @@ export function GamesList({ games }: { games: Games }) {
                 <Tag>{words}</Tag>
                 <span title={row.gameId}>{lobby.shortGameId(row.gameId)}</span>
                 {row.createdAt && <span title={row.createdAt}>{lobby.relativeTime(row.createdAt)}</span>}
-                {row.model && (
+                {row.model && !games.practice && (
                   <span>
                     {row.model} {row.effort ?? "high"}
                   </span>

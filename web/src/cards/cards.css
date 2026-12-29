@@ -32,32 +32,35 @@
   object-fit: cover;
 }
 .card-drawn {
-  display: flex;
-  padding: 6%;
   background: linear-gradient(160deg, #d9d2bd, #9d9580);
 }
 /* Left aligned: the start of a name is what an overlapping card leaves in sight. */
-.card-drawn-name,
 .card-name {
   text-align: left;
   font-weight: 700;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   width: 100%;
 }
 .card-name {
   position: absolute;
-  left: 3%;
+  left: 2%;
   top: 3%;
-  width: 94%;
-  padding: 0 2px;
+  width: 96%;
+  padding: 1px;
+  font-weight: 600;
   box-sizing: border-box;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.86);
 }
-.card-tile.is-tucked .card-name {
+.card-name-line {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card.is-tucked .card-name {
   top: 0;
+  padding-block: 0;
 }
 .card-face-down {
   display: flex;
@@ -87,12 +90,7 @@
   max-width: 94%;
   pointer-events: none;
 }
-.card-chips.is-below {
-  flex-direction: column-reverse;
-  align-items: center;
-  left: 3%;
-  width: 94%;
-}
+/* on the line of power and toughness, at its other end */
 .card-chips.is-shared {
   align-items: flex-start;
 }
@@ -131,6 +129,11 @@
 }
 .card-tile .card-stats {
   bottom: 4%;
+}
+/* damage above, where the two do not fit side by side */
+.card-stats.is-stacked {
+  flex-direction: column-reverse;
+  align-items: flex-end;
 }
 .card-stats b {
   padding: 0 0.25em;
@@ -188,4 +191,16 @@
   opacity: 0.45;
   filter: grayscale(0.7);
   cursor: default;
+}
+.card.is-candidate {
+  outline: 3px dashed #ffd34d;
+  outline-offset: 1px;
+}
+.card.is-chosen {
+  outline: 4px solid #ffd34d;
+  outline-offset: 1px;
+}
+.card.is-paying {
+  outline: 3px solid #b58cff;
+  outline-offset: 1px;
 }

@@ -1,20 +1,21 @@
 // The guards against late answers, double presses and stale boards.
 import { afterEach, expect, test, vi } from "vitest";
-import { createController } from "./controller";
+import { createController, SEND_MS, UNSEEN_MS } from "./controller";
 import { localRules } from "./rules";
 import { pollingSource, type BoardSink } from "./source";
 
-type Call = { method: string; path: string; body: Record<string, unknown>; answer(json: unknown, etag?: string): void };
+type Call = { method: string; path: string; body: Record<string, unknown>; answer(json: unknown, etag?: string): void; fail(): void };
 
 /** Every request waits for the test to answer it. */
 function server() {
   const calls: Call[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       calls.push({
         method: init.method ?? "GET",
         path: url,
         body: init.body ? JSON.parse(init.body as string) : (init.headers as Record<string, unknown>),
+        fail: () => reject(new TypeError("Failed to fetch")),
         answer: (json, etag) =>
           resolve(new Response(json === 304 ? null : JSON.stringify(json), { status: json === 304 ? 304 : 200, headers: etag ? { ETag: etag } : {} })),
       });
@@ -140,6 +141,8 @@ test("answers the question a command paused on, by its number, before a board sh
   const pending = { kind: "may", player: "me", prompt: "?", generation: 7 };
   api.last("pass-priority").answer({ allowed: null, paused: true, pending_decision: pending });
   await tick();
+  // a person reads the question first
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
   void controller.decide();
   expect(api.last("/decide").body).toMatchObject({ generation: 7, accept: true });
   // A board read after the answer no longer has it: forgotten.
@@ -197,4 +200,125 @@ test("keeps a choice made on a paused question when the board that shows it arri
   controller.setDraft({ card_ids: ["x"] });
   sink.board(sink.ticket(), board({ pending_decision: pending }) as never);
   expect(controller.getState().decisionDraft).toEqual({ card_ids: ["x"] });
+});
+
+test("a double tap does not concede, and an armed concede does not stay", () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller, sink } = game();
+  controller.concede();
+  controller.concede();
+  expect(api.sent("concede")).toHaveLength(0);
+  vi.advanceTimersByTime(5000);
+  expect(controller.getState().concedeArmed).toBe(false);
+  controller.concede();
+  sink.board(sink.ticket(), board({ step: "end" }) as never);
+  expect(controller.getState().concedeArmed).toBe(false);
+  controller.concede();
+  vi.advanceTimersByTime(700);
+  void controller.concede();
+  expect(api.sent("concede")).toHaveLength(1);
+  vi.useRealTimers();
+});
+
+test("an action that gets no answer is given up and not sent again", async () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller } = game();
+  void controller.pass();
+  await vi.advanceTimersByTimeAsync(SEND_MS);
+  expect(controller.getState().busy).toBe(0);
+  expect(controller.getState().notices).toHaveLength(1);
+  expect(api.sent("pass-priority")).toHaveLength(1);
+  vi.useRealTimers();
+});
+
+test("an unanswered cast leaves no strip behind, and can be made again by hand", async () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller } = game();
+  const casts = () => api.sent("actions/cast").filter((c) => !c.body.dry_run);
+  const cast = async () => {
+    void controller.tapCard("bolt", { direct: true });
+    api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    void controller.cast.setX(2);
+    api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    api.last("actions/cast").answer({ allowed: true });
+    await vi.advanceTimersByTimeAsync(0);
+    void controller.cast.fire();
+  };
+  await cast();
+  await vi.advanceTimersByTimeAsync(SEND_MS);
+  expect(controller.getState().action).toBeNull();
+  await cast();
+  api.last("actions/cast").fail();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(controller.getState().action).toBeNull();
+  expect(casts()).toHaveLength(2);
+  vi.useRealTimers();
+});
+
+test("a cast cancelled while keep priority is being set is not sent", async () => {
+  const api = server();
+  let kept!: (answer: { ok: boolean }) => void;
+  let sink!: BoardSink;
+  const controller = createController({
+    gameId: "g",
+    uid: "u",
+    rules: { ...localRules(null), keepNext: () => new Promise((resolve) => (kept = resolve)) },
+    source: (s) => {
+      sink = s;
+      return { refresh: async () => {}, start() {}, stop() {} };
+    },
+  });
+  sink.board(sink.ticket(), board() as never);
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  void controller.cast.setX(2);
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  api.last("actions/cast").answer({ allowed: true });
+  await tick();
+  controller.cast.holdPriority(false);
+  void controller.cast.fire();
+  expect(controller.getState().busy).toBe(1);
+  controller.cancel();
+  kept({ ok: true });
+  await tick();
+  expect(api.sent("actions/cast").filter((c) => !c.body.dry_run)).toEqual([]);
+});
+
+const pregame = (step: string, actor: string | null) => ({
+  step,
+  awaiting_mulligan: step === "mulligan" ? ["me"] : [],
+  opening_hand_actor: actor,
+  opening_hand_options: {},
+  mulligans_taken: { me: 0 },
+  cards_to_bottom: {},
+  can_mulligan: { me: true },
+});
+
+test("a second press on Keep does not answer the opening hand unseen", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ pregame: pregame("mulligan", null) }) as never);
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
+  void controller.pressMain();
+  api.last("mulligan").answer({ accepted: true });
+  await tick();
+  sink.board(sink.ticket(), board({ pregame: pregame("opening_hand", "me") }) as never);
+  void controller.pressMain();
+  expect(api.sent("opening-hand")).toHaveLength(0);
+});
+
+test("a question for the opponent swallows no press of ours", () => {
+  const { controller, sink } = game();
+  const ask = (player: string) => board({ pending_decision: { kind: "may", player, prompt: "?", generation: 3 } });
+  sink.board(sink.ticket(), ask("them") as never);
+  expect(controller.unseen()).toBe(false);
+  sink.board(sink.ticket(), ask("me") as never);
+  expect(controller.unseen()).toBe(true);
 });

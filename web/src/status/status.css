@@ -1,0 +1,33 @@
+.ai-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* 44px to the finger, a small dot to the eye */
+.ai-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.ai-badge span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  border-radius: 12px;
+  background: #555f73;
+  font: 700 11px system-ui, sans-serif;
+}
+.ai-badge.bad span {
+  background: #d9542f;
+  font-size: 15px;
+}

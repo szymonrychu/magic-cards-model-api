@@ -33,7 +33,7 @@ function loadForm(): Form {
   const form = { name: "", opponent: "", seed: "", buddy: false, bo3: false };
   try {
     const saved = JSON.parse(stored(FORM_KEY) ?? "{}");
-    return { ...form, name: saved.name ?? "", opponent: saved.opponent ?? "", buddy: !!saved.buddy, bo3: !!saved.bo3 };
+    return { ...form, name: saved.name ?? "", opponent: saved.opponent ?? "", buddy: !!saved.buddy, bo3: !!saved.bo3, pair: saved.pair };
   } catch {
     return form;
   }
@@ -112,7 +112,7 @@ export function Lobby({ buildId }: { buildId: string }) {
   };
   const changeForm = (next: Form) => {
     setForm(next);
-    keep(FORM_KEY, JSON.stringify({ name: next.name, opponent: next.opponent, buddy: next.buddy, bo3: next.bo3 }));
+    keep(FORM_KEY, JSON.stringify({ name: next.name, opponent: next.opponent, buddy: next.buddy, bo3: next.bo3, pair: next.pair }));
   };
   const changePasted = (to: Side, text: string) => {
     setPasted((now) => ({ ...now, [to]: text }));

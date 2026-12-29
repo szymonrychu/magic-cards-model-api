@@ -1,0 +1,37 @@
+/* One layer, over the board and its windows, under the questions; no input. */
+.arrow-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 15;
+}
+.arrow-layer.from-big {
+  z-index: 18;
+}
+.arrow-layer > svg,
+.arrow-layer > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.arrow-layer .ar {
+  transition: opacity 0.15s;
+}
+.arrow-layer .ar.dim {
+  opacity: 0.45;
+}
+.arrow-layer .ar.hi {
+  filter: brightness(1.18) drop-shadow(0 0 4px rgba(255, 255, 255, 0.75));
+}
+.game-page.is-aiming .board {
+  touch-action: none;
+}
+.ar-shadow {
+  filter: blur(4px);
+}
+.is-snapped {
+  outline: 4px solid #fff !important;
+  outline-offset: 1px;
+}

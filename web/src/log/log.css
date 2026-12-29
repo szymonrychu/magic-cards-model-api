@@ -1,0 +1,118 @@
+.log-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 6px 8px;
+  border: 1px solid #888;
+  border-radius: 10px;
+  background: #171c25;
+  font-size: 14px;
+  user-select: text;
+}
+.log-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.log-panel h2,
+.since-left h2 {
+  margin: 0;
+  font-size: 1.1em;
+}
+.log-panel ol {
+  flex: 1;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.log-panel li {
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.log-panel small {
+  display: block;
+  opacity: 0.7;
+  white-space: pre-line;
+}
+.log-panel header button,
+.since-left .since-actions button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+}
+.board button.log-card,
+.game-page button.log-card {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8fd0ff;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.since-left {
+  position: fixed;
+  z-index: 26;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid #8ef0ac;
+  border-radius: 12px;
+  background: #171c25;
+  font-size: 14px;
+}
+.since-left ul {
+  margin: 6px 0;
+  padding-left: 1.1em;
+}
+.since-left li {
+  margin: 4px 0;
+}
+.since-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (pointer: coarse) {
+  .log-panel header button,
+  .since-left .since-actions button {
+    min-height: 44px;
+  }
+  /* a name in a sentence takes a finger without spreading the lines */
+  .game-page button.log-card {
+    padding: 10px 2px;
+    margin: -10px -2px;
+  }
+}
+/* sideways on a phone the rail is too short to read in: beside it, full height */
+.form-phone-landscape > .slot[data-slot="log"] {
+  position: fixed;
+  left: auto !important;
+  top: calc(4px + var(--safe-top)) !important;
+  right: calc(var(--safe-right) + clamp(126px, 20vw, 220px) + 10px);
+  width: min(360px, 48vw) !important;
+  height: calc(100dvh - 8px - var(--safe-top) - var(--safe-bottom)) !important;
+}
+/* lying on a phone it opens by itself over the board, so it ends above the hand */
+@media (max-height: 500px) {
+  .since-left {
+    top: calc(4px + var(--safe-top));
+    transform: translateX(-50%);
+    max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+  }
+}

@@ -4,8 +4,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Board, Card } from "../api/types";
 import type { CardView } from "../cards/types";
 import type { Controller } from "../game/controller";
+import { costsOf, paying } from "../game/costs";
 import { config, http } from "../logic/api";
 import { CardGrid } from "./CardGrid";
+import { fit } from "./fit";
+import { useCardRoom } from "./useFit";
 import { front, mainboard, type Item } from "./model";
 import "./viewers.css";
 
@@ -34,6 +37,11 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
   if (!request || !board) return null;
   const { zone, player } = request;
   const mine = player === board.you;
+  const graveyard = zone === "graveyard" ? (board.graveyards[player] ?? []).map((c) => asItem(c)).reverse() : [];
+  // what can pay the cost being announced is picked here
+  const action = controller.getState().action;
+  const offers = new Set(action ? costsOf(action).flatMap((cost) => cost.candidates.map((c) => c.id)) : []);
+  const payable = graveyard.filter((item) => offers.has(item.id));
   return (
     <div className="viewer-layer">
       <section
@@ -41,7 +49,11 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
         role="dialog"
         aria-label={`${player} ${TITLES[zone]}`}
         data-testid="card-viewer"
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          onClose();
+        }}
       >
         <header>
           <h2>{mine ? "Your" : `${player}'s`} {TITLES[zone]}</h2>
@@ -49,7 +61,13 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
             Close
           </button>
         </header>
-        {zone === "graveyard" && <CardGrid items={(board.graveyards[player] ?? []).map((c) => asItem(c)).reverse()} />}
+        {payable.length > 0 && (
+          <div className="paying">
+            <h3>Can pay the cost</h3>
+            <CardGrid items={payable} picked={paying(action!)} onToggle={(id) => void controller.tapCard(id)} plain />
+          </div>
+        )}
+        {zone === "graveyard" && <CardGrid items={graveyard.filter((item) => !offers.has(item.id))} />}
         {zone === "exile" && <CardGrid items={board.exile.filter((c) => (c.owner ?? c.controller) === player).map((c) => asItem(c))} />}
         {(zone === "sideboard" || zone === "decklist") &&
           (mine ? <OwnDeck controller={controller} zone={zone} player={player} /> : <p>Hidden</p>)}
@@ -130,6 +148,7 @@ function useFacts(board: Board, names: string[]): Facts | null {
 function Decklist({ board, player }: { board: Board; player: string }) {
   const entries = mainboard(board.decklists?.[player] ?? "");
   const facts = useFacts(board, entries.map((e) => e.name));
+  const room = useCardRoom();
   if (!entries.length) return <p>No decklist</p>;
   if (!facts) return <p>Loading...</p>;
   const left = new Map<string, number>();
@@ -150,14 +169,18 @@ function Decklist({ board, player }: { board: Board; player: string }) {
     };
     columns.set(at, [...(columns.get(at) ?? []), item]);
   }
+  const sorted = [...columns].sort((a, b) => a[0] - b[0]);
+  const size = fit(
+    sorted.map(([, items]) => ({ count: items.length, below: 18 })),
+    room.boxes,
+    { ...room, gap: 8, side: 8, between: 12, head: 24 },
+  );
   return (
     <div className="columns">
-      {[...columns]
-        .sort((a, b) => a[0] - b[0])
-        .map(([value, items]) => (
+      {sorted.map(([value, items], i) => (
           <section key={value} aria-label={value < 0 ? "Lands" : `Mana value ${value}`}>
             <h3>{value < 0 ? "Lands" : `Mana value ${value}`}</h3>
-            <CardGrid items={items} plain />
+            <CardGrid items={items} plain size={{ width: size.width, columns: size.columns[i], cell: size.cells[i] }} />
           </section>
         ))}
     </div>

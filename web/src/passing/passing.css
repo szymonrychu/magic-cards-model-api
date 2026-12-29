@@ -1,0 +1,165 @@
+.pass-status {
+  position: fixed;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 1px 8px;
+  border: 1px solid #8ef0ac;
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.94);
+  font-size: 13px;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.pass-status span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 499px) {
+  .pass-status {
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 1.1;
+    text-align: center;
+  }
+}
+.game-page:has(> .pass-status) .dock-rail {
+  max-height: var(--under-message);
+}
+.stack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+.plain-stack .stack-actions button,
+.stack-actions button {
+  flex: 1 1 6em;
+  width: auto;
+  min-height: 32px;
+  padding: 2px 4px;
+  border: 1px solid #888;
+  border-radius: 6px;
+  background: #333;
+  color: #fff;
+}
+.stack-actions button[aria-pressed="true"] {
+  border-color: #ffd34d;
+  background: #5a4a10;
+}
+.stack-actions button:disabled {
+  opacity: 0.55;
+}
+@media (pointer: coarse) {
+  .plain-stack .stack-actions button,
+  .stack-actions button {
+    min-height: 44px;
+  }
+}
+.settings {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  background: #10131a;
+}
+.settings header,
+.settings section {
+  max-width: 34rem;
+  margin: 0 auto 12px;
+}
+.settings header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.settings h2,
+.settings h3 {
+  margin: 6px 0;
+}
+.settings label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+.settings button,
+.settings select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid #999;
+  border-radius: 8px;
+  background: #333;
+  color: #fff;
+}
+.settings input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+.settings-stops {
+  width: 100%;
+  border-collapse: collapse;
+}
+.settings-stops th {
+  text-align: left;
+  font-weight: 400;
+}
+.settings-stops thead th {
+  font-weight: 700;
+}
+.settings-stops td {
+  width: 22%;
+  height: 34px;
+}
+.game-page[data-playmat="ocean"] .board {
+  background: radial-gradient(120% 90% at 50% 50%, #1f3045, #121a26);
+}
+.game-page[data-playmat="ember"] .board {
+  background: radial-gradient(120% 90% at 50% 50%, #3d2626, #1f1414);
+}
+.game-page[data-playmat="slate"] .board {
+  background: radial-gradient(120% 90% at 50% 50%, #2b2f36, #17191d);
+}
+.stored {
+  flex-shrink: 0;
+  text-align: left;
+}
+.stored h3 {
+  margin: 4px 0;
+  font-size: 1rem;
+}
+.stored ul {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.stored li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.stored li span {
+  min-width: 0;
+}
+.stored small {
+  display: block;
+  opacity: 0.75;
+}
+.stored li button {
+  flex: none;
+  min-height: 44px;
+}
+.stored > button {
+  width: 100%;
+  min-height: 44px;
+}

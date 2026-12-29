@@ -222,6 +222,13 @@ export type AttackStateView = {
   "defender_kind"?: "player" | "planeswalker" | "battle" | null;
 };
 
+export type AutoAnswer = {
+  "answer": boolean;
+  "name": string;
+  "prompt": string;
+  "text"?: string | null;
+};
+
 export type AutoAnsweredView = {
   "answer": Record<string, unknown>;
   "kind": string;
@@ -792,6 +799,12 @@ export type ObjectCostsView = {
   "station"?: StationCostView | null;
 };
 
+export type OneTimeStop = {
+  "object_id"?: string | null;
+  "side"?: string | null;
+  "step"?: string | null;
+};
+
 export type OpeningHandOptionView = {
   "card_id": string;
   "prompt": string;
@@ -836,6 +849,52 @@ export type OwnDeck = {
 
 export type OwnDecksResponse = {
   "decks": Array<OwnDeck>;
+};
+
+export type PassingRun = {
+  "passes": number;
+  "until": string;
+};
+
+export type PassingSettings = {
+  "ask_blockers": boolean;
+  "at_own_attack": boolean;
+  "auto_answers": Array<Record<string, unknown>>;
+  "auto_forced": boolean;
+  "auto_pass_nothing": boolean;
+  "keep_priority": boolean;
+  "on_stack": boolean;
+  "order_identical_triggers": boolean;
+  "skip_idle_stops": boolean;
+  "stops": Record<string, string>;
+  "yields": Array<Record<string, string | null>>;
+};
+
+export type PassingUpdate = {
+  "ask_blockers"?: boolean | null;
+  "at_own_attack"?: boolean | null;
+  "auto_answers"?: Array<AutoAnswer> | null;
+  "auto_forced"?: boolean | null;
+  "auto_pass_nothing"?: boolean | null;
+  "keep_next"?: boolean | null;
+  "keep_priority"?: boolean | null;
+  "on_stack"?: boolean | null;
+  "order_identical_triggers"?: boolean | null;
+  "skip_idle_stops"?: boolean | null;
+  "stop_before"?: string | null;
+  "stop_before_on"?: boolean;
+  "stops"?: Record<string, "mine" | "theirs" | "both"> | null;
+  "yields"?: Array<Yield> | null;
+};
+
+export type PassingView = {
+  "active": boolean;
+  "one_time_stops": Array<OneTimeStop>;
+  "run": PassingRun | null;
+  "seq": number;
+  "server_answers": boolean;
+  "settings": PassingSettings;
+  "stopped_because": string | null;
 };
 
 export type PastGame = {
@@ -1011,6 +1070,14 @@ export type ResultDeck = {
   "name": string | null;
 };
 
+export type RunRequest = {
+  "expected_seq"?: number | null;
+  "side"?: "mine" | "theirs" | "both";
+  "step"?: "upkeep" | "draw" | "precombat_main" | "beginning_of_combat" | "declare_attackers" | "declare_blockers" | "first_strike_damage" | "combat_damage" | "end_of_combat" | "postcombat_main" | "end_step" | null;
+  "this_turn"?: boolean;
+  "until": "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step";
+};
+
 export type SeatPair = {
   "effort": string;
   "model": string;
@@ -1018,6 +1085,7 @@ export type SeatPair = {
 
 export type SeatPairsResponse = {
   "pairs": Array<SeatPair>;
+  "practice"?: boolean;
   "sessions": boolean;
 };
 
@@ -1206,6 +1274,12 @@ export type XCostView = {
   "cost"?: string | null;
   "mana_cost"?: string | null;
   "x": number;
+};
+
+export type Yield = {
+  "controller": string;
+  "name": string;
+  "text"?: string | null;
 };
 
 export type Zone = "library" | "hand" | "battlefield" | "graveyard" | "stack" | "exile" | "command" | "ante" | "sideboard";

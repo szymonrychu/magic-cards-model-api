@@ -41,6 +41,11 @@ export type Action = {
   holdPriority: boolean | null;
   done: boolean;
   picking: boolean | null;
+  /** Ids chosen for each mandatory cost, in the affordance's order. */
+  costs?: string[][];
+  /** Cost groups paid with their "or pay" instead. */
+  orPay?: number[];
+  costFocus?: number | null;
 };
 export type BeginExtra = Partial<Pick<Action, "abilityIndex" | "keyword" | "fromZone" | "spellFace">> & {
   altName?: string;
@@ -83,4 +88,21 @@ export const actions = raw as unknown as {
   pinSource(action: Pick<Action, "pinned">, id: string, color: string | null, abilityIndex: number | null): Action;
   unpinSource(action: Action, id: string): Action;
   markDone(action: Action): Action;
+  xRange(action: Action, rows: unknown[]): [number, number | null] | null;
+  clampX(n: number, range: [number, number | null] | null): number;
+  faceBeingCast(action: Action): { name: string; mana_cost?: string | null } | null;
+  additionalCosts(card: Card): AdditionalCost[];
+  optionalCostTimes(action: Action, keyword: string): number;
+  optionalCostOffer(
+    action: Action,
+    rows: unknown[],
+    keyword: string | null | undefined,
+  ): { affordable?: string; unaffordable_reason?: string | null } | null;
+};
+export type AdditionalCost = {
+  keyword?: string | null;
+  cost: string;
+  rule: string;
+  understood?: boolean;
+  repeatable?: boolean;
 };

@@ -30,9 +30,17 @@ export function useBoardBox(ref: RefObject<HTMLElement | null>, probe: RefObject
     };
     const observer = new ResizeObserver(read);
     observer.observe(element);
-    if (probe.current) observer.observe(probe.current);
+    if (probe.current) observer.observe(probe.current, { box: "border-box" });
     read();
-    return () => observer.disconnect();
+    // Safari is late with sizes and insets after the phone is turned
+    const later = () => setTimeout(read, 300);
+    addEventListener("resize", read);
+    addEventListener("orientationchange", later);
+    return () => {
+      observer.disconnect();
+      removeEventListener("resize", read);
+      removeEventListener("orientationchange", later);
+    };
   }, [ref, probe]);
   return box;
 }

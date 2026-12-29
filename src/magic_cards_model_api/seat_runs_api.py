@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import game_access, seat_rules, seat_runs
+from . import game_access, records, seat_rules, seat_runs
 from .schemas import RequestModel
 from .store import store
 
@@ -72,6 +72,8 @@ class PassingUpdate(RequestModel):
     """Keep priority, or not, for the next cast or activation only."""
     stop_before: str | None = None
     """A stack object id: stop, once, when it is about to resolve."""
+    stop_before_on: bool = True
+    """With `stop_before`: put that stop on, or take it off."""
 
 
 class RunRequest(RequestModel):
@@ -80,6 +82,8 @@ class RunRequest(RequestModel):
     """With `something`: end with the turn too."""
     step: Step | None = None
     side: Side = "both"
+    expected_seq: int | None = None
+    """The board the run was asked on; refused (409) when the game has moved."""
 
 
 class PassingSettings(BaseModel):
@@ -184,11 +188,15 @@ def put_passing(game_id: str, req: PassingUpdate, uid: str | None = None) -> dic
         columns, run, one_time = _open(game_id, player)
         sent = req.model_dump(exclude_none=True)
         old_yields = columns["yields"]
+        if sent.keys() & {"auto_answers", "order_identical_triggers"}:
+            seat_runs.driver.retry((game_id, player))
         columns = seat_rules.apply_settings(columns, sent)
         if "keep_next" in sent:
             run = {**run, "keep_next": sent["keep_next"]}
         if "stop_before" in sent:
-            one_time = [*one_time, {"object_id": sent["stop_before"]}]
+            one_time = [s for s in one_time if s.get("object_id") != sent["stop_before"]]
+            if sent["stop_before_on"]:
+                one_time.append({"object_id": sent["stop_before"]})
         stack = (
             seat_runs.light_view(store.get(game_id), game_id, player)["stack"]
             if "yields" in sent
@@ -212,6 +220,10 @@ def start_run(game_id: str, req: RunRequest, uid: str | None = None) -> dict[str
         raise HTTPException(status_code=422, detail="until 'step' needs a step")
     with seat_runs.driver.lock(game_id):
         columns, run, one_time = _open(game_id, player)
+        # A run takes the stack as it is for known, so never one the seat has not seen.
+        records.require_current_board(
+            game_id, "pass_priority", req.expected_seq, player=player, dry_run=True
+        )
         state = seat_runs.light_view(store.get(game_id), game_id, player)
         goal = {
             **seat_rules.origin(state),

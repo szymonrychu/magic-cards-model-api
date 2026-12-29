@@ -218,6 +218,32 @@ def test_a_yield_passes_over_that_object(client: TestClient, game: str) -> None:
     assert state(client, game)["stack"] == []
 
 
+def test_always_yes_answers_the_question_a_run_stopped_on(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    for name, zone in (("Soul's Attendant", "battlefield"), ("Plains", "battlefield")):
+        add_card(client, game, name, "alice", zone)
+    add_card(client, game, "Savannah Lions", "alice", "hand")
+    passing(client, game, "PUT", on_stack=False, keep_priority=True, **QUIET)
+    board = state(client, game, uid=uid(game))
+    lions = find(board["hands"]["alice"], "Savannah Lions")["id"]
+    act(client, game, "actions/cast", "alice", card_id=lions)
+    for _ in range(3):
+        passing(client, game, "POST", "/run", until="end_of_turn")
+        question = state(client, game, uid=uid(game))["pending_decision"]
+        if question:
+            break
+        bob_passes(client, game)
+    assert question["kind"] == "may", question
+    answer = {
+        "name": question["source"],
+        "text": state(client, game)["stack"][0].get("text"),
+        "prompt": question["prompt"],
+        "answer": True,
+    }
+    passing(client, game, "PUT", auto_answers=[answer])
+    assert state(client, game, uid=uid(game))["pending_decision"] is None
+
+
 def test_the_opponents_question_does_not_end_a_run(client: TestClient, game: str) -> None:
     force_turn_position(game, Step.PRECOMBAT_MAIN, "bob")
     passing(client, game, "PUT", on_stack=False, **QUIET)
@@ -489,3 +515,80 @@ def test_a_wrong_tap_is_not_passed_away_by_a_restart(
     restarted.load()
     restarted.drain()
     assert server_passes(game) == 0
+
+
+def test_stop_before_is_the_wanted_state_not_a_toggle(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "alice")
+    for _ in range(2):
+        view = passing(client, game, "PUT", stop_before="obj", stop_before_on=True, **QUIET)
+    assert [s["object_id"] for s in view["one_time_stops"]] == ["obj"]
+    off = passing(client, game, "PUT", stop_before="obj", stop_before_on=False)
+    assert off["one_time_stops"] == []
+
+
+def test_until_end_of_turn_stops_in_the_opponents_end_step(client: TestClient, game: str) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.POSTCOMBAT_MAIN, "bob")
+    passing(client, game, "PUT", stops={}, skip_idle_stops=True, auto_pass_nothing=False)
+    bob_passes(client, game)
+    passing(client, game, "POST", "/run", until="end_of_turn")
+    bob_passes(client, game)
+    # the idle pass, on again, must not carry the seat on from where the run left it
+    view = passing(client, game, "PUT", auto_pass_nothing=True)
+    assert view["stopped_because"] == "stop at their end step" and view["run"] is None
+    passed = server_passes(game)
+    seat_runs.driver.drain()
+    board = state(client, game)
+    assert (board["step"], board["active_player"], board["priority_holder"]) == (
+        "end_step",
+        "bob",
+        "alice",
+    )
+    assert server_passes(game) == passed
+
+    passing(client, game, "POST", "/run", until="end_of_turn")
+    assert passing(client, game)["stopped_because"] == "the turn has ended"
+    assert state(client, game)["active_player"] == "alice"
+
+
+def test_a_run_asked_on_an_old_board_is_refused(client: TestClient, game: str) -> None:
+    force_turn_position(game, Step.UPKEEP, "bob")
+    seen = passing(client, game, "PUT", **QUIET)["seq"]
+    card = bolt(client, game, "bob")
+    act(client, game, "actions/cast", "bob", card_id=card, targets=["alice"])
+    old = client.post(
+        f"/api/games/{game}/passing/run",
+        params={"uid": uid(game)},
+        json={"until": "something", "expected_seq": seen},
+    )
+    assert old.status_code == 409, old.text
+    assert passing(client, game)["run"] is None and server_passes(game) == 0
+
+
+@pytest.mark.parametrize(
+    ("stops", "skip_idle", "stopped"),
+    [
+        ({}, False, ("your turn", "upkeep")),
+        ({"precombat_main": "mine"}, True, ("stop at your precombat main", "precombat_main")),
+    ],
+)
+def test_a_run_never_plays_a_turn_of_ours_away(
+    client: TestClient,
+    game: str,
+    stops: dict[str, str],
+    skip_idle: bool,
+    stopped: tuple[str, str],
+) -> None:
+    libraries(client, game)
+    force_turn_position(game, Step.END_STEP, "bob")
+    passing(client, game, "PUT", stops=stops, skip_idle_stops=skip_idle, auto_pass_nothing=False)
+    bob_passes(client, game)
+    passing(client, game, "POST", "/run", until="something")
+    for _ in range(20):
+        view = passing(client, game)
+        if view["run"] is None:
+            break
+        bob_passes(client, game)
+    board = state(client, game)
+    assert (view["stopped_because"], board["step"]) == stopped
+    assert board["active_player"] == "alice"

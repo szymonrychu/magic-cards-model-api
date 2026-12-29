@@ -13,7 +13,8 @@
 .safe-probe {
   position: absolute;
   visibility: hidden;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top, env(safe-area-inset-top)) var(--safe-right, env(safe-area-inset-right))
+    var(--safe-bottom, env(safe-area-inset-bottom)) var(--safe-left, env(safe-area-inset-left));
 }
 .table > * {
   position: absolute;
@@ -25,6 +26,11 @@
 }
 .zone {
   border-radius: 8px;
+}
+/* which card lies on which stays within its row */
+.zone-my,
+.zone-opp {
+  isolation: isolate;
 }
 .zone-my {
   background: rgba(70, 130, 190, 0.09);
@@ -215,20 +221,26 @@
   color: #08210f;
   opacity: 1;
 }
+.step:active:not(.no-stop) span {
+  transform: scale(0.8);
+}
+.step:active:not(.no-stop, .is-current) {
+  background: rgba(255, 255, 255, 0.28);
+}
 .stop {
   position: absolute;
   left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
   border-radius: 50%;
 }
 .stop-theirs {
-  top: 1px;
+  top: 0;
   background: #e8805f;
 }
 .stop-mine {
-  bottom: 1px;
+  bottom: 0;
   background: #64b5f6;
 }
 .button {
@@ -248,8 +260,11 @@
   background: #2f9c56;
   font-weight: 800;
 }
+/* what cannot be pressed is not green */
 .main-button:disabled {
-  opacity: 0.5;
+  border-color: #777;
+  background: #333;
+  color: #bbb;
 }
 .slot {
   display: flex;
@@ -257,4 +272,92 @@
   align-items: center;
   overflow: hidden;
   z-index: 10;
+}
+.board .card,
+.board .life {
+  touch-action: none;
+}
+button.life {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.life.is-candidate {
+  outline: 3px dashed #ffd34d;
+}
+.life.is-chosen {
+  outline: 4px solid #ffd34d;
+}
+.zone.hand.has-raised {
+  overflow: visible;
+  z-index: 8;
+}
+.button.keep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1px;
+}
+.button.keep b {
+  padding: 0 0.4em;
+  border-radius: 0.8em;
+  background: #555;
+}
+.button.keep.is-on {
+  border-color: #8ef0ac;
+}
+.button.keep.is-on b {
+  background: #63e08a;
+  color: #08210f;
+}
+.label.noted {
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* cards of that zone have been seen: a tap shows them */
+.pile.has-seen {
+  position: relative;
+  border: 2px solid #c9a7ff;
+}
+.pile.has-seen::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9a7ff;
+}
+.panel-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.panel-row .panel-badge {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* in a row the badge takes its own place, off the life total */
+.panel-row:has(.panel-badge) {
+  padding-left: 40px;
+}
+
+.side-button.is-new {
+  border-color: #ffd34d;
+}
+.side-button.is-new::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd34d;
 }

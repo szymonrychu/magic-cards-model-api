@@ -5,16 +5,22 @@ import { Lobby } from "./lobby/Lobby";
 import { lobby } from "./logic/lobby";
 import { MatchPage } from "./match/MatchPage";
 import { matchGameFromPath } from "./match/route";
-import { gameIdFromPath, pastPageFromPath } from "./route";
+import { GamePage } from "./play/GamePage";
+import { ReplayPage } from "./replay/ReplayPage";
+import { gameIdFromPath, isReplayPath, pastPageFromPath } from "./route";
 
-export function App({ path, buildId }: { path: string; buildId: string }) {
+export function App({ path, search, buildId }: { path: string; search: string; buildId: string }) {
   const matchGame = matchGameFromPath(path);
   if (matchGame) return <MatchPage gameId={matchGame} />;
   const gameId = gameIdFromPath(path);
+  // the text page stays for tests, at the game's own address with `?debug`
+  const debug = new URLSearchParams(search).has("debug");
+  if (gameId && isReplayPath(path)) return <ReplayPage gameId={gameId} />;
+  if (gameId && !debug) return <GamePage gameId={gameId} />;
   const past = gameId ? null : pastPageFromPath(path);
   if (past) return <PastPages page={past} />;
   // `?debug` keeps the plain page that starts a game against the practice opponent
-  if (!gameId && !new URLSearchParams(location.search).has("debug")) return <Lobby buildId={buildId} />;
+  if (!gameId && !debug) return <Lobby buildId={buildId} />;
   return (
     <main>
       {gameId ? (

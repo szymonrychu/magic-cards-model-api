@@ -17,7 +17,7 @@ export function sourceCard(board: Board, question: Question): Card | undefined {
 }
 
 /** The text from the board, else looked up by name: the card may be gone. */
-export function useSourceText(board: Board, question: Question): { name: string; text: string; card?: Card } | null {
+export function useSourceText(board: Board, question: Question): { name: string; text: string; named: boolean; card?: Card } | null {
   const card = sourceCard(board, question);
   const name = card?.name ?? question.source ?? "";
   const own = card?.oracle_text ?? (card as { text?: string } | undefined)?.text ?? null;
@@ -29,5 +29,10 @@ export function useSourceText(board: Board, question: Question): { name: string;
       .then((r) => setLooked((all) => ({ ...all, [name]: r.card?.oracle_text ?? "" })))
       .catch(() => {});
   }, [name, own]);
-  return name ? { name, text: own ?? looked[name] ?? "", card } : null;
+  if (!name) return null;
+  // on the stack is what asks: the ability of this source, or the spell itself
+  const asking = board.stack.find((o) => o.kind === "ability" && !!question.source_card_id && o.source?.id === question.source_card_id);
+  const ability = asking && "text" in asking ? (asking.text as string) : null;
+  const spell = board.stack.some((o) => o.kind !== "ability" && o.id === question.source_card_id);
+  return { name, text: ability ?? own ?? looked[name] ?? "", named: ability !== null || spell, card };
 }

@@ -159,6 +159,10 @@ class Driver:
             _, last, seen = self._seen.get(key, (None, set(), set()))
             self._seen[key] = (None, last, seen)
 
+    def retry(self, key: tuple[str, str]) -> None:
+        """Answer the standing question again: the seat's stored answers changed."""
+        self._tried.pop(key, None)
+
     def load(self) -> None:
         for row in store.running_seat_runs():
             self.watch(row.game_id, row.player)
@@ -403,7 +407,9 @@ class Driver:
         if goal is not None:
             judged = columns
             if stops.get("skip_idle_stops") and nothing_to_do():
-                judged = {**columns, "stops": {**stops, "mine": [], "theirs": []}}
+                # our own stops of our next turn are not skipped, or it would be played away
+                mine = stops["mine"] if seat_rules.own_new_turn(state, goal) else []
+                judged = {**columns, "stops": {**stops, "mine": mine, "theirs": []}}
             reason = seat_rules.stop_reason(state, goal, judged, one_time)
             if reason is None and goal["passes"] >= MAX_PASSES:
                 reason = "too many passes without reaching a stop"

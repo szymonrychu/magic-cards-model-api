@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { usePractice } from "../lobby/hooks";
 import { statistics } from "./api";
 import { Bar, Grid, TimeChart } from "./charts";
 import { signedOut, useBox, usePastGames } from "./hooks";
@@ -55,6 +56,7 @@ export function StatsPage() {
   const [filters, setFilters] = useState(NO_FILTERS);
   const past = usePastGames(filters);
   const stats = useStatistics(filters);
+  const practice = usePractice();
   const { width, height } = useBox();
   const columns = width >= 1500 && height >= 500 ? 3 : width >= 700 ? 2 : 1;
   const data = stats.data;
@@ -174,15 +176,17 @@ export function StatsPage() {
             <Bar key={String(d.deck)} label={theirName(d.deck, d.name)} tally={d} />
           ))}
         </Panel>
-        <Panel title="By AI model" id="by-model">
-          {data.by_model.length ? (
-            data.by_model.map((m) => (
-              <Bar key={`${m.model} ${m.effort}`} label={`${m.model} ${m.effort ?? ""}`.trim()} tally={m} />
-            ))
-          ) : (
-            <p className="hi-mute">No games against an AI.</p>
-          )}
-        </Panel>
+        {!practice && (
+          <Panel title="By AI model" id="by-model">
+            {data.by_model.length ? (
+              data.by_model.map((m) => (
+                <Bar key={`${m.model} ${m.effort}`} label={`${m.model} ${m.effort ?? ""}`.trim()} tally={m} />
+              ))
+            ) : (
+              <p className="hi-mute">No games against an AI.</p>
+            )}
+          </Panel>
+        )}
       </>
     );
     const groups =

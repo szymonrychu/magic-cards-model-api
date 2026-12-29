@@ -259,3 +259,22 @@ export function gameState(row: GameRow): GameState {
   if (row.over) return row.postGameWork ? "recording" : "over";
   return row.turn === 0 ? "pending" : "playing";
 }
+
+/** A model and effort the server lists for an AI seat. */
+export type Pair = { model: string; effort: string };
+export const AI_MODELS = ["Opus", "Sonnet"];
+export const EFFORTS = ["high", "medium", "low"];
+
+/** The listed pair a button stands for. */
+export const listedPair = (pairs: Pair[], model: string, effort: string) =>
+  pairs.find((p) => p.model.includes(model.toLowerCase()) && p.effort === effort);
+
+/** Among the pairs that have a button: the last choice, else Opus at high, else the first. */
+export const chosenPair = (pairs: Pair[], last?: Pair): Pair | undefined => {
+  const shown = AI_MODELS.flatMap((model) => EFFORTS.flatMap((effort) => listedPair(pairs, model, effort) ?? []));
+  return (
+    shown.find((p) => p.model === last?.model && p.effort === last?.effort) ??
+    listedPair(pairs, "Opus", "high") ??
+    pairs.find((p) => shown.includes(p))
+  );
+};

@@ -136,7 +136,7 @@ def test_the_first_strike_damage_step_is_a_position_of_its_own() -> None:
 
 
 @pytest.mark.parametrize(
-    ("until", "index"), [("stack_empty", 0), ("end_of_turn", 2), ("my_turn", 3)]
+    ("until", "index"), [("stack_empty", 0), ("end_of_turn", 1), ("my_turn", 3)]
 )
 def test_the_destinations_run_past_the_ticked_stops(until: str, index: int) -> None:
     timeline = [

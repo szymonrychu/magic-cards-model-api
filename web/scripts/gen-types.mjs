@@ -23,6 +23,9 @@ const ROOTS = [
   "MatchView",
   "MatchesResponse",
   "MatchReview",
+  "PassingView",
+  "PassingUpdate",
+  "RunRequest",
 ];
 const schemas = JSON.parse(readFileSync(new URL("../../openapi.json", import.meta.url))).components.schemas;
 const wanted = new Set();

@@ -409,22 +409,11 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    ("PassingView", "one_time_stops"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "server_answers"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "settings"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
-    ("PassingView", "stopped_because"): _Reason(
-        "known-gap", "server passing state, read by the new web UI (F7)"
-    ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.last_event` (`?include=events`, where the stream starts)
-    # is F5's (T-3455).
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
+    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
+    # `MatchView.ai_answer` (awaited, arrived, fallback; between games) is F11's.
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -432,10 +421,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("StackAbilityView", "activation"): _Reason(
         "known-gap", "triggered or activated, read by the new web UI (F5)"
     ),
-    ("StackAbilityView", "target_states"): _Reason(
-        "known-gap", "arrow state, read by the new web UI (F5)"
-    ),
-    ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("GameEventView", "ledger"): _Reason(
         "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
     ),
@@ -612,28 +597,10 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "`Game.may`'s own 'you may shuffle' deviation); the decision window renders the "
         "same yes/no buttons for every `may` and offers no one-click default either way",
     ),
-    ("PendingDecisionView", "trample"): _Reason(
-        "superseded",
-        "the engine already puts the defending player or planeswalker in `targets` (with "
-        "`lethal_damage` 0) exactly when trample lets damage reach it, so "
-        "`assignDamageRows` carries the fact without the flag",
-    ),
     ("SpecialActionEntry", "time_counters"): _Reason(
         "cosmetic",
         "how many time counters a suspend would start with; the special-action menu shows "
         "the cost and nothing else",
-    ),
-    ("StackAbilityView", "target_refs"): _Reason(
-        "superseded",
-        "the stack row renders `targets`, the display-string list published beside it; "
-        "`target_refs` is the id-carrying form for a client that resolves its own names",
-    ),
-    ("DecisionAbilityView", "target_refs"): _Reason(
-        "superseded",
-        "the same pair as `StackAbilityView.target_refs` just above - an `ORDER_TRIGGERS` "
-        "entry carries neither (CR 603.3d's targeting happens after ordering), and a "
-        "`CHOOSE_TARGETS`-at-an-ability entry's row renders `targets`, the display-string "
-        "list, the same way the stack row does",
     ),
     ("TargetRequirementView", "mode_text"): _Reason(
         "cosmetic",
@@ -649,55 +616,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "cosmetic",
         "present only when a type-changing effect moved the type line; the browser shows "
         "the current `type_line` and never contrasts the two",
-    ),
-    ("_CardViewFields", "target_refs"): _Reason(
-        "superseded",
-        "the id-carrying form of `targets`, which is the display-string list the board and "
-        "the review timeline already render",
-    ),
-    ("UndoView", "permanents"): _Reason(
-        "known-gap",
-        "what can be taken back now; the new web UI's task F4 reads it",
-    ),
-    ("AffordancesResponse", "mandatory_costs"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "kind"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "key"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "description"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "minimum"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "maximum"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "count_is_x"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "candidates"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "choice_group"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
-    ),
-    ("MandatoryCostView", "or_pay"): _Reason(
-        "known-gap",
-        "the cast strip's additional-cost step; the new web UI's task F4 reads it",
     ),
 }
 

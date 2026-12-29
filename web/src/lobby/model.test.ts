@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { deckList, loadPicks, parseDeck, presentPick, rematchPick, problemText, recordText, records, stacks } from "./model";
+import { chosenPair, deckList, listedPair, loadPicks, parseDeck, presentPick, rematchPick, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -34,7 +34,7 @@ test("the old lobby's picks and pasted list carry over", () => {
   expect(loadPicks(old)).toEqual({ me: "pasted", opp: "bundled:tron.txt" });
 });
 
-test("start sends both decks, the AI at Sonnet high, keeps both seats and asks for the AI", async () => {
+test("start sends both decks, the chosen AI, keeps both seats and asks for the AI", async () => {
   const request = vi.fn(async (_method: string, path: string) =>
     path.endsWith("/games") ? { game_id: "abc", seat_uids: { you: "u1", claude: "u2" } } : {},
   );
@@ -46,10 +46,7 @@ test("start sends both decks, the AI at Sonnet high, keeps both seats and asks f
       opp: { name: "claude", text: "4 Bolt" },
       buddy: true,
       seed: "7",
-      pairs: [
-        { model: "claude-opus-5", effort: "high" },
-        { model: "claude-sonnet-5", effort: "high" },
-      ],
+      pair: { model: "opus", effort: "medium" },
     },
     request as unknown as Http,
   );
@@ -60,7 +57,7 @@ test("start sends both decks, the AI at Sonnet high, keeps both seats and asks f
     {
       players: [
         { username: "you", ai: false, deck_id: "d1", buddy: true },
-        { username: "claude", ai: true, decklist_text: "4 Bolt", model: "claude-sonnet-5", effort: "high" },
+        { username: "claude", ai: true, decklist_text: "4 Bolt", model: "opus", effort: "medium" },
       ],
       seed: 7,
     },
@@ -77,11 +74,24 @@ test("a best of three starts as a match, and its AI seat is found on the games l
   });
   const kept = storage();
   const seat = (name: string) => ({ name, text: "4 Bolt" });
-  const start = { me: seat("you"), opp: seat("claude"), buddy: false, bo3: true, seed: "", pairs: [] };
+  const start = { me: seat("you"), opp: seat("claude"), buddy: false, bo3: true, seed: "", pair: { model: "sonnet", effort: "low" } };
   expect(await startGame(kept, start, request as unknown as Http)).toBe("abc");
+  expect(request.mock.calls[0]).toMatchObject(["POST", "/api/matches", { players: [{ ai: false }, { ai: true, model: "sonnet", effort: "low" }] }]);
   expect(request.mock.calls.map((call) => call[1])).toEqual(["/api/matches", "/api/lobby/games?uids=u1", "/api/lobby/games/abc/ai-seat/start"]);
   expect(JSON.parse(kept.getItem("mcm.games.v1")!)).toEqual([{ gameId: "abc", uid: "u1", aiUid: "u2" }]);
   expect(JSON.parse(kept.getItem("mcm.matches.v1")!)).toEqual({ abc: "m1" });
+});
+
+test("the server's pairs say which button can be pressed and what is chosen first", () => {
+  const pairs = [
+    { model: "sonnet", effort: "high" },
+    { model: "claude-opus-5", effort: "high" },
+  ];
+  expect(listedPair(pairs, "Opus", "high")).toBe(pairs[1]);
+  expect(listedPair(pairs, "Opus", "low")).toBeUndefined();
+  expect(chosenPair(pairs)).toBe(pairs[1]);
+  expect(chosenPair(pairs, { model: "sonnet", effort: "high" })).toBe(pairs[0]);
+  expect(chosenPair(pairs.slice(0, 1), { model: "opus", effort: "low" })).toBe(pairs[0]);
 });
 
 test("a deck's record stays silent under five games", () => {
