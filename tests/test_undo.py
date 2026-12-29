@@ -11,6 +11,7 @@ from conftest import add_card, find, state
 from fastapi.testclient import TestClient
 
 from magic_cards_model_api import scryfall
+from magic_cards_model_api import undo as undo_runs
 from magic_cards_model_api.store import store
 
 
@@ -186,6 +187,9 @@ def test_nothing_comes_back_after_a_cast(client, game) -> None:
     assert cast["allowed"] is True, cast
     assert offer(client, game) is None
     assert undo(client, game, ids["Mountain"])["allowed"] is False
+    activate(client, game, put(client, game, "Forest")["Forest"])
+    client.delete(f"/api/games/{game}", params={"key": store.admin_key(game)})
+    assert game not in undo_runs._runs
 
 
 def test_a_treasure_and_a_triggering_land_end_the_run(client, game) -> None:

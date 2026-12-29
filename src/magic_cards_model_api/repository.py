@@ -1558,6 +1558,9 @@ class InMemoryRepository:
 
     @changes_game
     def delete(self, game_id: str) -> bool:
+        from . import undo  # lazy: it imports the engine's commands, which import this
+
+        undo.forget(game_id)
         # `self._records` is deliberately NOT popped here (T10, matching
         # `db.py`'s dropped `ForeignKey` on the postgres side) - the audit
         # trail outlives the game it describes, on purpose: a reset's own

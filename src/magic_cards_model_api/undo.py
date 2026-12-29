@@ -59,7 +59,8 @@ class Run:
 
 _runs: OrderedDict[str, Run] = OrderedDict()
 _runs_lock = threading.Lock()
-_RUNS_LIMIT = 64
+#: A run holds whole boards, tens of megabytes; a dropped one only offers nothing.
+_RUNS_LIMIT = 8
 
 
 def _keep(game_id: str, run: Run | None) -> None:
@@ -69,6 +70,10 @@ def _keep(game_id: str, run: Run | None) -> None:
             _runs[game_id] = run
             while len(_runs) > _RUNS_LIMIT:
                 _runs.popitem(last=False)
+
+
+def forget(game_id: str) -> None:
+    _keep(game_id, None)
 
 
 def _run_on(game_id: str, game: Game) -> Run | None:
@@ -122,6 +127,9 @@ def committed(
     """Called under the game lock for every command that committed."""
     after = result.game
     assert after is not None
+    if after.is_over:
+        forget(game_id)
+        return
     run = _run_on(game_id, before) if game_id in _runs else None
     if not _allowed(result.outcome):
         # A refusal takes nothing from the run.

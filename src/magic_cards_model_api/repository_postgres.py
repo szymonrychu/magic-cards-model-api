@@ -932,6 +932,9 @@ class PostgresRepository:
         booted this game, which stays true; `ui_games()`/`live_ui_games()`
         filter on `archived_at` instead.
         """
+        from . import undo  # lazy: it imports the engine's commands, which import this
+
+        undo.forget(game_id)
         if not _looks_like_id(game_id):
             return False
         with self._engine.begin() as conn:
