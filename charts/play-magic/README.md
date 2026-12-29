@@ -33,8 +33,8 @@ beforehand, not part of this chart: the AgentAuth of `agent.authRef`, the Secret
 no pods; a started session requests `agent.resources`.
 
 `sessionSeats.documents.enabled=true` lets the AI seats, and no other pool, call `search` and
-`get_document` of the AgentMcpServers in `documents.servers`, and adds the paragraph about them to
-the seat brief. It is the only switch; new sessions follow it.
+`get_document` of the AgentMcpServers `play-magic-player-rag-mtg` and
+`play-magic-player-rag-lessons`, and adds the paragraph about them to the seat brief. It is the only switch; new sessions follow it.
 
 `decksRefresh.enabled=true` adds a weekly CronJob (`scripts/decks_publish.py`) that writes the
 refreshed lists to ConfigMap `mtg-decks-live`, mounted as `DECKS_DIR`. A list is replaced only by a

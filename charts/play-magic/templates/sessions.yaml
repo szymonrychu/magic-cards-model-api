@@ -3,7 +3,7 @@
 {{- /* stage_advice is the buddy's tool */}}
 {{- $documents := list }}
 {{- if .documents.enabled }}
-{{- range .documents.servers }}
+{{- range list "play-magic-player-rag-mtg" "play-magic-player-rag-lessons" }}
 {{- $documents = append $documents (dict "name" . "allowedTools" (list "search" "get_document")) }}
 {{- end }}
 {{- end }}

@@ -63,10 +63,9 @@ sessionSeats:
     - {model: sonnet, effort: medium, max: 2}
     - {model: sonnet, effort: low, max: 2}
   # The off switch: the AI seats (no other pool) search stored documents, and their brief says so.
-  # The AgentMcpServers must exist in poolNamespace; they use a login that only reads.
+  # AgentMcpServers play-magic-player-rag-mtg and -lessons must exist in poolNamespace, with a login that only reads.
   documents:
     enabled: false
-    servers: [play-magic-player-rag-mtg, play-magic-player-rag-lessons]
   # Agent and pool `play-magic-buddy`, `-review` and `-scripts`. Their sessions read text typed
   # by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
   buddy: {model: sonnet, effort: high, max: 2}
