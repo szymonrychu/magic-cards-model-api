@@ -2,7 +2,8 @@
 
 `opponents BASE_URL` runs beside the server and seats the scripted practice
 opponent in every AI seat of every game, and in every seat named `PRACTICE`
-(a seat that is no AI seat, so the server starts nothing for it). `address PORT UI` prints where to go.
+(a seat that is no AI seat, so the server starts nothing for it).
+`address PORT UI` prints where to go.
 No AI seat is ever started: the image has no `claude`.
 """
 
