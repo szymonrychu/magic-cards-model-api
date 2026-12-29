@@ -225,12 +225,12 @@
 }
 .replay-page .event {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   width: 100%;
   min-height: 44px;
+  box-sizing: border-box;
   margin-bottom: 3px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 0;
   border: 1px solid #333;
   border-left: 3px solid #888;
   border-radius: 6px;
@@ -239,6 +239,77 @@
   text-align: left;
   overflow-wrap: anywhere;
   white-space: pre-line;
+  cursor: pointer;
+}
+.replay-page .event > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+.replay-page .event > div > span {
+  color: #b9c0cf;
+}
+.replay-page button.event {
+  flex-direction: column;
+  padding-left: 8px;
+}
+.replay-page .event-go {
+  flex: none;
+  min-width: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8b93a7;
+  font-size: 0.85em;
+}
+.replay-page .event.passes {
+  min-height: 30px;
+  border-color: transparent;
+  background: none;
+  color: #8b93a7;
+}
+.replay-page .card-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #9fd0ff;
+  font: inherit;
+  text-decoration: underline;
+}
+/* a finger gets more than the word */
+.replay-page .events .card-link {
+  margin: -6px -2px;
+  padding: 6px 2px;
+}
+.named-card {
+  width: min(320px, 70vw, 45dvh);
+  border-radius: 6% / 4.5%;
+}
+.replay-page .replay-button.pass-switch {
+  min-height: 36px;
+}
+.replay-sheet .pass-switch {
+  flex: none;
+  padding: 2px 8px;
+}
+.replay-sheet .replay-button.lobby {
+  flex: none;
+  padding: 2px 10px;
+}
+/* Close shares the first line, so that the list gets the room */
+.replay-page .replay-sheet:has(.events) > .sheet-close {
+  position: absolute;
+  top: max(8px, var(--top));
+  right: max(8px, var(--right));
+}
+.replay-sheet:has(.events) > p.control-row {
+  min-height: 44px;
+  padding-right: 88px;
+}
+.replay-page.is-bottom .replay-sheet > .sheet-close {
+  top: 8px;
 }
 .replay-page .event.mine {
   border-left-color: #4f8fc0;
@@ -251,7 +322,7 @@
 }
 .replay-page .event[aria-current="step"] {
   border-color: #8ef0ac;
-  background: #23362b;
+  background: #2b4a38;
 }
 .text-note {
   flex: none;

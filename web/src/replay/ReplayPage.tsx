@@ -13,7 +13,7 @@ import { CardPreview } from "../play/CardPreview";
 import { findCard } from "../play/cards";
 import { useCardGestures } from "../play/useCardGestures";
 import { StackPanel } from "../stack/StackPanel";
-import { EventList, Sheet, TextBoard, Timeline, ZoneCards } from "./parts";
+import { EventList, Sheet, TextBoard, Timeline, Words, ZoneCards } from "./parts";
 import { useReplay } from "./useReplay";
 import "../play/play.css";
 import "./replay.css";
@@ -29,6 +29,9 @@ export function ReplayPage({ gameId }: { gameId: string }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [zone, setZone] = useState<{ username: string; zone: Zone } | null>(null);
   const [events, setEvents] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  /** A card named in words that is not on the board shown. */
+  const [pictured, setPictured] = useState<string | null>(null);
   const gestures = useCardGestures({ onHold: setPreview, onPlay: noop });
 
   const form = !size ? "bottom" : size.width <= size.height ? "bottom" : size.height < 500 ? "rail" : size.width >= 900 ? "side" : "bottom";
@@ -39,6 +42,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       const target = event.target as HTMLElement;
       if (event.key === "Escape") {
         setPreview(null);
+        setPictured(null);
         setZone(null);
         setEvents(false);
       }
@@ -63,10 +67,12 @@ export function ReplayPage({ gameId }: { gameId: string }) {
     </a>
   );
 
+  // a replay that is not open yet says so in one sentence, and no more
+  const closed = error?.status === 409;
   let note: string | null = null;
-  if (error) {
-    note = error.status === 409 ? "This replay is not open yet." : "This replay can not be opened.";
-  } else if (!model) note = "Opening the replay...";
+  if (closed) note = "This replay opens when the game, or its match, is over.";
+  else if (error) note = "This replay can not be opened.";
+  else if (!model) note = "Opening the replay...";
   else if (!count) note = "This game has nothing to replay.";
 
   if (note || !model || !step) {
@@ -74,7 +80,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       <div className="game-page replay-page is-message" ref={page}>
         <div className="safe-probe" ref={probe} aria-hidden="true" />
         <p data-testid="replay-note">{note}</p>
-        {error && <p data-testid="replay-reason">{error.error}</p>}
+        {error && !closed && <p data-testid="replay-reason">{error.error}</p>}
         {lobby}
       </div>
     );
@@ -109,7 +115,19 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       {index + 1}/{count}
     </span>
   );
-  const result = model.review.winner ? `${model.review.winner} won` : model.review.drawn ? "Drawn" : "";
+  const winner = model.review.winner;
+  const result = winner ? (winner === me ? "You won" : `${winner.charAt(0).toUpperCase()}${winner.slice(1)} won`) : model.review.drawn ? "Drawn" : "";
+  const showCard = (name: string) => {
+    const zones = board ? [board.battlefield, ...Object.values(board.hands), board.exile, ...Object.values(board.graveyards)] : [];
+    const card = zones.flat().find((c) => c.name === name);
+    if (card) setPreview(card.id);
+    else setPictured(name);
+  };
+  const passSwitch = (
+    <button type="button" className="replay-button pass-switch" data-testid="show-passes" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
+      {showAll ? "Fold passes" : "Show all passes"}
+    </button>
+  );
   const eventList = (
     <>
       {model.review.reconstructed && (
@@ -120,11 +138,14 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       {!model.moments.length && <p className="text-note">No key moments without an AI review: the timeline shows turns.</p>}
       <EventList
         messages={model.messages}
-        steps={model.steps as unknown as Record<string, unknown>[]}
+        lines={model.lines}
+        steps={model.steps}
         index={index}
         moments={model.moments}
         you={me}
         seek={seek}
+        showAll={showAll}
+        onCard={showCard}
       />
     </>
   );
@@ -193,8 +214,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
             {position}
           </div>
           <p className="caption" data-testid="caption">
-            {step.actor ? `${step.actor}: ` : ""}
-            {step.label}
+            <Words parts={model.lines.get(step.seq)?.parts ?? []} onCard={showCard} />
           </p>
           <div className="control-row">
             {lobby}
@@ -219,6 +239,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
             {stepButtons}
             {speedButton}
           </div>
+          <div className="control-row">{passSwitch}</div>
           {eventList}
         </aside>
       )}
@@ -228,6 +249,7 @@ export function ReplayPage({ gameId }: { gameId: string }) {
           <p className="control-row">
             {lobby}
             <span className="result">{result}</span>
+            {passSwitch}
           </p>
           {eventList}
         </Sheet>
@@ -243,6 +265,17 @@ export function ReplayPage({ gameId }: { gameId: string }) {
         <div className="hover-preview" style={gestures.hover!.x < size!.width / 2 ? { right: 8 } : { left: 8 }}>
           <CardPreview card={hovered} width={Math.min(260, size!.width * 0.18)} />
         </div>
+      )}
+      {pictured && (
+        <>
+          <div className="backdrop over-sheet" onClick={() => setPictured(null)} />
+          <div className="big-preview" data-testid="named-card">
+            <img className="named-card" src={`/api/card-art?name=${encodeURIComponent(pictured)}&size=large`} alt={pictured} />
+            <button type="button" className="replay-button" onClick={() => setPictured(null)}>
+              Close
+            </button>
+          </div>
+        </>
       )}
       {large && (
         <>

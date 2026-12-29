@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Board } from "../api/types";
 import { resolveSeat } from "../game/seats";
 import { config, http } from "../logic/api";
+import { sentences, type LedgerRow } from "../log/sentences";
 import { replay, type Transport } from "../logic/replay";
 import { keyMoments, turnMarks } from "./moments";
 
@@ -37,7 +38,7 @@ export type Review = {
   entries: Row[];
 };
 export type Step = { seq: number; entry: Row; label: string; actor: string | null; refused: boolean };
-export type Message = { seq: number; kind: string; actor: string | null; title: string; text: string; count: number; firstStepIndex: number; lastStepIndex: number };
+export type Message = { seq: number; kind: string; actor: string | null; title: string; text: string; stepIndex: number };
 
 type Loaded = { review: Review; uid: string | null } | { error: string; status?: number } | null;
 /** A frame: the board, or null when the server has none to give. */
@@ -79,6 +80,7 @@ export function useReplay(gameId: string) {
       steps,
       messages,
       you: replay.perspective(json),
+      lines: sentences([...review.entries].sort((a, b) => a.seq - b.seq) as LedgerRow[], replay.perspective(json)),
       exact: new Set(review.exact_frames ?? []),
       turnStarts: turnMarks(steps as never),
       moments: keyMoments(review.entries, steps as never),

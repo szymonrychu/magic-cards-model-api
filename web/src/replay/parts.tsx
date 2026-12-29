@@ -4,9 +4,10 @@ import { Card as CardPicture } from "../cards/Card";
 import type { CardView } from "../cards/types";
 import { stepName } from "../board/PhaseStrip";
 import type { Zone } from "../board/PlayerPanel";
+import { plain, shortName, namedDefenders, type Line, type Part } from "../log/sentences";
 import { replay } from "../logic/replay";
 import type { Moment, TurnMark } from "./moments";
-import type { Message, Row } from "./useReplay";
+import type { Message, Row, Step } from "./useReplay";
 
 export function Timeline({ index, count, turnStarts, moments, seek, numbers = 10 }: { index: number; count: number; turnStarts: TurnMark[]; moments: Moment[]; seek(step: number): void; numbers?: number }) {
   const at = (step: number) => `${count > 1 ? (step / (count - 1)) * 100 : 0}%`;
@@ -48,37 +49,98 @@ export function Timeline({ index, count, turnStarts, moments, seek, numbers = 10
   );
 }
 
-/** What has been said up to this step, the AI's reasoning with it. A tap goes
- * to the step it was said at. */
-export function EventList({ messages, steps, index, moments, you, seek }: {
+/** A sentence, each card in it a button that shows the card. */
+export function Words({ parts, onCard }: { parts: Part[]; onCard?(name: string): void }) {
+  return parts.map((part, i) =>
+    typeof part === "string" ? (
+      part
+    ) : onCard ? (
+      <button
+        key={i}
+        type="button"
+        className="card-link"
+        onClick={(event) => {
+          event.stopPropagation();
+          onCard(part.card);
+        }}
+      >
+        {shortName(part.card)}
+      </button>
+    ) : (
+      shortName(part.card)
+    ),
+  );
+}
+
+interface Item {
+  seqs: number[];
+  first: number;
+  last: number;
+  actor: string | null;
+  parts: Part[];
+  reason: string;
+  /** Quiet passes folded into this line; 0 for any other. */
+  passes: number;
+}
+
+/** These kinds carry their own text; the others say the seat's reason. */
+const OWN_TEXT = ["plan", "advice", "advice_approved", "reflection", "ai_review", "ai_review_failed", "report_problem", "script_run", "pregame_overruled"];
+
+function itemsOf(messages: Message[], lines: Map<number, Line>, showAll: boolean): Item[] {
+  const items: Item[] = [];
+  for (const message of messages) {
+    const line = lines.get(message.seq);
+    if (!line) continue;
+    const passes = !showAll && line.quiet ? 1 : 0;
+    const reason = OWN_TEXT.includes(message.kind) ? message.text : line.reason;
+    const before = items.at(-1);
+    const same = before && (passes ? before.passes > 0 : !before.passes && before.reason === reason && plain(before.parts) === plain(line.parts));
+    if (same) {
+      before.seqs.push(message.seq);
+      before.last = message.stepIndex;
+      if (passes) before.passes++;
+    } else {
+      items.push({ seqs: [message.seq], first: message.stepIndex, last: message.stepIndex, actor: message.actor, parts: line.parts, reason, passes });
+    }
+  }
+  return items;
+}
+
+/** What has happened up to this step, the AI's reasoning with it. A tap goes to
+ * the step, a tap on a card's name shows the card. */
+export function EventList({ messages, lines, steps, index, moments, you, seek, showAll, onCard }: {
   messages: Record<string, unknown>[];
-  steps: Record<string, unknown>[];
+  lines: Map<number, Line>;
+  steps: Step[];
   index: number;
   moments: Moment[];
   you: string;
   seek(step: number): void;
+  showAll: boolean;
+  onCard(name: string): void;
 }) {
-  const shown = replay.collapseMessages(replay.messagesAt(messages, steps, index)) as unknown as Message[];
-  const current = useRef<HTMLButtonElement>(null);
+  const said = replay.messagesAt(messages, steps as unknown as Record<string, unknown>[], index) as unknown as Message[];
+  const items = itemsOf(said, lines, showAll);
+  const own = items.findIndex((item) => item.seqs.includes(steps[index]?.seq));
+  const here = own >= 0 ? own : items.filter((item) => item.first <= index).length - 1;
+  const current = useRef<HTMLLIElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // the list alone scrolls; scrollIntoView would move the page too
-    const item = current.current;
-    const list = item?.closest<HTMLElement>(".events");
-    if (!item || !list) return;
-    const top = item.offsetTop - list.offsetTop;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (top + item.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + Math.min(0, item.offsetHeight - list.clientHeight);
-  }, [index, shown.length]);
-  let found = false;
+    if (!current.current || !list.current) return;
+    const item = current.current.getBoundingClientRect();
+    const box = list.current.getBoundingClientRect();
+    list.current.scrollTop += item.top - box.top - Math.max(0, box.height - item.height) / 2;
+  }, [index, here, items.length, showAll]);
   return (
-    <div className="events" data-testid="events">
+    <div className="events" data-testid="events" ref={list}>
       {moments.length > 0 && (
         <section aria-label="Key moments">
           <h2>Key moments</h2>
           {moments.map((moment, i) => (
             <button key={i} type="button" className="event moment" data-testid="moment" onClick={() => seek(moment.step)}>
               <b>
-                Turn {moment.turn}, {moment.player}: {moment.action}
+                Turn {moment.turn}, {moment.player === you ? "you" : moment.player}: {moment.action}
               </b>
               <span>{moment.why}</span>
             </button>
@@ -86,29 +148,34 @@ export function EventList({ messages, steps, index, moments, you, seek }: {
         </section>
       )}
       <ol aria-label="Events">
-        {shown.map((message) => {
-          const here = index >= message.firstStepIndex && index <= message.lastStepIndex;
-          const first = here && !found;
-          found ||= here;
-          return (
-            <li key={`${message.seq}-${message.title}`}>
-              <button
-                type="button"
-                ref={first ? current : undefined}
-                className={`event ${message.actor ? (message.actor === you ? "mine" : "theirs") : ""}`}
-                aria-current={here ? "step" : undefined}
-                onClick={() => seek(message.firstStepIndex)}
-              >
+        {items.map((item, i) => (
+          <li
+            key={item.seqs[0]}
+            ref={i === here ? current : undefined}
+            className={`event${item.passes ? " passes" : ""} ${item.actor ? (item.actor === you ? "mine" : "theirs") : ""}`}
+            aria-current={i === here ? "step" : undefined}
+            onClick={() => seek(item.first)}
+          >
+            <button type="button" className="event-go" aria-label={`Go to step ${item.first + 1}`}>
+              {item.first + 1}
+            </button>
+            <div>
+              {item.passes ? (
                 <b>
-                  {message.actor ? `${message.actor}: ` : ""}
-                  {message.title}
-                  {message.count > 1 ? ` x${message.count}` : ""}
+                  {item.passes} pass{item.passes > 1 ? "es" : ""}
                 </b>
-                {message.text && <span>{message.text}</span>}
-              </button>
-            </li>
-          );
-        })}
+              ) : (
+                <>
+                  <b>
+                    <Words parts={item.parts} onCard={onCard} />
+                    {item.seqs.length > 1 ? ` x${item.seqs.length}` : ""}
+                  </b>
+                  {item.reason && <span>{item.reason}</span>}
+                </>
+              )}
+            </div>
+          </li>
+        ))}
       </ol>
     </div>
   );
@@ -170,8 +237,7 @@ export function TextBoard({ row, you }: { row: Row; you: string }) {
           (s.stack ?? []).map((o) => `${o.name} (${o.controller})${o.targets?.length ? ` to ${o.targets.join(", ")}` : ""}`),
         )}
         {list("Exile, of both players", s.exile ?? [])}
-        {/* an attacked planeswalker is written by its id */}
-        {!!s.combat?.length && list("Combat", s.combat.map((line) => line.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "a permanent")))}
+        {!!s.combat?.length && list("Combat", s.combat.map((line) => namedDefenders(line, s, row.active_player ?? "")))}
       </div>
     </div>
   );
