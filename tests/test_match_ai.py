@@ -221,3 +221,15 @@ def test_next_waits_for_the_awaited_answer(client: TestClient, table) -> None:
     assert refused.json()["detail"]["reason"] == "ai_answer_awaited"
     assert _answer(first, "", "", True).startswith("filed")
     assert _start_next(client, match).status_code == 200
+
+
+def test_ending_the_finished_game_gives_the_question_up(client: TestClient, table) -> None:
+    match = _create(client)
+    first = match["game_id"]
+    _concede(client, first, "bot")
+    match = _view(client, match)
+
+    _ok(client.delete(f"/api/lobby/games/{first}?uid={match['seat_uid']}"))
+    match = _view(client, match)
+    assert match["ai_answer"] == "fallback"
+    assert _start_next(client, match).status_code == 200
