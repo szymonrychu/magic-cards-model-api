@@ -62,6 +62,11 @@ description = "ESLint and type check of the web UI"
 dir = "{{config_root}}/web"
 run = "npm run lint"
 
+[tasks."web:check"]
+description = "The board in a real browser over sizes and saved boards (needs an installed Chrome or Playwright's Chromium)"
+dir = "{{config_root}}/web"
+run = "node src/board/check.mjs"
+
 [tasks."web:test"]
 description = "Unit tests of the web UI"
 dir = "{{config_root}}/web"
