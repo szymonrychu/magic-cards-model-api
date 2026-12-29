@@ -252,7 +252,9 @@ function crooked(g: Curve): boolean {
  * names and numbers, fanned beside its siblings, and nothing over life or counts. */
 export function planArrow(q: Request, table: Table): Plan {
   const { W, H, never, taken, phone } = table;
-  const { from: A, to: B, kind, i, n } = q;
+  const { from: A, to, kind, i, n } = q;
+  // a border is met from just outside, so that the head stays off the number in it
+  const B = q.edge ? { l: to.l - 1.5, t: to.t - 1.5, r: to.r + 1.5, b: to.b + 1.5, w: to.w + 3, h: to.h + 3 } : to;
   // what is aimed at may be written on: its own box is no obstacle to the tip
   const keep = q.edge ? table.keep.filter((b) => b.r <= B.l || b.l >= B.r || b.b <= B.t || b.t >= B.b) : table.keep;
   const small = Math.min(B.w, B.h);

@@ -49,7 +49,7 @@ function measure() {
       const [player, pile] = key.split(":");
       return document.querySelector(`[data-testid="${side(player)}-${pile}"]`);
     }
-    if (key === "You" || key === "Them") return document.querySelector(`.panel-${side(key)}`);
+    if (key === "You" || key === "Them") return document.querySelector(`[data-testid="${side(key)}-life"]`);
     const row = document.querySelector(`[data-stack-row="${key}"]`);
     return (
       document.querySelector(`[data-big-spell="${key}"]`) ??
