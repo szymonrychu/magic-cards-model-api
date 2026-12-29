@@ -1,9 +1,15 @@
 {{- with .Values.sessionSeats }}
 {{- if .enabled }}
 {{- /* stage_advice is the buddy's tool */}}
+{{- $documents := list }}
+{{- if .documents.enabled }}
+{{- range list "play-magic-player-rag-mtg" "play-magic-player-rag-lessons" }}
+{{- $documents = append $documents (dict "name" . "allowedTools" (list "search" "get_document")) }}
+{{- end }}
+{{- end }}
 {{- $pools := list }}
 {{- range .seats }}
-{{- $pools = append $pools (dict "name" (printf "play-magic-%s-%s" .model .effort) "seat" . "what" "AI seats"
+{{- $pools = append $pools (dict "name" (printf "play-magic-%s-%s" .model .effort) "seat" . "what" "AI seats" "documents" $documents
       "server" (dict "name" "mtg-seat" "deniedTools" (list "stage_advice")) "idle" "15m" "turn" "4h") }}
 {{- end }}
 {{- $pools = concat $pools (list
@@ -56,7 +62,7 @@ spec:
     # A second lock behind the tool hook: at most one subagent at a time.
     - {name: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, value: "1"}
   mcpServerRefs:
-    {{- toYaml (list $pool.server) | nindent 4 }}
+    {{- toYaml (concat (list $pool.server) ($pool.documents | default list)) | nindent 4 }}
   selfCompaction:
     enabled: false
   idleTimeout: {{ $pool.idle }}
