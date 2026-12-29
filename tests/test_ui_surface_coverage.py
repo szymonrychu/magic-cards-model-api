@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import api_results, schemas, user_decks
+from magic_cards_model_api import api_results, schemas, seat_runs_api, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
@@ -282,6 +282,7 @@ _SURFACES = {
     "past games": api_results.PastGamesResponse,
     "statistics": api_results.StatisticsResponse,
     "take-back view": schemas.UndoView,
+    "passing view": seat_runs_api.PassingView,
 }
 
 
@@ -457,6 +458,18 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("Average", "average"): _Reason(
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
+    ),
+    ("PassingView", "one_time_stops"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "server_answers"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "settings"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "stopped_because"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
     ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`

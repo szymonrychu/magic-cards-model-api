@@ -306,3 +306,21 @@ def test_nothing_is_taken_back_once_the_game_is_over(client, game, ending) -> No
             f"/api/games/{game}/actions/{action}", params={"uid": alice}, json={"player": "alice"}
         )
         assert answer.status_code == (404 if ending == "deletion" else 409), answer.text
+
+
+def test_a_cancelled_cast_takes_its_keep_next_with_it(client, game) -> None:
+    ids = put(client, game, "Swamp", "Test Rest", "Test Phoenix")
+    add_card(client, game, "Test Rites", "alice", "hand")
+    client.put(
+        f"/api/games/{game}/passing",
+        params={"uid": uid(game, "alice")},
+        json={"keep_next": False},
+    )
+    activate(client, game, ids["Swamp"])
+    paused = client.post(
+        f"/api/games/{game}/actions/cast",
+        json={"player": "alice", "card": "Test Rites", "sacrificing": [ids["Test Phoenix"]]},
+    ).json()
+    assert paused["paused"] is True, paused
+    assert cancel(client, game)["allowed"] is True
+    assert store.get_seat_run(game, "alice").run["keep_next"] is None
