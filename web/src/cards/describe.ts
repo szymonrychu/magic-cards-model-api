@@ -1,4 +1,5 @@
 /** What a card says about itself: its chips, its picture and its spoken name. */
+import { layoutForm } from "../board/layout";
 import type { CardView } from "./types";
 
 /** Why a card or a player is lit while something is being chosen. */
@@ -123,17 +124,55 @@ export function pictureUrl(card: CardView, size: PictureSize): string | null {
   return url ? url.replace(/size=[a-z_]+/, `size=${size}`) : null;
 }
 
-/** A name for a tile: the whole of it, or its telling word when it cannot fit. */
-export function tileName(name: string, width: number): { text: string; size: number } {
-  let text = name;
-  const fits = (value: string, size: number) => value.length * size * 0.56 <= width - 6;
-  const min = 8;
-  const max = Math.max(min, Math.round(width * 0.14));
-  if (!fits(text, min)) {
-    const words = name.split(/[\s,]+/).filter((word) => word.length > 2);
-    text = / (of|the) /.test(name) ? words[0] : (words[words.length - 1] ?? name);
+/** The one letter size of every name strip: on a phone that of the small
+ * buttons, on larger screens a little more as the table grows. */
+export function nameSize(width = innerWidth, height = innerHeight): number {
+  if (layoutForm(width, height).startsWith("phone")) return 8;
+  const unit = Math.max(11, Math.min(32, Math.min(width, height) / 72));
+  return Math.max(9, Math.min(16, Math.round(unit * 0.6)));
+}
+
+export type Measure = (text: string) => number;
+
+/** The name on at most `lines` lines of `room` pixels: whole if it can be, else
+ * the part before a comma, else cut at the end of a line, where CSS puts dots. */
+export function fitName(name: string, room: number, lines: 1 | 2, measure: Measure): string[] {
+  const short = name.split(",")[0];
+  const fits = (text: string) => measure(text) <= room;
+  // a line breaks after a space or a hyphen
+  const parts = (text: string) => text.match(/[^ -]*[ -]|[^ -]+$/g) ?? [text];
+  const split = (words: string[], at: number) => [words.slice(0, at), words.slice(at)].map((part) => part.join("").trim());
+  for (const text of [name, short]) {
+    if (fits(text)) return [text];
+    const words = parts(text);
+    for (let at = words.length - 1; lines > 1 && at > 0; at--) {
+      const found = split(words, at);
+      if (found.every(fits)) return found;
+    }
   }
-  let size = max;
-  while (size > min && !fits(text, size)) size--;
-  return { text, size };
+  const words = parts(short);
+  if (lines === 1 || words.length === 1) return [short];
+  let at = 1;
+  while (at < words.length - 1 && fits(split(words, at + 1)[0])) at++;
+  return split(words, at);
+}
+
+const widths = new Map<string, number>();
+let pen: CanvasRenderingContext2D | null = null;
+
+/** The width of a text in the name strip's letters. */
+export function measureName(size: number): Measure {
+  return (text) => {
+    // without a canvas (tests) a letter of an ordinary width
+    if (typeof CanvasRenderingContext2D === "undefined") return text.length * size * 0.55;
+    const key = `${size} ${text}`;
+    let width = widths.get(key);
+    if (width === undefined) {
+      pen ??= document.createElement("canvas").getContext("2d")!;
+      pen.font = `600 ${size}px ${getComputedStyle(document.body).fontFamily}`;
+      width = pen.measureText(text).width;
+      widths.set(key, width);
+    }
+    return width;
+  };
 }
