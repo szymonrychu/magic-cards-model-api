@@ -33,7 +33,7 @@ const boxOf = (e: Element): Box => {
   return { x: r.x, y: r.y, w: r.width, h: r.height };
 };
 
-const NEVER = ".panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button]";
+const NEVER = ".panel, [data-testid=turn], [data-testid=phase], [data-testid=phase-strip], [data-testid=main-button], [data-testid=opp-hand] .card-back";
 const BUTTONS = ["pass-until", "more", "undo", "keep-priority", "menu", "log-button", "decklist", "sideboard", "main-button"].map((id) => `[data-testid=${id}]`).join();
 
 /** Keeps the bar, or the room of a sheet, right after every render: the board
@@ -82,7 +82,8 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
         [...kept.map(boxOf), ...boxes("[data-testid=menu-popup]")].filter((b) => b.w > 0).map(within),
         boxes(`${BUTTONS}, [data-testid=stack-panel]`).map(within),
         anchor && within(boxOf(anchor)),
-        boxes(NEVER).map(within),
+        // only a phone upright has no other place than our hand
+        boxes(view.w < 500 ? NEVER : `${NEVER}, [data-testid=my-hand] .card`).map(within),
       );
       next = { left: spot.x + safe.x, top: spot.y + safe.y };
     } else if (!next) {
@@ -104,7 +105,9 @@ function usePlace(bar: boolean, narrow: boolean, low: boolean, keep: string[], b
         strip,
         stack: boxes("[data-testid=stack-panel]")[0],
       });
-      const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y)];
+      // their card backs stay in sight as well
+      const backs = boxes("[data-testid=opp-hand]")[0];
+      const [left, top] = [Math.max(free.x, safe.x), Math.max(free.y, safe.y, backs ? backs.y + backs.h + 2 : 0)];
       next = {
         left,
         top,
