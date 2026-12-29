@@ -70,12 +70,22 @@
 }
 .strip-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-width: 0;
+}
+.strip-title {
+  display: flex;
+  flex: 1 1 8em;
   gap: 8px;
   align-items: baseline;
   min-width: 0;
 }
-.strip-head strong {
-  flex: none;
+.strip-title strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .strip-cost {
   overflow: hidden;
@@ -108,8 +118,20 @@
 .strip .is-active > button.strip-label {
   color: #ffd34d;
 }
-.strip .is-compact .strip-steps {
-  flex-direction: row;
+.strip.is-compact {
+  overflow: hidden;
+}
+.strip.is-compact .strip-steps {
+  flex: 1 0 auto;
+  max-height: 100%;
+}
+.strip.is-compact .strip-step {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.strip.is-compact .strip-step > button.strip-label {
+  min-height: 0;
 }
 .strip button[aria-pressed="true"],
 .question button[aria-pressed="true"] {
@@ -133,6 +155,7 @@
 }
 .strip-actions {
   display: flex;
+  margin-left: auto;
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
@@ -330,4 +353,19 @@
   padding: 3px 10px;
   border-radius: 1em;
   background: rgba(0, 0, 0, 0.8);
+}
+.strip input[type="checkbox"],
+.sheet input[type="checkbox"] {
+  width: 18px;
+  min-width: 0;
+  min-height: 0;
+  height: 18px;
+  vertical-align: middle;
+}
+.strip-actions label,
+.sheet label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
 }

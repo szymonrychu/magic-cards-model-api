@@ -39,11 +39,17 @@ function dockStyle(width: number, height: number, onBoard: boolean) {
   const band = zones.turn!.y;
   if (onBoard) {
     // the phase strip and what is beside it; no card is under it
-    return { rail: false, style: { left: 4, right: 4, top: band, maxHeight: zones.strip!.y + zones.strip!.h - band + 24 } };
+    return { rail: false, style: { left: 4, right: 4, top: band, maxHeight: zones.strip!.y + zones.strip!.h - band + 110 } };
   }
   const top = zones.oppLands!.y;
   const bottom = zones.myLands!.y + zones.myLands!.h;
   return { rail: false, style: { left: 4, right: 4, bottom: height - bottom, maxHeight: bottom - top } };
+}
+
+/** The row of the turn and phase labels: a message there hides no number. */
+function phaseTop(width: number, height: number): number {
+  const empty = { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] };
+  return computeLayout({ width, height, rows: empty, hand: 0, oppHand: 0 }).zones.phase!.y;
 }
 
 function Table({ controller, slots, held }: { controller: Controller; slots: GameSlots; held: Held }) {
@@ -57,6 +63,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [zone, setZone] = useState<{ username: string; zone: string } | null>(null);
   const [folded, setFolded] = useState(false);
+  /** The cast whose every step the player opened or closed. */
+  const [stripOpen, setStripOpen] = useState<{ id: string; open: boolean } | null>(null);
 
   const play = (id: string) => {
     setRaised(null);
@@ -85,7 +93,15 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   }
 
   const board: GameBoard | null = controller.board();
-  if (!board) return <p data-testid="connection">{state.connection}</p>;
+  if (!board) {
+    // the box is measured from the first render on
+    return (
+      <div className="game-page" ref={page}>
+        <div className="safe-probe" ref={probe} aria-hidden="true" />
+        <p data-testid="connection">{state.connection}</p>
+      </div>
+    );
+  }
   const props = { controller, board, state };
   const me = board.you ?? "";
   const hand = board.hands[me] ?? [];
@@ -97,7 +113,8 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
   const questions = action ? null : slots.questions(props);
   const asked = action ? null : controller.asked();
   const pickOnBoard = action ? picking(action) : declaring || asked?.controls.some((c) => c.type === "targets");
-  const dock = size && dockStyle(size.width, size.height, !!pickOnBoard);
+  const opened = !!action && stripOpen?.id === action.cardId && stripOpen.open;
+  const dock = size && dockStyle(size.width, size.height, !!pickOnBoard && !opened);
   const undoable = controller.undoable();
   const canUndo = !!undoable && (undoable.permanents.length > 0 || undoable.cancel);
 
@@ -162,7 +179,17 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
 
       {dock && (
         <div className={`dock${dock.rail ? " dock-rail" : ""}`} style={dock.style}>
-          {action && <CastStrip key={action.cardId} controller={controller} board={board} state={state} compact={!dock.rail && picking(action)} />}
+          {action && (
+            <CastStrip
+              key={action.cardId}
+              controller={controller}
+              board={board}
+              state={state}
+              compact={!dock.rail && picking(action)}
+              open={opened}
+              onOpen={(open) => setStripOpen({ id: action.cardId, open })}
+            />
+          )}
           {!action && (questions || declaring) && (
             <section className="question" data-testid="question">
               <button type="button" className="quiet" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
@@ -207,7 +234,7 @@ function Table({ controller, slots, held }: { controller: Controller; slots: Gam
         </div>
       )}
       {dragged && <Ghost card={dragged} x={gestures.drag!.x} y={gestures.drag!.y} />}
-      <Toasts notices={state.notices} connection={state.connection} />
+      <Toasts notices={state.notices} connection={state.connection} top={size ? phaseTop(size.width, size.height) : 4} />
     </div>
   );
 }
@@ -238,7 +265,7 @@ function Ghost({ card, x, y }: { card: Card; x: number; y: number }) {
 }
 
 /** What was refused or done, for a few seconds. */
-function Toasts({ notices, connection }: { notices: { id: number; text: string }[]; connection: string }) {
+function Toasts({ notices, connection, top }: { notices: { id: number; text: string }[]; connection: string; top: number }) {
   const [gone, setGone] = useState(0);
   const last = notices.at(-1)?.id ?? 0;
   useEffect(() => {
@@ -246,7 +273,7 @@ function Toasts({ notices, connection }: { notices: { id: number; text: string }
     return () => clearTimeout(timer);
   }, [last]);
   return (
-    <ul className="toasts" data-testid="toast">
+    <ul className="toasts" data-testid="toast" style={{ top }}>
       {connection !== "ok" && connection !== "idle" && <li data-testid="connection">{connection}</li>}
       {notices
         .filter((notice) => notice.id > gone)

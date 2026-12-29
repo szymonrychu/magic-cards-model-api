@@ -142,7 +142,7 @@ function Table(props: BoardProps & { width: number; height: number; safe: Insets
           const r = layout.hand[i];
           const raised = entry.card.id === props.raised;
           // a raised card is whole, whatever the half hand hides
-          const top = raised ? Math.min(r.y, zones.myHand!.h - r.h) - Math.round(r.h * 0.12) : r.y;
+          const top = raised ? Math.min(r.y, zones.myHand!.h - r.h) - Math.round(r.h * 0.28) : r.y;
           return (
             <Card
               key={entry.card.id}

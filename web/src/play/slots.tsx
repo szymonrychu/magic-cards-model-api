@@ -52,7 +52,8 @@ function PlainStack({ controller, board }: SlotProps) {
 }
 
 export const defaultSlots: GameSlots = {
-  questions: (props) => <PlainQuestions {...props} />,
+  // called, not mounted: nothing asked is nothing drawn
+  questions: PlainQuestions,
   viewers: () => null,
   stack: (props) => (props.board.stack.length ? <PlainStack {...props} /> : null),
   arrows: () => null,

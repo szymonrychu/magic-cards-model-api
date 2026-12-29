@@ -1,7 +1,7 @@
 // Everything one cast (or activation) needs, in rules order: face, alternative
 // cost, modes, colour, X, targets, division, additional costs, mana. Only the
 // steps this card has are drawn.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Affordance, Board } from "../api/types";
 import type { Controller } from "../game/controller";
 import { actionVerb } from "../game/main";
@@ -105,6 +105,9 @@ export interface CastStripProps {
   state: State;
   /** Over the phase strip: only what the next tap on the board needs. */
   compact: boolean;
+  /** Every step is shown although the cast is compact. */
+  open: boolean;
+  onOpen(open: boolean): void;
 }
 
 /** Whether the next thing to do is to pick on the board. */
@@ -115,9 +118,20 @@ export function picking(action: Action): boolean {
   return action.slots.length > 0;
 }
 
-export function CastStrip({ controller, board, state, compact }: CastStripProps) {
-  const [open, setOpen] = useState(false);
+export function CastStrip({ controller, board, state, compact, open, onOpen }: CastStripProps) {
   const action = state.action;
+  // a division starts even, and again when its targets change
+  const divided = action?.affordance?.division ? action.slots.flatMap((s) => s.targets) : [];
+  const amount = action?.affordance?.division?.amount ?? 0;
+  const split = `${amount}:${divided.join(" ")}`;
+  useEffect(() => {
+    divided.forEach((id, i) => {
+      const share = Math.floor(amount / divided.length) + (i < amount % divided.length ? 1 : 0);
+      void controller.cast.setShare(id, Math.max(1, share));
+    });
+    // only when the split itself changes, so that the player's own numbers stay
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [split]);
   if (!stripNeeded(action)) return null;
   const { cast } = controller;
   const card = action.card;
@@ -147,10 +161,37 @@ export function CastStrip({ controller, board, state, compact }: CastStripProps)
   return (
     <section className={`strip${short ? " is-compact" : ""}`} data-testid="casting-strip" aria-label={`${actionVerb(action)} ${card.name}`}>
       <header className="strip-head">
-        <strong>
-          {actionVerb(action)}: {face?.name ?? card.name}
-        </strong>
-        <span className="strip-cost">{ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}</span>
+        <span className="strip-title">
+          <strong>
+            {actionVerb(action)}: {face?.name ?? card.name}
+          </strong>
+          <span className="strip-cost">{ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}</span>
+        </span>
+        <span className="strip-actions">
+          {!short && keeps && (
+            <label>
+              <input
+                type="checkbox"
+                checked={action.holdPriority ?? controller.passing.keepPriority()}
+                onChange={(e) => cast.holdPriority(e.target.checked)}
+              />
+              keep priority
+            </label>
+          )}
+          {compact && (
+            <button type="button" className="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
+              {open ? "Board" : "More"}
+            </button>
+          )}
+          {confirm && (
+            <button type="button" className="primary" data-testid="strip-confirm" onClick={() => cast.done()}>
+              {openSlot && action.kind !== "cast" ? "Done" : actionVerb(action)}
+            </button>
+          )}
+          <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
+            Cancel
+          </button>
+        </span>
       </header>
       <div className="strip-steps">
         {!short && faces.length > 1 && (
@@ -281,7 +322,11 @@ export function CastStrip({ controller, board, state, compact }: CastStripProps)
                       {keyword}: {option.cost}
                     </Chip>
                   )}
-                  {offer?.affordable === "no" && <span className="strip-note">{offer.unaffordable_reason}</span>}
+                  {offer?.affordable === "no" && (
+                    <span className="strip-note">
+                      {keyword} not payable now: {offer.unaffordable_reason}
+                    </span>
+                  )}
                 </span>
               );
             })}
@@ -341,31 +386,6 @@ export function CastStrip({ controller, board, state, compact }: CastStripProps)
           {action.error}
         </p>
       )}
-      <footer className="strip-actions">
-        {!short && keeps && (
-          <label>
-            <input
-              type="checkbox"
-              checked={action.holdPriority ?? controller.passing.keepPriority()}
-              onChange={(e) => cast.holdPriority(e.target.checked)}
-            />
-            keep priority
-          </label>
-        )}
-        {compact && (
-          <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "Board" : "More"}
-          </button>
-        )}
-        {confirm && (
-          <button type="button" className="primary" data-testid="strip-confirm" onClick={() => cast.done()}>
-            {openSlot && action.kind !== "cast" ? "Done" : actionVerb(action)}
-          </button>
-        )}
-        <button type="button" data-testid="strip-cancel" onClick={controller.cancel}>
-          Cancel
-        </button>
-      </footer>
     </section>
   );
 }
