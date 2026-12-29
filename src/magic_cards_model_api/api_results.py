@@ -50,6 +50,21 @@ class PastGame(BaseModel):
     `None` for a single game."""
 
 
+class PastGameSetup(BaseModel):
+    """What New game needs to play a past game again."""
+
+    player: str
+    opponent: str
+    opponent_ai: bool
+    buddy: bool | None
+    """Whether `player` had a buddy; `None` for a game that did not record it."""
+    decklist: str | None
+    """As it was played, like `opponent_decklist`; `None` where none is stored."""
+    opponent_decklist: str | None
+    closed: str | None
+    """Why `opponent_decklist` is not handed out."""
+
+
 class PastGamesResponse(BaseModel):
     results: list[PastGame]
     total: int
@@ -164,6 +179,28 @@ def past_games(
         "total": len(found),
         "decks": _options([r.deck for r in rows]),
         "opponent_decks": _options([r.opponent_deck for r in rows]),
+    }
+
+
+@router.get("/results/{game_id}", response_model=PastGameSetup)
+def past_game_setup(game_id: str, request: Request) -> dict[str, Any]:
+    """Both lists of one of the login's own past games. Another login's game is as unknown
+    as one that never was."""
+    rows = store.list_game_results(oidc.require_sub(request))
+    row = next((r for r in rows if r.game_id == game_id), None)
+    if row is None:
+        raise KeyError(f"no game {game_id}")
+    facts = store.result_facts(game_id)
+    lists = facts.decklists if facts else {}
+    closed = matches.closed_opponent(game_id) is not None
+    return {
+        "player": row.player,
+        "opponent": row.opponent,
+        "opponent_ai": facts is not None and row.opponent in facts.ai_players,
+        "buddy": None if facts is None or facts.buddies is None else row.player in facts.buddies,
+        "decklist": lists.get(row.player),
+        "opponent_decklist": None if closed else lists.get(row.opponent),
+        "closed": "The opponent's list stays closed while the match runs." if closed else None,
     }
 
 

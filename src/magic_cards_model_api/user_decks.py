@@ -63,6 +63,8 @@ class OwnDeck(DeckValidation, DeckFacts):
     name: str
     text: str | None = None
     """Left out of the list."""
+    fingerprint: str
+    """What a game keeps of this list, and what results and statistics group by."""
     created_at: datetime
     updated_at: datetime
 
@@ -74,6 +76,8 @@ class OwnDecksResponse(BaseModel):
 class BundledDeckFacts(DeckFacts):
     file: str
     name: str
+    fingerprint: str
+    """As on an own deck."""
 
 
 class BundledDeckFactsResponse(BaseModel):
@@ -113,7 +117,8 @@ def _bundled_name(text: str, file: str) -> str:
 @lru_cache(maxsize=256)
 def _bundled_facts(text: str, file: str, hour: int) -> dict[str, Any]:
     name = _bundled_name(text, file)
-    return {"file": file, "name": name, **api_decks.deck_facts(text, name)}
+    facts = api_decks.deck_facts(text, name)
+    return {"file": file, "name": name, "fingerprint": fingerprint(text), **facts}
 
 
 def _bundled() -> list[tuple[str, str]]:
@@ -147,6 +152,7 @@ def _answer(deck: UserDeck, *, with_text: bool = True) -> dict[str, Any]:
         **_report(deck.text, deck.name, _hour()),
         "id": deck.id,
         "name": deck.name,
+        "fingerprint": fingerprint(deck.text),
         "created_at": deck.created_at,
         "updated_at": deck.updated_at,
     }

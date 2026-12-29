@@ -117,7 +117,8 @@ def test_a_match_from_game_one_to_a_rematch(client: TestClient, login):
         body = {"game_number": 2, "decklist": bad}
         assert client.put(f"{url}/sideboarding", json=body, headers=me).status_code == 422
     body = {"game_number": 2, "decklist": BOARDED}
-    assert _ok(client.put(f"{url}/sideboarding", json=body, headers=me))["decklist"] == BOARDED
+    stored = _ok(client.put(f"{url}/sideboarding", json=body, headers=me))
+    assert (stored["decklist"], stored["registered_decklist"]) == (BOARDED, MINE)
     body = {"game_number": 2, "on_the_play": False}
     assert _ok(client.put(f"{url}/play-or-draw", json=body, headers=me))["on_the_play"] is False
 

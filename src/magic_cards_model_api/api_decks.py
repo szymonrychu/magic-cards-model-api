@@ -29,7 +29,7 @@ from magic_cards_model.models import Card, Deck, DeckIllegal
 from pydantic import BaseModel
 
 from . import scryfall
-from .decks import deck_support_warnings_from_cards, parse_decklist
+from .decks import DecklistError, deck_support_warnings_from_cards, parse_decklist
 from .schemas import DeckSupportWarning, DeckText, RequestModel
 
 router = APIRouter(prefix="/api", tags=["decks"])
@@ -188,8 +188,12 @@ def validate_decklist_text(text: str) -> dict[str, Any]:
     """
     try:
         mainboard, sideboard = parse_decklist(text)
-    except ValueError as exc:
-        return {"valid": False, "errors": [{"card": None, "message": str(exc)}], "warnings": []}
+    except DecklistError as exc:
+        errors = [{"card": None, "message": problem} for problem in exc.problems]
+        # the cards of the lines that can be read are checked too, within the same limit
+        if exc.count <= MAX_DECK_CARDS:
+            errors += _resolve_all(exc.names)[1]
+        return {"valid": False, "errors": errors, "warnings": []}
 
     if sum(count for count, _ in [*mainboard, *sideboard]) > MAX_DECK_CARDS:
         message = f"more than {MAX_DECK_CARDS} cards, the most a deck may hold here"

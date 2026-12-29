@@ -25,6 +25,9 @@ import pytest
 from fastapi.testclient import TestClient
 from oidc_testkit import ISSUER, bearer_header, generate_keypair, jwks, token
 
+from magic_cards_model_api.play_records import SeatDeck
+from magic_cards_model_api.store import store
+
 LEGAL_DECK = "52 Mountain\n4 Grizzly Bears\n4 Lightning Bolt"
 LEGAL_DECK_B = "52 Forest\n4 Grizzly Bears\n4 Lightning Bolt"
 
@@ -188,3 +191,35 @@ def test_an_ownerless_game_still_only_exposes_the_uids_presented(
         assert bare["seats"] == {}
     finally:
         client.delete(f"/api/lobby/games/{game_id}", params={"uid": my_uid})
+
+
+def test_deck_names_are_for_the_owner_only(
+    client: TestClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
+) -> None:
+    text = "# Boros burn\n" + LEGAL_DECK
+    created = client.post(
+        "/api/lobby/games",
+        json={
+            "players": [
+                {"username": "you", "decklist_text": LEGAL_DECK, "ai": False},
+                {"username": "bot", "decklist_text": text, "ai": False},
+            ],
+            "seed": 7,
+        },
+        headers=alice_headers,
+    ).json()
+    game_id = created["game_id"]
+    store.register_seat_decks(
+        game_id, {"you": SeatDeck(deck_name="Mine"), "bot": SeatDeck(deck_name="Theirs")}
+    )
+    held = created["seat_uids"]["you"]
+    try:
+        mine = _row(client, game_id, alice_headers)
+        assert mine["decks"] == {"you": "Mine", "bot": "Theirs"}
+        assert mine["active_player"] in ("you", "bot")
+        for headers in (bob_headers, {}):
+            other = _row(client, game_id, headers, uids=held)
+            assert not other.get("decks")
+            assert "Theirs" not in json.dumps(other)
+    finally:
+        client.delete(f"/api/lobby/games/{game_id}", params={"uid": held}, headers=alice_headers)

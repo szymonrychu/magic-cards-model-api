@@ -399,3 +399,10 @@ def test_game_seats_never_reveals_a_decklist_to_a_foreign_uid_even_post_game(
             assert all(not seat.get("decklist") for seat in seats), seats
     finally:
         client.delete(f"/api/games/{game_id}")
+
+
+def test_validate_names_every_unreadable_line_and_unknown_card(client: TestClient) -> None:
+    text = "4 Lightning Bolt\nnot a real line\n0 Mountain\n4 No Such Card"
+    body = client.post("/api/decks/validate", json={"text": text}).json()
+    said = " / ".join(f"{e['card']} {e['message']}" for e in body["errors"])
+    assert "not a real line" in said and "0 Mountain" in said and "No Such Card" in said

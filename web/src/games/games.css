@@ -1,0 +1,42 @@
+.gm-game {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.45em 0.6em;
+  border: 1px solid var(--line);
+  border-radius: 0.6em;
+  background: var(--panel);
+}
+.gm-grow {
+  flex: 1 1 10em;
+}
+.gm-facts,
+.gm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+.gm-actions {
+  margin-left: auto;
+}
+.gm-mute {
+  color: var(--mute);
+}
+.gm-small {
+  font-size: max(11.5px, 0.85em);
+}
+.gm-problem {
+  color: #eda99c;
+}
+button.gm-resume.gm-resume {
+  flex: none;
+  width: 100%;
+  padding: 0.3em 0.7em;
+  border-color: var(--act);
+  text-align: left;
+}
+.gm-resume span {
+  display: block;
+}
