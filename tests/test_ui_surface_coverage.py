@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import api_results, schemas, user_decks
+from magic_cards_model_api import api_results, schemas, seat_runs_api, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
@@ -276,11 +276,13 @@ _SURFACES = {
     "player marks": schemas.PlayerMarksView,
     "game marks": schemas.GameMarksView,
     "playable now": schemas.PlayableResponse,
+    "game event": schemas.GameEventView,
     "own deck": user_decks.OwnDeck,
     "bundled deck facts": user_decks.BundledDeckFacts,
     "past games": api_results.PastGamesResponse,
     "statistics": api_results.StatisticsResponse,
     "take-back view": schemas.UndoView,
+    "passing view": seat_runs_api.PassingView,
 }
 
 
@@ -466,9 +468,22 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         "F10 (web/ past matches statistics) draws it; the old ui/ has no past matches page",
     ),
+    ("PassingView", "one_time_stops"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "server_answers"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "settings"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
+    ("PassingView", "stopped_because"): _Reason(
+        "known-gap", "server passing state, read by the new web UI (F7)"
+    ),
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
+    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
+    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -482,6 +497,9 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("TargetStateView", "legal"): _Reason("known-gap", "arrow state, read by the new web UI (F5)"),
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
+    ),
+    ("GameEventView", "ledger"): _Reason(
+        "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
     ),
     ("BundledDeckFacts", "file"): _Reason(
         "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"

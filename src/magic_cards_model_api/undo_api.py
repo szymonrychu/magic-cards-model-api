@@ -7,7 +7,17 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from . import audit, commands, engine_api, game_access, player_control, records, revision, undo
+from . import (
+    audit,
+    commands,
+    engine_api,
+    game_access,
+    player_control,
+    records,
+    revision,
+    seat_runs,
+    undo,
+)
 from .schemas import ActionOutcome, CancelCastRequest, UndoRequest
 from .store import store
 
@@ -47,7 +57,7 @@ def action_undo(game_id: str, req: UndoRequest, uid: str | None = None) -> dict[
     records.require_plan(game_id, actor)
     if barred:
         return _refused(game_id, "undo", req.player, barred)
-    with store.locked(game_id) as game:
+    with seat_runs.driver.lock(game_id), store.locked(game_id) as game:
         if store.paused_command(game_id) is not None:
             found: Any = "a question is waiting to be answered"
         else:
@@ -86,11 +96,12 @@ def action_cancel_cast(
     records.require_plan(game_id, actor)
     if barred:
         return _refused(game_id, "cancel_cast", req.player, barred)
-    with store.locked(game_id) as game:
+    with seat_runs.driver.lock(game_id), store.locked(game_id) as game:
         reason = undo.cancel_refusal(game, store.paused_command(game_id), req.player)
         if reason is None:
             takes_back = audit.paused_rows(game_id, "cast", req.player)
             store.clear_paused_command(game_id)
+            seat_runs.driver.drop_keep_next(game_id, player_control.decider(game, req.player))
     if reason is not None:
         return _refused(game_id, "cancel_cast", req.player, reason)
     seq = audit.record(
