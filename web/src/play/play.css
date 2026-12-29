@@ -479,3 +479,10 @@
     padding: 2px 5px;
   }
 }
+/* the narrow rail wraps what an upright strip scrolls; a long label too */
+.dock-rail .strip.is-compact .strip-step > .strip-label,
+.strip.is-compact .strip-step[data-step="cost"] > .strip-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
