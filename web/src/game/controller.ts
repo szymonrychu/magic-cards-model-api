@@ -1177,7 +1177,11 @@ export function createController(options: ControllerOptions) {
     rules,
     getState: store.get,
     subscribe: store.subscribe,
-    start: source.start,
+    /** The passing is read first, so that the first board has its ledger position. */
+    start() {
+      if (!rules.read) return source.start();
+      void rules.read().then(() => stopped || source.start());
+    },
     /** For good: nothing is read, sent or published afterwards. */
     stop() {
       stopped = true;
