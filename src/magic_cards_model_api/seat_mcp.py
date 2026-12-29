@@ -361,7 +361,7 @@ class SeatMount(ToolMount):
 
     @contextlib.asynccontextmanager
     async def _serving(self) -> AsyncIterator[None]:
-        from . import lobby
+        from . import lobby, player_upload
 
         monitor = None
         closing = threading.Event()
@@ -371,6 +371,16 @@ class SeatMount(ToolMount):
             monitor = session_seats.manager()
             monitor.run(float(os.environ.get("SEAT_MONITOR_SECONDS") or 10))
             lobby.resume_after_game()
+            settings = player_upload.Settings.from_env(os.environ)
+            uploader = None
+            if settings:
+                seats = monitor
+                uploader = player_upload.Uploader(
+                    settings, lambda game: seats.after_pending(game) or seats.holds(game)
+                )
+            threading.Thread(
+                target=player_upload.run, args=(closing, uploader), daemon=True
+            ).start()
         try:
             async with super()._serving():
                 yield

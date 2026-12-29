@@ -57,15 +57,25 @@ def path(game_id: str, player: str) -> str | None:
     return f"games/{game_id}/seat-{players.index(player) + 1}.md" if player in players else None
 
 
-def _kind(archived: ArchivedGame, player: str) -> str | None:
+def kind_of(archived: ArchivedGame, player: str) -> str | None:
     """What kind of game it was, `None` for one that no document is kept of."""
     if player not in archived.ai_players:
         return None
     if archived.owner_user_id == visibility.SIM_OWNER:
-        scored = visibility.takes_reflection(archived.game_id, archived.owner_user_id)
+        # `SCORED_GAMES` is in memory and cleared at the match's cleanup; its row stays.
+        scored = visibility.takes_reflection(archived.game_id, archived.owner_user_id) or any(
+            row["game_id"] == archived.game_id and row["counts_for_scores"]
+            for row in store.list_sim_claude_matches(1000)
+        )
         return "simulator match that counts for scores" if scored else None
     others = set(archived.seat_uids.values()) - {player}
     return "game against an AI player" if others & archived.ai_players else "game against a person"
+
+
+def broken_off(archived: ArchivedGame, ending: Mapping[str, Any] | None) -> bool:
+    """Ended or deleted before anybody won or drew it."""
+    over = ending or (archived.game and archived.game.is_over)
+    return bool(archived.deleted_at) and not over
 
 
 def _names_removed(archived: ArchivedGame, player: str, text: str) -> str:
@@ -190,19 +200,23 @@ def _decisions(
     return out
 
 
-def build(game_id: str, player: str) -> str | None:
-    """`player`'s document, or `None` for games none is kept of.
+def build(game_id: str, player: str, kind: str | None = None) -> str | None:
+    """`player`'s document, or `None` for games none is kept of. `kind` is `kind_of` from when
+    the game ended: a simulator match no longer counts for scores once it is cleaned up.
 
     Raises `StillRunning` before the game is over, and `Refused` when a key is in the text.
     """
     from .app import _gate_entries, _post_game
 
     archived = store.archived(game_id)
-    if archived is None or not (kind := _kind(archived, player)):
+    if archived is None or not (kind := kind or kind_of(archived, player)):
         return None
     if not _post_game(archived, _gate_entries(archived)):
         raise StillRunning("the game of a game document is not over")
     rows = store.records(game_id)
+    ended = review.ending_of([r["payload"] for r in rows])
+    if broken_off(archived, ended):
+        return None
     thoughts = store.seat_thoughts(game_id, player)
     secrets = [
         *archived.seat_uids,
@@ -222,7 +236,7 @@ def build(game_id: str, player: str) -> str | None:
                 return detail
         return {}
 
-    ending = (review.ending_of([r["payload"] for r in rows]) or {}).get("detail") or {}
+    ending = (ended or {}).get("detail") or {}
     result = "not recorded"
     if ending.get("drawn"):
         result = "draw"
