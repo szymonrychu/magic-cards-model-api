@@ -38,12 +38,23 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from magic_cards_model.models import Match
 from pydantic import BaseModel, Field, model_validator
 
-from . import ai_pregame, ai_seat, audit, game_access, lobby, oidc, places, session_seats
+from . import (
+    ai_pregame,
+    ai_seat,
+    audit,
+    game_access,
+    lobby,
+    oidc,
+    places,
+    session_seats,
+    user_decks,
+)
 from .agent_settings import AgentSettings, Effort
 from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
+from .play_records import UserDeck
 from .repository import RECENT_RECORDS_WINDOW, Advisor, GameUnloadable
-from .schemas import DeckSupportWarning, RequestModel, Username
+from .schemas import DeckSupportWarning, DeckText, RequestModel, Username
 from .sim.config import SimLimits
 from .store import known_players, new_seat_uids, player_for_advisor_uid, store
 
@@ -72,7 +83,9 @@ ALLOWED_SEAT_MODELS: tuple[str, ...] = SimLimits.from_env(os.environ).claude_mod
 
 class NewUiPlayer(RequestModel):
     username: Username
-    decklist_text: str = Field(min_length=1)
+    decklist_text: DeckText | None = None
+    deck_id: str | None = None
+    """One of the caller's own decks, instead of `decklist_text`."""
     ai: bool = False
     """Whether this seat is meant to be driven by the AI-seat runner - a UI
     hint only (`ai_seat.py` is a separate, opt-in call); carried here so the
@@ -97,6 +110,8 @@ class NewUiPlayer(RequestModel):
 
     @model_validator(mode="after")
     def _model_and_effort_need_an_ai_seat(self) -> NewUiPlayer:
+        if (self.decklist_text is None) == (self.deck_id is None):
+            raise ValueError(f"{self.username}: give one of decklist_text and deck_id")
         if (self.model or self.effort) and not self.ai:
             raise ValueError(f"{self.username}: model and effort apply to an ai seat only")
         if self.model:
@@ -237,6 +252,11 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
     does not grow without bound; ending one from the lobby frees a slot.
     """
     user = oidc.current_user(request)
+    own: dict[str, UserDeck] = {}
+    for index, player in enumerate(req.players):
+        if player.deck_id is not None:
+            deck = own[player.username] = user_decks.own_deck(request, player.deck_id)
+            req.players[index] = player.model_copy(update={"decklist_text": deck.text})
     problems: dict[str, Any] = {}
     # Flow 6 (W2): the same `validate_decklist` call this route already made
     # per player, before booting anything, already answers `support_warnings`
@@ -301,7 +321,7 @@ def start_game_from_decklists(req: NewUiGame, request: Request) -> dict[str, Any
         if answer.reason:
             raise HTTPException(status_code=409, detail=answer.model_dump())
         owner = user.sub if user is not None else None
-        return _boot_and_start(req, owner, agents, advisors, support_warnings)
+        return _boot_and_start(req, owner, agents, advisors, support_warnings, own)
 
 
 def _boot_and_start(
@@ -310,6 +330,7 @@ def _boot_and_start(
     agents: dict[str, AgentSettings],
     advisors: dict[str, Advisor],
     support_warnings: dict[str, Any],
+    own: dict[str, UserDeck],
 ) -> dict[str, Any]:
     """Create the game in a lobby slot and start its AI seats and buddies."""
     # M8: reserve-then-create, never create-then-reserve. `reserve_slot`
@@ -337,6 +358,15 @@ def _boot_and_start(
             seed=req.seed,
             owner_user_id=owner_user_id,
             agents=agents,
+        )
+        store.register_seat_decks(
+            game_id,
+            {
+                player.username: user_decks.seat_deck(
+                    player.decklist_text, own.get(player.username)
+                )
+                for player in req.players
+            },
         )
         if advisors:
             store.register_advisors(game_id, advisors)

@@ -1,5 +1,11 @@
 // Generated from openapi.json by scripts/gen-types.mjs. Do not edit.
 
+export type AbilitySourceView = {
+  "id": string | null;
+  "name": string;
+  "zone": string | null;
+};
+
 export type AbilityView = {
   "cost"?: string | null;
   "index": number;
@@ -210,6 +216,11 @@ export type AlternativeCostView = {
   "unavailable"?: string | null;
 };
 
+export type AttackStateView = {
+  "blocked": boolean;
+  "defender_kind"?: "player" | "planeswalker" | "battle" | null;
+};
+
 export type AutoAnsweredView = {
   "answer": Record<string, unknown>;
   "kind": string;
@@ -283,6 +294,20 @@ export type CardView = {
   "zone": string;
 };
 
+export type CastChoicesView = {
+  "beheld_type"?: string | null;
+  "blight_paid"?: boolean | null;
+  "casualty_paid"?: number | null;
+  "conspire_paid"?: number | null;
+  "gift_promised_to"?: string | null;
+  "keyword"?: string | null;
+  "kicked"?: number | null;
+  "offspring_paid"?: boolean | null;
+  "replicated"?: number | null;
+  "teamwork_paid"?: boolean | null;
+  "waterbend_paid"?: boolean | null;
+};
+
 export type CastHintsView = {
   "additional_costs"?: Array<AdditionalCostHintView> | null;
   "mana_cost"?: string | null;
@@ -318,6 +343,7 @@ export type CombatAttackView = {
 };
 
 export type CombatView = {
+  "attack_states"?: Array<AttackStateView> | null;
   "attacks": Array<CombatAttackView>;
 };
 
@@ -576,6 +602,11 @@ export type ModalHintsView = {
   "understood": boolean;
 };
 
+export type ModeChoiceView = {
+  "number": number;
+  "text"?: string | null;
+};
+
 export type ModeOptionView = {
   "notice"?: string | null;
   "number": number;
@@ -781,13 +812,18 @@ export type SpliceOption = {
 };
 
 export type StackAbilityView = {
+  "activation"?: "activated" | "triggered" | null;
   "controller"?: string | null;
   "id": string;
   "kind"?: "ability";
+  "modes"?: Array<ModeChoiceView> | null;
   "name": string;
+  "source"?: AbilitySourceView | null;
   "target_refs": Array<TargetRefView>;
+  "target_states"?: Array<TargetStateView> | null;
   "targets": Array<string>;
   "text": string;
+  "x_value"?: number | null;
   "zone"?: "stack";
 };
 
@@ -797,6 +833,7 @@ export type StackSpellView = {
   "attached_to"?: TargetRefView | null;
   "card_name"?: string | null;
   "cast"?: CastHintsView | null;
+  "cast_choices"?: CastChoicesView | null;
   "cast_options"?: Array<CastOptionView> | null;
   "choice"?: ChoiceView | null;
   "colors"?: Array<string> | null;
@@ -808,10 +845,12 @@ export type StackSpellView = {
   "faces"?: Array<CardFaceView> | null;
   "id": string;
   "image"?: string | null;
+  "is_copy"?: boolean | null;
   "keywords"?: Array<string> | null;
   "kind"?: "spell";
   "mana_cost"?: string | null;
   "mana_value"?: number | null;
+  "modes"?: Array<ModeChoiceView> | null;
   "name": string;
   "oracle_text"?: string | null;
   "owner"?: string | null;
@@ -826,6 +865,7 @@ export type StackSpellView = {
   "summoning_sick"?: boolean | null;
   "tapped": boolean;
   "target_refs"?: Array<TargetRefView> | null;
+  "target_states"?: Array<TargetStateView> | null;
   "targets"?: Array<string> | null;
   "toughness"?: number | null;
   "type_line"?: string | null;
@@ -872,6 +912,13 @@ export type TargetSlotCandidates = {
   "count": number;
   "slot": number;
   "truncated"?: number | null;
+};
+
+export type TargetStateView = {
+  "amount"?: number | null;
+  "legal": boolean;
+  "owner": string | null;
+  "zone": string | null;
 };
 
 export type TargetingProfileView = {

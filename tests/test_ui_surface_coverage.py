@@ -202,7 +202,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import BaseModel
 
-from magic_cards_model_api import schemas
+from magic_cards_model_api import schemas, user_decks
 
 _UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
@@ -276,6 +276,8 @@ _SURFACES = {
     "player marks": schemas.PlayerMarksView,
     "game marks": schemas.GameMarksView,
     "playable now": schemas.PlayableResponse,
+    "own deck": user_decks.OwnDeck,
+    "bundled deck facts": user_decks.BundledDeckFacts,
     "take-back view": schemas.UndoView,
 }
 
@@ -406,53 +408,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     # The new web UI reads these (S-820). Not on a guarded surface, so only named
     # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
     # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's.
-    ("PermanentStatusView", "class_level"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "exerted"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "goaded_by"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "is_copy"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "loyalty_used"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "monstrous"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "saddled"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "suspected"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PermanentStatusView", "unlocked_doors"): _Reason(
-        "known-gap", "permanent fact, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "citys_blessing"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "dungeon"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "extra_turns"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "monarch"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "ring_bearer_id"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "ring_temptations"): _Reason(
-        "known-gap", "player mark, read by the new web UI (F3)"
-    ),
-    ("PlayerMarksView", "speed"): _Reason("known-gap", "player mark, read by the new web UI (F3)"),
-    ("GameMarksView", "day_night"): _Reason("known-gap", "game mark, read by the new web UI (F3)"),
     # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
     # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
     # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
@@ -467,8 +422,14 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("PendingDecisionView", "quality"): _Reason(
         "known-gap", "question fact, read by the new web UI (F6)"
     ),
-    ("PlayableResponse", "playable"): _Reason(
-        "known-gap", "playable now, read by the new web UI (F4)"
+    ("BundledDeckFacts", "file"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) reads it; the old lobby lists file names"
+    ),
+    ("DeckFacts", "cover_card"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) draws it; the old lobby shows no decks"
+    ),
+    ("OwnDeck", "updated_at"): _Reason(
+        "known-gap", "F9 (web/ lobby and own decks) sends it back when it saves a deck"
     ),
     ("AbilityView", "mana"): _Reason(
         "superseded",
@@ -680,11 +641,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "known-gap",
         'whether a requirement\'s count is itself variable ("X target creatures"); '
         "`ui/targeting.js` branches on `count` and `unbounded` only",
-    ),
-    ("_CardViewFields", "art_crop"): _Reason(
-        "cosmetic",
-        "a third image crop; `ui/cards.js` picks between `image` and `small_image` and has "
-        "no surface that wants a cropped art box",
     ),
     ("_CardViewFields", "mana_value"): _Reason(
         "agent-facing",

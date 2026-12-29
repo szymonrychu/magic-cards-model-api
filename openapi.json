@@ -3171,6 +3171,70 @@
         "title": "BlockedCastView",
         "type": "object"
       },
+      "BundledDeckFacts": {
+        "properties": {
+          "colors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "cover_card": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Card"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "file",
+          "name"
+        ],
+        "title": "BundledDeckFacts",
+        "type": "object"
+      },
+      "BundledDeckFactsResponse": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/BundledDeckFacts"
+            },
+            "title": "Decks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decks"
+        ],
+        "title": "BundledDeckFactsResponse",
+        "type": "object"
+      },
       "BundledDeckText": {
         "properties": {
           "name": {
@@ -4857,6 +4921,35 @@
         "title": "CastRequest",
         "type": "object"
       },
+      "ChangedDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text",
+          "updated_at"
+        ],
+        "title": "ChangedDeck",
+        "type": "object"
+      },
       "ChoiceView": {
         "description": "CR 614.12a's \"as this enters, choose ...\" answer\n(`serialize._card_view`'s `choice` key, from `models.card_state.Choice`).",
         "properties": {
@@ -5595,6 +5688,27 @@
           "candidates"
         ],
         "title": "ConvokeCostView",
+        "type": "object"
+      },
+      "CopyDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CopyDeck",
         "type": "object"
       },
       "CrewCostView": {
@@ -9084,6 +9198,29 @@
         "title": "MulliganResponse",
         "type": "object"
       },
+      "NewDeck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "\\A[^\\x00-\\x1f\\x7f]+\\z",
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "NewDeck",
+        "type": "object"
+      },
       "NewGame": {
         "additionalProperties": false,
         "properties": {
@@ -9670,10 +9807,28 @@
             "title": "Buddy",
             "type": "boolean"
           },
+          "deck_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
           "decklist_text": {
-            "minLength": 1,
-            "title": "Decklist Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decklist Text"
           },
           "effort": {
             "anyOf": [
@@ -9712,8 +9867,7 @@
           }
         },
         "required": [
-          "username",
-          "decklist_text"
+          "username"
         ],
         "title": "NewUiPlayer",
         "type": "object"
@@ -10248,6 +10402,144 @@
           "affordable"
         ],
         "title": "OptionalCostView",
+        "type": "object"
+      },
+      "OwnDeck": {
+        "properties": {
+          "colors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Colors",
+            "type": "array"
+          },
+          "cover_card": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Card"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/DeckProblem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mainboard_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mainboard Size"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sideboard_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sideboard Size"
+          },
+          "support_warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DeckSupportWarning"
+            },
+            "title": "Support Warnings",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/DeckProblem"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "valid",
+          "errors",
+          "warnings",
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OwnDeck",
+        "type": "object"
+      },
+      "OwnDecksResponse": {
+        "properties": {
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/OwnDeck"
+            },
+            "title": "Decks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decks"
+        ],
+        "title": "OwnDecksResponse",
         "type": "object"
       },
       "PassPriorityRequest": {
@@ -18008,6 +18300,27 @@
         "summary": "Lookup Card"
       }
     },
+    "/api/deck-facts": {
+      "get": {
+        "operationId": "bundled_deck_facts_api_deck_facts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundledDeckFactsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bundled Deck Facts",
+        "tags": [
+          "decks"
+        ]
+      }
+    },
     "/api/decks": {
       "get": {
         "description": "The decklist files already in the repo, for a picker in the UI.",
@@ -22620,6 +22933,243 @@
         "summary": "Seat Pairs",
         "tags": [
           "lobby"
+        ]
+      }
+    },
+    "/api/me/decks": {
+      "get": {
+        "operationId": "list_own_decks_api_me_decks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDecksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Own Decks",
+        "tags": [
+          "decks"
+        ]
+      },
+      "post": {
+        "operationId": "create_own_deck_api_me_decks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Own Deck",
+        "tags": [
+          "decks"
+        ]
+      }
+    },
+    "/api/me/decks/{deck_id}": {
+      "delete": {
+        "operationId": "delete_own_deck_api_me_decks__deck_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Own Deck",
+        "tags": [
+          "decks"
+        ]
+      },
+      "get": {
+        "operationId": "get_own_deck_api_me_decks__deck_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Own Deck",
+        "tags": [
+          "decks"
+        ]
+      },
+      "put": {
+        "operationId": "change_own_deck_api_me_decks__deck_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangedDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Own Deck",
+        "tags": [
+          "decks"
+        ]
+      }
+    },
+    "/api/me/decks/{deck_id}/copy": {
+      "post": {
+        "operationId": "copy_own_deck_api_me_decks__deck_id__copy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Copy Own Deck",
+        "tags": [
+          "decks"
         ]
       }
     },
