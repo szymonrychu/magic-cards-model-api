@@ -3457,9 +3457,9 @@ def build_server(
         step: str = "",
         whose_turn: str = "mine",
         resume: str = "",
-        stop_on_stack: bool = True,
-        stop_when_attacked: bool = False,
-        stop_when_you_can_attack: bool = False,
+        stop_on_stack: bool | None = None,
+        stop_when_attacked: bool | None = None,
+        stop_when_you_can_attack: bool | None = None,
         reasoning: str = "",
         max_seconds: float = 0.0,
         arm: str | list[str] = "",
@@ -3478,8 +3478,8 @@ def build_server(
 
         `until` takes the player's own destinations, under the same rules
         (`seat_rules.stop_reason`): "something" (the next stop set with
-        `set_stops`, something new on the stack, an attack, a decision; never
-        an own turn played away), "my_turn", "end_of_turn", "stack_empty",
+        `set_stops`, something new on the stack, an attack, a decision; a new
+        own turn with none ticked, at its start), "my_turn", "end_of_turn", "stack_empty",
         or "step" (`step` alone means the same). The rest of this section and
         the two combat switches below are about a run to a `step`.
 
@@ -3688,7 +3688,9 @@ def build_server(
                 "`resume` must be the object a previous `pass_until` answer "
                 "carried under `resume`, handed back unchanged."
             )
-        until, problem = seatkit.autopass_destination(until, step, whose_turn, resumed)
+        until, step, whose_turn, problem = seatkit.autopass_destination(
+            until, step, whose_turn, resumed
+        )
         if problem:
             return problem
         # Through `_tool_result`, not `json.dumps`: a run stops *on* a decision

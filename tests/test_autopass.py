@@ -1602,10 +1602,11 @@ OPT_IN_STOPS = (
 
 def test_the_cli_and_the_tool_agree_on_which_stops_default_on_and_off():
     """T2: `stop_on_stack` still defaults on (opt-out); the two combat stops
-    default off now (opt-in). Read off the live signature and the live
-    parser, not off a list kept by hand, and pin that both front ends agree -
-    a mismatch here is a seat that stops in one and sails through in the
-    other for the exact same call."""
+    default off now (opt-in). A front end passes no switch it was not given, so
+    that `resume` can carry it (`seatkit.AUTOPASS_SWITCHES` holds the defaults).
+    Read off the live signature and the live parser, not off a list kept by
+    hand, and pin that both front ends agree - a mismatch here is a seat that
+    stops in one and sails through in the other for the exact same call."""
     import inspect
 
     server = build_server(a_server_only_introspected())
@@ -1620,10 +1621,12 @@ def test_the_cli_and_the_tool_agree_on_which_stops_default_on_and_off():
         for option in getattr(action, "option_strings", ())
     }
     stop_on_stack, no_stop_on_stack = OPT_OUT_STOP
-    assert parameters[stop_on_stack].default is True, f"{stop_on_stack} must default on"
+    assert parameters[stop_on_stack].default is None
+    assert seatkit.AUTOPASS_SWITCHES[stop_on_stack] is True, f"{stop_on_stack} must default on"
     assert no_stop_on_stack in flags, f"the CLI cannot switch off {stop_on_stack}"
     for parameter, flag in OPT_IN_STOPS:
-        assert parameters[parameter].default is False, f"{parameter} must default off (T2)"
+        assert parameters[parameter].default is None
+        assert seatkit.AUTOPASS_SWITCHES[parameter] is False, f"{parameter} must default off (T2)"
         assert flag in flags, f"the CLI cannot switch on {parameter}, which the tool can"
 
     # And the tool exposes nothing switchable that the pairs above missed - a

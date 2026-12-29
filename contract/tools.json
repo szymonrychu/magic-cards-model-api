@@ -1141,24 +1141,24 @@
           "type_error": null
         },
         {
-          "default": true,
+          "default": null,
           "has_default": true,
           "name": "stop_on_stack",
-          "type": "bool",
+          "type": "bool | None",
           "type_error": null
         },
         {
-          "default": false,
+          "default": null,
           "has_default": true,
           "name": "stop_when_attacked",
-          "type": "bool",
+          "type": "bool | None",
           "type_error": null
         },
         {
-          "default": false,
+          "default": null,
           "has_default": true,
           "name": "stop_when_you_can_attack",
-          "type": "bool",
+          "type": "bool | None",
           "type_error": null
         },
         {

@@ -1258,7 +1258,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "where to go instead of a STEP, under the rules of the player's own "
             "buttons: something (the next of your `stops`, something new on the "
-            "stack, an attack, a decision; never an own turn played away), "
+            "stack, an attack, a decision; a new own turn with none ticked, at its start), "
             "my_turn, end_of_turn or stack_empty"
         ),
     )
@@ -1319,10 +1319,12 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     until.add_argument(
-        "--no-stop-on-stack",
-        action="store_true",
+        "--stop-on-stack",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
-            "run straight through anything that lands on the stack instead of "
+            "on unless --no-stop-on-stack, which runs straight through "
+            "anything that lands on the stack instead of "
             "stopping to respond to it. This is the stop that gives you your "
             "chance to answer a spell cast in a window you were passing "
             "through, and CR 117.4 resolves that spell the moment everyone has "
@@ -1336,7 +1338,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     until.add_argument(
         "--stop-when-attacked",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "T2: opt in to stopping at your own declare-blockers step (off by "
             "default). Declaring blockers is a turn-based action that does not "
@@ -1364,7 +1367,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     until.add_argument(
         "--stop-when-you-can-attack",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help=(
             "T2: opt in to stopping at your own declare-attackers step (off by "
             "default). Declaring attackers does not use the stack either (CR "
@@ -2330,7 +2334,9 @@ def run(argv: list[str] | None = None) -> int:
             except ValueError as exc:
                 print(f"--resume is not JSON: {exc}")
                 return 1
-            until, problem = autopass_destination(args.until, args.step, args.whose_turn, resumed)
+            until, step, whose_turn, problem = autopass_destination(
+                args.until, args.step, args.whose_turn, resumed
+            )
             if problem:
                 print(problem)
                 return 1
@@ -2342,9 +2348,9 @@ def run(argv: list[str] | None = None) -> int:
             result = pass_until(
                 seat,
                 until=until,
-                until_step=args.step,
-                whose_turn=args.whose_turn,
-                stop_on_stack=not args.no_stop_on_stack,
+                until_step=step,
+                whose_turn=whose_turn,
+                stop_on_stack=args.stop_on_stack,
                 stop_when_attacked=args.stop_when_attacked,
                 stop_when_you_can_attack=args.stop_when_you_can_attack,
                 resume=resumed,
