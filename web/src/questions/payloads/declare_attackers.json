@@ -83,6 +83,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],

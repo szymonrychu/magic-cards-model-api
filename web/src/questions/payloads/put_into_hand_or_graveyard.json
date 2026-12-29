@@ -150,6 +150,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -282,6 +283,7 @@
       "summoning_sick": false,
       "tapped": false,
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "toughness": null,
       "type_line": "Instant",

@@ -2,6 +2,7 @@
   "active_player": "alice",
   "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -138,7 +139,7 @@
       "hand_count": 0,
       "land_allowance": 1,
       "lands_played": 0,
-      "library_count": 2,
+      "library_count": 3,
       "life": 20,
       "mana_pool": {
         "floating": {},

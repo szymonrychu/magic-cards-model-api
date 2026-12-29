@@ -330,6 +330,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -437,15 +438,28 @@
   "priority_holder": "bob",
   "stack": [
     {
+      "activation": "triggered",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000009",
       "kind": "ability",
       "name": "Subtlety",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Subtlety",
+        "zone": "battlefield"
+      },
       "target_refs": [
         {
           "id": "00000000-0000-0000-0000-00000000000a",
           "kind": "card",
           "name": "Grizzly Bears"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": true,
+          "owner": "bob",
+          "zone": "stack"
         }
       ],
       "targets": [
@@ -479,6 +493,7 @@
       "summoning_sick": true,
       "tapped": false,
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "toughness": 2,
       "type_line": "Creature \u2014 Bear",

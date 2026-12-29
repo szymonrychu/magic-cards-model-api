@@ -237,6 +237,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -410,15 +411,28 @@
   "priority_holder": "alice",
   "stack": [
     {
+      "activation": "activated",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000006",
       "kind": "ability",
       "name": "Liliana of the Veil",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Liliana of the Veil",
+        "zone": "battlefield"
+      },
       "target_refs": [
         {
           "id": "bob",
           "kind": "player",
           "name": "bob"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": true,
+          "owner": null,
+          "zone": null
         }
       ],
       "targets": [

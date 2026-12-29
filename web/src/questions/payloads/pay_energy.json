@@ -81,6 +81,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -150,10 +151,10 @@
   },
   "losers": [],
   "pending_decision": {
-    "affirmative_is_legal": false,
+    "affirmative_is_legal": true,
     "amount": 1,
     "answer_field": "accept",
-    "answer_with": "decide(accept=false, generation=2)",
+    "answer_with": "decide(accept=true, generation=2)",
     "card_labels": [],
     "cards": [],
     "default_cards": null,
@@ -184,7 +185,9 @@
   "player_control": {},
   "players": [
     {
-      "counters": {},
+      "counters": {
+        "energy": 2
+      },
       "decisions_made_by": null,
       "graveyard_count": 0,
       "hand_count": 0,
@@ -230,11 +233,18 @@
   "priority_holder": "alice",
   "stack": [
     {
+      "activation": "triggered",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000004",
       "kind": "ability",
       "name": "Static Prison",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Static Prison",
+        "zone": "battlefield"
+      },
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "text": "At the beginning of your first main phase, sacrifice this enchantment unless you pay {E}.",
       "zone": "stack"

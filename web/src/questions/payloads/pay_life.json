@@ -2,6 +2,7 @@
   "active_player": "alice",
   "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],

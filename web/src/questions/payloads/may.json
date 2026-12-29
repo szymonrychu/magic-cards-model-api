@@ -1,367 +1,15 @@
 {
   "active_player": "alice",
-  "battlefield": [
-    {
-      "abilities": [
-        {
-          "cost": "{T}",
-          "index": 0,
-          "is_mana_ability": true,
-          "mana": true,
-          "mana_amount": 0,
-          "mana_choice_count": 0,
-          "mana_cost_value": 0,
-          "mana_options": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 0,
-            "minimum": 0,
-            "requirements": [],
-            "targets_anything": false,
-            "understood": true
-          },
-          "text": "{T}: Add {G}."
-        }
-      ],
-      "art_crop": "/api/card-art?name=Forest&size=art_crop",
-      "card_name": "Forest",
-      "colors": [],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000003",
-      "image": "/api/card-art?name=Forest&size=normal",
-      "keywords": [],
-      "mana_cost": "",
-      "mana_value": 0.0,
-      "name": "Forest",
-      "oracle_text": "({T}: Add {G}.)",
-      "owner": "alice",
-      "power": null,
-      "small_image": "/api/card-art?name=Forest&size=small",
-      "summoning_sick": false,
-      "tapped": true,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Basic Land \u2014 Forest",
-      "zone": "battlefield"
-    },
-    {
-      "abilities": [
-        {
-          "cost": "{T}",
-          "index": 0,
-          "is_mana_ability": true,
-          "mana": true,
-          "mana_amount": 0,
-          "mana_choice_count": 0,
-          "mana_cost_value": 0,
-          "mana_options": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 0,
-            "minimum": 0,
-            "requirements": [],
-            "targets_anything": false,
-            "understood": true
-          },
-          "text": "{T}: Add {R}."
-        }
-      ],
-      "art_crop": "/api/card-art?name=Mountain&size=art_crop",
-      "card_name": "Mountain",
-      "colors": [],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000004",
-      "image": "/api/card-art?name=Mountain&size=normal",
-      "keywords": [],
-      "mana_cost": "",
-      "mana_value": 0.0,
-      "name": "Mountain",
-      "oracle_text": "({T}: Add {R}.)",
-      "owner": "alice",
-      "power": null,
-      "small_image": "/api/card-art?name=Mountain&size=small",
-      "summoning_sick": false,
-      "tapped": true,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Basic Land \u2014 Mountain",
-      "zone": "battlefield"
-    },
-    {
-      "abilities": [
-        {
-          "cost": "{T}",
-          "index": 0,
-          "is_mana_ability": true,
-          "mana": true,
-          "mana_amount": 0,
-          "mana_choice_count": 0,
-          "mana_cost_value": 0,
-          "mana_options": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 0,
-            "minimum": 0,
-            "requirements": [],
-            "targets_anything": false,
-            "understood": true
-          },
-          "text": "{T}: Add {G}."
-        }
-      ],
-      "art_crop": "/api/card-art?name=Forest&size=art_crop",
-      "card_name": "Forest",
-      "colors": [],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000005",
-      "image": "/api/card-art?name=Forest&size=normal",
-      "keywords": [],
-      "mana_cost": "",
-      "mana_value": 0.0,
-      "name": "Forest",
-      "oracle_text": "({T}: Add {G}.)",
-      "owner": "alice",
-      "power": null,
-      "small_image": "/api/card-art?name=Forest&size=small",
-      "summoning_sick": false,
-      "tapped": true,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Basic Land \u2014 Forest",
-      "zone": "battlefield"
-    },
-    {
-      "abilities": [
-        {
-          "cost": "{T}",
-          "index": 0,
-          "is_mana_ability": true,
-          "mana": true,
-          "mana_amount": 0,
-          "mana_choice_count": 0,
-          "mana_cost_value": 0,
-          "mana_options": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 0,
-            "minimum": 0,
-            "requirements": [],
-            "targets_anything": false,
-            "understood": true
-          },
-          "text": "{T}: Add {R}."
-        }
-      ],
-      "art_crop": "/api/card-art?name=Mountain&size=art_crop",
-      "card_name": "Mountain",
-      "colors": [],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000006",
-      "image": "/api/card-art?name=Mountain&size=normal",
-      "keywords": [],
-      "mana_cost": "",
-      "mana_value": 0.0,
-      "name": "Mountain",
-      "oracle_text": "({T}: Add {R}.)",
-      "owner": "alice",
-      "power": null,
-      "small_image": "/api/card-art?name=Mountain&size=small",
-      "summoning_sick": false,
-      "tapped": true,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Basic Land \u2014 Mountain",
-      "zone": "battlefield"
-    },
-    {
-      "abilities": [
-        {
-          "cost": "{U}, Sacrifice this artifact",
-          "index": 0,
-          "is_mana_ability": false,
-          "mana": false,
-          "mana_amount": null,
-          "mana_choice_count": null,
-          "mana_cost_value": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 1,
-            "minimum": 1,
-            "requirements": [
-              {
-                "count": 1,
-                "minimum": 1,
-                "mode": null,
-                "mode_text": null,
-                "phrase": "target creature",
-                "unbounded": false,
-                "variable_count": false
-              }
-            ],
-            "targets_anything": true,
-            "understood": true
-          },
-          "text": "{U}, Sacrifice this artifact: Return target creature to its owner's hand."
-        },
-        {
-          "cost": "{1}, Sacrifice this artifact",
-          "index": 1,
-          "is_mana_ability": false,
-          "mana": false,
-          "mana_amount": null,
-          "mana_choice_count": null,
-          "mana_cost_value": null,
-          "needs_x": false,
-          "restriction": null,
-          "targeting": {
-            "division": null,
-            "maximum": 0,
-            "minimum": 0,
-            "requirements": [],
-            "targets_anything": false,
-            "understood": true
-          },
-          "text": "{1}, Sacrifice this artifact: Draw a card."
-        }
-      ],
-      "art_crop": "/api/card-art?name=Aether%20Spellbomb&size=art_crop",
-      "card_name": "Aether Spellbomb",
-      "colors": [],
-      "controller": "bob",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000007",
-      "image": "/api/card-art?name=Aether%20Spellbomb&size=normal",
-      "keywords": [],
-      "mana_cost": "{1}",
-      "mana_value": 1.0,
-      "name": "Aether Spellbomb",
-      "oracle_text": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card.",
-      "owner": "bob",
-      "power": null,
-      "small_image": "/api/card-art?name=Aether%20Spellbomb&size=small",
-      "summoning_sick": false,
-      "tapped": false,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Artifact",
-      "zone": "battlefield"
-    }
-  ],
+  "battlefield": [],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
   "conceded": [],
   "deciding_for": [],
   "drawn": false,
-  "exile": [
-    {
-      "abilities": [],
-      "art_crop": "/api/card-art?name=Kolaghan%27s%20Command&size=art_crop",
-      "card_name": "Kolaghan's Command",
-      "cast": {
-        "mana_cost": "{1}{B}{R}",
-        "modes": {
-          "entwine_cost": null,
-          "escalate_cost": null,
-          "instruction": "Choose two \u2014",
-          "maximum": 2,
-          "minimum": 2,
-          "options": [
-            {
-              "notice": null,
-              "number": 1,
-              "text": "Return target creature card from your graveyard to your hand.",
-              "understood": true
-            },
-            {
-              "notice": null,
-              "number": 2,
-              "text": "Target player discards a card.",
-              "understood": true
-            },
-            {
-              "notice": null,
-              "number": 3,
-              "text": "Destroy target artifact.",
-              "understood": true
-            },
-            {
-              "notice": null,
-              "number": 4,
-              "text": "Kolaghan's Command deals 2 damage to any target.",
-              "understood": true
-            }
-          ],
-          "repeatable": false,
-          "understood": true
-        },
-        "needs_x": false,
-        "targeting": {
-          "division": null,
-          "maximum": 0,
-          "minimum": 0,
-          "requirements": [],
-          "targets_anything": false,
-          "understood": false
-        }
-      },
-      "colors": [
-        "B",
-        "R"
-      ],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000009",
-      "image": "/api/card-art?name=Kolaghan%27s%20Command&size=normal",
-      "keywords": [],
-      "mana_cost": "{1}{B}{R}",
-      "mana_value": 3.0,
-      "name": "Kolaghan's Command",
-      "oracle_text": "Choose two \u2014\n\u2022 Return target creature card from your graveyard to your hand.\n\u2022 Target player discards a card.\n\u2022 Destroy target artifact.\n\u2022 Kolaghan's Command deals 2 damage to any target.",
-      "owner": "alice",
-      "power": null,
-      "small_image": "/api/card-art?name=Kolaghan%27s%20Command&size=small",
-      "summoning_sick": false,
-      "tapped": false,
-      "target_refs": [],
-      "targets": [],
-      "toughness": null,
-      "type_line": "Instant",
-      "zone": "exile"
-    }
-  ],
+  "exile": [],
   "exile_pile": [],
   "first_strike_damage_step": false,
   "game_id": "00000000000000000000000000000001",
@@ -370,7 +18,86 @@
     "bob": []
   },
   "hands": {
-    "alice": [],
+    "alice": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Port%20Town&size=art_crop",
+        "card_name": "Port Town",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000002",
+        "image": "/api/card-art?name=Port%20Town&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Port Town",
+        "oracle_text": "As this land enters, you may reveal a Plains or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {W} or {U}.",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Port%20Town&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Land",
+        "zone": "hand"
+      },
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Plains&size=art_crop",
+        "card_name": "Plains",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000003",
+        "image": "/api/card-art?name=Plains&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Plains",
+        "oracle_text": "({T}: Add {W}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Plains&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Plains",
+        "zone": "hand"
+      }
+    ],
     "bob": []
   },
   "known_cards": {
@@ -386,8 +113,53 @@
     "amount": 0,
     "answer_field": "accept",
     "answer_with": "decide(accept=true, generation=1)",
-    "card_labels": [],
-    "cards": [],
+    "card_details": [
+      {
+        "abilities": [],
+        "art_crop": "/api/card-art?name=Plains&size=art_crop",
+        "card_name": "Plains",
+        "cast": {
+          "mana_cost": "",
+          "needs_x": false,
+          "targeting": {
+            "division": null,
+            "maximum": 0,
+            "minimum": 0,
+            "requirements": [],
+            "targets_anything": false,
+            "understood": true
+          }
+        },
+        "colors": [],
+        "controller": "alice",
+        "counters": {},
+        "damage": 0,
+        "face_up": true,
+        "id": "00000000-0000-0000-0000-000000000003",
+        "image": "/api/card-art?name=Plains&size=normal",
+        "keywords": [],
+        "mana_cost": "",
+        "mana_value": 0.0,
+        "name": "Plains",
+        "oracle_text": "({T}: Add {W}.)",
+        "owner": "alice",
+        "power": null,
+        "small_image": "/api/card-art?name=Plains&size=small",
+        "summoning_sick": false,
+        "tapped": false,
+        "target_refs": [],
+        "targets": [],
+        "toughness": null,
+        "type_line": "Basic Land \u2014 Plains",
+        "zone": "hand"
+      }
+    ],
+    "card_labels": [
+      "Plains"
+    ],
+    "cards": [
+      "00000000-0000-0000-0000-000000000003"
+    ],
     "default_cards": null,
     "default_may": null,
     "exact": true,
@@ -400,8 +172,8 @@
     "options": [],
     "player": "alice",
     "players": [],
-    "prompt": "cast Kolaghan's Command without paying its mana cost (cascade)",
-    "source": "Bloodbraid Elf",
+    "prompt": "reveal a Plains or Island card from your hand",
+    "source": "Port Town",
     "source_card_id": "00000000-0000-0000-0000-000000000002",
     "target_maximum": null,
     "target_minimum": 0,
@@ -419,9 +191,9 @@
       "counters": {},
       "decisions_made_by": null,
       "graveyard_count": 0,
-      "hand_count": 0,
+      "hand_count": 2,
       "land_allowance": 1,
-      "lands_played": 0,
+      "lands_played": 1,
       "library_count": 0,
       "life": 20,
       "mana_pool": {
@@ -440,7 +212,7 @@
       "counters": {},
       "decisions_made_by": null,
       "graveyard_count": 0,
-      "hand_count": 1,
+      "hand_count": 0,
       "land_allowance": 1,
       "lands_played": 0,
       "library_count": 0,
@@ -460,52 +232,7 @@
   ],
   "pregame": null,
   "priority_holder": "alice",
-  "stack": [
-    {
-      "controller": "alice",
-      "id": "00000000-0000-0000-0000-000000000008",
-      "kind": "ability",
-      "name": "Bloodbraid Elf",
-      "target_refs": [],
-      "targets": [],
-      "text": "When you cast this spell, exile cards from the top of your library until you exile a nonland card whose mana value is less than this spell's mana value. You may cast that card without paying its mana cost if the resulting spell's mana value is less than this spell's mana value. Then put all cards exiled this way that weren't cast on the bottom of your library in a random order",
-      "zone": "stack"
-    },
-    {
-      "abilities": [],
-      "art_crop": "/api/card-art?name=Bloodbraid%20Elf&size=art_crop",
-      "card_name": "Bloodbraid Elf",
-      "colors": [
-        "G",
-        "R"
-      ],
-      "controller": "alice",
-      "counters": {},
-      "damage": 0,
-      "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000002",
-      "image": "/api/card-art?name=Bloodbraid%20Elf&size=normal",
-      "keywords": [
-        "Haste",
-        "Cascade"
-      ],
-      "kind": "spell",
-      "mana_cost": "{2}{R}{G}",
-      "mana_value": 4.0,
-      "name": "Bloodbraid Elf",
-      "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nCascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)",
-      "owner": "alice",
-      "power": 3,
-      "small_image": "/api/card-art?name=Bloodbraid%20Elf&size=small",
-      "summoning_sick": true,
-      "tapped": false,
-      "target_refs": [],
-      "targets": [],
-      "toughness": 2,
-      "type_line": "Creature \u2014 Elf Berserker",
-      "zone": "stack"
-    }
-  ],
+  "stack": [],
   "step": "precombat_main",
   "turn_number": 1,
   "turns_taken": 1,

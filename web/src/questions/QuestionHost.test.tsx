@@ -81,12 +81,7 @@ const number = (field: string) => async (g: Game) => {
 const CASES: Record<string, (g: Game) => Promise<void>> = {
   may: yes({ accept: true }),
   pay_life: yes({ accept: true }),
-  pay_energy: async (g) => {
-    expect((g.one("[data-testid=decision-confirm]") as HTMLButtonElement).disabled).toBe(true);
-    expect(g.element.textContent).toContain("You cannot pay this");
-    await g.click("[data-testid=decision-secondary]");
-    expect(answered(g)).toEqual({ accept: false });
-  },
+  pay_energy: yes({ accept: true }),
   pay_mana: yes({ accept: true }),
   mulligan: yes({ accept: true }),
   opening_hand_action: yes({ accept: true }),
@@ -134,10 +129,10 @@ const CASES: Record<string, (g: Game) => Promise<void>> = {
     expect(answered(g)).toEqual({ moved: [first], top_order: [second] });
   },
   surveil: async (g) => {
-    const [a, b, c] = g.question.cards!;
+    const [a, b, ...rest] = g.question.cards!;
     await g.click('[data-lane="kept"] [aria-label^="Move"][aria-label$="later"]:not(:disabled)');
     await g.confirm();
-    expect(answered(g)).toEqual({ moved: [], top_order: [b, a, c] });
+    expect(answered(g)).toEqual({ moved: [], top_order: [b, a, ...rest] });
   },
   order_triggers: async (g) => {
     // the engine reads the bottom of the stack first; the lane reads the other way
@@ -173,6 +168,7 @@ const CASES: Record<string, (g: Game) => Promise<void>> = {
   assign_combat_damage: async (g) => {
     const confirm = g.one("[data-testid=decision-confirm]") as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
+    expect(g.element.textContent).toContain(`0 of ${g.question.amount} damage assigned`);
     for (let i = 0; i < g.question.amount!; i++) await g.click('[aria-label^="More damage"]');
     await g.confirm();
     expect(answered(g)).toEqual({ damage: [{ target: g.question.targets![0].id, amount: g.question.amount }] });

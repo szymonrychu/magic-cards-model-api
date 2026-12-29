@@ -81,6 +81,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -218,6 +219,13 @@
           "id": "00000000-0000-0000-0000-000000000004",
           "kind": "card",
           "name": "Grizzly Bears"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": true,
+          "owner": "bob",
+          "zone": "battlefield"
         }
       ],
       "targets": [

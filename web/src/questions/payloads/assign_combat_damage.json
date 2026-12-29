@@ -116,6 +116,12 @@
     }
   ],
   "combat": {
+    "attack_states": [
+      {
+        "blocked": true,
+        "defender_kind": "player"
+      }
+    ],
     "attacks": [
       {
         "attacker": "00000000-0000-0000-0000-000000000002",

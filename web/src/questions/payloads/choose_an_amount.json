@@ -198,6 +198,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -305,13 +306,21 @@
   "priority_holder": "alice",
   "stack": [
     {
+      "activation": "activated",
       "controller": "alice",
       "id": "00000000-0000-0000-0000-000000000006",
       "kind": "ability",
       "name": "Clockwork Steed",
+      "source": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "name": "Clockwork Steed",
+        "zone": "battlefield"
+      },
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "text": "{X}, {T}: Put up to X +1/+0 counters on this creature. This ability can't cause the total number of +1/+0 counters on this creature to be greater than four. Activate only during your upkeep.",
+      "x_value": 3,
       "zone": "stack"
     }
   ],

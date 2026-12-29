@@ -277,6 +277,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -453,6 +454,13 @@
           "name": "Lightning Bolt"
         }
       ],
+      "target_states": [
+        {
+          "legal": false,
+          "owner": "bob",
+          "zone": "graveyard"
+        }
+      ],
       "targets": [
         "Lightning Bolt"
       ],
@@ -489,6 +497,13 @@
           "id": "alice",
           "kind": "player",
           "name": "alice"
+        }
+      ],
+      "target_states": [
+        {
+          "legal": true,
+          "owner": null,
+          "zone": null
         }
       ],
       "targets": [

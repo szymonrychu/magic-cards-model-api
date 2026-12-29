@@ -32,7 +32,7 @@
       "counters": {},
       "damage": 0,
       "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000006",
+      "id": "00000000-0000-0000-0000-000000000005",
       "image": "/api/card-art?name=Island&size=normal",
       "keywords": [],
       "mana_cost": "",
@@ -81,7 +81,7 @@
       "counters": {},
       "damage": 0,
       "face_up": true,
-      "id": "00000000-0000-0000-0000-000000000007",
+      "id": "00000000-0000-0000-0000-000000000006",
       "image": "/api/card-art?name=Mountain&size=normal",
       "keywords": [],
       "mana_cost": "",
@@ -101,6 +101,7 @@
     }
   ],
   "combat": {
+    "attack_states": [],
     "attacks": []
   },
   "command": [],
@@ -184,39 +185,6 @@
           },
           "index_from_top": 1,
           "source": "Contingency Plan"
-        },
-        {
-          "card": {
-            "abilities": [],
-            "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
-            "card_name": "Grizzly Bears",
-            "colors": [
-              "G"
-            ],
-            "controller": "alice",
-            "counters": {},
-            "damage": 0,
-            "face_up": true,
-            "id": "00000000-0000-0000-0000-000000000005",
-            "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
-            "keywords": [],
-            "mana_cost": "{1}{G}",
-            "mana_value": 2.0,
-            "name": "Grizzly Bears",
-            "oracle_text": "",
-            "owner": "alice",
-            "power": 2,
-            "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
-            "summoning_sick": true,
-            "tapped": false,
-            "target_refs": [],
-            "targets": [],
-            "toughness": 2,
-            "type_line": "Creature \u2014 Bear",
-            "zone": "library"
-          },
-          "index_from_top": 2,
-          "source": "Contingency Plan"
         }
       ],
       "sideboard": []
@@ -282,46 +250,15 @@
         "toughness": null,
         "type_line": "Basic Land \u2014 Forest",
         "zone": "library"
-      },
-      {
-        "abilities": [],
-        "art_crop": "/api/card-art?name=Grizzly%20Bears&size=art_crop",
-        "card_name": "Grizzly Bears",
-        "colors": [
-          "G"
-        ],
-        "controller": "alice",
-        "counters": {},
-        "damage": 0,
-        "face_up": true,
-        "id": "00000000-0000-0000-0000-000000000005",
-        "image": "/api/card-art?name=Grizzly%20Bears&size=normal",
-        "keywords": [],
-        "mana_cost": "{1}{G}",
-        "mana_value": 2.0,
-        "name": "Grizzly Bears",
-        "oracle_text": "",
-        "owner": "alice",
-        "power": 2,
-        "small_image": "/api/card-art?name=Grizzly%20Bears&size=small",
-        "summoning_sick": true,
-        "tapped": false,
-        "target_refs": [],
-        "targets": [],
-        "toughness": 2,
-        "type_line": "Creature \u2014 Bear",
-        "zone": "library"
       }
     ],
     "card_labels": [
       "Mountain",
-      "Forest",
-      "Grizzly Bears"
+      "Forest"
     ],
     "cards": [
       "00000000-0000-0000-0000-000000000003",
-      "00000000-0000-0000-0000-000000000004",
-      "00000000-0000-0000-0000-000000000005"
+      "00000000-0000-0000-0000-000000000004"
     ],
     "default_cards": null,
     "default_may": null,
@@ -357,7 +294,7 @@
       "hand_count": 0,
       "land_allowance": 1,
       "lands_played": 0,
-      "library_count": 3,
+      "library_count": 2,
       "life": 20,
       "mana_pool": {
         "floating": {},
@@ -423,6 +360,7 @@
       "summoning_sick": false,
       "tapped": false,
       "target_refs": [],
+      "target_states": [],
       "targets": [],
       "toughness": null,
       "type_line": "Sorcery",
