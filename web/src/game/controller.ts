@@ -722,6 +722,7 @@ export function createController(options: ControllerOptions) {
       set({ busy: state().busy - 1 });
       keeping = null;
       // cancelled while it waited
+      if (kept && number !== castNumber) void rules.keepNext?.(rules.stops().keepPriorityByDefault);
       if (!kept || number !== castNumber) return;
     }
     await act(actions.endpointFor(action).replace(/^\//, ""), body, async (res) => {
