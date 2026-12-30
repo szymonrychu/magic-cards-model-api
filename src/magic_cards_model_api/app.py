@@ -1344,7 +1344,7 @@ def _resume(
             seq = store.replace(game_id, result.game)
             store.clear_paused_command(game_id)
             asked = (
-                audit.paused_rows(game_id, "activate", command.payload.get("player"))
+                audit.paused_rows(game_id, "activate", command.payload.get("player"), len(tape))
                 if command.kind == "activate_ability"
                 else []
             )
@@ -5805,7 +5805,7 @@ def decide(game_id: str, req: DecideRequest, uid: str | None = None) -> dict[str
     # The answer was taken, but the cast or activation it finished was then
     # refused: the caller hears why.
     if isinstance(result.outcome, engine_api.Outcome) and not result.outcome.allowed:
-        return refuse(result.outcome.reason, _fill_seq=seq_hint, **detail)
+        return refuse(result.outcome.reason, finished=True, _fill_seq=seq_hint, **detail)
     # This answer may complete the command it resumes (`commands.
     # _attach_notices` files any fail-closed notice the rest of the
     # resolution raised onto `result.outcome`, generically, the moment it

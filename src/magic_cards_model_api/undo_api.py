@@ -101,7 +101,7 @@ def action_cancel_cast(
         reason = undo.cancel_refusal(game, paused, req.player)
         if reason is None:
             action = "activate" if paused[0].kind == "activate_ability" else "cast"
-            takes_back = audit.paused_rows(game_id, action, req.player)
+            takes_back = audit.paused_rows(game_id, action, req.player, len(paused[1]))
             store.clear_paused_command(game_id)
             seat_runs.driver.drop_keep_next(game_id, player_control.decider(game, req.player))
     if reason is not None:

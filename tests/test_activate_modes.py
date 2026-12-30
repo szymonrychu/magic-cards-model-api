@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from conftest import add_card, find, state
 
 from magic_cards_model_api.store import store
@@ -162,8 +163,9 @@ def test_a_mode_that_can_not_be_paid_for_is_answered_with_the_refusal(client, ga
     assert find(state(client, game)["battlefield"], "Insidious Fungus")
 
 
-def test_a_cancel_takes_back_only_the_standing_activation(client, game):
-    board = _board(client, game, lands=4)
+@pytest.mark.parametrize("lands", [4, 1], ids=["finished", "refused at its last answer"])
+def test_a_cancel_takes_back_only_the_standing_activation(client, game, lands):
+    board = _board(client, game, lands=lands)
     add_card(client, game, "Insidious Fungus", "alice", "battlefield")
     second = next(
         card
@@ -171,10 +173,29 @@ def test_a_cancel_takes_back_only_the_standing_activation(client, game):
         if card["name"] == "Insidious Fungus" and card["id"] != board["fungus"]["id"]
     )
     _activate(client, game, board, modes=[1])
-    assert _decide(client, game, targets=[board["ring"]["id"]])["accepted"] is True
+    assert _decide(client, game, targets=[board["ring"]["id"]])["accepted"] is (lands == 4)
     _activate(client, game, {"fungus": second})
 
     assert _cancel(client, game)["allowed"] is True
 
     *_, asked, cancelled = client.get(f"/api/games/{game}/log").json()["log"]
     assert cancelled["detail"]["takes_back"] == [asked["seq"]]
+
+
+@pytest.mark.parametrize("answered", [False, True])
+def test_a_cancel_takes_back_a_resent_activation_whole(client, game, answered):
+    board = _board(client, game)
+
+    def log() -> list[dict[str, Any]]:
+        return client.get(f"/api/games/{game}/log").json()["log"]
+
+    before = len(log())
+    mode = _activate(client, game, board)["pending_decision"]["options"][0]
+    if answered:
+        assert _decide(client, game, choice=mode)["paused"] is True
+    _activate(client, game, board)
+
+    assert _cancel(client, game)["allowed"] is True
+
+    *rows, cancelled = log()[before:]
+    assert cancelled["detail"]["takes_back"] == [row["seq"] for row in rows]
