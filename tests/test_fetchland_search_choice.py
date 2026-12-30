@@ -38,9 +38,9 @@ Two halves, both real:
 - the API payload and the fetch itself, from a real game on a real board with
   real Scryfall printings out of the engine's own fixture pool. Nothing is
   hand-written and nothing is mocked.
-- the view model, by loading the shipped `ui/decisions.js` under Node the way
+- the view model, by loading the shipped `decisions.js` under Node the way
   `tests/test_card_split_labels.py` and `tests/test_ui_actions.py` do - the
-  exact file the browser is served, no build step.
+  exact file the browser's build takes.
 
 Every CR number in this module was verified with `knowledge_search(type="rules")`
 in the session that wrote it.
@@ -202,7 +202,7 @@ def test_declining_the_whole_search_is_one_answer_not_one_refusal_per_card(clien
     assert sorted(card.name for card in library) == ["Breeding Pool", "Forest"]
 
 
-# -- the view model, running the shipped ui/decisions.js ---------------------
+# -- the view model, running the shipped decisions.js ------------------------
 
 
 needs_node = requires_node
@@ -211,7 +211,7 @@ needs_node = requires_node
 def render_choose_cards(
     pending: dict[str, Any], draft: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """The `choose_cards` view model `ui/decisions.js`'s `viewModel` really
+    """The `choose_cards` view model `decisions.js`'s `viewModel` really
     produces for this pending decision."""
     return run_module("decisions.js", "m.viewModel(p, d)", p=pending, d=draft or {})
 
@@ -344,7 +344,7 @@ def test_confirm_refuses_to_send_fewer_than_an_exact_choice_needs() -> None:
     """CR 701.23d's count, caught in the view model before a submit ever
     happens: the server refuses it too (`decisions.validate_answer`), so what
     this buys is the submit control never reading as enabled for an answer
-    the engine would reject - `ui/decisions.js` has no DOM to send a fetch
+    the engine would reject - `decisions.js` has no DOM to send a fetch
     from at all, that part of the old check moved to whatever screen wires
     this view model's `submit.enabled` to a button."""
     vm = render_choose_cards(

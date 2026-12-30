@@ -137,7 +137,7 @@ def test_dry_run_cast_refuses_sources_that_cannot_pay(client, game):
 # The defect: `engine_api.pay_with` gated only *bare id* sources on
 # `payment.shortfall` and tapped a `ManaSource` carrying a colour or an
 # ability index unconditionally. The browser pins a clicked land as exactly
-# that shape (`ui/mana.js`'s `manaSource`), so clicking lands before a cast
+# that shape (`mana.js`'s `manaSource`), so clicking lands before a cast
 # that owes nothing - or owes less than was clicked - tapped them for mana
 # that paid for nothing.
 
@@ -149,7 +149,7 @@ def test_a_pinned_source_is_not_tapped_for_a_cost_that_owes_no_mana(client, game
 
     One land is pinned as `{card_id, colors}` and the other as `{card_id,
     ability_index}` - the two shapes `pay_with` used to tap unconditionally,
-    both of which a browser can send (`ui/mana.js`'s `manaSource`)."""
+    both of which a browser can send (`mana.js`'s `manaSource`)."""
     from test_special_actions import _bump_turn
 
     add_card(client, game, "Slickshot Show-Off", "alice", "hand")

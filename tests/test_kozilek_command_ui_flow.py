@@ -1,4 +1,4 @@
-"""The exact calls `ui/app.js` makes for Kozilek's Command choosing modes 1
+"""The exact calls the browser makes for Kozilek's Command choosing modes 1
 and 2 with the caster as both targets (CR 115.3: the same target can't be
 chosen twice for one instance of the word "target", but each mode is its own
 instance, so alice is a legal target for both mode 1's token maker and mode
@@ -69,7 +69,7 @@ def test_same_player_for_both_modes_casts_and_resolves(client: TestClient, game:
     # pauses on it and returns immediately, the question attached, rather
     # than blocking a thread inside `Game.ask` for an answer to land on
     # (`test_decisions.py`'s module docstring), so this drives it
-    # synchronously, the same way `ui/app.js` does.
+    # synchronously, the same way the browser does.
     bob_response = client.post(
         f"/api/games/{game}/actions/pass-priority", json={"player": "bob"}
     ).json()

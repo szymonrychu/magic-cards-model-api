@@ -792,7 +792,7 @@ def test_a_finished_games_reflection_is_recorded_and_reaches_the_review(
     """The whole point: `POST .../reflection` writes a `game_reflection` row
     (`audit.REFLECTION_ACTION`), which `GET .../review` hands back inside
     `entries` exactly like every other row - the same shape
-    `ui/review_model.js`'s `reflectionOf` already scans the ledger for."""
+    `review_model.js`'s `reflectionOf` already scans the ledger for."""
     info = _played_out(client)
     game_id = info["game_id"]
     try:
@@ -1214,8 +1214,8 @@ def test_the_review_failure_action_is_not_loud(client: TestClient) -> None:
 # actually lost: a key or a shape that drifted on either side of this seam
 # renders no `section.ai-review` at all - not an empty one, none - which is
 # indistinguishable from "no review was ever filed". So these run
-# `ui/review_model.js`'s own `aiReviewsOf` (the function `ui/render/review.
-# js` builds each section from) against the real body, under Node.
+# `review_model.js`'s own `aiReviewsOf` (the function the history page reads
+# them with) against the real body, under Node.
 
 
 @requires_node

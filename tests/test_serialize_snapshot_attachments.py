@@ -7,12 +7,12 @@ names for exile, so neither `CardState.attachment` nor `ExileAnnotation.
 linked_permanent_id` had anywhere to go: a review frame built from a
 `records` row's snapshot could never tuck an Aura or Equipment under its
 host, or link an imprinted card to the artifact holding it, even though the
-live board draws both (`ui/board_layout.js`).
+live board draws both (`board_layout.js`).
 
 Both relationships now ride along as a small `(attached:N)` suffix, where
 `N` is the *index* of the host within this same snapshot's own `battlefield`
 list - not the engine's uuid. That is deliberate: a snapshot carries no
-card ids at all, `ui/review_model.js`'s `frameState` builds `bf-${index}`
+card ids at all, `review_model.js`'s `frameState` builds `bf-${index}`
 ids straight off each battlefield line's position in the array, and the
 Python side and the JS side iterate the exact same list in the exact same
 order (`game.shared_zones[Zone.BATTLEFIELD]`) - so the index is the one

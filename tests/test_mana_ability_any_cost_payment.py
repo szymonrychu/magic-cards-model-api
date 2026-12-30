@@ -13,7 +13,7 @@ ability's cost cannot be paid.
 Every front end reaches it: REST names it as `{card_id, ability_index,
 colors}`; the seat CLI's `--sources` and the MCP tools' `mana_sources` name it
 as `<card id>:<ability index>[:<colours>]`; the play UI pins such a source with
-its ability index (`ui/app.js` `pinStep`).
+its ability index (`mana.js`).
 """
 
 from __future__ import annotations

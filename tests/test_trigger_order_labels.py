@@ -20,7 +20,7 @@ Two halves are fixed here, and they are separable on purpose:
   the source's printed name and the ability's own text, which is what tells two
   triggers of the *same* permanent apart. Every surface that prints the state
   view gets this for free: the browser, `mcp.battlefield_state`, `seat_cli state`.
-- **the clients.** `ui/decisions.js` names each option instead of slicing the id, and
+- **the clients.** `decisions.js` names each option instead of slicing the id, and
   falls back to the position in `pending.cards` - never a raw id - for an
   object it cannot find.
 
@@ -215,8 +215,8 @@ needs_node = requires_node
 
 
 def trigger_order_options(pending: dict[str, Any]) -> list[dict[str, str]]:
-    """`ui/decisions.js`'s own `triggerOrderOptions`, run under Node against
-    the exact file the browser is served - never a Python re-description of
+    """`decisions.js`'s own `triggerOrderOptions`, run under Node against
+    the exact file the browser's build takes - never a Python re-description of
     it. Same trick as `tests/test_ui_actions.py`."""
     return run_module("decisions.js", "m.triggerOrderOptions(p)", p=pending)
 

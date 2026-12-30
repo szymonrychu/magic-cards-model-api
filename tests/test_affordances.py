@@ -280,7 +280,7 @@ def test_mana_options_are_the_engines_own_color_options_not_a_second_reading(cli
             assert engine is not None, f"{card['name']} #{ability['index']} is not enumerated"
             seen += 1
             # `()` from the engine and `None` on the card view are the same
-            # answer - "no real choice to make" - and `ui/mana.js` reads the
+            # answer - "no real choice to make" - and `mana.js` reads the
             # `None` shape, so the mapping is deliberate, not a mismatch.
             assert (ability["mana_options"] or []) == engine, (
                 f"{card['name']} #{ability['index']}: the card view says "

@@ -415,7 +415,7 @@ def test_the_cast_tool_offers_graveyard_cards_to_delve(client, game, monkeypatch
 
 def test_the_cast_tool_taps_creatures_for_convoke(client, game, monkeypatch):
     """`CastRequest.convoke` likewise (CR 702.51a) - the UI has offered it
-    since `ui/actions.js` gained `toggleConvoke`; the seat could not."""
+    since `actions.js` gained `toggleConvoke`; the seat could not."""
     seats, uids = wired(client, monkeypatch, game)
     server = build_server(seats)
     add_card(client, game, "Conclave Tribunal", "alice", "hand")

@@ -18,7 +18,7 @@ per-keystroke cost of the play surface, serialised behind the lock that every
 other seat's real action is also waiting on.
 
 The ledger consumers were checked before this was removed, since this
-project's audit log feeds game review and agent training: `ui/review_model.js`
+project's audit log feeds game review and agent training: `review_model.js`
 reads `review.entries` (action/detail/reasoning/snapshot/seq) and never
 mentions `legal_actions_before` or dry runs; `visibility.redact_log_entry`
 and `seatkit`'s recent-log view read the field off rows that exist; and no
