@@ -10,48 +10,56 @@
   const all = (selector) => [...document.querySelectorAll(selector)].filter(visible);
   const text = (e) => e.innerText.replace(/\s+/g, " ").trim();
 
+  const byId = (id) => all(`[data-testid="${id}"]`)[0];
+  const label = (e) => e.getAttribute("aria-label") || text(e);
+
   const PANELS = [
-    "turn-info", "opp-badge", "my-badge", "prompt-box", "casting-strip", "priority-box", "ai-stall-banner",
-    "ai-loading-banner", "toast", "popover", "decision-popover", "decision-window", "modal", "start-error",
+    "turn", "phase", "opp-life", "my-life", "connection", "casting-strip", "decision-window", "menu-popup",
+    "sheet", "game-over", "places-full",
   ];
-  const ROWS = [
-    "opp-lands-cards", "opp-battlefield", "stack-row", "my-battlefield", "my-lands-cards", "my-hand",
-    "permitted-row",
-  ];
+  const ROWS = ["opp-lands", "opp-creatures", "stack-row", "my-creatures", "my-lands", "my-hand"];
 
   function card(e) {
-    const name = e.getAttribute("aria-label") || e.title || e.querySelector("img")?.alt || text(e) || "?";
-    const tapped = /tapped/.test(e.className) ? " (T)" : "";
-    const marked = /castable|playable|legal|selectable|target/.test(e.className) ? " *" : "";
-    return name.slice(0, 60) + tapped + marked;
+    const said = e.getAttribute("aria-label") || text(e) || "?";
+    const tapped = /, tapped(,|$)/.test(said) ? " (T)" : "";
+    const marked = /, can be played now(,|$)/.test(said) || /is-(candidate|chosen)/.test(e.className) ? " *" : "";
+    return said.split(", ")[0].slice(0, 60) + tapped + marked;
+  }
+
+  /** Who the game waits for: over, decision (a window or a cast is open), me or opponent. */
+  function waitingFor() {
+    if (byId("game-over") || byId("show-result")) return "over";
+    if (byId("decision-window") || byId("casting-strip")) return "decision";
+    const main = byId("main-button");
+    return main && !main.disabled && text(main) !== "Stop" ? "me" : "opponent";
   }
 
   function state() {
-    const steps = [...document.querySelectorAll("#phase-track li")].filter((e) => /active|current/.test(e.className));
-    const seen = { step: steps.map(text).join() };
+    const seen = { waiting: waitingFor() };
     for (const id of PANELS) {
-      const e = document.getElementById(id);
-      if (e && visible(e) && text(e)) seen[id] = text(e).slice(0, 500);
+      const e = byId(id);
+      if (e && label(e)) seen[id] = (id.endsWith("life") ? label(e) : text(e)).slice(0, 500);
     }
     for (const id of ROWS) {
-      const cards = all(`#${id} [data-card-id]`).map(card);
+      const cards = all(`[data-testid="${id}"] [data-card-id]`).map(card);
       if (cards.length) seen[id] = cards;
     }
-    const offered = all("#decision-window [aria-label], #decision-popover [aria-label]");
-    if (offered.length) seen["decision-cards"] = offered.map((e) => e.getAttribute("aria-label"));
-    seen.buttons = all("button, [role=button]")
-      .filter((b) => !b.disabled)
+    const offered = all('[data-testid="decision-window"] [data-pick]');
+    if (offered.length) seen["decision-cards"] = offered.map(label);
+    seen.buttons = all("button, [role=button], [role=menuitem]")
+      .filter((b) => !b.disabled && !b.matches("[data-card-id], [data-pick], .pile, .life") && !b.closest('[data-testid="phase-strip"]'))
       .map(text)
-      .filter((b) => b && !/^(Concede|Report|Lobby|graveyard|exile|command)/.test(b));
+      .filter(Boolean);
     return seen;
   }
 
   function find(what, index) {
     const wanted = what.toLowerCase();
-    const controls = all("button, [role=button], label, [data-card-id], input, select");
+    const controls = all("button, [role=button], [role=menuitem], label, [data-card-id], input, select");
     const name = (e) =>
-      ((e.tagName === "BUTTON" && e.innerText.trim()) || e.getAttribute("aria-label") || e.title ||
-        e.querySelector?.("img")?.alt || e.innerText || "")
+      (e.dataset.cardId
+        ? (e.getAttribute("aria-label") || "").split(", ")[0]
+        : (e.tagName === "BUTTON" && e.innerText.trim()) || e.getAttribute("aria-label") || e.title || e.innerText || "")
         .replace(/\s+/g, " ").trim().toLowerCase();
     let found = controls.filter((e) => e.dataset.cardId === what || e.dataset.testid === what || name(e) === wanted);
     if (!found.length) found = controls.filter((e) => name(e).includes(wanted));
@@ -73,5 +81,5 @@
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }
 
-  window.__play = { state, find, point };
+  window.__play = { state, find, point, waitingFor };
 })();
