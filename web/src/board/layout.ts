@@ -499,12 +499,22 @@ const KNOWN_PITCH = 72;
 const knownHeight = (known: number, width: number) =>
   known ? Math.min(2, Math.ceil(known / Math.max(1, Math.floor(width / KNOWN_PITCH)))) * KNOWN_HEIGHT + 4 : 0;
 
+/** The widest a known card's tile is in the table's letters, and the height of
+ * an upright tile that wide. */
+const knownWidest = (letters: number) => 48 * (letters / 8);
+const uprightHeight = (letters: number) => Math.round(knownWidest(letters) * 1.2);
+
+/** Their row where it has height for upright cards; a low window gives a tenth
+ * of its own, so that the cards on the table stay large. */
+const uprightRow = (known: number, letters: number, height: number) =>
+  known ? Math.min(uprightHeight(letters) + 4, Math.round(height * 0.1)) : 0;
+
 /** Their hand with cards we know: small cards with a name, then the rest as
  * overlapping backs. Two lines only when one cannot hold them. */
 function knownStrip(total: number, known: number, zone: Rect, letters: number, land: number): Rect[] {
   const gap = 2;
   const backs = total - known;
-  const height = (lines: number) => Math.min(70, Math.floor((zone.h - (lines > 1 ? 0 : gap)) / lines) - gap);
+  const height = (lines: number) => Math.min(Math.max(70, uprightHeight(letters)), Math.floor((zone.h - (lines > 1 ? 0 : gap)) / lines) - gap);
   const back = (h: number) => {
     const w = Math.round(h / WHOLE_ASPECT);
     const step = backs > 1 ? Math.min(w * 0.35, (zone.w * 0.25) / (backs - 1)) : 0;
@@ -518,7 +528,7 @@ function knownStrip(total: number, known: number, zone: Rect, letters: number, l
   const { w: backW, step, tail } = back(h);
   const fit = (count: number, room: number) => Math.floor((room - 4 - gap * (count - 1)) / count);
   // no wider than a card looks, nor than a land, but wide enough to read and tap
-  const widest = Math.max(KNOWN_WIDTH, Math.floor(Math.min(Math.max(48 * (letters / 8), h / 1.2), h * 1.7, land)));
+  const widest = Math.max(KNOWN_WIDTH, Math.floor(Math.min(Math.max(knownWidest(letters), h / 1.2), h * 1.7, land)));
   const w = Math.max(8, Math.min(widest, fit(each, zone.w), fit(last, zone.w - tail)));
   const out: Rect[] = [];
   let x = 0;
@@ -534,7 +544,7 @@ function knownStrip(total: number, known: number, zone: Rect, letters: number, l
 /** The height of their hand's row when its cards are to be read. */
 const openRow = (B: Rect) => clamp(B.h * 0.13, 70, MAX_CARD * WHOLE_ASPECT + 4);
 
-function deskLandscape(B: Rect, u: number, g: number, open: boolean, known: number): Frame {
+function deskLandscape(B: Rect, u: number, g: number, open: boolean, known: number, letters: number): Frame {
   const narrow = B.w < 900;
   const left = narrow ? clamp(B.w * 0.14, 80, 120) : clamp(B.w * 0.11, 120, 17 * u);
   const right = narrow ? clamp(B.w * 0.2, 96, 180) : clamp(B.w * 0.2, 200, 1150);
@@ -548,7 +558,7 @@ function deskLandscape(B: Rect, u: number, g: number, open: boolean, known: numb
     ? labelRow + 2 + (stripColumns === 6 ? 68 : 40)
     : clamp(u * 4.2, 46, Math.max(46, B.h * 0.085));
   const rows = column(mid, g, [
-    ["oh", open ? openRow(B) : Math.max(clamp(B.h * 0.05, 24, 120), knownHeight(known, mid.w)), "fixed"],
+    ["oh", open ? openRow(B) : Math.max(clamp(B.h * 0.05, 24, 120), knownHeight(known, mid.w), uprightRow(known, letters, B.h)), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1, "flex"],
     ["ph", track, "fixed"],
@@ -619,11 +629,11 @@ function floating(B: Rect, from: Rect, to: Rect, w: number): Rect {
   return rect(B.x + B.w - w, from.y, w, to.y + to.h - from.y);
 }
 
-function deskPortrait(B: Rect, u: number, g: number, open: boolean, known: number): Frame {
+function deskPortrait(B: Rect, u: number, g: number, open: boolean, known: number, letters: number): Frame {
   const bar = clamp(B.h * 0.075, 56, 140);
   const rows = column(B, g, [
     ["op", bar, "fixed"],
-    ["oh", open ? openRow(B) * 0.8 : Math.max(clamp(B.h * 0.035, 24, 90), knownHeight(known, B.w)), "fixed"],
+    ["oh", open ? openRow(B) * 0.8 : Math.max(clamp(B.h * 0.035, 24, 90), knownHeight(known, B.w), uprightRow(known, letters, B.h)), "fixed"],
     ["ol", 0.72, "flex"],
     ["oc", 1.45, "flex"],
     ["st", clamp(u * 1.8, 44, 64), "fixed"],
@@ -806,11 +816,12 @@ export function computeLayout(input: LayoutInput): Layout {
   const g = Math.round(clamp(width * 0.004, 3, 12));
   const open = !!input.openHand;
   const known = input.oppKnown ?? 0;
+  const letters = nameSize(width, height);
   const frame =
     form === "desk-landscape"
-      ? deskLandscape(B, u, g, open, known)
+      ? deskLandscape(B, u, g, open, known, letters)
       : form === "desk-portrait"
-        ? deskPortrait(B, u, g, open, known)
+        ? deskPortrait(B, u, g, open, known, letters)
         : form === "phone-portrait"
           ? phonePortrait(B, u, g, open, known)
           : phoneLandscape(B, known);
@@ -866,7 +877,7 @@ export function computeLayout(input: LayoutInput): Layout {
     oppHand: oppOpen
       ? strip(input.oppHand, theirs, openW, aspect, 1.04)
       : known
-        ? knownStrip(input.oppHand, known, theirs, nameSize(width, height), Math.min(...lands))
+        ? knownStrip(input.oppHand, known, theirs, letters, Math.min(...lands))
         : strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
   };
 }

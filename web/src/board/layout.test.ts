@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeLayout, layoutForm, MAX_CARD, MIN_DESK_CARD, MIN_PHONE_CARD, type LayoutInput, type Placed, type Rect, type Slot } from "./layout";
 
 const SIZES: [number, number][] = [
-  [390, 844], [844, 390], [768, 1024], [1024, 768], [884, 1104], [1280, 720], [1920, 1080], [2560, 1440], [5120, 2880],
+  [390, 844], [844, 390], [768, 1024], [1024, 768], [884, 1104], [1280, 720], [1440, 900], [841, 701], [600, 600], [1920, 1080], [2560, 1440], [5120, 2880],
   [382, 580], [594, 368], [669, 867], [951, 585],
 ];
 
@@ -76,6 +76,8 @@ describe("layout", () => {
       for (const r of layout.oppHand.slice(0, known)) {
         expect(r.w).toBeLessThanOrEqual(land);
         expect(r.w).toBeLessThanOrEqual(r.h * 1.7);
+        // a sideways phone has no height to spare
+        if (layout.form !== "phone-landscape") expect(r.h).toBeGreaterThanOrEqual(r.w);
       }
     }
   });

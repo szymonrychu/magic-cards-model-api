@@ -46,7 +46,9 @@ function Picture({ sources, className, onLoad }: { sources: (string | null)[]; c
   }, [failed]);
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === "visible") setFailed((now) => (now.length ? [] : now));
+      if (document.visibilityState !== "visible") return;
+      tries.current.clear();
+      setFailed((now) => (now.length ? [] : now));
     };
     addEventListener("online", again);
     document.addEventListener("visibilitychange", again);
