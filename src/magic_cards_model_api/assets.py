@@ -33,8 +33,8 @@ ever; every request after that is a local disk read.
 
 Fails gracefully: an unknown card, a size the printing does not have, or an
 unrecognised symbol token all 404 rather than raising - a broken `<img>` is
-what a caller already renders as a text fallback (`cards.js`'s `onerror`,
-`symbols.js`'s missing-entry branch), never a 500 that would take the page
+what a caller already renders as a text fallback (a card's or a symbol's
+missing-image branch), never a 500 that would take the page
 that embeds it down with it. `scryfall.CardNotFound`/`ScryfallError` raised
 by the underlying fetch are left to propagate - `app.py` already maps them to
 404/502 for every other route, so this reuses that mapping rather than

@@ -1,6 +1,6 @@
 """The FastAPI app: session setup, state, legality questions, and the frontend.
 
-Everything lives under /api; / serves this repo's own play UI (`ui/`), and the
+Everything lives under /api; / serves this repo's own play page (`web/`), and the
 sibling frontend repo, when it is checked out next to this one, sits at
 /frontend. /play/ - where the play UI used to live - redirects to /. There is
 deliberately no CORS: the UI is served by this app itself, so there is exactly
@@ -546,7 +546,7 @@ def _game_unloadable(_: Request, exc: GameUnloadable) -> JSONResponse:
     this by sending something else.
 
     `unloadable: true` is a flag a client can key on without matching on
-    prose - `ui/render/lobby.js` marks the row unopenable from it - the same
+    prose - the lobby marks the row unopenable from it - the same
     convention `PregameOverruled`'s `overruled: True` already set.
     """
     return JSONResponse(
@@ -2136,9 +2136,6 @@ def game_review(
     # as `game_log` above (`audit.normalize_problem_category`).
     ledger = [audit.normalize_problem_category(entry) for entry in ledger]
     seat = viewer if isinstance(viewer, str) else None
-    # OM1: one build per game at a time (the second caller waits, then reads
-    # the first one's payload), cached under a fingerprint of everything the
-    # payload is built from - see `review_cache`.
     # Built in milliseconds, so it never takes a place from a full review.
     if not boards:
         built = review.build_review(
@@ -2154,6 +2151,9 @@ def game_review(
             for row in built["entries"]
         ]
         return built
+    # OM1: one build per game at a time (the second caller waits, then reads
+    # the first one's payload), cached under a fingerprint of everything the
+    # payload is built from - see `review_cache`.
     with _REVIEW_CACHE.building(game_id):
         exact_frames = _exact_frames(game_id, archived, ledger)
         corpora = _review_corpora(game_id, archived, list(archived.seat_uids.values()))
@@ -2562,9 +2562,9 @@ def card_names(q: str = "") -> dict[str, Any]:
 def _proxied_lookup(name: str) -> dict[str, Any]:
     """`scryfall.lookup_card`, with `images` rewritten to this api's own
     asset-proxy URLs (`assets.proxy_image_links`) before it reaches the
-    browser - this route is a direct browser call (`ui/render/review.js`'s
-    `loadCatalogue`), so a raw `images["normal"]` here would be exactly the
-    direct-to-Scryfall request the proxy exists to remove."""
+    browser - this route is a direct browser call (the page's card lookup), so a
+    raw `images["normal"]` here would be exactly the direct-to-Scryfall request
+    the proxy exists to remove."""
     result = scryfall.lookup_card(name)
     if result.get("images"):
         result["images"] = assets.proxy_image_links(result.get("name") or name, result["images"])
@@ -3300,7 +3300,7 @@ def get_legal_actions(
     this on a 1.2s poll and already has the whole board on screen to pick
     targets from - has no use for. A seat pays it once per action and saves a
     whole round trip, and so a whole inference cycle. So
-    `seatkit.available_actions` passes it and `ui/app.js` does not, and the
+    `seatkit.available_actions` passes it and the page does not, and the
     default is off: a caller that says nothing pays nothing.
 
     `get_affordances` needs no such guard and is not a precedent for
@@ -4756,7 +4756,7 @@ def declare_plan(game_id: str, req: DeclarePlanIn) -> dict[str, Any]:
         # two diverge exactly for `for_turn: "next"`. `audit.record` still
         # stamps the row's own top-level `turn`/`step`/`phase` from the live
         # board, honestly recording when the declaration was made; this is
-        # the separate fact `review.py`'s `_declarations` and `ui/review_
+        # the separate fact `review.py`'s `_declarations` and `web/src/logic/js/review_
         # model.js`'s `reviewTurns` read to attribute the row to its target
         # turn wherever it is displayed or grouped, in a 3+ player game where
         # `turn_number` can otherwise land the row in a different player's
@@ -6135,11 +6135,11 @@ def pregame_settle(
 
 # -- the play-vs-AI UI --------------------------------------------------------
 #
-# Server-rendered HTML plus plain JS, served from this repo (`ui/`) - no
-# build step, no npm. The lobby is the front door of this deployment, so it is
-# mounted at /, and the sibling `magic-cards-model-test-frontend` repo (a
-# developer tool, present only when that repo is checked out next to this one)
-# moves to /frontend rather than holding the root.
+# The page `web/` builds (`mise run web:build`), served from this repo. The lobby
+# is the front door of this deployment, so it is mounted at /, and the sibling
+# `magic-cards-model-test-frontend` repo (a developer tool, present only when
+# that repo is checked out next to this one) moves to /frontend rather than
+# holding the root.
 #
 # Mount order is what keeps this safe. A StaticFiles mount at / matches every
 # otherwise-unclaimed path, so it must be the LAST thing registered: every
@@ -6152,14 +6152,14 @@ class _GameIdConvertor(Convertor[str]):
     characters (`repository.py`, `repository_postgres.py` both mint it that
     way; nothing on this api's HTTP surface lets a caller supply another
     shape). T7 puts a bare `/<uuid>/` at the root, alongside every static
-    asset that root also serves (`app.js`, `style.css`, `config.js`,
-    `render/ribbon.js`, `favicon.ico`, ...) - a plain `/{game_id}` path
+    file that root also serves (`sw.js`, `manifest.webmanifest`,
+    `favicon.ico`, ...) - a plain `/{game_id}` path
     parameter would swallow every one of them, since each is itself a single
     unclaimed path segment. Registering this as its own path convertor
     (rather than checking the shape inside the handler) resolves that
     ambiguity at routing time: the game routes below simply never match an
     asset name, because no asset name matches this regex, so a request for
-    `/app.js` falls through to the static mount exactly as before. A
+    `/sw.js` falls through to the static mount exactly as before. A
     malformed id - wrong length, uppercase, non-hex - falls through the same
     way and 404s there, rather than being treated as a game."""
 
@@ -6174,9 +6174,9 @@ class _GameIdConvertor(Convertor[str]):
 
 register_url_convertor("game_id", _GameIdConvertor())
 
-_ui_dir = page_serving.chosen_dir(os.environ)
-_build_id = page_serving.build_id(_ui_dir)
-# `ui/manifest.webmanifest` must answer as a manifest. Python's own table says
+_page_dir = page_serving.chosen_dir(os.environ)
+_build_id = page_serving.build_id(_page_dir)
+# `web/public/manifest.webmanifest` must answer as a manifest. Python's own table says
 # so, but a host's /etc/mime.types is read over it, so pin it for every image.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 _frontend = frontend_dir()
@@ -6186,29 +6186,29 @@ if _frontend is not None:
 
 
 # Without this a browser guesses how long a file stays fresh and reuses it
-# after a release, without even asking `ui/sw.js`.
-class _UiFiles(StaticFiles):
+# after a release, without even asking `web/public/sw.js`.
+class _PageFiles(StaticFiles):
     def file_response(self, *args: Any, **kwargs: Any) -> Response:
         response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = page_serving.cache_control(Path(args[0]), _ui_dir)
+        response.headers["Cache-Control"] = page_serving.cache_control(Path(args[0]), _page_dir)
         return response
 
 
-if _ui_dir.is_dir():
-    # /play/ was where this UI lived until the lobby moved to /. Redirected
+if _page_dir.is_dir():
+    # /play/ was where the page lived until the lobby moved to /. Redirected
     # rather than 404ed, because the people most likely to hit it are the ones
     # who used it - a bookmark, an open tab, a link in a note. 307 and not 308:
     # the redirect is permanent in intent, but a browser caches a 308 for the
     # host indefinitely, and that is an expensive thing to be wrong about for a
     # path this deployment might want back. The whole subpath is carried over,
-    # so /play/app.js lands on /app.js.
+    # so /play/sw.js lands on /sw.js.
     @app.get("/play", include_in_schema=False)
     @app.get("/play/{rest:path}", include_in_schema=False)
     def play_moved(rest: str = "") -> RedirectResponse:
         return RedirectResponse(url=f"/{rest}", status_code=307)
 
-    def _safe_ui_rest(rest: str) -> str:
-        """`rest` if it resolves inside `_ui_dir` without walking out of it
+    def _safe_page_rest(rest: str) -> str:
+        """`rest` if it resolves inside `_page_dir` without walking out of it
         (`../../pyproject.toml`), `""` otherwise - regardless of whether a
         real file exists at that path (an unmatched-but-safe subpath is a
         normal "fall back to the page" case, handled where this is used, not
@@ -6220,8 +6220,8 @@ if _ui_dir.is_dir():
         dot-segment resolution one hop later instead of refusing it."""
         if not rest:
             return ""
-        candidate = (_ui_dir / rest).resolve()
-        if candidate.is_relative_to(_ui_dir.resolve()):
+        candidate = (_page_dir / rest).resolve()
+        if candidate.is_relative_to(_page_dir.resolve()):
             return rest
         return ""
 
@@ -6235,31 +6235,30 @@ if _ui_dir.is_dir():
     # bookmarking - `/g/` only existed as an implementation detail of how T4
     # first carved the address space up.
     #
-    # `document.baseURI` is still how the play modules tell which game they
-    # are looking at (not `store`), so this only has to decide which file
-    # answers each request - same as `/g/<uuid>/` always did. No trailing
-    # slash redirects to one (`/<id>` -> `/<id>/`) for the same reason
-    # `/play` did above: a relative `app.js` resolved against a base with no
-    # trailing slash drops the last segment - the game id itself - and asks
-    # for `/app.js` instead, which the static mount happily answers with the
-    # wrong content instead of erroring.
+    # The page reads which game it shows from its own address (not `store`), so
+    # this only has to decide which file answers each request - same as
+    # `/g/<uuid>/` always did. No trailing slash redirects to one (`/<id>` ->
+    # `/<id>/`) for the same reason `/play` did above: a relative link resolved
+    # against a base with no trailing slash drops the last segment - the game
+    # id itself - and the static mount would answer with the wrong file instead
+    # of erroring.
     #
     # `{game_id:game_id}` (the `_GameIdConvertor` registered above) is what
     # keeps this from swallowing every asset the static mount below also
     # serves - see that class's own docstring for why a shape check alone,
     # done inside the handler, would not be enough: the route itself must
-    # never match `app.js` in the first place.
+    # never match `sw.js` in the first place.
     @app.get("/{game_id:game_id}", include_in_schema=False)
     def bare_game_path_no_slash(game_id: str) -> RedirectResponse:
         return RedirectResponse(url=f"/{game_id}/", status_code=307)
 
-    ui_files = _UiFiles(directory=_ui_dir, html=True)
+    page_files = _PageFiles(directory=_page_dir, html=True)
 
     @app.get("/history", include_in_schema=False)
     @app.get("/history/statistics", include_in_schema=False)
     def history_page(request: Request) -> Response:
-        index = _ui_dir / "index.html"
-        return ui_files.file_response(index, index.stat(), request.scope)
+        index = _page_dir / "index.html"
+        return page_files.file_response(index, index.stat(), request.scope)
 
     # The page links its manifest relatively, so this address asks for it here.
     @app.get("/history/manifest.webmanifest", include_in_schema=False)
@@ -6268,15 +6267,15 @@ if _ui_dir.is_dir():
 
     @app.get("/{game_id:game_id}/{rest:path}", include_in_schema=False)
     def bare_game_path(request: Request, game_id: str, rest: str = "") -> Response:
-        safe_rest = _safe_ui_rest(rest)
+        safe_rest = _safe_page_rest(rest)
         if safe_rest:
-            candidate = (_ui_dir / safe_rest).resolve()
+            candidate = (_page_dir / safe_rest).resolve()
             if candidate.is_file():
-                return ui_files.file_response(candidate, candidate.stat(), request.scope)
+                return page_files.file_response(candidate, candidate.stat(), request.scope)
             if page_serving.names_a_file(safe_rest):
                 raise HTTPException(status_code=404)
-        index = _ui_dir / "index.html"
-        return ui_files.file_response(index, index.stat(), request.scope)
+        index = _page_dir / "index.html"
+        return page_files.file_response(index, index.stat(), request.scope)
 
     # `/g/<uuid>/` - T4's original address - is kept working, but only as a
     # redirect to the now-canonical bare form above: it is live, tested, and
@@ -6299,11 +6298,11 @@ if _ui_dir.is_dir():
 
     @app.get("/g/{game_id}/{rest:path}", include_in_schema=False)
     def game_path(game_id: str, rest: str = "") -> RedirectResponse:
-        safe_rest = _safe_ui_rest(rest)
+        safe_rest = _safe_page_rest(rest)
         target = f"/{game_id}/{safe_rest}" if safe_rest else f"/{game_id}/"
         return RedirectResponse(url=target, status_code=307)
 
-    app.mount("/", ui_files, name="play-ui")
+    app.mount("/", page_files, name="play-page")
 elif _frontend is not None:
     app.mount("/", StaticFiles(directory=_frontend, html=True), name="frontend-root")
 else:

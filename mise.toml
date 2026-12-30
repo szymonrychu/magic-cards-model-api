@@ -4,9 +4,9 @@ uv = "latest"
 # Pinned, not "latest": an unpinned node let CI (whatever the GitHub runner
 # happened to ship, v22.23.2 at the time) diverge from every developer's
 # local node and go red on a change that was green locally. 24.21.0 is the
-# current Active LTS release - new enough that the UI test suite (~43
-# `tests/test_ui_*.py` files driving `ui/*.js` for real under
-# `tests/ui_node.py::run_module`) passes on it, and an LTS line rather than
+# current Active LTS release - new enough that the `tests/test_ui_*.py` files
+# driving `web/src/logic/js/*.js` under `tests/ui_node.py::run_module` pass on
+# it, and an LTS line rather than
 # the Current release track this machine happens to have installed.
 node = "24.21.0"
 # k8s:smoke shells out to kubectl; pinned so it never falls back to a stale
@@ -53,7 +53,7 @@ dir = "{{config_root}}/web"
 run = "npm run dev"
 
 [tasks."web:build"]
-description = "Type check and build the web UI into web/dist, the page the server serves (MCM_UI=ui for the old one)"
+description = "Type check and build the web UI into web/dist, the page the server serves"
 dir = "{{config_root}}/web"
 run = "npm run build"
 
@@ -78,7 +78,7 @@ dir = "{{config_root}}/web"
 run = "npm test"
 
 [tasks."lan:up"]
-description = "Test build for a phone in the home network: release image + Postgres, NO LOGIN, practice opponent. MCM_LAN_UI=web|ui (web), MCM_LAN_PORT (8138), MCM_LAN_IMAGE (skip the build). Stop with lan:down"
+description = "Test build for a phone in the home network: release image + Postgres, NO LOGIN, practice opponent. MCM_LAN_PORT (8138), MCM_LAN_IMAGE (skip the build). Stop with lan:down"
 run = """
 set -eu
 eval "$(uv run python scripts/compose_env.py)"
@@ -90,7 +90,7 @@ compose() { docker compose -f docker-compose.lan.yml "$@"; }
 compose up -d --wait postgres
 compose run --rm migrate
 compose up -d --wait game opponent
-uv run python -m scripts.play.lan address "${MCM_LAN_PORT:-8138}" "${MCM_LAN_UI:-web}"
+uv run python -m scripts.play.lan address "${MCM_LAN_PORT:-8138}"
 """
 
 [tasks."lan:down"]
@@ -139,7 +139,7 @@ description = "Write fixtures/payloads/<case>.json (T2) by playing seven real bo
 run = "uv run python scripts/generate_payload_fixtures.py"
 
 [tasks."icons:generate"]
-description = "Write ui/icons/icon-192.png and icon-512.png, the home-screen app icons ui/manifest.webmanifest names. Stdlib only. Deterministic - run twice, git status stays clean."
+description = "Write web/public/icons/icon-192.png and icon-512.png, the home-screen app icons web/public/manifest.webmanifest names. Stdlib only. Deterministic - run twice, git status stays clean."
 run = "uv run python scripts/generate_app_icons.py"
 
 [tasks.lint]

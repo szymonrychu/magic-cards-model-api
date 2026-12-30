@@ -7,8 +7,8 @@ proved: a hand-written fixture drifts from the engine silently.
 `target_minimum: None` and `moved_label: None` both sat in a hand-built
 `PendingDecision` fixture for a real review cycle, both wrong (the engine
 never emits either as `None` - `target_minimum` is an `int`, the labels
-default to `""`), and nothing caught it because `ui/app.js`'s own
-`pending.target_minimum || 0` reads a real `0` and a wrong `None` identically.
+default to `""`), and nothing caught it because the old page's own
+`pending.target_minimum || 0` read a real `0` and a wrong `None` identically.
 The fix generalised here: never hand-write the shape a client is tested
 against. Play a real board through the real HTTP API and capture what it
 actually said.
@@ -74,13 +74,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-
-os.environ.setdefault("MCM_UI", "ui")  # no web build is needed here
 
 from magic_cards_model_api.main import app  # noqa: E402
 from magic_cards_model_api.store import store  # noqa: E402
@@ -512,8 +512,11 @@ def build_all() -> dict[str, dict[str, Any]]:
     """Every case's raw (not yet canonicalised) payload, from one shared
     `TestClient` - each case builder cleans up its own game before
     returning, so the cases never interact."""
-    with TestClient(app) as client:
-        return {name: builder(client) for name, builder in CASES.items()}
+    # the server does not start without a page, and no web build is needed here
+    with tempfile.TemporaryDirectory() as page:
+        (Path(page) / "index.html").touch()
+        with patch.dict(os.environ, {"MCM_WEB_DIST": page}), TestClient(app) as client:
+            return {name: builder(client) for name, builder in CASES.items()}
 
 
 def render_all(payloads: dict[str, dict[str, Any]]) -> dict[str, str]:

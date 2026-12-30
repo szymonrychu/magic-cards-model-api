@@ -109,7 +109,7 @@ GAME_OVER_ACTION = "game_over"
 #: A seat's own post-game write-up (`POST /api/games/{id}/reflection`),
 #: filed once the result is already known - `mtg_agent.driver.app`'s
 #: `turn_done` posts the driver's reflection turn here the moment it
-#: completes. Named `"game_reflection"` to match `ui/review_model.js`'s
+#: completes. Named `"game_reflection"` to match `web/src/logic/js/review_model.js`'s
 #: `REFLECTION_ACTIONS`, the shape the post-game review's `reflectionOf`
 #: already scans the ledger for - it is matched there ahead of this action
 #: ever being written, so the review section appears the day this constant

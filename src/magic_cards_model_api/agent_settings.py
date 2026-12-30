@@ -74,7 +74,7 @@ model's own attributes rather than duplicating its shape by hand.
 
 `populate_by_name=True` plus `max_thinking_tokens`'s `validation_alias`
 (accepting either spelling) keep a third wire working unmodified: the
-browser's create-game request (`ui/lobby_model.js`'s `agentFrom`, read by
+browser's create-game request (`web/src/logic/js/lobby_model.js`'s `agentFrom`, read by
 `decks_api.py`) still posts `max_thinking_tokens`, and `serialize.py`'s game
 state view still echoes it that way to the play UI - that boundary was never
 part of this task's "seat assignment" scope.

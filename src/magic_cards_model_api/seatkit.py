@@ -1106,7 +1106,7 @@ PROTOCOL_VERSION = "seatkit-29"
 #: board (`TargetRequirement.rejects` reaches `Game.characteristics_of`, and
 #: `Game.computed_board` is uncached in the engine by CR 613.5's own
 #: reasoning). A seat pays it once per action and saves a round trip;
-#: `ui/app.js`, which polls the same endpoint every 1.2s and already has the
+#: the page, which polls the same endpoint every 1.2s and already has the
 #: board on screen, does not ask and does not pay.
 #:
 #: `seatkit-13` is a **response** shape change: every mana source an action
@@ -4510,8 +4510,8 @@ def run_decision(
 # transport and right in the other precisely because the behaviour lived in the
 # transports instead of here.
 #
-# The shape is the web UI's, deliberately. `ui/app.js`'s "Feature 3" autopilot
-# already shipped this for the human player - `autopilotTargets`,
+# The shape is the web UI's, deliberately. The page's autopilot
+# had already shipped this for the human player - `autopilotTargets`,
 # `startAutopilot`, `autopilotStopReason`, `forgetStartingStep` - and it is the
 # proven design, including the two stop toggles a player ticks in the Priority
 # panel. A player and an agent stopping in different places would be a bug in
@@ -4556,7 +4556,7 @@ def step_position(state: dict[str, Any]) -> str | None:
 #: are deliberately absent: no player receives priority in either (CR 502.4,
 #: CR 514.3), so a run that passed its way toward one would be naming a point
 #: it can never be given priority in. The same list, and the same two
-#: omissions, as `ui/priority.js`'s `STEPS` feeding `autopilotTargets`
+#: omissions, as `web/src/logic/js/priority.js`'s `STEPS` feeding `autopilotTargets`
 #: (`FIRST_STRIKE_DAMAGE` included there too).
 AUTOPASS_STEPS = (
     "upkeep",
@@ -4719,9 +4719,8 @@ def _until_of(until: str, until_step: str, whose_turn: str) -> dict[str, str]:
 
 def start_autopass(state: dict[str, Any], until_step: str, whose_turn: str) -> dict[str, Any]:
     """The bookkeeping one auto-pass run carries, stamped from the board it
-    starts on. Mirrors `ui/priority.js`'s `startRun` (the buildless-UI port
-    of the old `ui/app.js` autopilot this function itself was always the
-    Python twin of).
+    starts on. Mirrors `web/src/logic/js/priority.js`'s `startRun` (this function is
+    its Python twin).
 
     `started_turn`/`started_step` are the reason this is a function and not a
     literal: naming the step you are *already standing in* means the NEXT
@@ -4795,7 +4794,7 @@ def forget_starting_occurrence(run: dict[str, Any], state: dict[str, Any]) -> di
     which is what makes it right even where one turn holds two of the same
     step: CR 500.8 lets an effect add a phase to a turn and CR 500.9 lets one
     add a step, so a second combat phase brings a second declare-attackers step
-    on the same turn number. `ui/app.js`'s `forgetStartingStep` is the same
+    on the same turn number. `priority.js`'s `forgetStartingStep` is the same
     function for the same reason.
     """
     if run.get("started_step") is None:
@@ -5152,7 +5151,7 @@ def resolve_advice_draft(
         - `script_exit` (a MANUAL `run_script`/CLI `script run` that just
         proposed) names it, via `_script_already_advised`. Posting the
         draft too would put two `/advice` rows in the ledger for the one
-        answer, and `ui/advice_model.js`'s `currentAdvice` (newest-wins)
+        answer, and `web/src/logic/js/advice_model.js`'s `currentAdvice` (newest-wins)
         would hide whichever posted first without a trace - the draft loses,
         dropped outright, answering `{"status": "superseded_by_script",
         "script": ...}` instead of posting. API-7 dropped this check's other
@@ -5312,7 +5311,7 @@ def autopass_stop_reason(
     board, so both transports and the tests exercise the real conditions
     without a game in the loop.
 
-    Checked in the same order `ui/priority.js`'s own stop logic checks them -
+    Checked in the same order `web/src/logic/js/priority.js`'s own stop logic checks them -
     see the T2 paragraph below for where a human's autopilot and an agent's
     run no longer stop in the same places by default:
 
@@ -5344,7 +5343,7 @@ def autopass_stop_reason(
 
     This is no longer symmetric with the human UI's own two stops, and it is
     worth stating plainly rather than leaving the old "same three ticks"
-    claim standing: `ui/priority.js`'s own comment calls being attacked (a
+    claim standing: `web/src/logic/js/priority.js`'s own comment calls being attacked (a
     `declare_blockers` pause) an *unconditional rule* with no tick at all - a
     human can never turn that stop off, CR 509.1 or not - while a human's own
     `declare_attackers` pause is an ordinary tick on `stops.mine`, ticked ON
@@ -5411,7 +5410,7 @@ def autopass_stop_reason(
     questions, and guessing at them here would be a worse bug than the ones
     this prevents. "It is your declare-attackers step" and "you are being
     attacked and the game is asking you to block" are the right granularity -
-    the same granularity `ui/priority.js` checks at, for its own two stops -
+    the same granularity `web/src/logic/js/priority.js` checks at, for its own two stops -
     but not the same defaults (T2's own paragraph above says exactly how they
     differ now).
     """
@@ -5432,7 +5431,7 @@ def autopass_stop_reason(
     # Hoisted above all three conditions that use it - the destination and
     # both combat stops - rather than computed inside the destination check,
     # because "not the occurrence this run started in" is one rule that all
-    # three obey. `ui/priority.js`'s `sameOccurrence` hoists the same value
+    # three obey. `web/src/logic/js/priority.js`'s `sameOccurrence` hoists the same value
     # for the same reason.
     same_occurrence_this_run_started_in = (
         run.get("started_step") is not None

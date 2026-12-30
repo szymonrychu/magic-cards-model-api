@@ -3,7 +3,7 @@
 `opponents BASE_URL` runs beside the server and seats the scripted practice
 opponent in every AI seat of every game, and in every seat named `PRACTICE`
 (a seat that is no AI seat, so the server starts nothing for it).
-`address PORT UI` prints where to go.
+`address PORT` prints where to go.
 No AI seat is ever started: the image has no `claude`.
 """
 
@@ -53,11 +53,10 @@ def own_address() -> str:
         return probe.getsockname()[0]
 
 
-def address(port: str, ui: str) -> None:
+def address(port: str) -> None:
     url = f"http://{own_address()}:{port}/"
     print(f"\nOpen on a phone in the same network:  {url}")
-    if ui == "web":
-        print(f"A game page:                          {url}{'0' * 32}/")
+    print(f"A game page:                          {url}{'0' * 32}/")
     print(
         "\nWARNING: no login. Everyone on this network counts as the owner of every game, "
         "so the board setup routes are open to them without a key too, until you run "

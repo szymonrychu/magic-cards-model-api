@@ -72,7 +72,7 @@ becomes safe **only when both of these hold**:
    only ever sees as an opaque `TypeError` - bypassing the proxy for `/api/*`
    preserves that same detectability, since this module's own 401s are
    already `{"detail": ...}`-shaped JSON, exactly what the play UI's `api()`
-   wrapper (`ui/api.js`) already knows how to surface as a real error rather
+   wrapper (`web/src/logic/js/api.js`) already knows how to surface as a real error rather
    than swallowing it as state.
 
 Bypassing the proxy without (1) is not unsafe - it is simply inert, identical

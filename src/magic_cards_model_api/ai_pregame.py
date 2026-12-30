@@ -58,7 +58,7 @@ unread-trigger and unread-spell notices).
 **A held game is recoverable; a wrongly answered one is not.** That trade is
 the whole argument. The stall is visible on the board (`pregame.stalled`,
 `opening.pregame_view`), in the audit log (`pregame_stalled`), and in the
-play UI (`ui/store.js`'s `aiStallNotice`, `ui/render/ribbon.js`), and it
+play UI (`web/src/logic/js/store.js`'s `aiStallNotice`), and it
 clears itself the moment the obligation is answered - by the seat's own agent
 arriving late, which is exactly what happened in the reported game, or by the
 human deciding for it on purpose.

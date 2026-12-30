@@ -3,16 +3,22 @@ in tests/fixtures/scryfall - the network is never touched."""
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
+import shutil
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 os.environ["MCM_CACHE_DIR"] = str(Path(__file__).parent / "fixtures" / "scryfall")
-# the page tests here drive `ui/`, and the Python run has no `web/dist`
-os.environ.setdefault("MCM_UI", "ui")
+# the Python run has no `web/dist`: a stand-in page, set before the app is imported
+_PAGE = Path(tempfile.mkdtemp(prefix="mcm-page-"))
+atexit.register(shutil.rmtree, _PAGE, True)
+(_PAGE / "index.html").write_text("<!doctype html><title>page</title>")
+os.environ["MCM_WEB_DIST"] = str(_PAGE)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

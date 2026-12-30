@@ -81,7 +81,7 @@ accepts the pending decision's own kind as an alternative to the committed
 step (`decision_answers` already knows the kind and already holds the
 `Game`), or `Game.advance` commits the step before it pauses to ask. Both are
 engine changes in `magic-cards-model`; neither is expressible from this repo.
-Until one lands, candidates are built here the way `ui/combat.js` already
+Until one lands, candidates are built here the way `web/src/logic/js/combat.js` already
 builds them ("nothing here enforces a rule"), and the engine's own refusal is
 what actually decides: `BaselineSeat` drops one pair at a time from a refused
 declaration until it is accepted, which bottoms out at the always-legal empty
@@ -449,7 +449,7 @@ def attack_candidates(state: dict[str, Any], player: str) -> list[dict[str, Any]
     sick (CR 302.6).
 
     **A candidate list, never a legality ruling** - exactly what
-    `ui/combat.js`'s `attackCandidates` is, and for the same stated reason:
+    `web/src/logic/js/combat.js`'s `attackCandidates` is, and for the same stated reason:
     "the engine still decides what is legal - `actions/attack` refuses
     anything CR 508.1a would". Defender (CR 702.3b), a "can't attack unless"
     restriction, a propaganda tax: none of them is read here, because reading

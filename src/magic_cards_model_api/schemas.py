@@ -9,7 +9,7 @@ Adding a field to a view the browser reads is only half a change.
 `tests/test_ui_surface_coverage.py` is the drift guard for the other half: a
 field published on `ActionRow` (including one inherited from the engine's own
 `Action`), `CardView`/`_CardViewFields`, `PendingDecisionView` or the
-affordance views has to be read somewhere under `ui/` or written down there
+affordance views has to be read somewhere under `web/` or written down there
 with a one-line reason - and a field left for a sibling task to wire is held
 to that task still being open, so a promise cannot quietly become an excuse.
 Six live bugs came from skipping that step."""
@@ -283,7 +283,7 @@ Stated = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 #: (`reasoning_too_long`) the buddy can act on, pre-checked client-side by
 #: `seatkit.ADVICE_REASONING_MAX_CHARS` (kept equal by hand, pinned by
 #: `tests/test_advise_mode.py`), and clipped to in the UI
-#: (`ui/advice_model.js`'s `RATIONALE_MAX_CHARS`) for rows older than the cap.
+#: (`web/src/logic/js/advice_model.js`'s `RATIONALE_MAX_CHARS`) for rows older than the cap.
 ADVICE_REASONING_MAX_CHARS = 240
 
 
@@ -1564,7 +1564,7 @@ class ActivateRequest(BoardRead):
     # The ONE request shape exempt from `RequestModel`'s `extra="forbid"`,
     # and the exemption is about `shares`.
     #
-    # `ui/actions.js`'s `bodyFor` sends `shares` for any targeting action
+    # `web/src/logic/js/actions.js`'s `bodyFor` sends `shares` for any targeting action
     # whose affordance carries a division, an activated ability included
     # (`tests/test_ui_actions.py::
     # test_an_activated_abilitys_division_sends_shares_too` asserts it does),
@@ -3381,8 +3381,7 @@ class ReviewAdvice(BaseModel):
     `path`, and the same card where `body` names one. Independent of
     `approved`: a human can do exactly what was proposed without ever
     approving it, and can approve a proposal and then do something else.
-    Rendered as its own line above the `did` frame (`ui/render/review.js`'s
-    `adviceFollowThroughNode`), because without it the two approved outcomes
+    Rendered as its own line above the `did` frame, because without it the two approved outcomes
     are the same page."""
     refused: list[ReviewEntry] = Field(default_factory=list)
     """Every row by this seat, in the same window, that the engine refused -
@@ -3949,7 +3948,7 @@ class ActionTargets(BaseModel):
     `understood: false` carries NO slots and a `note` saying why, which is
     `affordances.candidates`' existing contract kept intact: an empty
     candidate list would read as "nothing on this board is legal", a
-    different and false statement, and `ui/app.js`'s `isPickingTargets`
+    different and false statement, and the page
     already branches on exactly that difference.
     """
 
@@ -4113,7 +4112,7 @@ class LegalActionsResponse(BaseModel):
     repos validate against **by name** (`tests/test_openapi_drift.py`'s own
     docstring), silently stopped being published at all. The union restores
     it without touching the wire, because it is also the truth about the
-    answer: `candidates=false` (the default, and what `ui/app.js` asks for)
+    answer: `candidates=false` (the default, and what the page asks for)
     answers plain engine `Action` rows, and `candidates=true` adds `targets`
     to the targeting ones - `_attach_target_candidates` sets that key or
     leaves it off, never sets it to null. `targets` being required on the

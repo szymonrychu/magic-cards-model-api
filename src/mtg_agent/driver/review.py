@@ -55,7 +55,7 @@ destination this process had no way of reaching.
 principle generate and file its own AI review. This is accepted rather than
 coordinated against: `audit.AI_REVIEW_ACTION` carries no uniqueness
 constraint (the same is already true of `audit.REFLECTION_ACTION`, which a
-human seat and an AI seat could each file their own of), `ui/review_model.js`
+human seat and an AI seat could each file their own of), `web/src/logic/js/review_model.js`
 reads the most recent row of a kind rather than assuming exactly one, and
 the ordinary case this whole feature exists for - a human seat plus one AI
 opponent - never has the race at all, since only the AI seat's driver ever
@@ -81,7 +81,7 @@ weaker because a free-text summary is not the ledger, and a model reading
 it turns has to re-decide what the reviewer already decided with the real
 evidence in hand. Nothing in this codebase's own `MEMORY.md` or `ROADMAP.md`
 asks for that second mechanism, so it is not built. What the row is for
-instead is the human review page (`ui/review_model.js`'s `aiReviewsOf`,
+instead is the human review page (`web/src/logic/js/review_model.js`'s `aiReviewsOf`,
 `GET /api/games/{id}/review`): the one place a person reads what the
 reviewer thought AND, per its own write-back clause, what it changed."""
 

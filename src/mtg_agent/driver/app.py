@@ -801,7 +801,7 @@ def build_app(
         """Post the agent's own account of its reflection turn into the
         game's ledger (`POST /api/games/{game_id}/reflection`), so the
         post-game review's `reflectionOf` finds something rather than
-        staying `null` forever (`ui/review_model.js`).
+        staying `null` forever (`web/src/logic/js/review_model.js`).
 
         This is the whole of what makes the reflection reach anywhere the
         game server can see: `prompt.reflection_turn` only ever told the

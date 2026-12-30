@@ -1,4 +1,6 @@
-"""When a seat's passing run stops, ported from `ui/priority.js`. Pure functions of the board.
+"""When a seat's passing run stops, ported from `web/src/logic/js/priority.js`.
+
+Pure functions of the board.
 
 A `state` is the part of the board view the rules read: `you`, `priority_holder`,
 `active_player`, `turn_number`, `turns_taken`, `step`, `first_strike_damage_step`, `stack`,
