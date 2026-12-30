@@ -2117,6 +2117,10 @@ def _activation_mode_answers(
                 f"{permanent.name}'s mode {number} cannot be chosen now (CR 700.2a): "
                 f"choosable are {sorted(choosable)}"
             )
+    profiles = [profile_for_text(mode_effect_body(choosable[number])) for number in numbers]
+    if req.targets and all(p.understood and not p.requirements for p in profiles):
+        # The engine never reads targets no chosen mode asks for (CR 700.2c).
+        raise ValueError(f"{permanent.name}'s chosen modes take no targets (CR 700.2c)")
     values = [choosable[number].text for number in numbers]
     if len(values) < maximum:
         values.append(NO_FURTHER_MODES)

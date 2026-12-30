@@ -69,3 +69,15 @@ def test_the_target_check_reads_each_mode_on_its_own(client, game):
 
     assert check(board["ring"]["id"]) is True
     assert check(board["fungus"]["id"]) is False
+
+
+def test_targets_for_a_targetless_mode_are_refused_before_anything_is_paid(client, game):
+    board = _board(client, game)
+
+    answer = _activate(client, game, board, modes=[3], targets=[board["ring"]["id"]])
+
+    assert answer["allowed"] is False
+    assert "take no targets" in answer["reason"]
+    after = state(client, game)["battlefield"]
+    assert find(after, "Insidious Fungus")
+    assert not any(card["tapped"] for card in after)
