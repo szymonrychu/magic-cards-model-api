@@ -1,5 +1,5 @@
 // The one in-flight action: cast, activate, crew, station, or a special action. Pure
-// state transitions; `render/ribbon.js` draws it and `app.js` fires it.
+// state transitions; the page draws and fires it.
 import {
   activeSlotIndex,
   fill,
@@ -31,7 +31,7 @@ export function additionalCosts(card) {
 
 /** The ones a cast can actually announce. An entry with `understood: false`
  * is printed and optional and this engine cannot charge it, so it is drawn
- * as a notice (`render/ribbon.js`) and never named in a request. */
+ * as a notice and never named in a request. */
 function announceable(card) {
   return additionalCosts(card).filter((option) => option.understood && option.keyword);
 }
@@ -47,7 +47,7 @@ export function objectCosts(card) {
 
 /** Whether mode `n` of `card` is one this engine cannot read into an effect
  * (`ModeOptionView.understood`, from `engine_api.unreadable_modes`).
- * `render/ribbon.js` never draws a chip for one; this is the same answer at
+ * The page never draws a chip for one; this is the same answer at
  * the store, so no other surface can announce a mode the cast would only be
  * refused for once the targets had been chosen. */
 export function modeUnreadable(card, n) {
@@ -63,7 +63,7 @@ function abilityOf(card, abilityIndex) {
 }
 
 /** Whether beginning this action has anything to ask the player before it
- * can fire - what `app.js`'s `beginCast` consults instead of posting the
+ * can fire - what the page consults instead of posting the
  * cast on the click that opened the menu.
  *
  * `spellFace` is CR 709.3's chosen half, and it always answers true: a
@@ -164,7 +164,7 @@ export function begin(kind, card, extra) {
     pinned: [],
     freeTargets: [],
     pendingTargets: [],
-    // A slot chip's own click (`app.js`'s `onFocusSlot`) can pin which slot
+    // A slot chip's own click can pin which slot
     // the next board click fills, overriding `targetSlotIndex`'s own guess
     // below - `null` defers to it entirely.
     focusSlot: null,
@@ -175,7 +175,7 @@ export function begin(kind, card, extra) {
     holdPriority: null,
     done: false,
     // Touch screens: the bar shows the targets (`true`) or the other choices
-    // (`false`); `null` leaves it to `render/ribbon.js`'s `pickingTargets`.
+    // (`false`); `null` leaves it to the page.
     picking: null,
   };
 }
@@ -216,7 +216,7 @@ export function toggleMode(action, n) {
   // A mode this engine cannot read is not a choice: chosen, it resolves
   // doing nothing (CR 700.2a) and the cast is refused for naming it
   // (`engine_api.unreadable_mode_notice`) - after the targets have been
-  // picked, which is too late to have chosen another. `render/ribbon.js`
+  // picked, which is too late to have chosen another. The page
   // draws it as a notice rather than a chip, and this is the same answer at
   // the store, so it cannot be announced from anywhere.
   if (modeUnreadable(action.card, n)) return action;
@@ -286,7 +286,7 @@ const ROW_KINDS = { cast: ["cast"], activate: ["activate", "activate_mana"] };
 
 /**
  * The `GET .../legal-actions` row this in-flight announcement IS, out of the
- * rows `app.js`'s own menu read (`enrichActionMenu`) stashed for this card -
+ * rows the page's menu read stashed for this card -
  * matched on the three fields that identify an `Action`, which is
  * `menus.js`'s `matchesAction` rule rather than a second one of this file's
  * own.
@@ -461,11 +461,11 @@ export function markDone(action) {
 
 /**
  * Which slot a board click should fill right now: `action.focusSlot` when
- * a slot chip's own click (`app.js`'s `onFocusSlot`) has pinned one,
+ * a slot chip's own click has pinned one,
  * otherwise `targeting.js`'s own `activeSlotIndex` guess. The single place
- * that decides it, used by both `render/board.js`'s `targetingOpts` (which
+ * that decides it, used by both the highlight (which
  * slot gets the "active" highlight and which candidates light up) and
- * `app.js`'s own click handler (which slot a click actually fills) - so the
+ * the click handler (which slot a click actually fills) - so the
  * outlined slot and the slot a click lands in can never disagree.
  */
 export function targetSlotIndex(action) {
@@ -494,7 +494,7 @@ export function modesReady(action) {
 
 /** The `cast.spell_faces` entry this action is announcing, or null - both
  * for an action that named no face and for a card that publishes none.
- * Exported as `faceBeingCast` below for `render/ribbon.js`, which has to
+ * Exported as `faceBeingCast` below for the page, which has to
  * print the half rather than the printing. */
 function chosenFace(action) {
   const faces = castHints(action.card).spell_faces || [];
@@ -511,7 +511,7 @@ export function faceBeingCast(action) {
 }
 
 /** Whether this announcement has an X to announce (CR 107.3a) - exported
- * because `render/ribbon.js`'s X box asks the same question and must never
+ * because the page's X box asks the same question and must never
  * answer it differently from `readyToFire` below.
  *
  * The server's own answer in every case: `AbilityView.needs_x` for an
@@ -544,7 +544,7 @@ function isUnboundedSlot(s) {
 
 // Whether this cast has a CR 118.9 alternative cost the player has not yet
 // chosen, and could: `action.affordance.alternative_costs` is what
-// `render/ribbon.js`'s `renderAltCosts` draws its chips from, one `{index,
+// the page draws its chips from, one `{index,
 // available, ...}` entry per option the engine offers - never a hard-coded
 // keyword name, since which keywords are alternative costs is the engine's
 // to answer. An option the seat cannot currently pay (`available: false`)
@@ -655,8 +655,8 @@ export function endpointFor(action) {
   return "actions/cast";
 }
 
-/** Whether `action` activates a mana ability - exported for `app.js`'s
- * `fire()`, which never auto-passes after one, paused or not. */
+/** Whether `action` activates a mana ability - exported for the page,
+ *  which never auto-passes after one, paused or not. */
 export function isManaAbility(action) {
   if (action.kind !== "activate") return false;
   const ability = abilityOf(action.card, action.abilityIndex);

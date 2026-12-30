@@ -1,5 +1,5 @@
 // The two origins this deployment's API calls resolve against: `apiBase`
-// for the api-owned surface (`/api/games/...`, `gamePath()` in `app.js`,
+// for the api-owned surface (`/api/games/...`, `gamePath()` in the page,
 // `/api/decks...` - T5 moved deck listing and legality here deliberately,
 // because validation drags `scryfall.py`, the engine and a ReadWriteOnce
 // cache PVC with it and so cannot live in the lobby - and `/api/symbology`,

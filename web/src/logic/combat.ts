@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/combat.js";
+import * as raw from "./js/combat.js";
 import type { Board, Card } from "../api/types";
 
 /** Attacker (or blocker) id to defender (or attacker) id. */

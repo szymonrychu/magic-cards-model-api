@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/menus.js";
+import * as raw from "./js/menus.js";
 import type { ActionRow, Card, PlayPermission } from "../api/types";
 import type { Ability } from "./mana";
 

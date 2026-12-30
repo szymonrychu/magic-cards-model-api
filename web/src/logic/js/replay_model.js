@@ -1,8 +1,8 @@
 // The pure replay model behind the "Replay" door that succeeded the old
-// "Show thinking" scroll page (`ui/render/review.js`, retired by R5) - no
+// "Show thinking" scroll page (retired by R5) - no
 // DOM and no timers, so `tests/test_ui_replay_model.py` can ask it the
-// awkward questions directly, the same seam `ui/review_model.js` and
-// `ui/board_layout.js` already use.
+// awkward questions directly, the same seam `review_model.js` and
+// `board_layout.js` already use.
 //
 // The replay's whole argument was different from the scroll page's: the
 // scroll page grouped by turn and paired a declaration with its outcome;
@@ -386,7 +386,7 @@ function sameMessage(a, b) {
  * whatever their `kind`/`text` (`sameMessage`, above). Nothing here re-
  * sorts or re-filters - it trusts `messages` is already in the order and
  * subset the caller wants shown, which is exactly what makes composing
- * this with `messagesAt` do the right thing: `render/replay.js` calls this
+ * this with `messagesAt` do the right thing: the replay screen calls this
  * on `messagesAt`'s own filtered output, never on the full log, so a
  * four-row run only reads `count: 4` once every one of those four rows has
  * actually scrolled into view - stepping backward into the middle of that
@@ -440,8 +440,8 @@ export function perspective(review) {
  * `username`, `life`, `hand_count` - `library_count` is left off rather than
  * fabricated, since a text snapshot never carried a library count at all
  * (only the board, both hands, the stack, graveyards, exile, life and
- * mana pools - `review_model.js`'s own module docstring), and `render/
- * board.js`'s badge only ever prints whatever this object actually has. */
+ * mana pools - `review_model.js`'s own module docstring), and the
+ * board's badge only ever prints whatever this object actually has. */
 function playerViewOf(seat, frame) {
   const life = frame.life && frame.life[seat];
   return {
@@ -455,19 +455,18 @@ function playerViewOf(seat, frame) {
 /**
  * One ledger row's `snapshot`, turned into the `GameStateView` shape
  * `board_layout.js`'s `boardLayout`/`seatRows`/`zoneRibbon`,
- * `render/board.js`'s `mountBoard`, and `render/panels.js`'s
- * `renderTurnInfo`/`renderPhaseTrack` all already read - so the replay
+ * the board, the turn line and the phase track all already read - so the replay
  * draws with the exact renderers the live board uses, none of them touched
  * by this task. `null` when `entry` carries no snapshot at all (a meta
  * row, or a game the store no longer held when this row was written).
  *
  * `catalogue` is `frameState`'s own second argument - printings keyed by
- * card name, joined in for the type line and art (`render/replay.js`
- * builds one this way, via `ui/catalogue.js`'s shared batched lookup).
+ * card name, joined in for the type line and art (the replay
+ * screen builds one this way).
  *
  * This is deliberately the *fallback* view, not the omniscient one:
- * `known_cards[you]` is left empty, so `opponentHandItems` (`render/
- * board.js`, unchanged) draws the opponent's hand as card backs, exactly
+ * `known_cards[you]` is left empty, so the board
+ * draws the opponent's hand as card backs, exactly
  * as a live, redacted view would. `omniscient` below is what turns this
  * into the replay's real drawing - every card face up, both seats' hands
  * shown - because a finished game's review is full information by design
@@ -503,8 +502,8 @@ export function snapshotView(entry, catalogue, you) {
  * A copy of `view` (from `snapshotView`, or any view of the same shape)
  * with the opponent's hand made visible: `known_cards[you].hand` is filled
  * with every card in `hands[opponent]`, each carrying `owner: opponent` -
- * the exact field `opponentHandItems` (`render/board.js`) filters on, so
- * that function draws them face up with no change of its own. `you` is
+ * the exact field the board filters on, so
+ * it draws them face up with no change of its own. `you` is
  * forced to the given perspective (the argument, not whatever `view.you`
  * already was), so flipping sides for a "whose eyes" toggle is one call.
  *

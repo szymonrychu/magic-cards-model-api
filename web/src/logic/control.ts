@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/control.js";
+import * as raw from "./js/control.js";
 import type { Board, Card, Question } from "../api/types";
 
 export const control = raw as unknown as {

@@ -35,9 +35,9 @@
 // `stops.mine`'s `declare_attackers` entry was the only way to skip the
 // question while a `pass`/`pass_until` run was under way, and there was no
 // such skip for `declare_blockers` at all. The owner replaced both with
-// `render/ribbon.js`'s "Ask me to declare attackers"/"Ask me to declare
-// blockers" stops-box ticks (`stops.askAttackers`/`askBlockers`, beside
-// `onStack`), which `app.js`'s own auto-answer (`maybeAutoAnswerCombatDeclaration`)
+// the "Ask me to declare attackers"/"Ask me to declare
+// blockers" ticks (`stops.askAttackers`/`askBlockers`, beside
+// `onStack`), which the combat declaration auto-answer
 // consults on *every* poll/refresh tick, not only while a run is executing -
 // a player who is not running anything still has the pause answered "none"
 // for them the instant it is impossible or unticked. Because that happens
@@ -45,7 +45,7 @@
 // are uniformly kind 2 here now: whichever one is still outstanding by the
 // time `stopReason` sees it is one the auto-answer left alone (ticked, and a
 // real declaration is possible), and it stops the run unconditionally, the
-// same as any other decision addressed to this seat - `render/ribbon.js`'s
+// same as any other decision addressed to this seat - the page's
 // own combat-confirm mode is what takes over from there, not a resumed run.
 //
 // The `onStack` tick is deliberately NOT a destination. The owner's case for
@@ -109,7 +109,7 @@ export const VERB_LABELS = {
 //
 // `keepPriorityByDefault` sits beside it for the same structural reason
 // (not a step, fires regardless of which one you are in) but is not a
-// `stopReason`/`pass_until` concern at all - `app.js`'s `afterStackAction`
+// `stopReason`/`pass_until` concern at all - the page
 // reads it right after a cast, activation, crew, equip or cycle goes on the
 // stack, and when one paused on a decision, `decide()` spends the pass once
 // that decision's answer completes it. CR 117.3c
@@ -125,18 +125,18 @@ export const VERB_LABELS = {
 // `askAttackers`/`askBlockers` sit beside `onStack`/`keepPriorityByDefault`
 // for the identical structural reason: neither is a step, and both fire (or
 // rather, decide whether NOT to fire) regardless of which one the board is
-// in. `render/ribbon.js`'s `renderStopsBox` draws them as "Ask me to declare
-// attackers"/"Ask me to declare blockers", and `app.js`'s own
-// `maybeAutoAnswerCombatDeclaration` is the only reader - `stopReason` below
+// in. The page draws them as "Ask me to declare
+// attackers"/"Ask me to declare blockers", and the
+// combat declaration auto-answer is the only reader - `stopReason` below
 // never looks at either, because ticked-off is answered "none" before
 // `stopReason` is ever asked about that pause (see this file's own header).
 // On by default, the same as every other tick here: absent has to read as
 // "ask", never as a silent auto-decline a player did not choose.
 // Human-side speed, every one an opt-out and every action it takes recorded
 // (a toast, and `reasoning` on the request): `autoForced` asks the server to
-// answer a decision with exactly one legal answer (`app.js`'s
-// `maybeAutoAnswerForced`); `autoPassNothing` passes when pass is the only
-// legal move (`onlyPassLegal`, `autoPassWindow`, `app.js`'s `maybeAutoPass`);
+// answer a decision with exactly one legal answer (the page's
+// forced auto-answer); `autoPassNothing` passes when pass is the only
+// legal move (`onlyPassLegal`, `autoPassWindow`);
 // `tappedToast` names the sources a payment tapped; `yieldTo` is the
 // "always yield to this" list, `{controller, name, text}` per entry
 // (`isYielded`). Absent reads as the default, the same as every tick here.
@@ -332,8 +332,8 @@ export function startRun(verb, state) {
 
 // Clears the starting-occurrence flag once the board has actually left that
 // occurrence, so the *next* time that (turn, step) pair comes round it is a
-// real stopping point again. Ported from the old `forgetStartingStep`
-// (app.js:1602-1614); its own comment there explains why comparing the whole
+// real stopping point again. Ported from the old `forgetStartingStep`.
+// Comparing the whole
 // (turn, step) pair rather than the step alone matters: an effect can add a
 // phase to a turn (CR 500.8, verified with knowledge_search in the session
 // that ported this file), and a second combat phase brings a second
@@ -374,7 +374,7 @@ export function recordPass(run, state) {
 // which is your player id for an attack on you, but a card id for an attack
 // on a planeswalker or battle you control - so `defender === state.you`
 // alone misses those. This checks both, and then falls back to the old
-// app.js:1590-1598 disjunct: in a declare-blockers step where you are not
+// disjunct: in a declare-blockers step where you are not
 // the active player and at least one attack has been declared, you are the
 // defending player, whatever the attack's `defender` field actually names -
 // the same assumption the old `stopWhenAttacked` made.
@@ -414,13 +414,13 @@ export function stopReason(state, run, stops) {
     // is this seat's own (`control.js`). `declare_attackers`/
     // `declare_blockers` (CR 508.1, CR 509.1) are ordinary members of this
     // branch now, the same as a `may` or being attacked: by the time
-    // `stopReason` is ever asked about one, `app.js`'s own
-    // `maybeAutoAnswerCombatDeclaration` has already answered "none" for
+    // `stopReason` is ever asked about one, the
+    // combat declaration auto-answer has already answered "none" for
     // every case this run could skip past (no possible declaration, or the
     // matching "Ask me to declare ..." stops-box tick off) - see this file's
     // own header. What is left standing here is always a real question this
     // seat still has to answer by hand, so it stops unconditionally, no
-    // tick, no exception - `render/ribbon.js`'s combat-confirm mode is what
+    // tick, no exception - the combat-confirm mode is what
     // takes over from there.
     if (decisionIsMine(state, pending)) {
       // Addressed to you - unconditionally this run's business to stop for,
@@ -443,7 +443,7 @@ export function stopReason(state, run, stops) {
       // against - passing on the strength of a stale `priority_holder`
       // reproduces the identical pause and discards the question the other
       // seat was about to answer (`app.py`'s `_run_command`) - is guarded a
-      // different way now: `app.js`'s `tickRun` does not attempt a pass
+      // different way now: a run does not attempt a pass
       // while any pending decision belongs to someone else, independently
       // of whether this function halts the run for it.
       return null;

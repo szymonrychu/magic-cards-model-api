@@ -27,8 +27,6 @@ export default defineConfig(({ mode }) => ({
   base: "/",
   plugins: [react(), buildId],
   server: {
-    // The logic modules shared with the old UI live in ../ui until the release.
-    fs: { allow: [".."] },
     proxy: { "/api": loadEnv(mode, ".", "MCM_").MCM_API_URL || "http://127.0.0.1:8000" },
   },
 }));

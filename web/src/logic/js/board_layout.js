@@ -1,7 +1,7 @@
 // Where each permanent goes on the board, as pure functions over one
 // serialised state view - no DOM, so `tests/test_ui_board_layout.py` can ask
-// it the awkward questions directly (`ui/app.js`'s `bootTarget` is the same
-// seam). `render/board.js` does the drawing and nothing else.
+// it the awkward questions directly.
+// `web/src/board/` does the drawing and nothing else.
 //
 // Two conventions, and one of them is not a rule:
 //
@@ -72,7 +72,7 @@ function rootParentId(card, byId) {
  * `{ seats: { [controller]: { lands: Entry[], main: Entry[] } }, exile:
  * card[] }`, where an `Entry` is `{ card, under: card[] }` - the permanent
  * and the pile of cards physically beneath it. A seat with nothing on the
- * battlefield gets no key; `render/board.js` supplies the empty rows.
+ * battlefield gets no key; the board supplies the empty rows.
  *
  * `exile` is what is left of the shared exile zone once the cards exiled
  * *with* a permanent still on the battlefield have been pulled out to be
@@ -188,7 +188,7 @@ function belongsTo(card) {
  * Returns six rows, always all six: `{key, side, zone, seat, seatLabel,
  * cards}`. A zone with nothing in it still gets its row, so the board keeps
  * its geometry from turn one instead of reflowing the first time a card is
- * discarded; `render/board.js` collapses an empty row to its label.
+ * discarded; the board collapses an empty row to its label.
  *
  * Exile is one shared zone and the state view sends it as a single list, so
  * the two exile rows are that list split by whose card each one is.
@@ -202,7 +202,7 @@ function belongsTo(card) {
  * emblem at all, so it moved into the ribbon itself rather than dropping out
  * of the UI along with the button that used to open it.
  *
- * `layout` defaults to `boardLayout(state)`; `render/board.js` passes the one
+ * `layout` defaults to `boardLayout(state)`; the board passes the one
  * it already computed for the battlefield rather than paying for a second.
  */
 export function zoneRibbon(state, layout) {

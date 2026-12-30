@@ -1,6 +1,6 @@
-import * as rawApi from "../../../ui/api.js";
-import * as rawConfig from "../../../ui/config.js";
-import * as rawAdvice from "../../../ui/advice_model.js";
+import * as rawApi from "./js/api.js";
+import * as rawConfig from "./js/config.js";
+import * as rawAdvice from "./js/advice_model.js";
 import type { LogEntry } from "../api/types";
 
 export const http = rawApi as unknown as {

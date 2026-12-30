@@ -1,7 +1,7 @@
 // Where a choice goes, and what is in it - as pure functions over plain
 // objects, no DOM, so `tests/test_ui_menus.py` can ask them directly the way
-// `board_layout.js` and `app.js`'s `bootTarget` already are. `app.js` acts on
-// what these decide; `render/ribbon.js`'s `showPopover` draws it.
+// `board_layout.js` already is. The page acts on
+// what these decide and draws the menu.
 //
 // The rule the whole file exists to enforce: **interacting with the board
 // must not change the board's geometry**. A choice is drawn *over* the
@@ -35,8 +35,8 @@
 //
 // No Comprehensive Rules number is cited in this file. Nothing in the CR
 // says where a client draws its menus, and the session that wrote this had
-// no `knowledge_search` to verify one with - `ribbon.js` and `style.css`
-// carry the numbers this repo did verify for the announcement sequence and
+// no `knowledge_search` to verify one with - the stylesheet
+// carries the numbers this repo did verify for the announcement sequence and
 // the pregame.
 
 /** The surface a choice of this kind is presented on: `"popover"` (anchored
@@ -59,8 +59,8 @@ export function surfaceForChoice(kind) {
   return null;
 }
 
-/** The choice a click opens, given `app.js`'s own
- * `planHandCardClick`/`planPermanentClick` plan - `{kind, surface}`, or
+/** The choice a click opens, given the page's
+ * click plan - `{kind, surface}`, or
  * `null` when the click just acts (playing a land, picking a target,
  * cancelling) and asks nothing.
  *
@@ -86,10 +86,10 @@ export function surfaceForChoice(kind) {
  * hit and suspend's own third ability no longer grant one of these (battle
  * 8): accepting either casts the card immediately while the permitting
  * spell or ability is still resolving, so what shows up for them instead is
- * an ordinary `pending_decision` - see `render/decision_controls.js`. A
+ * an ordinary `pending_decision` - see `decisions.js`. A
  * one-item menu IS the confirm:
  * there is no separate confirm component and no Cancel item, because
- * `render/ribbon.js`'s `showPopover` already leaves on Escape, on a click
+ * the popover already leaves on Escape, on a click
  * away, and on picking something. What that item then begins - a cast or an
  * activation staging in the ribbon (`"announcement"`, still what `"crew"`
  * names, since crew is only ever picked out of a Vehicle's own menu) - is
@@ -172,7 +172,7 @@ function abilityItem(prefix, ability, match) {
 /** The items a hand card's menu offers, in order: the ordinary thing first
  * (play it, or cast it - one item per castable face when the card offers a
  * choice of face, and a land face beside them when it has one), then every
- * special action, then cycling. `key` is what `app.js` switches on - nothing
+ * special action, then cycling. `key` is what the page switches on - nothing
  * here fires a request or touches the DOM.
  *
  * Also the whole menu for a plain `{kind: "land"}` or `{kind: "cast"}` plan,
@@ -308,7 +308,7 @@ function ownHandMenuItems(plan, card) {
  *
  * A permission granted as a land PLAY (an exiled land the granting effect
  * lets you put onto the battlefield) is NOT a separate item here, because
- * `app.js` has no request shape for it either - `actions/play-land` sends no
+ * the page has no request shape for it either - `actions/play-land` sends no
  * `from_zone`. Nothing about that changes with this menu; it is the same one
  * option the click already had. */
 export function permissionMenuItems(permission) {
@@ -325,7 +325,7 @@ export function permissionMenuItems(permission) {
       : null;
   // CR 709.3/CR 715.3 again, and the zone the cast begins in changes nothing
   // about it: a split card made playable out of exile still has a half to
-  // choose. Same `cast:<face>` keys the hand menu uses, so `app.js` routes
+  // choose. Same `cast:<face>` keys the hand menu uses, so the page routes
   // both through one branch.
   const faces = (card.cast && card.cast.spell_faces) || [];
   if (faces.length > 1) {
@@ -370,7 +370,7 @@ export function permissionMenuItems(permission) {
  * timing restriction (CR 702.6a "activate only as a sorcery") makes the
  * engine drop the row entirely rather than mark it unaffordable
  * (`action_rows.legal_action_rows`), so the item must not be offered at all
- * outside a main phase - `app.js`'s `openPermanentMenu` sets this flag from
+ * outside a main phase - the page sets this flag from
  * that answer, never from the card alone. The match names `ability_index:
  * null`, the same shape `action_rows.is_equip_row` requires of the row.
  *
@@ -453,7 +453,7 @@ export function parseCandidateLine(line) {
  * names (CR 702.6a's "target creature you control") - equip has no
  * `/affordances/{card_id}` entry point of its own (there is no ability
  * index to ask it about), so the legal-actions row's own candidate lines
- * are the only source `app.js`'s `beginEquip` has for what it may legally
+ * are the only source the page has for what it may legally
  * attach to. Picking one is the whole of the announcement - equip carries no
  * modes, no X, and exactly one target (CR 301.5c) - so the item's own key
  * is what `fireEquip` posts as `target`. */
@@ -538,7 +538,7 @@ export function defenderMenuItems(defenders) {
  * The second thing a row carries is its `unreadable_modes`
  * (`action_rows._Rows.name_unreadable_modes`, off `engine_api`'s own reading
  * - the same one that refuses the cast): the modes of a modal spell this
- * engine cannot read into an effect. `render/ribbon.js` already draws those
+ * engine cannot read into an effect. The page already draws those
  * on the mode chips, but only once the announcement has been begun; this
  * answer arrives with the click that opens the menu, which is the earlier of
  * the two places and the one the row publishes for. A caption for exactly
@@ -600,7 +600,7 @@ function unreadableModeCaption(modes) {
  * line and in its own words - `unreadable_mode_notice` already names the
  * card, the mode number and the printed sentence, so nothing is prefixed to
  * it here. A row whose notice is missing still says what the cast would do,
- * the same fallback sentence `render/ribbon.js`'s mode chips print. */
+ * the same fallback sentence the mode chips print. */
 function unreadableModeNotices(modes) {
   return modes
     .map(
@@ -676,7 +676,7 @@ export function anchoredPosition(anchor, menu, viewport, opts) {
   const top = below ? anchor.bottom + gap : anchor.top - gap - maxHeight;
   // A menu wider than the window itself would otherwise clamp to a negative
   // range; `Math.max` keeps `left` at the margin instead of past it, and the
-  // menu's own `max-width` (`style.css`) is what actually keeps it narrow
+  // menu's own `max-width` is what actually keeps it narrow
   // enough for the case to be theoretical.
   const widest = Math.max(margin, viewport.width - margin - menu.width);
   return {

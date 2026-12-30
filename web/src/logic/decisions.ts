@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/decisions.js";
+import * as raw from "./js/decisions.js";
 import type { Card, Question } from "../api/types";
 
 /** What the player has chosen so far; the keys are those each view model reads. */

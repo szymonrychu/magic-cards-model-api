@@ -1,8 +1,8 @@
 // Pure functions over `GET /api/games/{id}/review`'s own JSON - no DOM and
 // no `fetch`, so `tests/test_ui_review_model.py` can ask the awkward
-// questions directly (`ui/board_layout.js` is the same seam). Two consumers
-// build on it: `ui/replay_model.js` (the Replay door's own steps/messages)
-// and `render/replay.js` (the exact-frame fallback's board). Nothing here
+// questions directly (`board_layout.js` is the same seam). Two consumers
+// build on it: `replay_model.js` (the Replay door's own steps/messages)
+// and the replay screen (the exact-frame fallback's board). Nothing here
 // grades a decision or a prediction - `review.py` says why at length and it
 // is the same reason: a score is a thing a sceptic argues with, a raw
 // record is not.
@@ -13,13 +13,13 @@
 // dmg:2 (+1/+1=2)" - with hands, graveyards and exile as bare card names. So
 // a frame's board has to be parsed back out of those lines
 // (`parsePermanent`) and joined against the printings by name
-// (`frameState`'s `catalogue`, which `render/replay.js` fills from
-// `GET /api/cards/{name}`) before `board_layout.js` and `cards.js` can draw
+// (`frameState`'s `catalogue`, which the replay screen fills from
+// `GET /api/cards/{name}`) before `board_layout.js` and the card views can draw
 // it with the same renderers the live board uses.
 //
 // Both of the live board's "this card lives under that card" relationships
 // - `attached_to` on a battlefield card, `exile_pile.linked_permanent_id`
-// on an exiled one (`ui/board_layout.js`'s own module docstring) - ride
+// on an exiled one (`board_layout.js`'s own module docstring) - ride
 // along on the snapshot's strings too, as a trailing `(attached:N)`: `N` is
 // the *index* the host occupies in this same snapshot's own `battlefield`
 // array, which is exactly the identity `frameState` below already invents
@@ -92,12 +92,12 @@ function stripAttached(rest) {
 }
 
 /** One `serialize.battlefield_line` string, back as a card object of the
- * shape `cards.js` draws and `board_layout.js` sorts.
+ * shape the page draws and `board_layout.js` sorts.
  *
  * `id` is supplied by the caller rather than found in the line: the snapshot
- * carries no card ids at all, and `dom.js`'s keyed patch needs one per card
+ * carries no card ids at all, and the page's keyed list needs one per card
  * per frame. Power and toughness stay strings - the engine's computed
- * characteristics can be a `*` as easily as a number, and `cards.js` only
+ * characteristics can be a `*` as easily as a number, and the page only
  * ever prints them.
  */
 export function parsePermanent(line, id) {
@@ -185,8 +185,8 @@ function parseExileCard(line, id) {
 }
 
 /** The printing joined in by name: the type line `board_layout.isLandRow`
- * reads to decide the land row, and the art `cards.js` draws. Absent from
- * the catalogue, the card is still drawn - with `cards.js`'s legible text
+ * reads to decide the land row, and the art the page draws. Absent from
+ * the catalogue, the card is still drawn - with a legible text
  * fallback and no type line, never a type guessed from its name. */
 function withPrinting(card, catalogue) {
   const printing = (catalogue && catalogue[card.name]) || null;
@@ -203,13 +203,13 @@ function withPrinting(card, catalogue) {
 
 /**
  * One ledger row's `snapshot`, as the state view `board_layout.js` and
- * `cards.js` already read - `{battlefield, hands, graveyards, exile, stack,
+ * the page already reads - `{battlefield, hands, graveyards, exile, stack,
  * life, pools, combat, seats}`. `null` for a row that carries no snapshot
  * (`audit.record` writes one for a game the store no longer holds), so the
  * caller draws no board rather than throwing.
  *
- * Every card gets an id unique within the frame, because `dom.js`'s keyed
- * patch is keyed on it and the snapshot supplies none.
+ * Every card gets an id unique within the frame, because the page's keyed
+ * list is keyed on it and the snapshot supplies none.
  */
 export function frameState(snapshot, catalogue) {
   if (!snapshot) return null;
@@ -253,7 +253,7 @@ export function frameState(snapshot, catalogue) {
 }
 
 /** Every card name anywhere in this review, sorted and deduplicated - what
- * `render/replay.js` fetches printings for so a frame's fallback board is
+ * the replay screen fetches printings for so a frame's fallback board is
  * drawn with the game's own art rather than text boxes. */
 export function cardNamesIn(review) {
   const names = new Set();
@@ -528,7 +528,7 @@ export function reflectionText(detail) {
  * Kept exported for `tests/test_review.py`/`tests/driver/test_review_
  * filing.py`, which drive it directly against a real server-filed review
  * body to prove the ledger's own reflection/AI-review rows are shaped the
- * way this module still expects - `ui/replay_model.js`'s `logMessages`
+ * way this module still expects - `replay_model.js`'s `logMessages`
  * reads the same rows itself, by its own `REFLECTION_ACTIONS`/
  * `AI_REVIEW_ACTIONS` scan, rather than calling this. */
 export function reflectionOf(review) {

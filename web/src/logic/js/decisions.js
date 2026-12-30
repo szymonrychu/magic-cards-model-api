@@ -2,21 +2,21 @@
 // `DecisionKind` a live seat can answer through `decide` (see
 // `magic_cards_model_api.decisions.ANSWERABLE_KINDS`). `DECISION_KINDS`'
 // object-literal keys are read by `tests/test_ui_decision_coverage.py` the
-// same way `ui/app.js`'s old `DECISION_RENDERERS` was: a new engine
+// same way: a new engine
 // `DecisionKind` with no entry here cannot silently hang a live browser game.
 // Do not rename this constant without updating that test.
 //
 // `ViewModel = {kind, title, prompt, controls, submit, secondary, remaining}`
 // - pure data, no DOM and no `innerHTML`; the screens turn it into markup:
-// `render/decision_controls.js`'s `renderDecision` in `#prompt-box` for the
-// small kinds (or in `render/decision_popover.js`'s popover beside the asking
-// card, for the kinds `usesDecisionPopover` names), `render/decision_window.js`
+// a prompt for the
+// small kinds (or a popover beside the asking
+// card, for the kinds `usesDecisionPopover` names), a window
 // for the kinds `usesDecisionWindow` names. All post exactly the answer the
 // view model says.
 import { fill, flatten, isSatisfied, slotsFromAffordance } from "./targeting.js";
 import { manaSource } from "./mana.js";
 
-// -- moved verbatim from ui/app.js (chooseCardsOptions, triggerOrderOptions)
+// -- option builders (chooseCardsOptions, triggerOrderOptions)
 
 /**
  * The candidates a `choose_cards` question offers, as `{id, label}` in the
@@ -123,7 +123,7 @@ function yesNo(pending, yes, no) {
 }
 
 /** `pay_mana` (CR 608.2g): yes/no, plus whatever mana sources the player
- * pinned on the board while it was pending (`app.js`'s `pinForDecision`) -
+ * pinned on the board while it was pending (by a board click) -
  * each in `mana.js`'s `manaSource` wire shape, so a mana ability of any cost
  * (CR 605.3a, Vivi Ornitier's {0}) goes out naming its index and colours.
  * With pins the engine judges the payment itself (`affirmative_is_legal`
@@ -441,7 +441,7 @@ function choosePile(pending) {
 /** CR 701.34a's own "and/or players" half of Proliferate - `chooseCards`'s
  * own twin over `pending.players` (usernames) instead of `pending.cards`.
  * Reuses the generic multi-select `options` control's `card_ids` draft key
- * (`render/decision_controls.js`'s `renderOptionsControl`), the same way
+ * (the options control), the same way
  * `choice` reuses its single-select `choice` key for two different kinds -
  * only the final answer field (`usernames`, not `card_ids`) differs. */
 function choosePlayers(pending, draft) {
@@ -650,8 +650,8 @@ export function answerFor(pending, draft) {
 // -- the decision window -----------------------------------------------------
 //
 // The kinds with several cards to see, arrange or pick are answered in
-// `render/decision_window.js`'s floating window, with real card images; every
-// other kind keeps rendering in `#prompt-box`. The helpers below are the
+// a floating window, with real card images; every
+// other kind stays in the prompt. The helpers below are the
 // window's draft arithmetic - pure, so the answer a drag produces is tested
 // without a DOM, and always one of the drafts the view models above already
 // read.
@@ -672,8 +672,8 @@ export function usesDecisionWindow(pending) {
 }
 
 // The small kinds that open beside their source card
-// (`render/decision_popover.js`) when `pending.source_card_id` names a card on
-// screen, and render in `#prompt-box` otherwise. `choose_targets` is small but
+// (a popover) when `pending.source_card_id` names a card on
+// screen, and in the prompt otherwise. `choose_targets` is small but
 // answered by clicking the board, so it stays in the prompt box.
 const POPOVER_KINDS = new Set([
   "may",

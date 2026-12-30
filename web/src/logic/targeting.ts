@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/targeting.js";
+import * as raw from "./js/targeting.js";
 import type { Affordance } from "../api/types";
 import type { Slot } from "./actions";
 

@@ -1,4 +1,4 @@
-"""Run one of `ui/*.js`'s ES modules under Node and evaluate an expression.
+"""Run one of `web/src/logic/js/*.js`'s ES modules under Node and evaluate an expression.
 
 The browser is served these files as-is (no build step), so the tests run the
 exact modules it runs. `bindings` become JSON consts in the script's scope,
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-UI = Path(__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[1] / "web" / "src" / "logic" / "js"
 
 requires_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not on PATH")
 

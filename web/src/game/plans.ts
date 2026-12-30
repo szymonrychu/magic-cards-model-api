@@ -1,5 +1,4 @@
-// What a tap on a card means. Pure: ported from ui/app.js, which goes with the
-// old UI.
+// What a tap on a card means. Pure.
 import type { Board, Card } from "../api/types";
 import type { Action } from "../logic/actions";
 import { control } from "../logic/control";

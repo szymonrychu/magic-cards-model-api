@@ -1,4 +1,4 @@
-// Pure lobby logic: no DOM, no `fetch` - `ui/render/lobby.js` is the module
+// Pure lobby logic: no DOM, no `fetch` - the page is what
 // that actually talks to the network and the page; this is what it hands its
 // results through and what `tests/test_ui_lobby.py` runs straight under Node.
 //
@@ -81,7 +81,7 @@ export function shortGameId(gameId) {
 /** How long ago `iso` (a UTC ISO 8601 timestamp, or falsy/unparseable) was,
  * relative to `nowMs` - `null` when there is nothing to show. `nowMs` is a
  * parameter rather than read from the wall clock so this stays a pure,
- * deterministic function: `ui/render/lobby.js` calls it with `Date.now()`,
+ * deterministic function: the page calls it with `Date.now()`,
  * `tests/test_ui_lobby.py` calls it with a fixed instant.
  *
  * A negative age (the timestamp is technically in the future - clock skew
@@ -273,8 +273,8 @@ export function lobbyViewModel(games, saved) {
 // migrates that old key into the new list, once, the first time anything
 // reads it.
 //
-// Both `ui/app.js` (appending on `startGame`) and `ui/render/lobby.js`
-// (reading the list for its `GET /api/lobby/games?uids=...` query, and dropping
+// The page appends on start
+// (and, reading the list for its `GET /api/lobby/games?uids=...` query, and dropping
 // a row on End) go through these rather than each rolling its own
 // `JSON.parse`/`JSON.stringify`, so the two never drift on the key name or
 // the migration.

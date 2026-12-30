@@ -1,5 +1,5 @@
 // Every action of a game goes through here, whoever starts it: a tap, a key or
-// an agent. No page access. Ported from ui/app.js with its guards: a read that
+// an agent. No page access. Its guards: a read that
 // overlaps our own request is dropped, an older read never overwrites a newer
 // one, an answer about a changed announcement is dropped, the same request is
 // not sent twice, and a paused question is remembered. Nothing here passes on

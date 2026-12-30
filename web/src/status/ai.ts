@@ -1,7 +1,7 @@
-/** What the page says about the opponent's AI seat, from the reads the old UI
- * makes (`ui/store.js`). */
+/** What the page says about the opponent's AI seat, from the reads
+ * `logic/js/store.js` describes. */
 import { useEffect, useState } from "react";
-import * as raw from "../../../ui/store.js";
+import * as raw from "../logic/js/store.js";
 import type { Board } from "../api/types";
 import { config, http } from "../logic/api";
 import { noRules } from "../log/sentences";

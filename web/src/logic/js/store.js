@@ -18,7 +18,7 @@ export function createStore(initial) {
   // the DOM wiring. `pressing` is true from the moment a pointer or key goes
   // down until the guard flushes; `dirty` records that at least one `set()`
   // landed in that window and still owes the listeners a fan-out.
-  // `holding` is the long-press preview's (`ui/preview.js`) hold: a press
+  // `holding` is the long-press preview's hold: a press
   // meant to outlast `PRESS_CAP_MS`, released only by `holdEnd`.
   let pressing = false;
   let holding = false;
@@ -32,7 +32,7 @@ export function createStore(initial) {
      * Merge `patch` (an object, or `(state) => object`) and notify.
      *
      * THE MERGE IS ALWAYS SYNCHRONOUS, AND MUST STAY THAT WAY. Only the
-     * listener fan-out is ever deferred. `poll()` (`ui/app.js`) reads
+     * listener fan-out is ever deferred. A poll reads
      * `store.get()` straight back after its own `set()` to decide whether
      * the board it just read predates one of this seat's own actions, and
      * `send()` bumps `mutations` through this same `set()`; deferring the
@@ -91,7 +91,7 @@ export function createStore(initial) {
 
 // --------------------------------------------------------- press guard ----
 //
-// Every renderer under `ui/render/` rebuilds its box from scratch on every
+// A renderer that rebuilds its box from scratch on every
 // notification - `clear(el)`, then a fresh `h(...)` tree - so the button
 // under the player's finger is a *different node* after any re-render. The
 // browser dispatches `mouseup`/`click` to the node the press started on, and
@@ -110,7 +110,7 @@ export function createStore(initial) {
  *
  * A hard cap, and not optional. The release events below can genuinely go
  * missing: another capturing handler can swallow a `pointerup`
- * (`ui/render/ribbon.js`'s popover installs one), and switching tabs or
+ * (a popover may install one), and switching tabs or
  * apps mid-press can leave the page with a `pointerdown` that never gets its
  * partner. Without the cap, one lost `pointerup` freezes rendering for the
  * rest of the game - a far worse failure than the one this guard exists to
@@ -135,7 +135,7 @@ export const TOUCH_CLICK_MS = 500;
 
 /**
  * Wire `store` to the page's presses: while one is in flight, no re-render
- * happens. Called once, from `main()` (`ui/app.js`) - the whole point of it
+ * happens. Called once, at start - the whole point of it
  * being one function is that listener registration does not get scattered
  * across the render modules. Returns its own uninstall function.
  *
@@ -395,8 +395,8 @@ export function aiStallNotice(state, aiPlayer, aiStatus, unchangedSeconds, grace
 // dispatch - and until that resolves the human at the other seat saw
 // nothing at all: not stuck, not coming, just silent air. This is the boot
 // half of the same problem `aiStallNotice` above answers for a seat that has
-// already started and gone quiet mid-game; `renderAiLoadingBanner`
-// (`ui/render/panels.js`) is its one caller.
+// already started and gone quiet mid-game; the AI loading banner
+// is its one caller.
 //
 // States a seat's own set of `mechanism`s ever report are its shape here -
 // see `ai_seat.py` (`subprocess`/`wrapper`) and `k8s_seats.py`
@@ -526,7 +526,7 @@ export const AI_ACTIVITY_STALE_SECONDS = 300;
  * The words the AI pill should show for what the agent is doing right now,
  * or `null` when this page cannot honestly say - which is the caller's
  * signal to fall back to the plain seat-state word the pill has always
- * shown (`renderAiPanel`, `ui/render/panels.js`).
+ * shown (the AI panel).
  *
  * A pure function of the game state and the seat's last-polled status - no
  * DOM, no fetch, no clock of its own (the age is measured in the agent's own

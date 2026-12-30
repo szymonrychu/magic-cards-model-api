@@ -1,12 +1,12 @@
 // The mtg-buddy advisor's proposal, as a view model - pure, no DOM, no
-// network. `ui/render/advice.js` renders what this returns; this decides
+// network. The page renders what this returns; this decides
 // what there is to render and, above all, whether it is still SAFE to act
 // on.
 //
 // A proposal is not a message on a side channel. The advisor pod watches the
 // human's own view and records its suggestion as a row in this game's audit
 // ledger (`audit.py`), so it reaches the page on the very
-// `GET /api/games/{id}/log?since=` read `app.js` already makes every 1.2s,
+// `GET /api/games/{id}/log?since=` read the page already makes every 1.2s,
 // under that read's own staleness guard. No third concurrent read exists and
 // none should: a read written without a staleness guard is how the board
 // goes stale, and the log read already has one.
@@ -185,7 +185,7 @@ export function adviceStatus(advice, log, busy) {
  * The proposal's path arrives carrying whatever credential the advisor used,
  * and the advisor is read-only server-side (`game_access.py`): sending its
  * uid would be refused, and it would also be a lie - an approved play is a
- * play the HUMAN made. Stripping it here lets `app.js`'s `send()` attach
+ * play the HUMAN made. Stripping it here lets the sender attach
  * this seat's own uid through the one idempotent place that does that
  * (`uidOf`), rather than a second uid-handling path growing up beside it. */
 export function withoutUid(path) {

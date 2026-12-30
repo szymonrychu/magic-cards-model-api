@@ -1,5 +1,5 @@
-// The one place the browser talks to the game server. Moved out of `app.js`
-// unchanged so the store, the pure view-model modules, and `app.js` itself
+// The one place the browser talks to the game server. The store, the
+// pure view-model modules and the page
 // all go through the same fetch wrapper.
 //
 // The gateway in front of this app does the login: a page load without a session
@@ -82,7 +82,7 @@ export async function api(method, path, body) {
   // A 2xx whose body is not JSON (a same-origin HTML page, most likely a
   // login screen a redirect elsewhere hasn't caught) used to come back as a
   // `{detail: "HTTP 200: ..."}` sentinel handed to the caller as if it were
-  // real data - `ui/render/board.js` then threw reaching into it for
+  // real data - the board then threw reaching into it for
   // `state.players`. Every current 2xx route in this api - GET, POST, and
   // every DELETE (`end_lobby_game`, `delete_game`) included - returns a real
   // JSON body, so there is no legitimate empty-body case to special-case
