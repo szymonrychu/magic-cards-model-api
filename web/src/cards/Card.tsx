@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { accessibleName, SEEN_BY_OPPONENT, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
 import type { CardView } from "./types";
 import "./cards.css";
@@ -27,14 +27,62 @@ export interface CardProps {
   hidden?: number;
 }
 
+/** Waits after a picture's failures; past them only `online` or a return to the page asks again. */
+const RETRIES = [1000, 4000, 15000];
+
 /** A picture that steps down to the next source, then gives way to the drawn card. */
 function Picture({ sources, className, onLoad }: { sources: (string | null)[]; className: string; onLoad: (url: string) => void }) {
   const urls = sources.filter((url): url is string => !!url);
   const [failed, setFailed] = useState<string[]>([]);
-  const url = urls.find((candidate) => !failed.includes(candidate));
-  return url ? (
-    <img className={className} src={url} alt="" draggable={false} onLoad={() => onLoad(url)} onError={() => setFailed([...failed, url])} />
-  ) : null;
+  const [shown, setShown] = useState<string | null>(null);
+  const tries = useRef(new Map<string, number>());
+  // from the state, so that an effect run again (StrictMode) sets the timers anew
+  useEffect(() => {
+    const timers = failed.map((url) => {
+      const wait = RETRIES[tries.current.get(url)! - 1];
+      return wait === undefined ? undefined : setTimeout(() => setFailed((now) => now.filter((other) => other !== url)), wait);
+    });
+    return () => timers.forEach(clearTimeout);
+  }, [failed]);
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") setFailed((now) => (now.length ? [] : now));
+    };
+    addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, []);
+  const fail = (url: string) => {
+    tries.current.set(url, (tries.current.get(url) ?? 0) + 1);
+    setFailed((now) => [...now, url]);
+  };
+  const next = urls.find((candidate) => !failed.includes(candidate));
+  // stays under a better source that is asked again, until that one has loaded
+  const held = shown && shown !== next && urls.includes(shown) ? shown : null;
+  return (
+    <>
+      {[held, next].map(
+        (url) =>
+          url && (
+            <img
+              key={url}
+              className={className}
+              src={url}
+              alt=""
+              draggable={false}
+              onLoad={() => {
+                setShown(url);
+                onLoad(url);
+              }}
+              onError={() => fail(url)}
+            />
+          ),
+      )}
+    </>
+  );
 }
 
 export function CardBack({ width, height, style }: { width: number; height: number; style?: CSSProperties }) {
