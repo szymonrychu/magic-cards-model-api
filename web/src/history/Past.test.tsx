@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
+import { chosenPair } from "../lobby/model";
 import { MatchList } from "./parts";
 import { NO_FILTERS, type PastGame } from "./model";
 import type { PastGames } from "./hooks";
@@ -91,4 +92,54 @@ test("a single game's record gives the player's own review, or says it failed", 
   expect(first).toContain("Attack earlier.");
   expect(first).not.toContain("I held the counter.");
   expect(await review(rows[1])).toContain("No review of this game could be written.");
+});
+
+const LISTED = [{ model: "claude-sonnet-5", effort: "high" }];
+const PAST_PAIR = { model: "claude-opus-5-5", effort: "medium" };
+
+async function rematched(refusal?: object) {
+  const posted: { players: object[] }[] = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const path = new URL(input, "http://localhost").pathname;
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (path.endsWith(`/me/results/${id(1)}`))
+      return json({ player: "me", opponent: "claude", opponent_ai: true, buddy: true, decklist: "4 Mine", opponent_decklist: "4 Theirs", closed: null });
+    if (path.endsWith("/seat-pairs")) return json({ pairs: LISTED, sessions: true });
+    if (path.endsWith("/me/decks")) return json({ decks: [] });
+    if (path.endsWith("/lobby/games") && init?.method === "POST") {
+      posted.push(JSON.parse(init.body as string));
+      return refusal ? json({ detail: refusal }, 409) : json({ game_id: "n", seat_uids: { me: "a", claude: "b" } });
+    }
+    return json({});
+  });
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  const { rows } = await open([game(1, { ai_model: PAST_PAIR.model, ai_effort: PAST_PAIR.effort })]);
+  const press = async (label: string) => {
+    await act(async () => [...rows[0].querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+    await act(async () => void (await new Promise((done) => setTimeout(done))));
+  };
+  await press("Rematch");
+  expect(posted).toEqual([]);
+  await press("Start it?");
+  return { row: rows[0], posted, assign };
+}
+
+test("Rematch of a single game asks, then starts it with the lobby's choice of AI, not the past pair", async () => {
+  const { posted, assign } = await rematched();
+  expect(posted).toEqual([
+    {
+      players: [
+        { username: "me", ai: false, decklist_text: "4 Mine", buddy: true },
+        { username: "claude", ai: true, decklist_text: "4 Theirs", ...chosenPair(LISTED, PAST_PAIR) },
+      ],
+    },
+  ]);
+  expect(assign).toHaveBeenCalledWith("/n/");
+});
+
+test("a rematch the server refuses says why in its row", async () => {
+  const { row, assign } = await rematched({ reason: "pool_full", free: 0 });
+  expect(row.querySelector("[role=alert]")!.textContent).not.toBe("");
+  expect(assign).not.toHaveBeenCalled();
 });

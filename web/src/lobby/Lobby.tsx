@@ -237,7 +237,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       )}
     </div>
   );
-  const footer = <p className="lb-mute lb-small lb-build">build {buildId}</p>;
+  const footer = <p className="lb-mute lb-small lb-build">build {buildId} - <a className="about-link" href="#about">About</a></p>;
 
   const tiles = (list: DeckEntry[]) => (
     <div className="lb-strip">
