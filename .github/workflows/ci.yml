@@ -55,7 +55,7 @@ jobs:
       # commit is pinned in engine.ref: bumping the engine is a change here.
       - name: Read the engine pin
         id: engine
-        run: echo "ref=$(cat magic-cards-model-api/engine.ref)" >> "$GITHUB_OUTPUT"
+        run: echo "ref=$(cat engine.ref)" >> "$GITHUB_OUTPUT"
       - name: Checkout magic-cards-model (engine, sibling of this checkout)
         uses: actions/checkout@v7
         with:
