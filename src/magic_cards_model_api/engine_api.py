@@ -25,6 +25,12 @@ from magic_cards_model.machines.casting import (
     play_permissions_on,
 )
 from magic_cards_model.machines.cost import additional_cost_phrases
+from magic_cards_model.machines.decisions import DecisionKind, ScriptedAnswer
+from magic_cards_model.machines.effects import (
+    NO_FURTHER_MODES,
+    modal_trigger_profile,
+    mode_effect_body,
+)
 from magic_cards_model.machines.targeting import profile_for_text, targeting_profile
 from magic_cards_model.models import CardState, Color, Game, Layout, Zone
 from magic_cards_model.models.card_state import (
@@ -1952,13 +1958,28 @@ def check_target(game: Game, req: TargetRequest) -> Outcome:
             ability = game.activated_abilities(spell)[req.ability_index]
         except IndexError as exc:
             raise ValueError(f"{spell.name} has no ability {req.ability_index}") from exc
-        profile = profile_for_text(ability.text)
-        if profile.understood and profile.requirements:
-            try:
-                profile.check([target], controller, game)
-            except ValueError as exc:
-                return refused(exc)
-        return Outcome(True, detail={"ability": ability.text})
+        effect = getattr(ability, "effect", None) or ability.text
+        modal = modal_trigger_profile(effect)
+        # CR 700.2c: a modal ability targets per mode, so the target is legal
+        # if some targeted mode accepts it.
+        texts = (
+            [ability.text] if modal is None else [mode_effect_body(mode) for mode in modal.modes]
+        )
+        refusals: list[ValueError] = []
+        for text in texts:
+            profile = profile_for_text(text)
+            if not profile.requirements and modal is not None:
+                continue
+            if profile.understood and profile.requirements:
+                try:
+                    profile.check([target], controller, game)
+                except ValueError as exc:
+                    refusals.append(exc)
+                    continue
+            return Outcome(True, detail={"ability": ability.text})
+        if not refusals:
+            return refused(f"no mode of {spell.name}'s ability targets anything (CR 700.2c)")
+        return refused("; ".join(dict.fromkeys(str(exc) for exc in refusals)))
 
     if spell.zone is Zone.STACK:
         thing = game.legal_target(spell, target)
@@ -2066,6 +2087,56 @@ def _activate_off_zone_ability(game: Game, card: CardState, req: ActivateRequest
     )
 
 
+def _activation_mode_answers(
+    game: Game, permanent: CardState, ability: Any, req: ActivateRequest
+) -> list[ScriptedAnswer]:
+    """`ActivateRequest.modes` as the answers to the engine's own CR 700.2a
+    questions - `begin_activating` takes no modes argument, it asks."""
+    effect = getattr(ability, "effect", None) or getattr(ability, "text", "")
+    modal = modal_trigger_profile(effect)
+    if modal is None:
+        raise ValueError(f"{permanent.name}'s ability has no modes to choose (CR 700.2)")
+    choosable = {
+        mode.number: mode
+        for mode in game.choosable_activation_modes(permanent, req.player, ability) or ()
+    }
+    numbers = list(req.modes or [])
+    minimum, maximum = modal.allowed_range(
+        alternative=game.modal_alternative_applies(modal, req.player, permanent.id, permanent.name)
+    )
+    if not max(minimum, 1) <= len(numbers) <= maximum:
+        raise ValueError(
+            f"{permanent.name}'s ability takes {max(minimum, 1)} to {maximum} modes, "
+            f"{len(numbers)} given (CR 700.2a)"
+        )
+    if not modal.repeatable and len(set(numbers)) != len(numbers):
+        raise ValueError("the same mode may not be chosen twice (CR 700.2d)")
+    for number in numbers:
+        if number not in choosable:
+            raise ValueError(
+                f"{permanent.name}'s mode {number} cannot be chosen now (CR 700.2a): "
+                f"choosable are {sorted(choosable)}"
+            )
+    profiles = [profile_for_text(mode_effect_body(choosable[number])) for number in numbers]
+    if req.targets and all(p.understood and not p.requirements for p in profiles):
+        # The engine never reads targets no chosen mode asks for (CR 700.2c).
+        raise ValueError(f"{permanent.name}'s chosen modes take no targets (CR 700.2c)")
+    values = [choosable[number].text for number in numbers]
+    if len(values) < maximum:
+        values.append(NO_FURTHER_MODES)
+    return [
+        ScriptedAnswer(kind=DecisionKind.CHOOSE_A_MODE, value=value, player=req.player)
+        for value in values
+    ]
+
+
+def _discard_answers(game: Game, answers: list[ScriptedAnswer]) -> None:
+    """Take back what the engine did not ask for, so no later question reads it."""
+    for answer in answers:
+        if answer in game.decisions.answers:
+            game.decisions.answers.remove(answer)
+
+
 def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
     """Activate an ability: engine refusal, then payment, then the stack.
 
@@ -2107,6 +2178,8 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
             return refused(f"unknown mana color in {req.colors}: use W, U, B, R, G or C")
 
     if permanent.zone is not Zone.BATTLEFIELD:
+        if req.modes is not None:
+            return refused(f"{permanent.name}'s ability off the battlefield takes no modes")
         return _activate_off_zone_ability(game, permanent, req)
 
     refusal = game.why_cannot_activate(permanent, req.ability_index, req.player)
@@ -2132,6 +2205,13 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
     def resolve_states(ids: list[UUID] | None) -> list[CardState] | None:
         return [find_card(game, card_id) for card_id in ids] if ids else None
 
+    mode_answers: list[ScriptedAnswer] = []
+    if req.modes is not None:
+        try:
+            mode_answers = _activation_mode_answers(game, permanent, ability, req)
+        except ValueError as exc:
+            return refused(exc)
+
     payment = None
     try:
         # CR 602.2b runs CR 601.2c before CR 601.2h: the targets (a card, a
@@ -2142,6 +2222,7 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
             if req.targets is not None
             else None
         )
+        game.decisions.extend(mode_answers)
         payment = game.begin_activating(
             permanent,
             req.ability_index,
@@ -2154,6 +2235,7 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
             x_value=req.x_value or 0,
             targets=targets,
         )
+        _discard_answers(game, mode_answers)
         pay_with(payment, list(req.mana_sources or []), game)
         if req.dry_run:
             # As with casting: the offered sources are evaluated through the
@@ -2170,6 +2252,8 @@ def activate_ability(game: Game, req: ActivateRequest) -> Outcome:
         if payment is not None:
             payment.rewind()
         return refused(exc)
+    finally:
+        _discard_answers(game, mode_answers)
 
     try:
         ability_on_stack = game.activate_ability(
@@ -2343,7 +2427,7 @@ def play_land(game: Game, req: PlayLandRequest) -> Outcome:
         refusal = (
             _not_a_land_refusal(land)
             or face_refusal
-            or game.why_cannot_play_land(req.player)
+            or game.why_cannot_play_land(req.player, land, face)
             or _land_zone_refusal(game, land, req.player)
         )
         return Outcome(refusal is None, refusal)

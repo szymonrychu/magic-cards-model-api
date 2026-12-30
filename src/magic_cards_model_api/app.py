@@ -3582,6 +3582,7 @@ def action_activate(game_id: str, req: ActivateRequest, uid: str | None = None) 
         card_id=str(req.card_id),
         ability_index=req.ability_index,
         targets=req.targets,
+        modes=req.modes,
         # FD5 (1): every other `ActivateRequest` field, `mana_sources` alone
         # excepted (see the cast route's own note).
         sacrificing=[str(card_id) for card_id in req.sacrificing or []],

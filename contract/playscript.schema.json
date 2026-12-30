@@ -2,7 +2,7 @@
   "$defs": {
     "ActivateMove": {
       "additionalProperties": false,
-      "description": "Names its ability by exactly one of `ability_text_has` (a phrase) or\n`ability_index` (FB2 M4, the card's own ability list index, 0-15) - both\nor neither is `activate-ability-ref`. FD2 adds `exile` (a Pick, the same\nfooting `sacrifice`/`discard` are on for an activation cost's own\n\"Exile ...\" piece), `x` (CR 107.3a's X, announced as the activation\nbegins) and `color` (which coloured symbol a mana ability with more than\none colour to give covers).",
+      "description": "Names its ability by exactly one of `ability_text_has` (a phrase) or\n`ability_index` (FB2 M4, the card's own ability list index, 0-15) - both\nor neither is `activate-ability-ref`. FD2 adds `exile` (a Pick, the same\nfooting `sacrifice`/`discard` are on for an activation cost's own\n\"Exile ...\" piece), `x` (CR 107.3a's X, announced as the activation\nbegins) and `color` (which coloured symbol a mana ability with more than\none colour to give covers). `modes` names a modal ability's modes by a\nphrase each, as `CastMove.modes` does.",
       "properties": {
         "ability_index": {
           "default": null,
@@ -59,6 +59,16 @@
           "const": "activate",
           "title": "Kind",
           "type": "string"
+        },
+        "modes": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/ModeChoice"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Modes",
+          "type": "array"
         },
         "sacrifice": {
           "default": null,

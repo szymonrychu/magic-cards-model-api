@@ -2414,6 +2414,7 @@ def build_server(
         then_pass: bool = False,
         ctx: Context | None = None,
         baton: str = "",
+        modes: str = "",
     ) -> str | InputRequiredResult:
         """Activate one ability of a card you control - a permanent's ability
         on the battlefield, OR an ability that functions somewhere else
@@ -2439,6 +2440,9 @@ def build_server(
         carry one over from a different zone.
 
         `targets` and `mana_sources` are comma-separated ids as with casting.
+        `modes` is comma-separated mode numbers for a modal ability, from the
+        ability's `modes.options` in your state view (CR 700.2a); left out,
+        you are asked with `choose_a_mode`.
         `color` is a single letter (W, U, B, R, G or C) and is required when
         the ability offers a choice of color to add - an "any color" source
         such as Birds of Paradise or Mox Diamond, or a dual/shockland; it is
@@ -2499,6 +2503,8 @@ def build_server(
         }
         if targets:
             body["targets"] = _parse_ids(targets)
+        if modes:
+            body["modes"] = [int(mode) for mode in _parse_ids(modes)]
         sources = parse_mana_sources(mana_sources)
         if sources:
             body["mana_sources"] = sources

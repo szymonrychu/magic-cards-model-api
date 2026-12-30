@@ -1588,6 +1588,12 @@ class ActivateRequest(BoardRead):
     card_id: UUID
     ability_index: int = 0
     targets: list[str] | None = None
+    """Card ids or player names. For a modal ability they answer the first
+    targeted mode; another targeted mode's are asked as a pending decision."""
+    modes: list[int] | None = None
+    """CR 700.2a: the chosen modes of a modal ability, by the numbers of
+    `AbilityView.modes`, in order. Left out, the choice is asked as a pending
+    decision."""
     mana_sources: list[UUID | ManaSource] | None = None
     x_value: int | None = None
     """CR 107.3a's X, announced as this activation begins (CR 602.2b) - the
@@ -2296,6 +2302,10 @@ class AbilityView(BaseModel):
     ability. Pass the split as `ActivateRequest.colors` or `ManaSource.colors`.
     """
     targeting: TargetingProfileView
+    modes: ModalHintsView | None = None
+    """CR 700.2a's modes, present only for a modal ability - what
+    `ActivateRequest.modes` takes. `targeting` is then not understood: each
+    mode targets on its own (CR 700.2c)."""
     restriction: RestrictionView | None = None
     """The CR 106.6 restriction the mana this ability makes would carry
     (`machines.cost.spend_restriction` over the ability's own effect text),

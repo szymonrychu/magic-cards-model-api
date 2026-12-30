@@ -7,6 +7,9 @@ seat's own runtime learning (mounted at `/workspace/memory` in the agent
 container) - a different thing from this file, which is project memory for
 whoever works on the repo itself.
 
+- 2026-12-30 a modal activated ability's `ActivateRequest.modes` is turned into scripted
+  answers to the engine's own CHOOSE_A_MODE questions (`begin_activating` takes no modes);
+  unused ones are taken back right after. Its ability view has `modes` and no targeting.
 - 2026-12-30 the old page `ui/` is removed. Its 16 logic modules live on, unchanged, in
   `web/src/logic/js/`; the server serves only `web/dist` (`MCM_WEB_DIST` names another build;
   `MCM_UI` is gone). `web/public/sw.js` still clears the old page's caches.

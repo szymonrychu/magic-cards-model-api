@@ -122,6 +122,16 @@
             ],
             "title": "Mana Options"
           },
+          "modes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModalHintsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "needs_x": {
             "title": "Needs X",
             "type": "boolean"
@@ -1630,6 +1640,20 @@
               }
             ],
             "title": "Mana Sources"
+          },
+          "modes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modes"
           },
           "player": {
             "title": "Player",

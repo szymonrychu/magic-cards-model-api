@@ -961,6 +961,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     activate.add_argument("--target", default="", help="comma-separated ids")
+    activate.add_argument(
+        "--modes",
+        default="",
+        help=(
+            "comma-separated mode numbers for a modal ability, from the ability's "
+            "modes.options in the state view (CR 700.2a)"
+        ),
+    )
     activate.add_argument("--sources", default="", help=NAMED_SOURCES_HELP)
     activate.add_argument(
         "--sacrificing",
@@ -2266,6 +2274,8 @@ def run(argv: list[str] | None = None) -> int:
             }
             if args.target:
                 body["targets"] = _parse_ids(args.target)
+            if args.modes:
+                body["modes"] = [int(mode) for mode in _parse_ids(args.modes)]
             sources = parse_mana_sources(args.sources)
             if sources:
                 body["mana_sources"] = sources
