@@ -1,6 +1,6 @@
 """One end-to-end game driven through the UI's own endpoints: boot from
 decklists (`POST /api/lobby/games`, what the lobby's "Start game" button calls),
-then play a real turn using exactly the seat-facing calls `ui/app.js` itself
+then play a real turn using exactly the seat-facing calls the page itself
 makes - `cast`, `pass-priority`, `resolve-top`, `decide` - never a bespoke
 test-only shortcut. This is the "drives a real game through the UI's own
 endpoints" test the task asks for, proving the UI layer added in this branch
@@ -113,7 +113,7 @@ def test_full_turn_through_the_ui_endpoints(client: TestClient, booted_game: dic
     bob_uid = boot_body["seat_uids"]["bob"]
 
     # The lobby also offers to start the AI seat right away, same as
-    # `startGame()` in app.js - exercise that call too. `booted_game` already
+    # the lobby's start - exercise that call too. `booted_game` already
     # posted `ai: true` for bob, so creation itself has already tried this
     # (see `test_ai_seat_settings.py` for that assertion); this call lands on
     # an already-started seat or a no-op fallback either way. Which branch -
@@ -175,8 +175,8 @@ def test_full_turn_through_the_ui_endpoints(client: TestClient, booted_game: dic
 def test_decision_round_trip_through_decide(client: TestClient, booted_game: dict) -> None:
     """Preordain ("Scry 2, then draw a card") raises a real `scry`
     `pending_decision` - answered here through `POST .../decide`, the exact
-    endpoint `ui/app.js`'s `decide()` calls, with the exact `moved`/`top_order`
-    shape `renderCardSplitDecision` builds."""
+    endpoint the page's `decide()` calls, with the exact `moved`/`top_order`
+    shape a split of cards posts."""
     boot_body = booted_game
     game_id = boot_body["game_id"]
     alice_uid = boot_body["seat_uids"]["alice"]
@@ -197,7 +197,7 @@ def test_decision_round_trip_through_decide(client: TestClient, booted_game: dic
     # `resolve-top` now pauses on the scry and returns immediately, the
     # question attached, rather than blocking a thread inside `Game.ask`
     # (`test_decisions.py`'s module docstring) - so this drives it
-    # synchronously, the same way `ui/app.js` does.
+    # synchronously, the same way the page does.
     resolved = client.post(f"/api/games/{game_id}/resolve-top", params={"uid": alice_uid})
     resolved_body = resolved.json()
     assert resolved_body["paused"] is True, resolved_body

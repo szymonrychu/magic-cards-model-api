@@ -56,7 +56,7 @@ def test_default_stops_are_mtgo_like() -> None:
 def test_ask_attackers_and_ask_blockers_start_on() -> None:
     """The two ticks that replaced the dedicated "Declare attackers (CR
     508.1)"/"Declare blockers (CR 509.1)" prompt boxes
-    (`render/ribbon.js`'s `renderStopsBox`), beside `onStack`. Ticked by
+    (in the old page's stops box), beside `onStack`. Ticked by
     default: absent must never silently answer a real combat "none" on a
     player's behalf."""
     defaults = run_module("priority.js", "m.DEFAULT_STOPS")
@@ -343,12 +343,11 @@ def test_pass_until_stops_at_your_own_declare_attackers_decision_unconditionally
     stamped the moment the question is asked.
 
     This used to be a checked stop on `stops.mine`, tick-gated the same way a
-    step is. The owner replaced that with `render/ribbon.js`'s "Ask me to
-    declare attackers" stops-box tick, read only by `app.js`'s own
-    `maybeAutoAnswerCombatDeclaration` - which runs on every poll/refresh
-    tick, independently of whether a run is executing, and answers "none"
-    before `stopReason` is ever asked about a pause that tick (or a possible
-    declaration) rules out. Whatever is still standing by the time
+    step is. The owner replaced that with the "Ask me to
+    declare attackers" tick, read by the automatic combat answer, which runs
+    independently of any run and answers "none" before `stopReason` is ever
+    asked about a pause that tick (or a possible declaration) rules out.
+    Whatever is still standing by the time
     `stopReason` sees it is therefore always a real question, so this now
     stops the run unconditionally - no tick here can run through it, `stops`
     below is deliberately empty to prove that."""

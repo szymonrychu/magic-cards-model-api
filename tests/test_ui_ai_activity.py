@@ -7,7 +7,7 @@ the driver onto the seat status the UI already polls) into the words on the
 pill - and returns `null` for everything it cannot honestly label, which is
 the signal to fall back to the plain state word the pill has always shown.
 
-This runs the real shipped `ui/store.js` under Node, the same black-box way
+This runs the real shipped `web/src/logic/js/store.js` under Node, the same black-box way
 `test_ui_ai_loading.py` and `test_ui_ai_stall.py` run their own functions -
 no Python restatement of the JS anywhere here.
 """
