@@ -8,6 +8,7 @@ import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
 import { DeadEnd } from "../nav/DeadEnd";
 import { Nav } from "../nav/Nav";
+import { Markdown } from "../prose/Markdown";
 import { again, enterGame, findMatch, leave, nextGame, putBoards, putPlayOrDraw, readMatch, readReview, type Found } from "./api";
 import { Boarding, type Layout } from "./Boarding";
 import { changeLine, deckText, illegal, keepDraft, loadBoards, boardKey, mainChanges, move, opening, sameBoards, startNext, type Zone } from "./model";
@@ -59,7 +60,7 @@ function Review({ text, game }: { text: string | null; game: number }) {
   return (
     <section className="mt-review" data-testid="review">
       <h3>Review of game {game}</h3>
-      {text ? <p>{text}</p> : <p className="lb-mute">Being written...</p>}
+      {text ? <Markdown text={text} /> : <p className="lb-mute">Being written...</p>}
     </section>
   );
 }

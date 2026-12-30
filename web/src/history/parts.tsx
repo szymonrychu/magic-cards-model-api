@@ -15,6 +15,7 @@ import { deckNamer, matchRows, plural, when, type Filters, type MatchRow, type P
 import type { PastGames } from "./hooks";
 import "../lobby/lobby.css";
 import "./history.css";
+import { Markdown } from "../prose/Markdown";
 
 /** The navigation around a page: a bottom bar on an upright phone, else on top. */
 export function Frame({ screen, children }: { screen: "history" | "past"; children: ReactNode }) {
@@ -88,7 +89,7 @@ function ReviewText({ game }: { game: PastGame }) {
       (e: Error) => setSaid(`Could not load the review: ${e.message}`),
     );
   }, [game]);
-  return said === null ? <p className="hi-mute">Loading...</p> : <p className="hi-review">{said}</p>;
+  return said === null ? <p className="hi-mute">Loading...</p> : <Markdown className="hi-review" text={said} />;
 }
 
 /** Looking back at a row's games: nothing here starts anything. */

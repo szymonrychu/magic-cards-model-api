@@ -6,6 +6,7 @@ import { stepName } from "../board/PhaseStrip";
 import type { Zone } from "../board/PlayerPanel";
 import { plain, shortName, namedDefenders, type Line, type Part } from "../log/sentences";
 import { replay } from "../logic/replay";
+import { Markdown } from "../prose/Markdown";
 import type { Moment, TurnMark } from "./moments";
 import type { Message, Row, Step } from "./useReplay";
 
@@ -79,6 +80,7 @@ interface Item {
   actor: string | null;
   parts: Part[];
   reason: string;
+  markdown: boolean;
   /** Quiet passes folded into this line; 0 for any other. */
   passes: number;
 }
@@ -100,7 +102,7 @@ function itemsOf(messages: Message[], lines: Map<number, Line>, showAll: boolean
       before.last = message.stepIndex;
       if (passes) before.passes++;
     } else {
-      items.push({ seqs: [message.seq], first: message.stepIndex, last: message.stepIndex, actor: message.actor, parts: line.parts, reason, passes });
+      items.push({ seqs: [message.seq], first: message.stepIndex, last: message.stepIndex, actor: message.actor, parts: line.parts, reason, markdown: message.kind === "ai_review", passes });
     }
   }
   return items;
@@ -170,7 +172,7 @@ export function EventList({ messages, lines, steps, index, moments, you, seek, s
                     <Words parts={item.parts} onCard={onCard} />
                     {item.seqs.length > 1 ? ` x${item.seqs.length}` : ""}
                   </b>
-                  {item.reason && <span>{item.reason}</span>}
+                  {item.reason && (item.markdown ? <Markdown className="event-said" text={item.reason} /> : <span>{item.reason}</span>)}
                 </>
               )}
             </div>
