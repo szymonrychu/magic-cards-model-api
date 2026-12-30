@@ -169,12 +169,12 @@ def test_ops_dsl_coverage_builds_no_board_and_decodes_only_converted_states(
         requested: dict[str, set[int]] = {}
         original = store.record_states_for_seqs
 
-        def recorded(gid: str, seqs: Any) -> Any:
+        def recorded(_: Any, gid: str, seqs: Any) -> Any:
             wanted = set(seqs)
             requested.setdefault(gid, set()).update(wanted)
             return original(gid, wanted)
 
-        monkeypatch.setattr(store, "record_states_for_seqs", recorded)
+        monkeypatch.setattr(type(store), "record_states_for_seqs", recorded)
 
         _coverage(client)
 
@@ -232,9 +232,9 @@ def test_coverage_frames_fall_back_past_an_undecodable_state(
     ]
     streamed = store.record_states_for_seqs
 
-    def seq_2_undecodable(gid: str, seqs: Any) -> Any:
+    def seq_2_undecodable(_: Any, gid: str, seqs: Any) -> Any:
         return ((seq, game) for seq, game in streamed(gid, seqs) if seq != 2)
 
-    monkeypatch.setattr(store, "record_states_for_seqs", seq_2_undecodable)
+    monkeypatch.setattr(type(store), "record_states_for_seqs", seq_2_undecodable)
     views = app_module._coverage_frame_views(game_id, archived, ledger, [1, 2, 3])
     assert set(views) == {1, 3}
