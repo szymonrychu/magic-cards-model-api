@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Board } from "../api/types";
 import { SEND_MS, type Controller } from "../game/controller";
-import { lostGame, type Asked } from "../game/lost";
+import { lostGame, useAgain, type Asked } from "../game/lost";
 import { gameAddress, rememberSeat } from "../game/seats";
 import type { State } from "../game/store";
 import { config, http } from "../logic/api";
@@ -81,7 +81,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
   const [error, setError] = useState<string | null>(null);
   const gameId = board.game_id;
   const seats = useSeats(controller);
-  const asked = useRef<Set<string> | null>(null);
+  const oneTry = useAgain();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
@@ -112,7 +112,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
     setBusy(true);
     setError(null);
     const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error("No answer. Try again.")), SEND_MS));
-    Promise.race([rematch(board, controller.uid!, match ?? null, asked), late]).catch((failed: Error) => {
+    Promise.race([oneTry((asked) => rematch(board, controller.uid!, match ?? null, asked)), late]).catch((failed: Error) => {
       setError(failed.message);
       setBusy(false);
     });

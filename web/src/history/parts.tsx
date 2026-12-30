@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SEND_MS } from "../game/controller";
-import { lostGame, type Asked } from "../game/lost";
+import { lostGame, useAgain, type Asked } from "../game/lost";
 import { rememberSeat, gameAddress } from "../game/seats";
 import { ownDecks, seatPairs, startGame, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
@@ -153,7 +153,7 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useRestored(() => setBusy(false));
-  const asked = useRef<Set<string> | null>(null);
+  const again = useAgain();
   const game = row.games[row.games.length - 1];
   const run = (what: () => Promise<unknown>) => {
     setBusy(true);
@@ -181,7 +181,7 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
             Starting...
           </button>
         ) : (
-          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => (row.match ? matchAgain(game.match_id!) : gameAgain(game, asked)))} />
+          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => again((asked) => (row.match ? matchAgain(game.match_id!) : gameAgain(game, asked))))} />
         )}
       </span>
       {message && (
