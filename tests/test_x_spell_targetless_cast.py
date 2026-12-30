@@ -32,7 +32,7 @@ demanded a target the cast then refused: "too many targets: 1 chosen where the
 spell takes at most 0". That is a spell a player cannot cast at all.
 
 NOT the wider "every targetless spell" case. The branch is gated on
-`x_value is not None`, and `ui/actions.js`'s `affordanceQuery()` only sends
+`x_value is not None`, and `actions.js`'s `affordanceQuery()` only sends
 `x_value` once the player has typed one into a strip that is drawn only for
 `cast.needs_x`. A targetless spell without an X goes through
 `targeting_profile` and is answered correctly - pinned below by Acidic Slime,
@@ -114,9 +114,9 @@ def assert_no_cast_target(answer: dict, name: str) -> None:
 
 @pytest.mark.parametrize(("name", "x_value", "land", "lands"), SPELL_PARAMS)
 def test_announcing_x_asks_for_no_cast_target(client, game, name, x_value, land, lands):
-    """The affordance `ui/app.js`'s `refreshAffordance()` fetches the moment
-    the player types X. `ui/render/board.js`'s `targetingOpts()` and
-    `ui/actions.js`'s `slotsFromAffordance()` read this answer and nothing
+    """The affordance `controller.ts` fetches the moment the player types X.
+    The board's target marks and `actions.js`'s `slotsFromAffordance()` read
+    this answer and nothing
     else, so a requirement here IS the target picker the player saw - and a
     slot with `minimum: 1` is also what keeps `ready()` false, which is the
     "uncastable" half of the report.

@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/lobby_model.js";
+import * as raw from "./js/lobby_model.js";
 import type { Places } from "../api/schema.gen";
 import type { LobbyGame } from "../api/types";
 

@@ -19,7 +19,7 @@ deployment, so this file is the evidence that the loop closes.
 state (alice concedes), so every gate the driver's review calls have to pass
 is the production gate: post-game only, the seat's own uid, an AI seat.
 `GET /api/games/{id}/review` is read back off that same app, and
-`ui/review_model.js`'s own `aiReviewsOf` is run against the body under Node -
+`review_model.js`'s own `aiReviewsOf` is run against the body under Node -
 the page's reader, not a Python restatement of it. The review generation is
 the real wrapper route (`mtg_agent.wrapper.api`'s `POST /v1/review`, whose
 `ReviewIn` is `extra="forbid"`, so a driver that posted a stray field would
@@ -374,8 +374,8 @@ def test_a_reviews_turning_points_are_stored_on_the_real_review_record(tmp_path)
 
 @requires_node
 def test_the_review_page_reads_that_filed_review_out_of_the_real_body(tmp_path):
-    """The join, under Node: `ui/review_model.js`'s own `aiReviewsOf` - the
-    function `ui/render/review.js` builds every `section.ai-review` from -
+    """The join, under Node: `review_model.js`'s own `aiReviewsOf` - the
+    function the history page reads an AI review with -
     run against the real `GET .../review` body this path produces. A key or a
     shape that drifted on either side shows up here as an empty list, which
     is exactly the symptom the live deployment had."""

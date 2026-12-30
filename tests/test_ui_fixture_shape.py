@@ -9,7 +9,7 @@ silently from what the engine actually emits: `target_minimum: None` and
 ever produces (`target_minimum` is an `int`, the labels default to `""` - see
 `magic_cards_model.machines.decisions.Decision` and
 `magic_cards_model_api.decisions.PendingDecision`). Nothing caught it because
-`ui/app.js`'s own `pending.target_minimum || 0` reads a real `0` and a wrong
+`logic/js/decisions.js`'s own `pending.target_minimum || 0` reads a real `0` and a wrong
 `None` identically - a fixture with the wrong shape passed a `decisions.js`
 test for the wrong reason.
 

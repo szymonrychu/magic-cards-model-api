@@ -1,4 +1,4 @@
-"""Which page the server serves (`ui/` or the built `web/`), and how."""
+"""Where the built page (`web/`) is, and how it is served."""
 
 from __future__ import annotations
 
@@ -13,20 +13,15 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def chosen_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
-    """`MCM_UI`: `web` (default) or `ui`. The directory need not be there yet."""
-    choice = env.get("MCM_UI") or "web"
-    if choice == "ui":
-        return repo / "ui"
-    if choice != "web":
-        raise RuntimeError(f"MCM_UI must be 'ui' or 'web', got {choice!r}")
-    return repo / "web" / "dist"
+    """`MCM_WEB_DIST`, default `web/dist`. The directory need not be there yet."""
+    return Path(env.get("MCM_WEB_DIST") or repo / "web" / "dist")
 
 
 def page_dir(env: Mapping[str, str], repo: Path = REPO) -> Path:
-    """The chosen directory; `web` must have been built."""
+    """The chosen directory, which must hold a built page."""
     chosen = chosen_dir(env, repo)
-    if chosen == repo / "web" / "dist" and not (chosen / "index.html").is_file():
-        raise RuntimeError(f"{chosen} is not built, run `mise run web:build` or set MCM_UI=ui")
+    if not (chosen / "index.html").is_file():
+        raise RuntimeError(f"{chosen} is not built, run `mise run web:build` or set MCM_WEB_DIST")
     return chosen
 
 
@@ -45,7 +40,7 @@ def lifespan(
 
 
 def build_id(directory: Path) -> str | None:
-    """The id the web build wrote into its page. The old UI has none."""
+    """The id the web build wrote into its page."""
     index = directory / "index.html"
     if not index.is_file():
         return None

@@ -322,7 +322,7 @@ def _clip(text: str, limit: int = PLAYS_NAME_CHARS) -> str:
 def _status_label(status: str) -> str:
     """`unaudited` spelled out as "unaudited - likely not working" so the
     agent reads it as not fully supported, the same as `silent`/`notice`,
-    rather than as a softer tier - mirrors `lobby.js`'s `supportTierLabel`
+    rather than as a softer tier - mirrors the page's support tier label
     for the person-facing panel."""
     return f"{status} - likely not working" if status == "unaudited" else status
 

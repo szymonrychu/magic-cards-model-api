@@ -477,17 +477,16 @@ def test_seat_clis_keyword_help_mentions_sneak():
 @requires_node
 def test_the_ui_offers_sneak_exactly_the_way_it_offers_evoke(client, game):
     """`ninjutsu` itself is not wired through this api at all - nothing in
-    `ui/`, `engine_api.py` or `mcp.py` names it, so there is no ninjutsu
+    `web/`, `engine_api.py` or `mcp.py` names it, so there is no ninjutsu
     surface to imitate. The nearest *wired* precedent, and the one this
     task's own brief points at ("the closest precedent"), is evoke's own
     alt-cost flow (`test_evoke_ui_decision.py`): a keyword alternative cost
-    that needs an object named. `ui/actions.js`'s `needsChoices`/
-    `needsExplicitFire`/`readyToFire` and `ui/render/ribbon.js`'s
-    `renderAltCosts` are already keyword-agnostic - built off
+    that needs an object named. `actions.js`'s `needsChoices`/
+    `needsExplicitFire`/`readyToFire` and the cast strip are already keyword-agnostic - built off
     `card.cast_options`/`action.affordance.alternative_costs`, never a
     hard-coded keyword list - so Sneak rides the exact same path evoke does
     with no UI code of its own, proven here the same way that file proves
-    evoke's: the real engine's own affordance, fed to the real `ui/actions.js`
+    evoke's: the real engine's own affordance, fed to the real `actions.js`
     module."""
     add_card(client, game, "Michelangelo's Technique", "alice", "hand")
     bears = add_card(client, game, "Grizzly Bears", "alice", "battlefield")["added"]["card_id"]

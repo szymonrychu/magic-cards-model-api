@@ -1,5 +1,5 @@
-import * as rawReplay from "../../../ui/replay_model.js";
-import * as rawReview from "../../../ui/review_model.js";
+import * as rawReplay from "./js/replay_model.js";
+import * as rawReview from "./js/review_model.js";
 
 type Json = Record<string, unknown>;
 export type Transport = { index: number; playing: boolean; count: number };

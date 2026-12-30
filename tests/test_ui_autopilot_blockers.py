@@ -1,5 +1,5 @@
 """The run must not walk you through your own declare-blockers step, ported
-from the old `ui/app.js` autopilot onto the new `ui/priority.js` verb model.
+from the old page's autopilot onto `web/src/logic/js/priority.js` verb model.
 
 **The bug, as originally reported.** The old picker's run stopped for
 exactly four things: the game ending, a `pending_decision` addressed to this
@@ -43,7 +43,7 @@ defender corrected to `bob`; see `ALICE_ATTACKS` below.
 
 Like `tests/test_ui_autopilot_attackers.py` and
 `tests/test_ui_autopilot_next_occurrence.py`, this drives the shipped
-`ui/priority.js` under Node via `tests/ui_node.py`'s `run_module` - no build
+`web/src/logic/js/priority.js` under Node via `tests/ui_node.py`'s `run_module` - no build
 step, no Python reimplementation of the logic under test.
 """
 
@@ -327,7 +327,7 @@ def test_the_toggle_really_writes_the_setting() -> None:
 def test_the_checkbox_is_rendered_next_to_the_stop_on_stack_one() -> None:
     """The old panel wired this checkbox next to "stop when anything lands
     on the stack"'s, so the two read as one group. There is no rendering to
-    check any more - `ui/priority.js` renders nothing, that is a later
+    check any more - `web/src/logic/js/priority.js` renders nothing, that is a later
     panel's job - so what makes the two "read together" now is that
     `stopReason` checks the attacked rule before the stack, unconditionally:
     it wins even with the `onStack` tick switched off specifically to ignore
@@ -382,10 +382,10 @@ def test_a_decision_for_the_other_seat_does_not_stop_the_run() -> None:
     the live-lock the earlier version guarded against (repeatedly attempting
     a pass against the same frozen pause, clobbering the stored pause slot
     and discarding the question bob was about to answer, `app.py`'s
-    `_run_command`) is guarded a different way now: `tests/test_ui_app.py`'s
-    `tickRun` tests pin that the run does not attempt a pass while any
-    pending decision belongs to someone else, independently of whether
-    `stopReason` halts it."""
+    `_run_command`) is guarded a different way now: the server does the passing,
+    and `tests/test_autopass.py`'s
+    `test_a_run_never_passes_at_a_game_frozen_on_another_seats_decision`
+    pins that it does not pass while a decision belongs to someone else."""
     timeline = [
         board("draw", 2, "bob", pending_decision={"player": "bob", "prompt": "scry 1"}),
     ] + turn_cycle(3, "alice")

@@ -17,7 +17,25 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.pass-status.is-idle {
+  border-color: transparent;
+  color: #b9b0cc;
+}
+.pass-status.is-idle span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.pass-status.pass-status.is-idle {
+  padding-block: 0;
+  font-size: 11px;
+  line-height: 1.1;
+}
 @media (max-width: 499px) {
+  .pass-status.is-idle span {
+    -webkit-line-clamp: 2;
+  }
   .pass-status {
     justify-content: center;
     padding: 0 4px;

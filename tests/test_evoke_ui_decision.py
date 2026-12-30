@@ -3,20 +3,20 @@ through webUI ... I tried to evoke Wistfulness". `test_hand_cast_options.py`
 already proved the announcement path itself works - the affordance endpoint,
 `legal-actions`, and `POST .../actions/cast` all price the evoke cast
 correctly, and the hand card's board-poll `cast_options` badges it. What was
-still missing is the click: `ui/actions.js::needsExplicitFire` did not
+still missing is the click: `actions.js::needsExplicitFire` did not
 consider `action.affordance.alternative_costs`, so a non-targeting cast like
 Wistfulness (no target, no unbounded slot, no pinned mana) auto-fired at its
 printed cost the instant the affordance landed - the player never got the
-chance to click the evoke chip `ui/render/ribbon.js::renderAltCosts` draws.
+chance to click the evoke chip the cast strip draws.
 
 This test drives both real halves rather than restating either: the real
 engine, through the real HTTP affordance endpoint, computing Wistfulness's
-real evoke option; and the real `ui/actions.js` module (`needsExplicitFire`),
+real evoke option; and the real `actions.js` module (`needsExplicitFire`),
 fed that real payload, deciding whether the cast should wait for the player.
 No mock stands in for either side.
 
 That fix was not the whole defect: `needsExplicitFire` only ever runs on an
-affordance that has already been fetched, and `ui/app.js::beginCast` decides
+affordance that has already been fetched, and `controller.ts::beginCast` decides
 whether to fetch one at all by calling `A.needsChoices(card, null)` on the
 hand card's own board-poll JSON, *before* any affordance exists. Wistfulness
 and Solitude both target only on their enter-the-battlefield trigger, which
@@ -113,7 +113,7 @@ def test_wistfulness_with_no_alternative_costs_offered_still_auto_fires(client, 
 
 def test_beginning_a_cast_on_wistfulness_or_solitude_needs_choices(client, game):
     """The gate that was dead while this file stayed green: `beginCast`
-    (`ui/app.js`) calls `A.needsChoices(card, null)` on the hand card's own
+    (`controller.ts`) calls `A.needsChoices(card, null)` on the hand card's own
     board-poll JSON before it ever fetches an affordance, and only fetches
     one - which is what makes the evoke chip drawable at all - when this
     comes back true. Both of the owner's cards must trip it, driven by the

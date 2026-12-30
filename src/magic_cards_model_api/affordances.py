@@ -69,7 +69,7 @@ each piece attempted, not argued about in advance:
   engine repo, and not this repo's to widen. Building these from it loses,
   concretely: `TargetingProfile.understood` (`Action.target_slots` is `()`
   both for "the parser could not read this" and for "it targets nothing", and
-  `ui/app.js`'s `isPickingTargets` branches on the difference to decide
+  the page branches on the difference to decide
   between a free-entry box and "nothing is legal"); `division`; each
   requirement's `count`/`unbounded`/`variable_count`/`mode`/`mode_text`; and
   every field of `modes` except the bare text - including each mode's
@@ -219,7 +219,7 @@ def _cast_needs_x(card: Any, mana_cost: str | None) -> bool:
     otherwise" made the wrath -0/-0 with 0 life paid. Every reader of
     `needs_x` was wrong at once - `actions.needsChoices` (fire the cast on
     the click), `actions.needsX` (`readyToFire` with no X entered),
-    `render/ribbon.renderXInput` (no box), and every non-browser seat reading
+    the page's X box (absent), and every non-browser seat reading
     `CastHintsView.needs_x` - which is why the fix is here, at the one
     publisher, rather than in any of them.
 
@@ -355,7 +355,7 @@ def ability_hints(
     #
     # `()` from the engine means "no real choice at all" (one printed
     # colour, or the choice already narrowed to nothing, CR 106.5), which is
-    # this field's own `None` - the shape `ui/mana.js` and `ui/actions.js`
+    # this field's own `None` - the shape the page's `mana.js` and `actions.js`
     # already read. Sorted, as the multi-option branch always was.
     mana = getattr(ability, "mana", None)
     if mana is not None:
@@ -451,7 +451,7 @@ def cast_hints(state: CardState) -> dict[str, Any]:
         # is here for the same reason `additional_costs` is: it is what the
         # browser holds the instant the player picks the card up, before any
         # affordance fetch, and a cost that is not known that early is one
-        # `ui/actions.js`'s `needsChoices` cannot stop the cast for. Kappa
+        # `web/src/logic/js/actions.js`'s `needsChoices` cannot stop the cast for. Kappa
         # Cannoneer is the case that proved it: no targets, no X, no modes and
         # no optional additional cost, so the cast fired at the full {5}{U}
         # with the artifact-tap step never drawn.

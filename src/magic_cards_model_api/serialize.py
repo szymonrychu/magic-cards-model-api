@@ -1192,7 +1192,7 @@ def snapshot(game: Game) -> dict[str, Any]:
     # Every permanent's index in this same list, doubling as this snapshot's
     # own object identity: a snapshot carries no card ids at all (unlike
     # `_card_view`'s `attached_to`, which names the engine's own uuid), and
-    # `ui/review_model.js`'s `frameState` already builds a `bf-${index}` id
+    # `web/src/logic/js/review_model.js`'s `frameState` already builds a `bf-${index}` id
     # for each battlefield line straight off its position in the array. The
     # Python side and the JS side walk the exact same list in the exact same
     # order, so an index is an identity both already agree on for free -
@@ -1250,7 +1250,7 @@ def snapshot(game: Game) -> dict[str, Any]:
         if state.counters.root:
             counters = ",".join(f"{kind}={amount}" for kind, amount in state.counters.root.items())
             bits.append(f"({counters})")
-        # Last, so `ui/review_model.js`'s `parsePermanent` - which strips
+        # Last, so `web/src/logic/js/review_model.js`'s `parsePermanent` - which strips
         # every suffix off the end, in the reverse of the order they are
         # appended here - takes this one off first. `N` is `host_index`
         # above: an Aura or Equipment tucked under the permanent that sits
@@ -1779,7 +1779,7 @@ def _state_view_on(
     # (`Step.MULLIGAN`, `Step.PREGAME_ACTIONS`) run before CR 103.8's first
     # turn - so they are in no phase and are deliberately absent from
     # `PHASE_OF`. `phase` is therefore nullable, and a client that assumes a
-    # string here must handle `null` (see `ui/app.js`'s phase track).
+    # string here must handle `null` (see the page's phase track).
     phase = PHASE_OF.get(step)
     seats = _known_by_seat(board, known_paused)
     view = {

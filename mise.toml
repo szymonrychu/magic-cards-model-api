@@ -4,9 +4,9 @@ uv = "latest"
 # Pinned, not "latest": an unpinned node let CI (whatever the GitHub runner
 # happened to ship, v22.23.2 at the time) diverge from every developer's
 # local node and go red on a change that was green locally. 24.21.0 is the
-# current Active LTS release - new enough that the UI test suite (~43
-# `tests/test_ui_*.py` files driving `ui/*.js` for real under
-# `tests/ui_node.py::run_module`) passes on it, and an LTS line rather than
+# current Active LTS release - new enough that the `tests/test_ui_*.py` files
+# driving `web/src/logic/js/*.js` under `tests/ui_node.py::run_module` pass on
+# it, and an LTS line rather than
 # the Current release track this machine happens to have installed.
 node = "24.21.0"
 # k8s:smoke shells out to kubectl; pinned so it never falls back to a stale
@@ -53,7 +53,7 @@ dir = "{{config_root}}/web"
 run = "npm run dev"
 
 [tasks."web:build"]
-description = "Type check and build the web UI into web/dist, the page the server serves (MCM_UI=ui for the old one)"
+description = "Type check and build the web UI into web/dist, the page the server serves"
 dir = "{{config_root}}/web"
 run = "npm run build"
 
@@ -78,7 +78,7 @@ dir = "{{config_root}}/web"
 run = "npm test"
 
 [tasks."lan:up"]
-description = "Test build for a phone in the home network: release image + Postgres, NO LOGIN, practice opponent. MCM_LAN_UI=web|ui (web), MCM_LAN_PORT (8138), MCM_LAN_IMAGE (skip the build). Stop with lan:down"
+description = "Test build for a phone in the home network: release image + Postgres, NO LOGIN, practice opponent. MCM_LAN_PORT (8138), MCM_LAN_IMAGE (skip the build). Stop with lan:down"
 run = """
 set -eu
 eval "$(uv run python scripts/compose_env.py)"
@@ -90,7 +90,7 @@ compose() { docker compose -f docker-compose.lan.yml "$@"; }
 compose up -d --wait postgres
 compose run --rm migrate
 compose up -d --wait game opponent
-uv run python -m scripts.play.lan address "${MCM_LAN_PORT:-8138}" "${MCM_LAN_UI:-web}"
+uv run python -m scripts.play.lan address "${MCM_LAN_PORT:-8138}"
 """
 
 [tasks."lan:down"]
@@ -109,20 +109,7 @@ description = "Run the API tests - always docker-free against InMemoryRepository
 run = """
 set -eu
 unset MCM_TEST_DATABASE_URL MCM_REQUIRE_POSTGRES_TESTS
-uv run pytest -n "${PYTEST_WORKERS:-6}" --ignore=tests/test_ui_viewport_layout.py --ignore-glob='*test_ui_touch_*.py'
-# tests/test_ui_viewport_layout.py drives real headless Chrome, and its own
-# `measurements` fixture docstring already names the failure mode `-n 6`
-# reopens even with every OTHER copy of this file kept off other workers
-# (its `xdist_group` marker): the other five `-n 6` workers above are still
-# saturating the remaining cores for the whole run above, and this file's
-# documented "roughly one run in five" per-attempt flake rate (measured in
-# total CPU isolation) climbs past its 6-attempt retry budget under that
-# contention. Run alone, serially, after the parallel run finishes and every
-# other worker has exited - the closest this suite can get to the serial CPU
-# availability the retry count was actually tuned against.
-uv run pytest tests/test_ui_viewport_layout.py
-# Real Chrome too: one file after another, never in the parallel run.
-uv run pytest tests/test_ui_touch_*.py
+uv run pytest -n "${PYTEST_WORKERS:-6}"
 """
 
 [tasks."tools:export"]
@@ -139,7 +126,7 @@ description = "Write fixtures/payloads/<case>.json (T2) by playing seven real bo
 run = "uv run python scripts/generate_payload_fixtures.py"
 
 [tasks."icons:generate"]
-description = "Write ui/icons/icon-192.png and icon-512.png, the home-screen app icons ui/manifest.webmanifest names. Stdlib only. Deterministic - run twice, git status stays clean."
+description = "Write web/public/icons/icon-192.png and icon-512.png, the home-screen app icons web/public/manifest.webmanifest names. Stdlib only. Deterministic - run twice, git status stays clean."
 run = "uv run python scripts/generate_app_icons.py"
 
 [tasks.lint]
@@ -155,7 +142,7 @@ description = "Apply postgres schema migrations. One-shot - never from app start
 run = "uv run alembic upgrade head"
 
 [tasks."test:pg"]
-description = "Run the full suite against real postgres (T9): brings up docker compose's `postgres` locally, or uses MCM_TEST_DATABASE_URL as-is when it is already set (CI's service container). Always exercises the postgres-backed tests - fails loudly rather than skip if it cannot reach a database. Leaves out the touch screen tests (tests/test_ui_touch_*.py), which use no database."
+description = "Run the full suite against real postgres (T9): brings up docker compose's `postgres` locally, or uses MCM_TEST_DATABASE_URL as-is when it is already set (CI's service container). Always exercises the postgres-backed tests - fails loudly rather than skip if it cannot reach a database."
 run = """
 set -eu
 # scripts/compose_env.py: a worktree checkout (same basename as the main
@@ -211,11 +198,7 @@ DATABASE_URL="$MCM_TEST_DATABASE_URL" uv run alembic upgrade head
 # hard pytest failure instead of a quiet skip (see conftest.py's
 # require_postgres_database_url) - test:pg must never report success while
 # the postgres-parameterised tests did not actually run.
-MCM_TEST_DATABASE_URL="$MCM_TEST_DATABASE_URL" MCM_REQUIRE_POSTGRES_TESTS=1 uv run pytest -n "${PYTEST_WORKERS:-6}" --ignore=tests/test_ui_viewport_layout.py --ignore-glob='*test_ui_touch_*.py'
-# See `test`'s own comment on the matching line: this file's real-Chrome
-# flake rate climbs past its retry budget while five other workers are still
-# busy, `xdist_group` or not - carved out to run alone, serially, after them.
-MCM_TEST_DATABASE_URL="$MCM_TEST_DATABASE_URL" MCM_REQUIRE_POSTGRES_TESTS=1 uv run pytest tests/test_ui_viewport_layout.py
+MCM_TEST_DATABASE_URL="$MCM_TEST_DATABASE_URL" MCM_REQUIRE_POSTGRES_TESTS=1 uv run pytest -n "${PYTEST_WORKERS:-6}"
 """
 
 [tasks."eval:gauntlet"]

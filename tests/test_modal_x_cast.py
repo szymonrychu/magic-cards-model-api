@@ -26,9 +26,8 @@ have to agree:
     card view `cast` hints  ->  affordance (no modes)  ->  affordance (modes,
     X)  ->  POST /actions/cast
 
-`ui/app.js` (and the render modules it drives - `ui/render/ribbon.js`,
-`ui/render/board.js`) reads every one of them, so each test below names the
-function it is standing behind. A regression in any single link empties a
+The page (`controller.ts`, `CastStrip.tsx`) reads every one of them, so each
+test below names what it is standing behind. A regression in any single link empties a
 control in the browser without failing anything else.
 
 AND THE SAME DEFECT AGAIN, ON THIS SIDE. Writing these tests turned up a
@@ -85,14 +84,12 @@ def board(client: TestClient, game: str) -> dict:
 
 
 def test_the_card_view_offers_both_an_x_and_every_mode(client, game):
-    """The UI contract behind `ui/render/ribbon.js`'s `renderXInput`/
-    `renderModeChips`. Both read this one blob off the card view, and neither
-    asks the server anything else before drawing its control:
+    """The UI contract behind the cast strip's X input and mode chips. Both read
+    this one blob off the card view, and neither asks the server anything else
+    before drawing its control:
 
-      - `renderXInput` checks `card.cast.needs_x`, and a false here means
-        the strip renders no "Announce X" number input at all.
-      - `renderModeChips` checks `card.cast.modes`, and a missing block here
-        means the strip renders no mode chips at all.
+      - the X input needs `card.cast.needs_x`; a false here means none.
+      - the mode chips need `card.cast.modes`; a missing block means none.
 
     Either regression is silent: the spell still looks castable, the player
     just has no control to reach the choice with, and the cast goes off with
@@ -100,7 +97,7 @@ def test_the_card_view_offers_both_an_x_and_every_mode(client, game):
     field by field, not merely spot-checked.
 
     `minimum == maximum == 2` is the parse of CR 700.2's "Choose two -", and
-    it is what `toggleMode()` uses to decide when to start evicting an
+    it is what `toggleMode()` (`actions.js`) uses to decide when to start evicting an
     already-chosen mode. All four options must be offered even though only
     two may be kept.
     """
@@ -140,10 +137,9 @@ def test_no_targets_are_offered_until_the_modes_are_chosen(client, game):
     guess.
 
     `understood: false` with `targets_anything: false` is what keeps the UI
-    honest too: `ui/render/board.js`'s `targetingOpts()` reads this affordance
-    and declines to dim the board or open a target picker. The player is asked
-    for modes first and only then for targets, which is the order CR 700.2a
-    and CR 601.2c put them in.
+    honest too: the page reads this affordance and declines to dim the board or
+    open a target picker. The player is asked for modes first and only then for
+    targets, which is the order CR 700.2a and CR 601.2c put them in.
     """
     koz = find(board(client, game)["hands"]["alice"], KOZILEK)
 
@@ -222,16 +218,14 @@ def test_announcing_x_before_the_modes_still_asks_for_no_targets(client, game):
     engine fix, because the API reaches the branch by a different door.
 
     This is not a contrived call. It is the browser's, on the ordinary path.
-    `ui/app.js` calls `refreshAffordance()` from its ribbon's `onSetX` handler
-    just as much as from its `onToggleMode` handler (`actions.js`'s
-    `affordanceQuery()` puts `modes` in the query only when
-    `action.modes.length` is non-zero). So a player who clicks Kozilek's
-    Command and types X BEFORE clicking their two mode chips sends exactly
-    this: `x_value` set, `modes` absent.
+    `actions.js`'s `affordanceQuery()` puts `modes` in the query only when
+    `action.modes.length` is non-zero. So a client that asks after X is typed
+    and BEFORE the two modes are picked sends exactly this: `x_value` set,
+    `modes` absent.
 
     The old answer to it was `understood=True` with FOUR requirements and a
     minimum of four - the whole card's four bullets read as one non-modal
-    blob with X substituted. `ui/render/board.js`'s `targetingOpts()` believes
+    blob with X substituted. The page believed
     that, so the board dimmed and demanded four targets, graveyard cards among
     them, for a spell that chooses two modes and needs at most two.
 
@@ -265,8 +259,8 @@ def test_a_creature_too_expensive_for_the_announced_x_is_not_offered(client, gam
     CR 601.2c), so "mana value X or less" is a real filter at announcement -
     and re-announcing X has to move it.
 
-    This is what makes `setXValue()` call `refreshAffordance()` rather than
-    just storing the number: at X=0 a mana value 1 creature is not a legal
+    This is what makes `setX()` ask for the affordance again rather than just
+    store the number: at X=0 a mana value 1 creature is not a legal
     target, at X=1 it is, and a picker that did not re-ask would offer a
     target the engine is about to refuse.
     """
@@ -290,7 +284,7 @@ def test_a_creature_too_expensive_for_the_announced_x_is_not_offered(client, gam
 
 
 def test_casting_it_with_two_modes_and_an_x_puts_it_on_the_stack(client, game):
-    """End to end, the request `ui/app.js` builds: `modes` and `x_value` in
+    """End to end, the request the browser builds: `modes` and `x_value` in
     the body next to the targets.
 
     The cost is the proof that X was really announced and really paid, not

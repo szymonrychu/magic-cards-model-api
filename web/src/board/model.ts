@@ -1,6 +1,6 @@
 /** A game view split into what the board draws: two rows a seat, with piles,
  * tucked cards and the flags combat and the rules give each card. */
-import { boardLayout } from "../../../ui/board_layout.js";
+import { boardLayout } from "../logic/js/board_layout.js";
 import { isCreature, type CardFlags, type Mark } from "../cards/describe";
 import type { CardView, GameView, PlayerView } from "../cards/types";
 import type { RowName, Slot } from "./layout";

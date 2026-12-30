@@ -589,7 +589,7 @@ def pay_with(
     is what the first two were missing: a bare id went through `auto_tap`,
     which stops as soon as the pool can pay, while a `ManaSource` carrying a
     colour or an ability index was tapped unconditionally. A browser pins a
-    clicked land as exactly that shape (`ui/mana.js`), so a player who clicked
+    clicked land as exactly that shape (`web/src/logic/js/mana.js`), so a player who clicked
     lands and then cast a spell that owes nothing - a free cast through a zone
     permission - had them tapped for a cost with no mana in it, and one who
     clicked three lands for a one-mana spell had all three tapped with the

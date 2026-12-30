@@ -495,7 +495,7 @@ def test_a_working_call_carries_no_actions_error_at_all(client, game, monkeypatc
 # ~106 ms on a 28-permanent board, which a seat gladly pays once per action to
 # save a whole inference cycle and the browser must not pay on a 1.2s poll it
 # does not need the answer for. `seatkit.available_actions` sets it;
-# `ui/app.js` does not.
+# the browser's poll does not.
 
 
 def targets_of(actions: list[dict], kind: str = "cast") -> list[dict]:

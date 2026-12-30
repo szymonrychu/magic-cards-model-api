@@ -3,10 +3,11 @@
 // steps this card has are drawn.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Affordance, Board } from "../api/types";
+import { manaLimits } from "../board/mana";
 import type { Controller } from "../game/controller";
 import { control } from "../logic/control";
 import { Decide } from "../questions/Decide";
-import { chosen, costsOf, groups, paid, printsCost } from "../game/costs";
+import { alternativesFor, chosen, costsOf, groups, paid, printsCost } from "../game/costs";
 import { actionVerb } from "../game/main";
 import type { State } from "../game/store";
 import { actions, type Action } from "../logic/actions";
@@ -216,6 +217,9 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   }, [split]);
   if (!stripNeeded(action)) return null;
   const { cast } = controller;
+  const payer = action.kind === "special" ? board.you : control.actionPlayer(board, action.card);
+  const pool = board.players.find((p) => p.username === payer)?.mana_pool;
+  const limits = pool && (action.kind === "cast" || action.kind === "activate") ? manaLimits(pool) : [];
   // a question comes first: the main answer is then its window's
   const question = controller.question();
   const asked = !!question && control.decisionIsMine(board, question);
@@ -228,7 +232,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   const faces = action.kind === "cast" ? (card.cast?.spell_faces ?? []) : [];
   const modes = action.kind === "cast" ? card.cast?.modes : null;
   const colors = ability ? mana.colorChoices(card, action.abilityIndex!) : [];
-  const alternatives = (action.kind === "cast" && affordance?.alternative_costs) || [];
+  const alternatives = action.kind === "cast" ? alternativesFor(card, affordance) : [];
   const alternative = alternatives.find((a) => a.index === action.altCost);
   const costs = affordance?.object_costs;
   const additional = action.kind === "cast" ? actions.additionalCosts(card) : [];
@@ -294,6 +298,13 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
                 {a.keyword ?? a.source_name}: {a.description}
               </Chip>
             ))}
+            {alternatives.map((a) =>
+              a.available || !a.unavailable ? null : (
+                <span key={a.index} className="strip-note strip-why">
+                  {a.keyword ?? a.source_name}: {a.unavailable.replace(/ \(CR [^)]*\)/g, "")}
+                </span>
+              ),
+            )}
           </Step>
         )}
         {!short && !!alternative?.requires && (
@@ -462,6 +473,11 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             {tapped?.length ? <span data-testid="mana-preview">will tap {tapped.map((t) => t.name ?? names(t.card_id)).join(", ")}</span> : null}
           </Step>
         ) : null}
+        {limits.map((limit, i) => (
+          <p key={i} className="strip-limit" data-testid="mana-limit-line">
+            {limit.amounts.map(([colour, amount]) => `${amount} ${colour}`).join(", ")} limited: {limit.sentence}
+          </p>
+        ))}
       </div>
       {action.error && (
         <p className="strip-error" data-testid="strip-error">

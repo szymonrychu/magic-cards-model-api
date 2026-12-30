@@ -27,7 +27,7 @@ const player = (username: string) => ({
   hand_count: 0,
 });
 
-async function open(extra: object, log: object[] = []) {
+async function open(extra: object, log: object[] = [], affordance: object = {}) {
   const board = {
     game_id: "g",
     you: "me",
@@ -56,6 +56,7 @@ async function open(extra: object, log: object[] = []) {
     if (path.endsWith("/playable")) return json({ playable: {} });
     if (path.endsWith("/passing")) return json({ active: true, run: null, one_time_stops: [], settings: { stops: {}, yields: [], auto_answers: [], keep_priority: true }, seq: 2 });
     if (path === "/api/games/g") return json(board);
+    if (path.includes("/affordances/")) return json(affordance);
     return json({ allowed: true });
   });
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
@@ -217,4 +218,18 @@ test("the hand of an opponent we control lies face up", async () => {
   });
   const tiles = [...page.element.querySelector("[data-testid=opp-hand]")!.children];
   expect(tiles.map((e) => e.getAttribute("data-card-id"))).toEqual(["t2", "t1"]);
+});
+
+test("a disabled alternative cost says why in words, not in a tooltip", async () => {
+  const card = { ...held("m1", "Shock", "me"), mana_cost: "{X}{R}", cast: { needs_x: true }, cast_options: [{ keyword: "Spectacle", alternative_cost: "Spectacle", pays_mana_cost: false }] };
+  const alternative = { index: 0, source: "keyword", keyword: "Spectacle", alternative_cost: "Spectacle", description: "{R}", available: false, unavailable: "no opponent of me has lost life this turn, so Shock cannot be cast for its Spectacle cost (CR 702.137a)", source_name: "Shock", candidates: [] };
+  const page = await open({ hands: { me: [card] } }, [], { understood: true, candidates: [], alternative_costs: [alternative] });
+  const click = async (selector: string) => {
+    await act(async () => page.element.querySelector<HTMLElement>(selector)!.click());
+    await page.settle();
+  };
+  // a finger raises the card first, the second tap casts it
+  await click('[data-testid=my-hand] [data-card-id="m1"]');
+  await click('[data-testid=my-hand] [data-card-id="m1"]');
+  expect(page.element.querySelector(".strip-why")?.textContent).toBe("Spectacle: no opponent of me has lost life this turn, so Shock cannot be cast for its Spectacle cost");
 });

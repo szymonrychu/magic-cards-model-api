@@ -1,7 +1,7 @@
-"""Run one of `ui/*.js`'s ES modules under Node and evaluate an expression.
+"""Run one of `web/src/logic/js/*.js`'s ES modules under Node and evaluate an expression.
 
-The browser is served these files as-is (no build step), so the tests run the
-exact modules it runs. `bindings` become JSON consts in the script's scope,
+The page's build bundles these files, and they need no compile step, so the
+tests run them as they are. `bindings` become JSON consts in the script's scope,
 and the module is bound to `m`.
 """
 
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-UI = Path(__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[1] / "web" / "src" / "logic" / "js"
 
 requires_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not on PATH")
 
@@ -25,7 +25,7 @@ def run_module(module: str, expression: str, **bindings: Any) -> Any:
     # `expression` is evaluated with a direct `eval` rather than spliced
     # straight into `await (...)`, so it can be more than one expression - a
     # fake-DOM preamble (a class declaration, a `globalThis.document =`
-    # assignment) followed by the real expression, as `test_ui_dom.py` does.
+    # assignment) followed by the real expression.
     # Direct eval keeps the enclosing scope (`m`, the bound consts) visible,
     # and its completion value is that of the last statement, exactly like a
     # lone expression already worked.

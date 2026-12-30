@@ -1,5 +1,5 @@
 """What the Priority group offers a player, ported from the old
-`ui/app.js`'s `renderActionBar` HTML onto the new `ui/priority.js`'s
+page's action bar onto `web/src/logic/js/priority.js`'s
 `passButtonsFor`.
 
 **The regression this file used to guard.** "Pass priority" and
@@ -27,11 +27,11 @@ the new, correct behaviour, with this note standing in for a per-test one.
 
 "Resolve top" stays gone in every state: under CR 117.4 the top of the stack
 resolving is a consequence of everyone passing, not an action a player
-takes, and `resolveTop()` never existed as a `ui/priority.js` verb to begin
+takes, and `resolveTop()` never existed as a `web/src/logic/js/priority.js` verb to begin
 with - `"resolve" not in VERBS` pins that directly, once, rather than three
 times against boards that cannot vary the answer.
 
-This drives the shipped `ui/priority.js` under Node via
+This drives the shipped `web/src/logic/js/priority.js` under Node via
 `tests/ui_node.py`'s `run_module` - no build step, no Python
 reimplementation of the logic under test.
 """
@@ -121,7 +121,7 @@ def test_resolve_top_is_never_offered() -> None:
 
 def test_the_rest_of_the_priority_group_is_untouched() -> None:
     """The old picker's markup and its three toggle checkboxes do not exist
-    to check any more - `ui/priority.js` renders nothing, that is a later
+    to check any more - `web/src/logic/js/priority.js` renders nothing, that is a later
     panel's job. What survives, board-state independent exactly as before
     (again pinned once rather than per board, for the same reason as above),
     is the data a panel would render from: every verb still has a label, and

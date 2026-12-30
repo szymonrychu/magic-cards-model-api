@@ -1,8 +1,7 @@
 """A blocker's own ability stays usable after blocks are declared (CR 509.1, CR 117.1b).
 
 Walking Ballista blocks, then its controller has priority in the declare
-blockers step: the engine offers the counter ping, and the board click must
-reach it instead of drafting another block.
+blockers step: the engine offers the counter ping.
 """
 
 from __future__ import annotations
@@ -10,8 +9,6 @@ from __future__ import annotations
 from conftest import add_card, state
 from test_legal_actions_endpoint import legal_actions
 from test_sneak_cast import seats_for
-from test_ui_app import run_app
-from ui_node import requires_node
 
 
 def post(client, game, path: str, seat: str, body: dict) -> dict:
@@ -48,15 +45,6 @@ def block_with_ballista(client, game) -> tuple[dict, str]:
     return state(client, game), ballista
 
 
-def click_plan(board: dict, card_id: str, seat: str) -> dict:
-    return run_app(
-        "m.planPermanentClick(card, app, state)",
-        card=next(c for c in board["battlefield"] if c["id"] == card_id),
-        app={"action": None, "combatDraft": {}},
-        state={**board, "you": seat},
-    )
-
-
 def test_the_blocker_may_ping_after_blocks_are_declared(client, game):
     board, ballista = block_with_ballista(client, game)
 
@@ -70,21 +58,8 @@ def test_the_blocker_may_ping_after_blocks_are_declared(client, game):
     assert outcome["allowed"] is True, outcome
 
 
-@requires_node
-def test_clicking_the_blocker_after_blocks_offers_its_abilities(client, game):
-    board, ballista = block_with_ballista(client, game)
-
-    plan = click_plan(board, ballista, "bob")
-
-    assert plan["kind"] == "menu", plan
-
-
-@requires_node
-def test_clicking_the_attacker_after_attacks_offers_its_abilities(client, game):
-    ballista, _ = attack_with(client, game, "Walking Ballista")
+def test_the_attacker_keeps_priority_after_attacks_are_declared(client, game):
+    attack_with(client, game, "Walking Ballista")
     board = state(client, game)
 
     assert (board["step"], board["priority_holder"]) == ("declare_attackers", "alice")
-    plan = click_plan(board, ballista, "alice")
-
-    assert plan["kind"] == "menu", plan

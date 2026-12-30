@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/priority.js";
+import * as raw from "./js/priority.js";
 import type { Board, StackEntry } from "../api/types";
 
 export type Side = "mine" | "theirs";

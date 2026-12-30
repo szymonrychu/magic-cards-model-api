@@ -1,5 +1,5 @@
 """Which occurrence of a step "run until X" actually means, ported from the
-old `ui/app.js` autopilot onto the new `ui/priority.js` verb model.
+old page's autopilot onto `web/src/logic/js/priority.js` verb model.
 
 **The bug, as originally reported.** "If I'm on my precombat main and
 specify to pass until precombat main, then I'm meaning the next one, not the
@@ -11,7 +11,7 @@ advanced.
 The fix was the *occurrence*, not a skip. `startAutopilot` stamped the run
 with the `(turn_number, step)` pair it began inside; `forgetStartingStep`
 cleared the stamp the moment the board left that pair; and only while it was
-set was that one occurrence declined as a stopping point. `ui/priority.js`
+set was that one occurrence declined as a stopping point. `web/src/logic/js/priority.js`
 carries the same fix forward: `startRun` sets `stillAtStart: true`, and the
 exported `forgetStartingStep(run, state)` clears it the same way - a pure
 function this time, returning a new `run` rather than mutating one, so the

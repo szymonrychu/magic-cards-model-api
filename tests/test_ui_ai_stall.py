@@ -1,6 +1,6 @@
 """The play UI has to say when its opponent has stopped playing.
 
-This runs `aiStallNotice` out of the real `ui/store.js` under Node, the same
+This runs `aiStallNotice` out of the real `web/src/logic/js/store.js` under Node, the same
 black-box way `tests/test_ui_autopilot.py` runs the auto-pass stop
 conditions - no Python restatement of the JS anywhere here.
 

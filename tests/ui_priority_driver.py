@@ -1,4 +1,4 @@
-"""Shared poll-loop driver for `ui/priority.js`'s `stopReason`, used by the
+"""Shared poll-loop driver for `web/src/logic/js/priority.js`'s `stopReason`, used by the
 run-based tests in `tests/test_ui_autopilot_attackers.py`,
 `tests/test_ui_autopilot_blockers.py`, and
 `tests/test_ui_autopilot_next_occurrence.py` - the three files whose tests

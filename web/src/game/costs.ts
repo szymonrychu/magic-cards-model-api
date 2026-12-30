@@ -22,6 +22,14 @@ export function printsCost(card: Card, abilityIndex: number | null): boolean {
 
 export const chosen = (action: Action, i: number): string[] => action.costs?.[i] ?? [];
 
+/** A keyword cost of another zone is not listed: the server names every one the
+ * card has, `cast_options` only those of the zone it is in. */
+export function alternativesFor(card: Card, affordance: Affordance | null): NonNullable<Affordance["alternative_costs"]> {
+  return (affordance?.alternative_costs ?? []).filter(
+    (a) => a.available || a.source !== "keyword" || card.cast_options?.some((o) => o.alternative_cost === a.alternative_cost),
+  );
+}
+
 /** Entries that are alternatives of one another share a group. */
 const groupOf = (cost: Cost, i: number) => cost.choice_group ?? -1 - i;
 

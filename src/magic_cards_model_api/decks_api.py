@@ -907,7 +907,7 @@ def game_seats(game_id: str, uid: str | None = None) -> dict[str, Any]:
     this route for its human's seat uid and then act as the human, with
     `game_access.py`'s gate never consulted. The `uid` echoed inside the
     `ai_seat` liveness block is redacted with it: it was the same secret,
-    spelled twice, and nothing reads it (`ui/store.js` reads `state`,
+    spelled twice, and nothing reads it (`web/src/logic/js/store.js` reads `state`,
     `mechanism`, `activity` and the error fields, never `uid`).
 
     The admin key is the one credential answered in full. It is the

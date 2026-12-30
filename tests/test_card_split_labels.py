@@ -20,7 +20,7 @@ order") and CR 701.25a fixes surveil's ("put any number of them into your
 graveyard and the rest on top of your library in any order"), but a card whose
 own text names a different pair is answerable to its text, not to either rule.
 So the engine stamps `Decision.moved_label` / `Decision.kept_label`, this API
-carries them on `pending_decision`, and `ui/app.js` renders them.
+carries them on `pending_decision`, and the browser renders them.
 
 Two halves, both covered here:
 
@@ -29,9 +29,9 @@ Two halves, both covered here:
   CR 103.5's mulligan process, revealed through CR 103.6b's opening-hand
   action, and advanced to CR 103.7's first upkeep where CR 603.7's delayed
   trigger goes on the stack. Nothing is hand-built and nothing is mocked.
-- the view model, by loading the shipped `ui/decisions.js` under Node the way
-  `tests/test_ui_actions.py` does - the exact file the browser is served, no
-  build step, no Python re-description.
+- the view model, by loading the shipped `decisions.js` under Node the way
+  `tests/test_ui_actions.py` does - the exact file the browser's build takes,
+  no Python re-description.
 
 Every CR number in this module was verified with `knowledge_search(type="rules")`
 in the session that wrote it.
@@ -220,7 +220,7 @@ def test_declining_the_split_exiles_all_four_and_the_seat_can_see_them(
     the choice declined (CR 608.2d, "the player announces these while applying
     the effect") - all four exiled. A player who picks nothing and presses
     Done posts `moved: []` with `top_order` naming the four cards in the order
-    shown, which is what `ui/decisions.js`'s `split` builds from an untouched
+    shown, which is what `decisions.js`'s `split` builds from an untouched
     draft; this is that request, byte for byte.
 
     The assertion that matters is the *view*, not the engine's own bookkeeping:
@@ -275,14 +275,14 @@ def test_declining_the_split_exiles_all_four_and_the_seat_can_see_them(
         client.delete(f"/api/games/{game_id}")
 
 
-# -- the view model, running the shipped ui/decisions.js ---------------------
+# -- the view model, running the shipped decisions.js ------------------------
 
 
 needs_node = requires_node
 
 
 def render_split(pending: dict[str, Any], *, kind: str) -> dict[str, Any]:
-    """The `split` control `ui/decisions.js`'s `viewModel` really produces for
+    """The `split` control `decisions.js`'s `viewModel` really produces for
     this pending decision - `kind` picks `scry` or `surveil`'s own fallback
     pair the same way the old renderer's explicit `toGraveyard` argument did,
     decoupled from whatever `pending["kind"]` already says."""

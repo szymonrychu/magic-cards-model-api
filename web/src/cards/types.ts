@@ -41,7 +41,7 @@ export interface CardView {
   art_crop?: string | null;
   attached_to?: TargetRefView | null;
   choice?: { kind: string; value: string } | null;
-  exile_pile?: { linked_permanent_id?: string | null } | null;
+  exile_pile?: { marker?: string; linked_permanent_id?: string | null } | null;
   prepared?: boolean | null;
   status?: PermanentStatus | null;
 }
@@ -56,11 +56,17 @@ export interface PlayerMarks {
   extra_turns?: number;
 }
 
+export interface ManaPool {
+  floating: Record<string, number>;
+  /** Parts of `floating`, each under one limit. */
+  restricted?: { restriction: { text: string; understood: boolean }; amounts: Record<string, number> }[];
+}
+
 export interface PlayerView {
   username: string;
   life: number;
   counters: Record<string, number>;
-  mana_pool: { floating: Record<string, number> };
+  mana_pool: ManaPool;
   hand_count: number;
   library_count: number;
   graveyard_count: number;

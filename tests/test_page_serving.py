@@ -1,4 +1,4 @@
-"""The served page: the `ui`/`web` setting, missing files, and the test user."""
+"""The served page: the `MCM_WEB_DIST` setting, missing files, and the test user."""
 
 from __future__ import annotations
 
@@ -25,10 +25,11 @@ def test_the_history_pages_answer_the_page(client: TestClient) -> None:
         assert client.get(path).text == page, path
 
 
-def test_web_is_the_default_and_must_be_built(tmp_path: Path) -> None:
+def test_web_dist_is_the_default_and_must_be_built(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="not built"):
         page_serving.page_dir({}, tmp_path)
-    assert page_serving.page_dir({"MCM_UI": "ui"}, tmp_path) == tmp_path / "ui"
+    other = tmp_path / "elsewhere"
+    assert page_serving.chosen_dir({"MCM_WEB_DIST": str(other)}, tmp_path) == other
     built = tmp_path / "web" / "dist"
     built.mkdir(parents=True)
     (built / "index.html").write_text('<meta name="build-id" content="abc">')

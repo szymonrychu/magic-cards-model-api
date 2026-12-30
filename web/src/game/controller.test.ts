@@ -322,3 +322,140 @@ test("a question for the opponent swallows no press of ours", () => {
   sink.board(sink.ticket(), ask("me") as never);
   expect(controller.unseen()).toBe(true);
 });
+
+test("advice is recorded as approved before it is played, and a refused record plays nothing", async () => {
+  const api = server();
+  const { controller } = game();
+  const proposal = (seq: number) => ({ seq, method: "POST", path: "/api/games/g/actions/play-land?uid=buddy", body: { card_id: "x" } });
+  void controller.approveAdvice(proposal(4) as never);
+  expect(api.sent("actions/play-land")).toHaveLength(0);
+  api.last("advice/4/approve").answer({ allowed: false, reason: "too late" });
+  await tick();
+  expect(api.sent("actions/play-land")).toHaveLength(0);
+  void controller.approveAdvice(proposal(5) as never);
+  api.last("advice/5/approve").answer({ allowed: true });
+  await tick();
+  expect(api.last("actions/play-land").path).toContain("uid=u");
+});
+
+test("a second tap on a chosen target takes it back", async () => {
+  vi.useFakeTimers();
+  const api = server();
+  const { controller } = game();
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({
+    targets_anything: true,
+    understood: true,
+    requirements: [{ phrase: "any target", count: 1, minimum: 1 }],
+    candidates: [{ id: "them", requirements: [0] }],
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  void controller.tapTarget("them");
+  expect(controller.getState().action!.slots[0].targets).toEqual(["them"]);
+  void controller.tapTarget("them");
+  expect(controller.getState().action!.slots[0].targets).toEqual([]);
+  vi.useRealTimers();
+});
+
+test("an X spell is not cast before its X is chosen", async () => {
+  const api = server();
+  const { controller } = game();
+  void controller.tapCard("bolt", { direct: true });
+  api.last("affordances").answer({ targets_anything: false, requirements: [], candidates: [] });
+  await tick();
+  api.sent("actions/cast").forEach((c) => c.answer({ allowed: true }));
+  await tick();
+  expect(api.sent("actions/cast").filter((c) => !c.body.dry_run)).toEqual([]);
+  expect(controller.getState().action!.xValue).toBeNull();
+});
+
+test("an answer the page gives by itself is sent once per question", () => {
+  const api = server();
+  const { sink } = game();
+  const asked = board({ pending_decision: { kind: "may", player: "me", prompt: "?", generation: 2 } });
+  sink.board(sink.ticket(), asked as never);
+  sink.board(sink.ticket(), asked as never);
+  sink.unchanged(sink.ticket());
+  expect(api.sent("decide-forced")).toHaveLength(1);
+});
+
+test("an older log read does not land over a newer one", () => {
+  const { controller, sink } = game();
+  const older = sink.ticket();
+  const newer = sink.ticket();
+  sink.log(newer, 0, { log: [{ seq: 1 }, { seq: 2 }], last_seq: 2 } as never);
+  sink.log(older, 0, { log: [{ seq: 1 }], last_seq: 1 } as never);
+  expect(controller.getState().log).toEqual({ entries: [{ seq: 1 }, { seq: 2 }], lastSeq: 2 });
+});
+
+test("an expired answer is sent once, the board read again and the server's words shown", async () => {
+  const posts: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    posts.push(url);
+    return new Response(JSON.stringify({ expired: true, accepted: false, reason: "that question is gone" }), { status: 409 });
+  });
+  let sink!: BoardSink;
+  const refresh = vi.fn(async () => {});
+  const controller = createController({ gameId: "g", uid: "u", rules: { ...localRules(null), serverAnswers: () => true }, source: (s) => ((sink = s), { refresh, start() {}, stop() {} }) });
+  sink.board(sink.ticket(), board({ pending_decision: { kind: "may", player: "me", prompt: "?", generation: 2 } }) as never);
+  await new Promise((done) => setTimeout(done, UNSEEN_MS));
+  await controller.decide();
+  expect(posts.filter((url) => url.includes("/decide"))).toHaveLength(1);
+  expect(refresh).toHaveBeenCalled();
+  expect(controller.getState().notices.map((n) => n.text)).toEqual(["That question is gone"]);
+  expect(controller.getState().connection).not.toContain("error");
+});
+
+test("a controlled player's spell is paid from their own sources", async () => {
+  const api = server();
+  const { controller, sink } = game();
+  const source = (id: string, controller: string) => ({ ...land(false), id, controller });
+  const theirs = { ...plain, id: "shock", owner: "them" };
+  sink.board(
+    sink.ticket(),
+    board({ players: [{ username: "me" }, { username: "them", decisions_made_by: "me" }], hands: { me: [], them: [theirs] }, battlefield: [source("mine", "me"), source("their-land", "them")] }) as never,
+  );
+  void controller.tapCard("shock", { direct: true });
+  const body = JSON.stringify(api.last("actions/cast").body);
+  expect(body).toContain("their-land");
+  expect(body).not.toContain('"mine"');
+});
+
+test("a source whose mana limit could not be read asks before it is tapped", () => {
+  const api = server();
+  const { controller, sink } = game();
+  const abilities = [{ index: 0, is_mana_ability: true, cost: "{T}", text: "{T}: Add {C}.", restriction: { text: "Gibberish.", understood: false } }];
+  sink.board(sink.ticket(), board({ battlefield: [{ ...land(false), abilities }] }) as never);
+  void controller.tapCard("b", { direct: true });
+  expect(controller.getState().menu!.items[0].sublabel).toBe("This mana cannot be used: its limit could not be read");
+  expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+const bear = { id: "c", name: "Gear", controller: "me", zone: "battlefield", type_line: "Artifact - Equipment", abilities: [] };
+const aimed = { targets: { slots: [{ candidates: ["bear Bear (battlefield, me)"] }] } };
+
+test.each([
+  ["equip", bear, { kind: "equip", ...aimed }, ["equip", "target:bear"], "equip", { target: "bear" }],
+  ["level up", { ...bear, type_line: "Creature", keywords: ["Level up"] }, { kind: "level_up" }, ["level_up"], "level-up", {}],
+  ["reconfigure", { ...bear, keywords: ["Reconfigure"] }, { kind: "reconfigure", ...aimed }, ["reconfigure", "target:bear"], "reconfigure", { target: "bear" }],
+  ["unattach", { ...bear, keywords: ["Reconfigure"] }, { kind: "reconfigure", unattach: true }, ["unattach"], "reconfigure", {}],
+  ["unlock a door", { ...bear, type_line: "Enchantment - Room" }, { kind: "unlock_door", door: "Cellar" }, ["unlock:Cellar"], "unlock-door", { door: "Cellar" }],
+])("a permanent's menu sends %s", async (_, permanent, row, picks, route, fields) => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ battlefield: [permanent] }) as never);
+  void controller.tapCard("c");
+  api.last("legal-actions").answer({ actions: [{ card_id: "c", ...row }], last_seq: 9 });
+  await tick();
+  for (const pick of picks) void controller.choose(pick);
+  await tick();
+  expect(api.last(`actions/${route}`).body).toEqual({ player: "me", card_id: "c", expected_seq: 9, ...fields });
+});
+
+test("a land is played from the hand", () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ hands: { me: [{ id: "f", name: "Forest", type_line: "Basic Land", zone: "hand" }] } }) as never);
+  void controller.tapCard("f", { direct: true });
+  expect(api.last("actions/play-land").body).toEqual({ player: "me", card_id: "f" });
+});

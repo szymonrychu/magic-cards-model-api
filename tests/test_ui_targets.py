@@ -1,4 +1,4 @@
-"""`bodyFor` in `ui/actions.js`, exercised for real under Node.
+"""`bodyFor` in `logic/js/actions.js`, exercised for real under Node.
 
 This is the regression guard for the bug that motivated the whole affordances
 layer. `POST .../actions/cast` (and `.../actions/activate`) distinguishes
@@ -11,7 +11,7 @@ three answers for `targets`:
   (CR 115.6);
 - `targets: [...]` - these ones.
 
-The old `ui/app.js`'s `sendTargets` had a fourth state: an untouched picker on
+An earlier page had a fourth state: an untouched picker on
 a mandatory target also sent no field at all, so the engine would ask rather
 than accept an empty announcement it could never make legal. `bodyFor` does
 not carry that distinction any more - it always answers `[]` for an unfilled
@@ -31,9 +31,9 @@ those clicks through the normal slot fill once slots exist. That is a
 different mechanism from `addFreeTarget`, which is for a targeting profile
 the parser could never structure into slots at all (`understood: false`).
 
-Like the old file, this loads and runs the actual shipped JS rather than a
-Python re-description of it: `ui/actions.js` has no build step, so this is
-the exact module `ui/index.html` imports.
+This loads and runs the actual shipped JS rather than a
+Python re-description of it: `logic/js/actions.js` is plain JavaScript, so this
+is the exact module the page is built from.
 """
 
 from __future__ import annotations

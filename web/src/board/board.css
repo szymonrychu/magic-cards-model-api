@@ -165,8 +165,42 @@
   font-weight: 700;
 }
 .mana {
+  align-self: center;
   color: #111;
   border: 1px solid #000;
+}
+.mana-limited {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  min-height: 19px;
+  border: 2px dashed #fff;
+  cursor: pointer;
+}
+/* a finger needs more than the chip; the marks box cuts what would leave it */
+.mana-limited::after {
+  content: "";
+  position: absolute;
+  inset: -5px -1px;
+}
+.mana-limited svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mana-limited.is-unusable {
+  color: #fff;
+  background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.78) 0 3px, rgba(0, 0, 0, 0.55) 3px 6px);
+  border-color: #ff5a4d;
 }
 .label {
   display: flex;

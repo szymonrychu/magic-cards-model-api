@@ -75,7 +75,7 @@ def test_dry_run_crew_reports_tapped_sources(client: TestClient, game: str) -> N
     """CR 702.122a's cost is paid by tapping creatures, never mana - so
     `tapped` here is always `[]` - but `crew_vehicle`'s dry-run branch used to
     omit the field entirely (unlike `cast_card`/`activate_ability`), leaving
-    the UI's own `preview.tapped` read (`ui/app.js`'s `previewAndMaybeFire`)
+    the UI's own `preview.tapped` read (`controller.ts`'s `previewAndMaybeFire`)
     with nothing to read for a crew action at all. This pins that the field
     is present and shaped the same way regardless."""
     add_card(client, game, "Smuggler's Copter", "alice", "battlefield")

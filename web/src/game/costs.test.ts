@@ -2,6 +2,7 @@
 // which fields they reach the server.
 import { afterEach, expect, test, vi } from "vitest";
 import { createController } from "./controller";
+import { alternativesFor } from "./costs";
 import { localRules } from "./rules";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
@@ -137,4 +138,20 @@ test("-X sends the chosen X", async () => {
   void g.controller.pressMain();
   await g.settle();
   expect(g.sent()[0]).toMatchObject({ card_id: "w", ability_index: 0, x_value: 3 });
+});
+
+const option = (alternative_cost: string) => ({ keyword: alternative_cost, alternative_cost });
+const cost = (alternative_cost: string, available: boolean, source = "keyword") => ({ alternative_cost, available, source });
+
+test.each([
+  ["flashback in the graveyard", [option("Flashback")], cost("Flashback", true), true],
+  ["harmonize in the graveyard, not payable", [option("Harmonize")], cost("Harmonize", false), true],
+  ["spectacle in hand, not payable", [option("Spectacle")], cost("Spectacle", false), true],
+  ["evoke in hand", [option("Evoke")], cost("Evoke", true), true],
+  ["overload in hand, not payable", [option("Overload")], cost("Overload", false), true],
+  ["flashback of a card in hand", [option("Evoke")], cost("Flashback", false), false],
+  ["a printed cost, not payable", undefined, cost("Force of Will", false, "printed"), true],
+])("an alternative cost is listed: %s", (_, cast_options, alternative, listed) => {
+  const found = alternativesFor({ cast_options } as never, { alternative_costs: [alternative] } as never);
+  expect(found).toHaveLength(listed ? 1 : 0);
 });

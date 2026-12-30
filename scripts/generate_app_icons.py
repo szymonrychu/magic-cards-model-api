@@ -1,5 +1,6 @@
-"""Write `ui/icons/icon-192.png` and `ui/icons/icon-512.png`, the home-screen
-app icons `ui/manifest.webmanifest` and `index.html`'s apple-touch-icon name.
+"""Write `web/public/icons/icon-192.png` and `icon-512.png`, the home-screen
+app icons `web/public/manifest.webmanifest` and `web/index.html`'s
+apple-touch-icon name.
 
 A dark rounded square in the board's own `--bg`, with a mana-symbol-like
 glyph in `--accent`: a ring around a diamond. Drawn with signed distances
@@ -15,8 +16,7 @@ import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-#: the old page's and the web build's
-ICONS = (REPO / "ui" / "icons", REPO / "web" / "public" / "icons")
+ICONS = REPO / "web" / "public" / "icons"
 SIZES = (192, 512)
 BG = (0x10, 0x13, 0x1A)
 EDGE = (0x3C, 0x46, 0x5A)
@@ -80,10 +80,9 @@ def _png(size: int, raw: bytes) -> bytes:
 
 
 def main() -> None:
-    for icons in ICONS:
-        icons.mkdir(parents=True, exist_ok=True)
-        for size in SIZES:
-            (icons / f"icon-{size}.png").write_bytes(render(size))
+    ICONS.mkdir(parents=True, exist_ok=True)
+    for size in SIZES:
+        (ICONS / f"icon-{size}.png").write_bytes(render(size))
 
 
 if __name__ == "__main__":

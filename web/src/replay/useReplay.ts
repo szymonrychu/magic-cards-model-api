@@ -1,5 +1,5 @@
 /** One finished game to step through: the review, its steps and messages, the
- * transport of `ui/replay_model.js`, and the exact boards as they are reached. */
+ * transport of `logic/js/replay_model.js`, and the exact boards as they are reached. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Board } from "../api/types";
 import { resolveSeat } from "../game/seats";

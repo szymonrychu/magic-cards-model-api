@@ -15,7 +15,7 @@ The third is the one that makes the other two safe to have. `last_seq` must
 stay the *true* latest seq even when the answer is empty: it is the
 watermark a client resumes from, and a bounded read that computes it from
 the rows it happened to fetch would answer 0 for "nothing new" and send
-every poller back to the start of the game. `ui/app.js` keeps
+every poller back to the start of the game. `controller.ts` keeps
 `lastSeq: log.last_seq` from every poll, so getting this wrong does not
 break loudly - it silently re-fetches, or silently stops fetching.
 """

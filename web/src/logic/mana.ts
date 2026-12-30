@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/mana.js";
+import * as raw from "./js/mana.js";
 import type { Board, Card } from "../api/types";
 
 export type Ability = NonNullable<Card["abilities"]>[number];

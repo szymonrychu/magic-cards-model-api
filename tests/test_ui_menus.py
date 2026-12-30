@@ -1,14 +1,13 @@
-"""`ui/menus.js` - the pure half of "a click opened a choice; where does it go".
+"""`logic/js/menus.js` - the pure half of "a click opened a choice; where does it go".
 
-Three questions, all answerable without a DOM (the `ui/board_layout.js` and
-`ui/app.js` `bootTarget` seams are the pattern):
+Three questions, all answerable without a DOM:
 
 1. **which surface** a given choice is presented on. A choice that is *about a
    card* (which way to cast it, which of its abilities, which colour a land
    taps for, which player an attacker is aimed at) is a short list anchored
    over that card. The in-flight announcement is not: it has
    several steps, and it has to stay on screen while the player clicks
-   targets on the board, so it is a panel in the control ribbon. A question
+   targets on the board, so it is a panel beside the board. A question
    the *game* is asking this seat is turn-scoped and belongs in the one
    prompt box that already asks everything.
 2. **which items** a card-scoped menu offers, in order - so the list a click
@@ -24,15 +23,10 @@ Three questions, all answerable without a DOM (the `ui/board_layout.js` and
 No CR number is cited anywhere in this file. Nothing in the Comprehensive
 Rules says where a client draws its menus, so the surface split needs none -
 and the session that wrote this had no `knowledge_search` available, so no
-rule number for the announcement sequence is restated here either
-(`ui/style.css`'s `.casting-strip` note already carries the one this repo
-verified when that panel was written).
+rule number for the announcement sequence is restated here either.
 """
 
 from __future__ import annotations
-
-import re
-from pathlib import Path
 
 from conftest import add_card, find, state
 from synthetic_cards_testkit import UNREADABLE_MODE
@@ -41,8 +35,6 @@ from ui_node import requires_node, run_module
 from magic_cards_model_api.store import store
 
 pytestmark = requires_node
-
-UI = Path(__file__).resolve().parents[1] / "ui"
 
 
 def call(expression, **bindings):
@@ -94,9 +86,9 @@ def test_pinning_a_land_and_aiming_an_attacker_are_card_scoped():
 def test_crew_picked_from_a_menu_stages_in_the_ribbon():
     """Crew is not a plan a click produces - it is a key picked out of a
     Vehicle's own menu - and what it begins is the in-flight announcement,
-    which is the ribbon panel's, not a menu's. The row survives the confirm
+    which is that panel's, not a menu's. The row survives the confirm
     dialog unchanged: `cast` and `activate` open a confirm *first* and stage
-    in the ribbon only once it is picked."""
+    there only once it is picked."""
     assert call('m.choiceForPlan({kind: "crew"})') == {
         "kind": "announcement",
         "surface": "ribbon",
@@ -157,9 +149,9 @@ def test_every_action_click_opens_a_confirm_and_a_selection_click_opens_nothing(
 def test_a_play_permission_is_an_action_click_and_names_the_same_popover():
     """A dynamic play permission (cascade's hit, suspend's own third ability)
     begins a cast out of exile or a graveyard, so it ACTS - and it is wired
-    to the board itself (`#permitted-row`, the zone ribbon) as much as to the
-    zones modal. It gets the confirm every other action click gets, on the
-    surface a card-scoped choice already had."""
+    to the board itself as much as to the zone viewers. It gets the confirm
+    every other action click gets, on the surface a card-scoped choice already
+    had."""
     assert call('m.choiceForPlan({kind: "permission"})') == {
         "kind": "hand_actions",
         "surface": "popover",
@@ -348,7 +340,7 @@ def test_a_plain_permanent_without_the_equipment_flag_never_offers_equip():
 def test_a_room_menu_offers_unlock_for_each_locked_door_named_by_the_row():
     """CR 709.5e/709.5j: Unholy Annex // Ritual Chamber has no printed
     activated ability at all (unlock is not one, the same reason equip is
-    not - `app.js`'s `openPermanentMenu` reads `door` off the engine's own
+    not - the page reads `door` off the engine's own
     legal-actions answer rather than off the card), so with both halves
     still locked the menu offers one Unlock item per door, each carrying
     that door's own name on both its key and its `match` - the field
@@ -496,9 +488,9 @@ def test_mana_and_defender_items():
 
 
 def test_a_plain_land_click_offers_exactly_one_option_and_it_is_play():
-    """`planHandCardClick`'s `{kind: "land"}` used to reach `playLand`
+    """`planHandCard`'s `{kind: "land"}` once played the land
     directly. It builds the same one-item menu every other hand click builds
-    now - no separate confirm component, no Cancel item (`showPopover`
+    now - no separate confirm component, no Cancel item (the menu
     already leaves on Escape, on a click away, and on a pick)."""
     card = {"id": "land1", "name": "Mountain", "type_line": "Basic Land - Mountain"}
     assert call('m.handMenuItems({kind: "land"}, card)', card=card) == [
@@ -654,7 +646,7 @@ def test_an_unaffordable_row_with_no_reason_keeps_the_sublabel_it_opened_with():
 #
 # `ActionRow.unreadable_modes` (`action_rows._Rows.name_unreadable_modes`,
 # from `engine_api.unreadable_modes`) is the row-side half of the reading
-# `render/ribbon.js` already draws on the mode chips. It arrives one step
+# the casting strip already draws on the mode chips. It arrives one step
 # EARLIER than those chips do - with the enumeration this menu is enriched
 # from, before the cast has been begun at all - so the menu is where it is
 # said first. A caption, never a filter: a card with one unreadable mode is
@@ -818,68 +810,6 @@ def test_a_narrow_window_still_fits_the_menu():
     assert got["left"] >= 8
     assert got["left"] + 340 <= narrow["width"] - 8
     assert got["top"] + got["maxHeight"] <= narrow["height"] - 8
-
-
-# ------------------------------------------------------------- structure ---
-
-
-def test_the_casting_strip_is_in_the_control_ribbon_not_inside_the_board():
-    """The owner's "choices are rendered under the cards".
-
-    `#casting-strip` used to be a row of `#mtg-board`, between the land row
-    and the hand: starting a cast inserted a block into the board's own flex
-    column, so every card above it moved. It is a panel in `#side-panel` now,
-    beside the board rather than inside it.
-    """
-    html = (UI / "index.html").read_text()
-    board = re.search(r'<div id="mtg-board">(.*?)\n  </div>', html, re.S)
-    assert board, "could not find #mtg-board in ui/index.html"
-    assert 'id="casting-strip"' not in board.group(1)
-    side = re.search(r'<aside id="side-panel">(.*?)</aside>', html, re.S)
-    assert side, "could not find #side-panel in ui/index.html"
-    assert 'id="casting-strip"' in side.group(1)
-
-
-def test_the_control_ribbon_holds_exactly_the_five_panels_that_ask_or_advise():
-    """What that column is, in order, top to bottom: what is being asked
-    (`#prompt-box`), the announcement in progress (`#casting-strip`), the
-    priority controls (`#priority-box`), the stops autopilot halts for
-    (`#stops-box`), and the mtg-buddy advisor's current proposal
-    (`#advice-box`, last for a live game - which absorbs the leftover
-    height).
-
-    The game log panel (`#log-box`) used to be the last child; it is removed
-    from the play UI, so the advisor takes its room
-    (`tests/test_ui_advice_layout.py` holds that half). `#replay-log` (R5's
-    Replay door) is the true last child - `#advice-box`'s own counterpart,
-    taking the same leftover height instead while `#game.replaying` is set,
-    never both at once. Pinned as an ordered list rather than a set of `in`
-    checks, because this column's order is the reading order a player
-    relies on.
-    """
-    html = (UI / "index.html").read_text()
-    side = re.search(r'<aside id="side-panel">(.*?)</aside>', html, re.S)
-    assert side, "could not find #side-panel in ui/index.html"
-    assert re.findall(r'<div id="([\w-]+)"', side.group(1)) == [
-        "prompt-box",
-        "casting-strip",
-        "priority-box",
-        "stops-box",
-        "advice-box",
-        "replay-log",
-    ]
-
-
-def test_the_anchored_menu_is_viewport_fixed_never_document_absolute():
-    """A `position: absolute` menu is placed in document coordinates, so one
-    hanging past the bottom of the window extends the document and the page
-    grows a scrollbar. Fixed positioning cannot do that."""
-    css = (UI / "style.css").read_text()
-    block = re.search(r"\n\.popover \{(.*?)\}", css, re.S)
-    assert block, "could not find the .popover rule in ui/style.css"
-    assert "position: fixed" in block.group(1)
-    assert "position: absolute" not in block.group(1)
-    assert "overflow-y: auto" in block.group(1)
 
 
 # -- choosing WHICH mana ability (API2) -------------------------------------

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { LogEntry } from "../api/types";
-import { proposalOf } from "./model";
+import { buddyFailure, proposalOf } from "./model";
 import { placeBubble } from "./place";
 
 const CARD = "0b7c3f0e-1111-4222-8333-444455556666";
@@ -29,4 +29,11 @@ test("the bubble stays on the screen and off its card and the main button", () =
   expect(at.y + size.h).toBeLessThan(card.y);
   expect(at.x).toBeGreaterThanOrEqual(bounds.x);
   expect(at.x + size.w).toBeLessThanOrEqual(bounds.x + bounds.w);
+});
+
+test("a buddy that could not start says why until it starts after all", () => {
+  const row = (seq: number, note: string, role = "advisor"): LogEntry => ({ seq, action: "ai_seat", detail: { player: "you", role, note } });
+  const failed = row(1, "NOT STARTED - no free slot");
+  expect(buddyFailure([failed, row(2, "NOT STARTED - other", "seat")], "you")).toBe("no free slot");
+  expect(buddyFailure([failed, row(3, "started as an agent session in pool b")], "you")).toBeNull();
 });

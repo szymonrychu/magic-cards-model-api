@@ -256,7 +256,7 @@ def test_an_unread_spells_notice_reaches_the_casters_own_log_after_the_opponents
     requests never sees it that way.
 
     The vehicle is `_unread_spell`'s pick, not a named card. `GET .../log`
-    polled with alice's own seat uid - the path `ui/app.js` actually polls,
+    polled with alice's own seat uid - the path the browser actually polls,
     never `pass-priority`'s own response - is where this pins the notice
     reaching her.
     """

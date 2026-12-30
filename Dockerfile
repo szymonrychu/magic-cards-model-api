@@ -5,8 +5,6 @@ WORKDIR /build/web
 COPY magic-cards-model-api/web/package.json magic-cards-model-api/web/package-lock.json magic-cards-model-api/web/.npmrc ./
 RUN npm ci --no-audit
 COPY magic-cards-model-api/web ./
-# The web UI imports the logic modules it shares with the old UI.
-COPY magic-cards-model-api/ui ../ui
 RUN npm run build
 
 FROM python:3.13-slim AS base

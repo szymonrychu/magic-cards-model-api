@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { buddyFailure } from "../buddy/model";
 import type { Controller } from "../game/controller";
 import type { State } from "../game/store";
 import type { Settings } from "../passing/settings";
@@ -39,8 +40,11 @@ export function MenuItems({
   };
   const notices = noticeCount(state);
   const seated = !!state.board?.you;
+  // the page's own line has no room for a long one and takes no tap
+  const failure = buddyFailure(state.log.entries, state.board?.you ?? "");
   return (
     <>
+      {failure && <p data-testid="menu-buddy-off">Buddy is not running: {failure}</p>}
       {seats?.buddy && (
         <label>
           <input type="checkbox" data-testid="menu-mute" checked={muted} onChange={(e) => (setMuted(e.target.checked), settings.setMuted(e.target.checked))} />

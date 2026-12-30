@@ -22,6 +22,12 @@ export interface Group {
 
 export const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Battle", "Land"];
 
+/** CR 406.4's piles in a player's words. "linked" (CR 607) is bookkeeping. */
+export function pileName(marker: string | undefined): string | undefined {
+  if (!marker || marker === "linked") return undefined;
+  return marker === "adventured" ? "On an adventure" : marker.charAt(0).toUpperCase() + marker.slice(1);
+}
+
 /** Cards that look and belong alike in one group. Face-down cards never group. */
 export function group(items: Item[]): Group[] {
   const groups = new Map<string, Group>();

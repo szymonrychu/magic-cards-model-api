@@ -7,7 +7,7 @@ import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
 import { marksOf } from "../play/marks";
 import type { SlotProps } from "../play/slots";
 import { usePlacement } from "./usePlacement";
-import { facts, picture, targetWords, textOf, whose, type StackObject } from "./words";
+import { abilityKind, facts, picture, targetWords, textOf, whose, type StackObject } from "./words";
 import "./stack.css";
 
 export interface StackPanelProps extends Omit<SlotProps, "controller"> {
@@ -80,6 +80,7 @@ export function StackPanel({ controller, inspect, board, state, rowActions, foot
           const mine = object.controller === you;
           const targets = targetWords(object, you);
           const extra = facts(object);
+          const kind = abilityKind(object);
           return (
             <li key={object.id}>
               <button
@@ -93,7 +94,7 @@ export function StackPanel({ controller, inspect, board, state, rowActions, foot
                 <Art src={picture(object, board, "art_crop")} />
                 <span className="stack-words">
                   <b>{object.name}</b>
-                  <span className="stack-whose">{whose(object, you)}</span>
+                  <span className="stack-whose">{[whose(object, you), kind].filter(Boolean).join(" - ")}</span>
                   {targets.length > 0 && <span className="stack-targets">to {targets.join(", ")}</span>}
                   {extra.length > 0 && <span className="stack-facts">{extra.join(" - ")}</span>}
                   <span className="stack-text">{textOf(object)}</span>

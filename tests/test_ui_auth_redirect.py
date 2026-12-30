@@ -1,4 +1,4 @@
-"""`ui/api.js`'s 401 handling under Node: reload, so the gateway signs in again.
+"""`web/src/logic/js/api.js`'s 401 handling under Node: reload, so the gateway signs in again.
 
 Each test spawns its own Node process (`run_module` in `tests/ui_node.py`),
 so the module's "already navigating" latch starts fresh every time except
@@ -173,7 +173,7 @@ def test_a_500_with_fastapi_detail_throws_with_that_message_and_does_not_navigat
 
 
 def test_a_422_validation_array_is_formatted_loc_dot_msg_joined_by_semicolons() -> None:
-    """Pins the exact formatting `ui/render/lobby.js` and friends render to
+    """Pins the exact formatting the page renders to
     the player - do not change it while fixing the surrounding defects."""
     detail = [
         {"loc": ["body", "text"], "msg": "field required"},

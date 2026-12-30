@@ -170,10 +170,23 @@
   gap: 4px;
   align-items: center;
 }
+.strip-limit {
+  flex: none;
+  margin: 0;
+  color: #ffd34d;
+  font-size: 12px;
+  line-height: 1.25;
+}
 .strip-note,
 .strip-error {
   margin: 0;
   color: #ffab8f;
+}
+/* why a disabled chip is disabled, on its own line: a phone has no hover */
+.strip-why {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.25;
 }
 .strip-actions {
   display: flex;

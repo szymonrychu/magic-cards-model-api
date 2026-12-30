@@ -9,7 +9,7 @@ import { config, http } from "../logic/api";
 import { CardGrid } from "./CardGrid";
 import { fit } from "./fit";
 import { useCardRoom } from "./useFit";
-import { front, mainboard, type Item } from "./model";
+import { front, mainboard, pileName, type Item } from "./model";
 import "./viewers.css";
 
 export type ViewerZone = "graveyard" | "exile" | "sideboard" | "decklist";
@@ -68,7 +68,7 @@ export function CardViewers({ controller, request, onClose }: { controller: Cont
           </div>
         )}
         {zone === "graveyard" && <CardGrid items={graveyard.filter((item) => !offers.has(item.id))} />}
-        {zone === "exile" && <CardGrid items={board.exile.filter((c) => (c.owner ?? c.controller) === player).map((c) => asItem(c))} />}
+        {zone === "exile" && <CardGrid items={board.exile.filter((c) => (c.owner ?? c.controller) === player).map((c) => ({ ...asItem(c), note: pileName(c.exile_pile?.marker) }))} />}
         {(zone === "sideboard" || zone === "decklist") &&
           (mine ? <OwnDeck controller={controller} zone={zone} player={player} /> : <p>Hidden</p>)}
       </section>

@@ -1,4 +1,4 @@
-import * as raw from "../../../ui/actions.js";
+import * as raw from "./js/actions.js";
 import type { Affordance, Card } from "../api/types";
 
 export type Slot = {

@@ -43,8 +43,6 @@ class Page:
 
     def size(self, width: int, height: int, mobile: bool = False) -> None:
         """Set the viewport. Emulation ends with the connection, so it is saved for the next one."""
-        saved = RUN / "size.json"
-        was_mobile = saved.exists() and json.loads(saved.read_text())[2]
         self.command(
             "Emulation.setDeviceMetricsOverride",
             width=width,
@@ -53,9 +51,7 @@ class Page:
             mobile=mobile,
         )
         self.command("Emulation.setTouchEmulationEnabled", enabled=mobile)
-        saved.write_text(json.dumps([width, height, mobile]))
-        if mobile or was_mobile:
-            time.sleep(1.5)  # the pointer type flipped, so the page loads again (`ui/touch.js`)
+        (RUN / "size.json").write_text(json.dumps([width, height, mobile]))
 
     def js(self, expression: str) -> Any:
         reply = self.command(
@@ -77,6 +73,10 @@ class Page:
     def find(self, what: str, index: int = 0) -> dict[str, Any] | None:
         """A visible control or card by exact name, data-testid, card id, else part of a name."""
         return self.js(f"{_READERS};__play.find({json.dumps(what)},{index})")
+
+    def cards(self, row: str) -> list[dict[str, str]]:
+        """The visible cards of one row: `id`, and `line` as `state` writes it."""
+        return self.js(f"{_READERS};__play.cards({json.dumps(row)})")
 
     def click_css(self, selector: str) -> bool:
         """Click the first visible element matching `selector`, False when there is none."""
@@ -135,7 +135,8 @@ class Page:
         """Wait until this seat is asked something: a decision, or priority with no run going."""
         start, calm = time.time(), 0
         while time.time() - start < limit and calm < 3:
-            asked = self.js("document.body.dataset.waitingFor") in ("me", "decision", "over")
-            calm = calm + 1 if asked and "Stop" not in self.state()["buttons"] else 0
+            now = self.state()
+            asked = now["waiting"] in ("me", "decision", "over")
+            calm = calm + 1 if asked and "Stop" not in now["buttons"] else 0
             time.sleep(0.4)
         print(f"[settled {time.time() - start:.1f}s]" if calm == 3 else "[NOT settled]")

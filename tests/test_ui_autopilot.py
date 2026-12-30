@@ -1,6 +1,6 @@
 """The priority-automation stop conditions, ported from the old
-`autopilotStopReason`/`interpretPassOutcome` in `ui/app.js` onto the new
-`ui/priority.js`'s `stopReason`/`interpretPassOutcome`.
+`autopilotStopReason`/`interpretPassOutcome` of the old page onto
+`web/src/logic/js/priority.js`'s `stopReason`/`interpretPassOutcome`.
 
 The old picker ran to one named `(step, who)` destination under three
 toggles (`stopOnStack`, `stopWhenAttacked`, `stopWhenYouCanAttack`). The new
@@ -18,7 +18,7 @@ each one is a UI wording choice the verb model replaces, not a rule the old
 code enforced. Where an old assertion only checked a substring that the new
 wording still contains, it is left exactly as it was.
 
-This still runs the real shipped `ui/priority.js` under Node via
+This still runs the real shipped `web/src/logic/js/priority.js` under Node via
 `tests/ui_node.py`'s `run_module` - no build step, no Python
 reimplementation of the logic under test.
 """
@@ -88,8 +88,8 @@ UPKEEP_STOPS = {"mine": ["upkeep"], "theirs": []}
 
 def test_module_exports_the_pure_functions_the_tests_drive() -> None:
     """The old test guarded `sendTargets`/`setHtml`/`aiStallNotice` too -
-    other files' pure functions sharing `ui/app.js`'s single module surface.
-    `ui/priority.js` is its own module with its own surface, so this now
+    other files' pure functions sharing the old page's single module surface.
+    `web/src/logic/js/priority.js` is its own module with its own surface, so this now
     guards exactly what this file (and its four siblings) drives: nothing
     reachable here stops being exported without a test noticing."""
     exported = set(run_module("priority.js", "Object.keys(m)"))
@@ -131,9 +131,10 @@ def test_does_not_halt_on_a_decision_addressed_to_the_opponent() -> None:
     test guarded against (repeatedly attempting a pass against the same
     frozen pause, which clobbers the stored pause slot and discards the
     question bob was about to answer - `app.py`'s `_run_command`) is guarded
-    a different way now: `tests/test_ui_app.py`'s `tickRun` tests pin that
-    the run does not attempt a pass while any pending decision belongs to
-    someone else, independently of whether `stopReason` halts it."""
+    a different way now: the server does the passing,
+    and `tests/test_autopass.py`'s
+    `test_a_run_never_passes_at_a_game_frozen_on_another_seats_decision`
+    pins that it does not pass while a decision belongs to someone else."""
     state = base_state(pending_decision={"player": "bob", "kind": "may", "prompt": "Pay 2 life?"})
     reason = call_stop_reason(state, stops=UPKEEP_STOPS)
     assert reason is None

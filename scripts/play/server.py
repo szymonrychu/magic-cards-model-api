@@ -56,7 +56,6 @@ def spawn(name: str, command: list[str]) -> None:
     home = RUN / "home"
     home.mkdir(parents=True, exist_ok=True)
     env = {"PATH": API_PATH, "HOME": str(home), "MCM_CACHE_DIR": str(RUN / "cache")}
-    env["MCM_UI"] = "ui"  # `auto.py` and docs/play.md drive the old page
     with (RUN / f"{name}.log").open("w") as log:
         process = subprocess.Popen(
             command,
@@ -110,6 +109,8 @@ def _wait(url: str, name: str) -> None:
 
 def up() -> bool:
     """Start what is not running yet. True when something was started."""
+    if not (REPO / "web" / "dist" / "index.html").is_file():
+        sys.exit("the page is not built, run `mise run web:build` first")
     started = False
     if not (RUN / "api.pid").exists() or not answers(f"{BASE}/api/health"):
         stop("api")

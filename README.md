@@ -39,7 +39,7 @@ On a phone the same game fits one upright screen.
 ## Play it - Human vs AI
 
 `http://127.0.0.1:8000/` is the web UI (`web/`, built by `mise run web:build`;
-`MCM_UI=ui` serves the old buildless `ui/`) over exactly the seat API
+`MCM_WEB_DIST` serves a build from another folder) over exactly the seat API
 below: load a bundled decklist from `decks/` or paste/upload your own,
 validate it (`Deck.check_legality`, CR 100.2a/100.4a), and start a game where
 you click one seat and a headless `claude` subprocess plays the other,
@@ -354,7 +354,7 @@ Nothing here needs `LOG_LEVEL=debug`; that is for the wrapper's own internals.
 
 | env var | default | what it does |
 |---|---|---|
-| `ACCESS_LOG_QUIET` | `1` | Drops uvicorn access lines for *successful reads* of the polled routes on all three services: `/api/health`, `/healthz`, `/readyz`, `/status`, `/api/games/{id}`, `/api/games/{id}/log` and `/api/ui/games/{id}/ai-seat/status`. Those polls are the whole of the idle log. A POST is never dropped, and neither is any response that is not 2xx/3xx - a poll answering 404 or 500 is the thing worth reading. Set to `0` for uvicorn's unfiltered log. (`access_log.py`) |
+| `ACCESS_LOG_QUIET` | `1` | Drops uvicorn access lines for *successful reads* of the polled routes on all three services: `/api/health`, `/healthz`, `/readyz`, `/status`, `/api/games/{id}`, `/api/games/{id}/log`, `/api/lobby/games` and `/api/lobby/games/{id}/seats`. Those polls are the whole of the idle log. A POST is never dropped, and neither is any response that is not 2xx/3xx - a poll answering 404 or 500 is the thing worth reading. Set to `0` for uvicorn's unfiltered log. (`access_log.py`) |
 | `AGENT_LOG_LEVEL` | `tools` | How much of the agent's activity the agent container prints: `off`, `turns` (boundaries only), `messages` (+ the agent's prose), `tools` (+ every tool call and every tool failure). (`wrapper/activity.py`) |
 
 Both are read from `.env` by `docker compose`, so
@@ -527,7 +527,7 @@ The mechanism (`mtg_agent/driver/review.py`, `mtg_agent/wrapper/oneshot.py`):
 4. The result is filed under `POST /api/games/{id}/ai-review`
    (`audit.AI_REVIEW_ACTION`), shown last in the Replay's log - after the
    reflection, both written once the result is already known
-   (`ui/replay_model.js`'s `logMessages`).
+   (`web/src/logic/js/replay_model.js`'s `logMessages`).
 
 Every step is best-effort: an unreachable game server, an unreachable
 wrapper, or a `claude` failure logs a warning and is simply skipped - never
@@ -551,7 +551,7 @@ Every non-routine ledger row (a cast, an activation, a declaration, a
 decide, a refusal - CR trainability is the whole point of this engine, so a
 refusal is a step too) is a stop; a run of `advance`/`pass_priority` rows
 folds into the *next* stop rather than becoming stops of its own
-(`ui/replay_model.js`'s `replaySteps`). Both hands are shown face up
+(`web/src/logic/js/replay_model.js`'s `replaySteps`). Both hands are shown face up
 regardless of which seat this browser holds a uid for - a finished game's
 review is full information by design.
 
@@ -563,7 +563,7 @@ exactly, cached per `seq` and prefetched one step ahead so stepping forward
 rarely waits. Every other step - which, for a game played before R2 landed,
 is every step - falls back to the same text snapshot the ledger has always
 carried (`audit.record`'s `serialize.snapshot`, parsed back into cards by
-`ui/review_model.js`'s `frameState`): the same cards, tapped/counter/damage
+`web/src/logic/js/review_model.js`'s `frameState`): the same cards, tapped/counter/damage
 state and board shape, just not byte-identical to a live `GameStateView`
 (no exact attachment lines, exile with no owner). A response for a step the
 viewer has already left is dropped rather than clobbering the one on

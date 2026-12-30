@@ -1,4 +1,4 @@
-"""The rules of `ui/priority.js` (`tests/test_ui_priority.py`, `test_ui_autopilot*.py`,
+"""The rules of `priority.js` (`tests/test_ui_priority.py`, `test_ui_autopilot*.py`,
 `test_ui_human_speed.py`) as the server runs them (`seat_rules`)."""
 
 from __future__ import annotations
