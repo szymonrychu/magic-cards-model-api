@@ -667,18 +667,18 @@ def test_the_review_route_batches_record_state_reads_into_one_call(
         calls: list[int] = []
         original = store.record_states_for_seqs
 
-        def counted(gid: str, seqs: Any) -> Any:
+        def counted(_self: Any, gid: str, seqs: Any) -> Any:
             calls.append(1)
             return original(gid, seqs)
 
-        monkeypatch.setattr(store, "record_states_for_seqs", counted)
+        monkeypatch.setattr(type(store), "record_states_for_seqs", counted)
 
         def refuse_single(*_: Any, **__: Any) -> Any:
             raise AssertionError(
                 "the review route read one record_state at a time instead of batching"
             )
 
-        monkeypatch.setattr(store, "record_state", refuse_single)
+        monkeypatch.setattr(type(store), "record_state", refuse_single)
 
         response = _review(client, game_id, key=info["admin_key"])
         assert response.status_code == 200, response.text

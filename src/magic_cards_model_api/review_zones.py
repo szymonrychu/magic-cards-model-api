@@ -120,7 +120,7 @@ def _seen_by(view: Mapping[str, Any], player: str) -> Zones:
 
 
 def zones(view: Mapping[str, Any]) -> Zones:
-    """Every zone of one recorded `serialize.frame_view`, as `{label: cards}`."""
+    """The listed zones of one recorded `serialize.frame_view`, as `{label: cards}`."""
     public = _public(visibility.redact_view(dict(view), None))
     out = {f"public: {key}": value for key, value in public.items()}
     for player in (p["username"] for p in view["players"]):
