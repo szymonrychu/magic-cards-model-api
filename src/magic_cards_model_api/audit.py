@@ -334,11 +334,10 @@ _CARD_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 def paused_rows(game_id: str, action: str, player: str | None) -> list[int]:
     """The `seq`s of the standing or just answered `action` of `player`: its
-    paused rows and the answers since the first of them."""
+    paused row and the answers since it."""
     from .repository import RECENT_RECORDS_WINDOW
     from .store import store
 
-    asked: list[int] = []
     answers: list[int] = []
     for row in reversed(store.recent_records(game_id, RECENT_RECORDS_WINDOW)):
         payload = row["payload"]
@@ -347,14 +346,13 @@ def paused_rows(game_id: str, action: str, player: str | None) -> list[int]:
         if kind == "decide":
             answers.append(row["seq"])
         elif kind == action and detail.get("paused") and detail.get("player") == player:
-            asked.append(row["seq"])
+            # One per command: anything older is a finished one.
+            return sorted([row["seq"], *answers])
         elif kind is None or kind in (ADVICE_ACTION, PLAN_ACTION, PROBLEM_ACTION):
             continue
         elif detail.get("allowed") is not False:
             break
-    if not asked:
-        return []
-    return sorted(asked + [seq for seq in answers if seq > min(asked)])
+    return []
 
 
 def without_taken_back(entries: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:

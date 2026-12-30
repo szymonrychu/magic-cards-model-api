@@ -160,3 +160,21 @@ def test_a_mode_that_can_not_be_paid_for_is_answered_with_the_refusal(client, ga
     assert answer["accepted"] is False, answer
     assert answer["reason"]
     assert find(state(client, game)["battlefield"], "Insidious Fungus")
+
+
+def test_a_cancel_takes_back_only_the_standing_activation(client, game):
+    board = _board(client, game, lands=4)
+    add_card(client, game, "Insidious Fungus", "alice", "battlefield")
+    second = next(
+        card
+        for card in state(client, game)["battlefield"]
+        if card["name"] == "Insidious Fungus" and card["id"] != board["fungus"]["id"]
+    )
+    _activate(client, game, board, modes=[1])
+    assert _decide(client, game, targets=[board["ring"]["id"]])["accepted"] is True
+    _activate(client, game, {"fungus": second})
+
+    assert _cancel(client, game)["allowed"] is True
+
+    *_, asked, cancelled = client.get(f"/api/games/{game}/log").json()["log"]
+    assert cancelled["detail"]["takes_back"] == [asked["seq"]]
