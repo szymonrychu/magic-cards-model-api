@@ -225,8 +225,8 @@
 }
 .known-card .known-name {
   position: absolute;
-  inset: 1px 1px auto;
-  padding: 0 2px;
+  inset: 1px 0 auto;
+  padding: 0 1px;
   overflow: hidden;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.88);

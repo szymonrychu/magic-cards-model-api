@@ -99,11 +99,24 @@ export function Eye() {
   );
 }
 
-/** A card of their hand we have seen: its art and name in a low strip. */
+/** `fitName`, but a single word too wide for so small a card is broken. */
+function knownName(name: string, room: number, most: 1 | 2, measure: Measure): string[] {
+  const lines = fitName(name, room, most, measure);
+  const [word] = lines;
+  if (most === 1 || lines.length > 1 || word.includes(" ") || measure(word) <= room) return lines;
+  let at = word.length - 3;
+  while (at > 3 && measure(`${word.slice(0, at)}-`) > room) at--;
+  return [`${word.slice(0, at)}-`, word.slice(at)];
+}
+
+/** A card of their hand we have seen: a small card, its name over its art. */
 export function KnownCard({ card, width, height, style, flags = {}, onActivate }: Pick<CardProps, "card" | "width" | "height" | "style" | "flags" | "onActivate">) {
-  const letters = nameSize();
   const line = nameLine();
-  const lines = fitName(card.name, width - 8, height >= line * 2 + 4 ? 2 : 1, measureName(letters));
+  const fitted = (size: number) => knownName(card.name, width - 4, height >= line * 2 + 4 ? 2 : 1, measureName(size));
+  let letters = nameSize();
+  let lines = fitted(letters);
+  // one size down where the table's letters are large and a word just misses
+  if (letters > 8 && lines.some((text) => measureName(letters)(text) > width - 4)) lines = fitted(--letters);
   return (
     <button
       type="button"

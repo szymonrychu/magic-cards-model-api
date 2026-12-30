@@ -68,12 +68,15 @@ describe("layout", () => {
     }
   });
 
-  it("keeps a lone known card a small strip and leaves many of them as they were", () => {
-    for (const [width, height, seven] of [[393, 660, 93], [1440, 900, 137]]) {
-      const [lone] = computeLayout({ ...crowded(width, height), oppKnown: 1 }).oppHand;
-      expect(lone.w).toBeLessThanOrEqual(Math.min(140, Math.round(lone.h * 3.6)));
-      const full = computeLayout({ ...crowded(width, height), oppHand: 7, oppKnown: 7 }).oppHand;
-      expect(full.map((r) => r.w)).toEqual(Array(7).fill(seven));
+  it.each(SIZES)("keeps a known card the shape of a card, no wider than a land, at %ix%i", (width, height) => {
+    for (const known of [1, 3, 7]) {
+      const layout = computeLayout({ ...crowded(width, height), oppHand: 7, oppKnown: known });
+      // under 46 px a name cannot be read, however small the lands are
+      const land = Math.max(46, ...[...layout.rows.oppLands, ...layout.rows.myLands].map((p) => p.cardW));
+      for (const r of layout.oppHand.slice(0, known)) {
+        expect(r.w).toBeLessThanOrEqual(land);
+        expect(r.w).toBeLessThanOrEqual(r.h * 1.7);
+      }
     }
   });
 

@@ -2,6 +2,8 @@
  * cards' shapes to whole-pixel rectangles. Nothing is measured from content, so
  * the zones depend on the box alone and only card sizes within a row on counts. */
 
+import { nameSize } from "../cards/describe";
+
 export type Form = "desk-landscape" | "desk-portrait" | "phone-portrait" | "phone-landscape";
 export type Face = "tile" | "whole";
 
@@ -487,28 +489,37 @@ interface Frame {
   halfHand: boolean;
 }
 
-/** The least width of a known card's tile, and the height of one line of them. */
-const KNOWN_WIDTH = 72;
+/** The least width of a known card's tile, the height of a line of them, and the
+ * width per card under which a wider screen gives them a second line. */
+const KNOWN_WIDTH = 46;
 const KNOWN_HEIGHT = 28;
+const KNOWN_PITCH = 72;
 
 /** The height their hand's row needs for the cards we know, on one or two lines. */
 const knownHeight = (known: number, width: number) =>
-  known ? Math.min(2, Math.ceil(known / Math.max(1, Math.floor(width / KNOWN_WIDTH)))) * KNOWN_HEIGHT + 4 : 0;
+  known ? Math.min(2, Math.ceil(known / Math.max(1, Math.floor(width / KNOWN_PITCH)))) * KNOWN_HEIGHT + 4 : 0;
 
-/** Their hand with cards we know: name tiles, then the rest as overlapping backs. */
-function knownStrip(total: number, known: number, zone: Rect): Rect[] {
+/** Their hand with cards we know: small cards with a name, then the rest as
+ * overlapping backs. Two lines only when one cannot hold them. */
+function knownStrip(total: number, known: number, zone: Rect, letters: number, land: number): Rect[] {
   const gap = 2;
-  const across = Math.max(1, Math.floor(zone.w / KNOWN_WIDTH));
-  const lines = clamp(Math.ceil(known / across), 1, Math.max(1, Math.floor((zone.h - 2) / KNOWN_HEIGHT)));
-  const h = Math.min(70, Math.floor((zone.h - 2) / lines) - gap);
+  const backs = total - known;
+  const height = (lines: number) => Math.min(70, Math.floor((zone.h - (lines > 1 ? 0 : gap)) / lines) - gap);
+  const back = (h: number) => {
+    const w = Math.round(h / WHOLE_ASPECT);
+    const step = backs > 1 ? Math.min(w * 0.35, (zone.w * 0.25) / (backs - 1)) : 0;
+    return { w, step, tail: backs ? w + step * (backs - 1) + gap : 0 };
+  };
+  const one = known * (KNOWN_WIDTH + gap) - gap + back(height(1)).tail <= zone.w - 4;
+  const lines = one ? 1 : clamp(2, 1, Math.max(1, Math.floor(zone.h / (KNOWN_HEIGHT + gap))));
+  const h = height(lines);
   const each = Math.ceil(known / lines);
   const last = known - each * (lines - 1);
-  const backs = total - known;
-  const backW = Math.round(h / WHOLE_ASPECT);
-  const step = backs > 1 ? Math.min(backW * 0.35, (zone.w * 0.25) / (backs - 1)) : 0;
-  const tail = backs ? backW + step * (backs - 1) + gap : 0;
+  const { w: backW, step, tail } = back(h);
   const fit = (count: number, room: number) => Math.floor((room - 4 - gap * (count - 1)) / count);
-  const w = Math.max(8, Math.min(140, Math.round(h * 3.6), fit(each, zone.w), fit(last, zone.w - tail)));
+  // no wider than a card looks, nor than a land, but wide enough to read and tap
+  const widest = Math.max(KNOWN_WIDTH, Math.floor(Math.min(Math.max(48 * (letters / 8), h / 1.2), h * 1.7, land)));
+  const w = Math.max(8, Math.min(widest, fit(each, zone.w), fit(last, zone.w - tail)));
   const out: Rect[] = [];
   let x = 0;
   for (let line = 0; line < lines; line++) {
@@ -666,7 +677,7 @@ const PHONE_OPEN = 620;
 
 function phonePortrait(B: Rect, u: number, g: number, open: boolean, known: number): Frame {
   // a row of its own for cards to read, else it is a corner of their bar
-  const row = open && B.h >= PHONE_OPEN ? 60 : knownHeight(known, B.w);
+  const row = (open && B.h >= PHONE_OPEN) || known ? 60 : 0;
   const room = row > 0;
   const bar = clamp(B.h * 0.075, 44, 72);
   const rows = column(B, g, [
@@ -835,6 +846,7 @@ export function computeLayout(input: LayoutInput): Layout {
     myCreatures: row("myCreatures"),
     myLands: row("myLands"),
   };
+  const lands = [...placed.oppLands.placed, ...placed.myLands.placed].map((land) => land.cardW);
   const each = <T>(of: (name: RowName) => T) =>
     Object.fromEntries((Object.keys(placed) as RowName[]).map((name) => [name, of(name)])) as Record<RowName, T>;
   return {
@@ -854,7 +866,7 @@ export function computeLayout(input: LayoutInput): Layout {
     oppHand: oppOpen
       ? strip(input.oppHand, theirs, openW, aspect, 1.04)
       : known
-        ? knownStrip(input.oppHand, known, theirs)
+        ? knownStrip(input.oppHand, known, theirs, nameSize(width, height), Math.min(...lands))
         : strip(input.oppHand, theirs, backW, WHOLE_ASPECT, 0.8),
   };
 }
