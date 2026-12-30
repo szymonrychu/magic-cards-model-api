@@ -981,6 +981,18 @@ def test_announcing_x_drops_any_queued_pending_target() -> None:
     assert result == [[], []]
 
 
+def test_an_emptied_x_is_not_cast_as_zero() -> None:
+    result = run_module(
+        "actions.js",
+        "(() => { let a = m.withAffordance(m.begin('cast', koz, {}), koz_aff); "
+        "a = m.setX(m.setX(a, 2), null); "
+        "return [a.xValue, m.readyToFire(m.withAffordance(a, koz_aff))]; })()",
+        koz={**KOZILEK, "cast": {**KOZILEK["cast"], "modes": None}},
+        koz_aff={**KOZ_AFF, "requirements": [], "candidates": []},
+    )
+    assert result == [None, False]
+
+
 def test_target_slot_index_defers_to_active_slot_index_by_default() -> None:
     """No manual focus (`focusSlot: null`, `begin`'s own default) means the
     board click and the board's highlight both fall back to

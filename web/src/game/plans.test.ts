@@ -24,6 +24,8 @@ const mine = (extra: object = {}) => ({ id: "c", name: "Thing", controller: "me"
 const theirs = mine({ controller: "them" });
 const asked = (kind: string, player = "me") => ({ kind, player });
 const boardOf = (active: string, pending: object | null) => ({ you: "me", players: [{ username: "me" }, { username: "them" }], active_player: active, priority_holder: "me", pending_decision: pending });
+// CR 723: we make their choices, and they hold the priority
+const controlling = (pending: object | null) => ({ ...boardOf("them", pending), players: [{ username: "me" }, { username: "them", decisions_made_by: "me" }], priority_holder: "them" });
 
 test.each([
   ["a source while paying a question", mine({ abilities: [tap] }), null, "me", asked("pay_mana"), { kind: "pin_decision" }],
@@ -42,6 +44,14 @@ test.each([
   ["a station", mine({ keywords: ["Station"] }), null, "me", null, { kind: "menu", station: true }],
 ])("a tap on the battlefield: %s", (_, card, action, active, pending, plan) => {
   expect(planPermanent(card as never, action as never, boardOf(active, pending) as never)).toMatchObject(plan);
+});
+
+test.each([
+  ["a source while paying their question", [tap], null, asked("pay_mana", "them"), { kind: "pin_decision" }],
+  ["a source while casting for them", [tap], { cardId: "x", kind: "cast" }, null, { kind: "pin" }],
+  ["their ability", [draw], null, null, { kind: "activate", abilityIndex: 0 }],
+])("a tap on a controlled player's permanent: %s", (_, abilities, action, pending, plan) => {
+  expect(planPermanent(mine({ controller: "them", abilities }) as never, action as never, controlling(pending) as never)).toMatchObject(plan);
 });
 
 const dual = { index: 0, is_mana_ability: true, cost: "{T}", mana_options: ["U", "R"] };
