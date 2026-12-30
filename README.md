@@ -7,6 +7,35 @@ the crude MTGO-style frontend from the sibling repo
 `../magic-cards-model-test-frontend`, when that repo exists next to this one,
 is served at `/frontend`.
 
+## What it looks like
+
+All pictures are from a local server, with scripted players and boards set up
+for the picture.
+
+The board: the opponent on top, you at the bottom, both players' life and card
+counts on the left, and one green button that says what it will do next.
+
+![A desktop board mid-game: two rows of lands and creatures per player, the player's hand along the bottom, life totals and zone counts on the left, the phase icons across the middle and a green "To attack" button.](docs/images/battlefield.webp)
+
+Arrows show what each spell on the stack is aimed at.
+
+![The board with two spells on the stack panel at the right: a blue arrow runs from Galvanic Discharge to the creature Psychic Frog, and a red arrow from Counterspell to Galvanic Discharge.](docs/images/targeting.webp)
+
+On a phone the same game fits one upright screen.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/images/phone-battlefield.webp" alt="Phone held upright: the opponent's cards on top, the player's creatures, lands and hand below as art tiles, and the life total, Pass until, More and To attack buttons at the bottom."></td>
+<td width="33%"><img src="docs/images/phone-popup.webp" alt="Phone held upright with a library search open: three land cards to pick from in a sheet over the lower half of the board, with a Find nothing button."></td>
+<td width="33%"><img src="docs/images/phone-lobby.webp" alt="Phone lobby: a Resume bar, the last played deck with a large Play button, the player's own decks and the list of games."></td>
+</tr>
+<tr>
+<td>The board</td>
+<td>A library search</td>
+<td>The lobby</td>
+</tr>
+</table>
+
 ## Play it - Human vs AI
 
 `http://127.0.0.1:8000/` is the web UI (`web/`, built by `mise run web:build`;
@@ -28,144 +57,82 @@ changed decks, banned cards and cards the engine does not handle. `--playable-on
 
 ### The play screen
 
-The board is laid out the way MTGO and Arena lay it out: the opponent on top,
-the shared stack in the middle, you at the bottom. Everything the game ever
-asks you sits in one side panel on the right, top to bottom: the prompt, the
-casting strip, the priority verbs, the stops panel, and the mtg-buddy
-advisor's current proposal. There is no confirm ribbon and no modal dialog.
+Always in view: both players' life, library, graveyard, exile and hand counts,
+your hand, both players' lands and creatures, whose turn it is, the phase and
+the main button. Desktop, tablet and phone screens each get their own layout.
 
-**A click opens the card's menu.** A small menu anchored to the card lists
-what it can do: play it, cast it (with "Dash" or another keyword alternative
-cost beside "Cast"), or each ability with its cost. With "One click plays a
-card with a single action" ticked (off by default) a card with exactly one
-item acts at once instead. A cast with nothing left to choose then pays its
-mana automatically and goes on the stack.
+**Playing a card.** With a mouse, click it, or drag it up from your hand; a
+card that can be used in more than one way opens a small menu. A spell that
+needs targets, modes, X or a cost collects them in a strip with Cancel and,
+for targets, Reset targets. Mana is paid for you, or tap lands to choose the
+sources. Undo (or Ctrl+Z) takes back a tap while its mana is unspent. Hover a
+card, or hold a finger on it, to read it large.
 
-**Slots.** A spell that still has something to choose lifts into a casting
-strip above your hand, and the board becomes the prompt, in this order: modes,
-X, alternative or additional costs, target slots, mana. Targets are slots, one
-per requirement, each labelled with the mode it came from ("Mode 1: target
-player"), so a modal spell can put the *same* player in two different slots.
-Kozilek's Command choosing modes 1 and 2 with you as both targets is the case
-this was built for. The active slot is the first unfilled one, the board
-highlights what may legally fill it, clicking a slot chip refocuses it, and
-clicking a chosen target again fills the active slot with it too when that
-slot can legally take it (how the same player ends up in two different
-Kozilek's Command slots) and un-chooses it otherwise. The cast fires the
-moment the last required slot is filled and the dry run comes back allowed. A Cast button
-appears only when the player has to say they are done: "up to N" targets, a
-division, pinned mana, or a dry run that came back refused. Escape, or
-clicking the lifted card, cancels.
+**Choices come by themselves.** When the game asks something, a window opens
+with the source card's text and every button you need on it. Show board folds
+it away and the main button brings it back.
 
-**Pins.** By default a cast offers every untapped mana source you control and
-lets the engine choose (CR 601.2g: mana abilities are activated before costs
-are paid). To override that, click an untapped land while a cast is pending:
-it is pinned as an explicit source, and a land that makes more than one colour
-asks which first. Pinned sources go first and the rest follow, so the engine
-still fills the remainder. Clicking a pinned land unpins it. With no cast
-pending, clicking a land simply activates it and floats the mana, which the
-you-row shows at all times.
+![A pop-up over the board for a fetch land: its rules text, a filter field, the lands that can be found with their counts, and buttons Show board and Find nothing.](docs/images/choice-popup.webp)
 
-**Combat.** In your declare attackers step (CR 508.1) clicking a creature
-moves it into the red zone between the two battlefields; a defender menu
-appears only when more than one defender is legal for it. "Attack" declares
-them, "No attack" passes. Defending (CR 509.1), you click your creature and
-then the attacker it blocks; the pair is listed, clicking it again removes it,
-and "Block" / "No blocks" ends the step.
+**Combat.** Attackers and blockers are framed, and arrows run from each blocker
+to the creature it blocks.
 
-**Verbs and stops.** The priority box offers exactly two verbs, Pass and Pass
-until, because priority has exactly two: CR 117.1 lists what the player with
-priority may do ("cast spells, activate abilities, and take special actions")
-and CR 117.3d has a player who chooses none of them pass. Resolving the top of
-the stack and ending a step are what CR 117.4 makes happen once everyone has
-passed in succession, not buttons. Pass gives up one priority; Pass until keeps
-passing until a stop fires, and while it runs the box collapses to a single
-Stop.
+![Combat: three of the player's creatures framed as attackers, and two arrows from the opponent's creatures to the ones they block.](docs/images/combat.webp)
 
-A run always halts when you are attacked, when a decision is waiting on anyone,
-and when the game ends - none of those is a tick and none can be turned off.
-Everything else is the stops panel: a grid of steps by whose turn it is, plus
-one tick above it, **anything on the stack**. That tick is not a destination
-and does not replace the step ticks - it is an extra reason to stop on the way
-to one, which is the case it exists for ("pass until my precombat main, but
-hand the board back if my opponent casts something in my upkeep"). It starts
-ticked, because CR 117.4 resolves a spell the moment every player has passed in
-succession, so the pass you have not made yet is the whole of your chance to
-answer it. The step grid starts at your precombat main, your declare attackers,
-your postcombat main, the opponent's declare attackers and the opponent's end
-step, and whatever you check is saved in `localStorage` under `mcm.stops.v2`,
-so it survives a reload - a panel saved before the stack tick existed reads
-back with it on, and step ticks saved under the older `mcm.stops.v1` still
-load. Beside the stack tick, "Keep priority by default" (on unless unticked,
-never carried over from v1) keeps priority after you cast a spell or activate
-a non-mana ability instead of auto-passing it. Untap and cleanup give nobody priority (CR 502.4, CR 514.3)
-and the game crosses them itself (CR 500.3); in the rare state where one is
-still showing, the box offers an Advance button instead of a pass, which is the
-one escape from a step no seat is allowed to move. Conceding (CR 104.3a) is
-offered for as long as the game is live, whoever holds priority, and always
-takes two clicks: the first arms the button, the second sends it, and any
-pass verb disarms it again. Once somebody has won or the game is drawn it
-goes away. The "keep priority" checkbox on
-the casting strip is CR 117.3c's retained priority for that one action: it
-starts from the standing default, and unticking it passes after that action.
+**What has been seen.** Cards of the opponent's hand that you have seen are
+shown face up. Cards of yours that the opponent has seen carry an eye mark.
 
-Below "Keep priority by default", the stops panel has an **Automation**
-group of three more ticks, all on by default: "Auto-answer forced choices"
-answers a decision with only one legal answer for you instead of stopping to
-ask; "Auto-pass when nothing is castable" passes straight through a stop
-that offers nothing to do but pass, land plays and mana abilities included;
-"Show auto-tapped mana" toggles the small toast that names which lands an
-automatic payment tapped, for the moments an auto-tap should not be a
-surprise. Untick any of the three to have that moment stop and ask instead.
+![The opponent's hand shows three known cards by name and art, and three cards in the player's own hand carry a small eye mark.](docs/images/seen-cards.webp)
 
-**Always yield.** Every triggered or activated ability your opponent puts on
-the stack gets its own small "Always yield" toggle beside it; ticking it
-tells the UI to answer "no" to that exact trigger automatically from then on
-- matched by controller, name and printed text together, so a same-named
-ability with different wording, or the same ability under someone else's
-control, is never swept in by mistake. The stops panel lists every trigger
-you have set this way under the Automation ticks ("Always yield: `<name>`
-(`<controller>`)"), each with its own remove control, so the whole standing
-list is visible and reversible in one place without having to wait for the
-trigger to show up on the stack again.
+**Zones.** Tap a graveyard or exile count to see the cards. Your decklist and
+sideboard open from the Deck and Side buttons on a large screen, and from More
+on a phone or Menu on an upright tablet.
 
-**Keyboard shortcuts.** F2 passes once and F6 runs Pass until, MTGO's own
-bindings - each does exactly what its on-screen button does and only fires
-while that button is actually offered (so F2 does nothing once you no
-longer hold priority, and F6 does nothing once nothing is left to pass
-until). Neither shortcut is offered while a text field has focus.
+![A window over the board titled "Your graveyard" with four cards in it.](docs/images/graveyard.webp)
 
-**Stops follow you.** Signed in, every stops setting above - the step grid,
-the stack tick, Keep priority by default, the three Automation ticks and
-the Always-yield list - is remembered on your account (`GET`/`PUT
-/api/me/preferences`) and carried to any device you sign in on, the remote
-copy winning whole over whatever this browser last held. Signed out, or
-before that sync has ever run, it still falls back to this browser's own
-`localStorage` copy exactly as described above.
+**Stack.** The newest spell is on top, with its targets in words. From there
+you can stop before a spell resolves, always yield to it, or pass until the
+stack is empty. A switch there, on by default, stops passing whenever anything
+new is on the stack. The opponent's spell is also shown large for a moment.
 
-**The advisor panel.** The bottom of that column shows the mtg-buddy
-advisor's current suggestion, if it has one: the decision summary, the
-agent's own rationale, which ledger entry and step it was proposed at, and
-Approve - which records the approval and then performs the play, so you do
-not have to click it out on the board yourself. It is a static panel showing
-exactly one proposal, never a list. Approve is enabled only while the
-proposal is still fresh (nothing has happened in the game since the board the
-agent read) and nothing else of yours is in flight; once the board moves, the
-summary and rationale stay readable but dimmed, the panel says which entry
-moved it, and the button is disabled until the advisor proposes again. A
-proposal the server could not dry-run is marked "unchecked".
+**Stops and passing.** Each icon in the phase strip, except untap and cleanup,
+is a stop: tap it to cycle off, your turn, their turn, both. Hold it to pass until that step once; right
+click opens the same choices as a menu. The green button passes on to the next
+stop, and Pass until offers the next step, until something happens, until end
+of turn, until your next turn and until the stack is empty. Keep priority is on
+by default and has its own switch. Passing runs on the server. Every run stops
+when you are attacked, must choose, or the game ends. Runs to end of turn or
+your next turn skip your ticked stops. Outside your own main phases, the server
+also passes when you can do nothing.
 
-**The log.** Behind the topbar's **Log** button, next to Zones - it used to
-be the bottom of the side panel, and the advisor panel has that corner now.
-It reads `GET /api/games/{id}/log?since=` incrementally and shows every
-action with its turn and step. A refused action appears in red with the
-engine's own words, which is the first place to look when a click did not do
-what you expected. The dashed row under your hand appears when
-something grants you a play permission from a zone other than your hand.
+**Keys** are Magic Online's: 1, Space, Enter or F2 is the main button, 2 or F4
+passes until something happens this turn, 3 and 4 answer yes and no, 5 or F3
+cancels yields and runs, 6 or F6 yields through the turn, 7 stacks identical
+triggers, 8 or F8 skips stops while there is nothing to do, Ctrl+Z or Cmd+Z
+takes back mana, held Shift (Ctrl too, not on a Mac) keeps priority for one
+cast, held W, Q and E tap a land, zoom a card and show your
+face-down cards, Esc cancels and ? lists the keys.
+
+**Settings** holds the stops as a table, the passing switches, stored yields
+and automatic answers, animation speed, card face (art tiles or whole cards),
+playmat, muting the buddy and, on Android, vibration. Stops, passing switches,
+playmat and animation speed follow your login (without one, this browser); card
+face and vibration stay on the device, muting the buddy with the game.
+
+**AI buddy.** With "AI buddy proposes plays" on, an advisor shows a speech
+bubble at the card it means, with Do it and Dismiss. It never proposes a pass,
+and a proposal disappears once the board has moved on.
+
+![A speech bubble above a card in the player's hand: it proposes casting Galvanic Discharge at Psychic Frog, gives a short reason, and has Do it and Dismiss buttons.](docs/images/buddy.webp)
+
+The Log button lists the game as sentences. Concede (two taps), Report and
+Lobby are at the top right of a large screen, and under More or Menu elsewhere.
+
+### When a game ends
 
 Starting a game from the lobby never touches another: games live side by side,
-up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End
-game** is the only reset there is - a human picks a game in the lobby and ends
+up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End** is
+the only reset there is - a human picks a game in the lobby and ends
 it, rather than starting a new one silently ending an old one. Ending a game
 stops opening its seat uids, stops its pregame watcher thread, and stops its
 AI seat - a subprocess is terminated, a wrapper-mode seat is handed back to
@@ -187,8 +154,8 @@ The work is bounded by `lobby.POSTGAME_RELEASE_SECONDS` (about an hour after
 the `game_over` row): past that, whatever is still running is hard-released
 once and a second `game_retired` row says "post-game work overran". The game
 itself is **not** deleted: it is still there to open, still refuses every
-action with "the game is over", and still has a review. End game is the hard
-stop at any time, and the only thing that clears the row.
+action with "the game is over", and still has a review. End
+(Forget once it is over) is the hard stop, and the only thing that clears the row.
 
 **An unfinished handover gets one follow-up.** Every handover files a
 `plays_outcome` row (`POST /api/games/{id}/plays-outcome`). When it says
@@ -208,17 +175,19 @@ another: one follow-up per (game, uid), deduped by the Job's
 `mtg/followup-of` label and by the ledger's `plays_outcome_followup` row.
 Every other `AI_SEAT_MODE` records that row as `unavailable`. While it runs
 the lobby row stays "recording plays...", bounded by the follow-up's own
-window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End game deletes the Job at once,
+window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End deletes the Job at once,
 and Forget has reconcile delete it within a minute - its driver stops the
 turn and files the outcome as `stopped`.
 
 ### Phones and tablets
 
-A device whose main pointer is a finger gets a touch layout of the same game,
-upright or sideways. A desktop window never gets the touch layout, however
-narrow. Tap a card for what it can do and hold it to read it; small questions
-are answered in a bar, larger choices fill a phone's screen, and Concede,
-Report and Lobby sit in the More list.
+A screen whose shorter side is under 500 px gets the phone layout, upright or
+sideways; anything larger gets the large one, with a portrait form for an
+upright tablet. On a phone cards are art tiles and the log, Concede and Lobby
+sit under More. On a touch screen a first tap raises a card in your hand, and a
+second tap or a push up plays it.
+
+![Phone held sideways: both players' numbers and the phase icons on the left, the battlefield and hand in the middle, Pass until, More and To attack under the right thumb.](docs/images/phone-sideways.webp)
 
 To put it on the home screen: on Android, in Chrome, open the menu and choose
 "Add to Home screen" or "Install app"; on an iPhone or iPad, in Safari, tap
@@ -428,7 +397,25 @@ self-play loop; the post-game review stays the fixed Opus-`high`
 
 ### The lobby
 
-- **List**: `GET /api/ui/games` returns every lobby-booted game - players,
+The lobby (`/`) is where a game is set up: pick your deck and the opponent's
+from the bundled lists, your own saved decks, or a pasted or uploaded list;
+then best of three, the AI buddy, the opponent's model and effort, names and an
+optional seed. A deck is checked for Modern legality as you pick it. Saved
+decks, History and statistics need a login.
+
+![The desktop lobby in three columns: a table of decks with colours and win record, the chosen deck as stacks of cards by mana value, and the match settings with a Start game button above the list of games.](docs/images/lobby.webp)
+
+- **Best of three**: between games you move cards between main deck and
+  sideboard; the first game's player is random, later the loser of the previous
+  game chooses to play or draw.
+- **History** (`/history`): live games to open, and past games and matches, each
+  with Replay, Review (the AI's review of your play) and Rematch. Past matches
+  (`/history/statistics`) has win rates by deck, opponent, AI model and play or
+  draw, and average turns and length.
+
+![The History page: filters for deck, opponent, period and result over a list of finished games, one of them a 2-0 match, each with Replay, Review and Rematch buttons.](docs/images/history.webp)
+
+- **List**: `GET /api/lobby/games` returns every lobby-booted game - players,
   turn, step, winner, each AI player's `agent` settings, and (scoped to the
   seat uids the caller already holds, via a `?uids=` query) the uids it may
   act through. A game nobody's browser holds a uid for still shows up as an
@@ -436,20 +423,19 @@ self-play loop; the post-game review stays the fixed Opus-`high`
   value** (`?uids=a,b`), not a repeated query parameter - `?uids=a&uids=b`
   keeps only the last one and silently hides your seat uid on every other
   game.
-- **Open**: click a game in the list to resume it with the uid(s) this
-  browser saved for it (`mcm.games.v1` in `localStorage`, a list of
-  `{gameId, uid, aiUid}` entries - one per game, not one for the whole
-  browser any more).
-- **End game**: `DELETE /api/ui/games/{id}?uid=` (or `?key=` with the game's
-  admin key) is the only thing that deletes a game. It stops that game's AI
-  seat - subprocess terminated, wrapper dispatch handed back to the driver,
-  or kubernetes Job deleted - and deletes the game, freeing a slot under the
-  cap. It never touches `./memory`. A game that reaches its own ending (a
-  concession included) releases all the same runners by itself and keeps the
-  row.
+- **Open**: a game in the list resumes with the uid(s) this browser saved for
+  it (`mcm.games.v1` in `localStorage`, a list of `{gameId, uid, aiUid}`
+  entries - one per game, not one for the whole browser).
+- **End** / **Forget**: `DELETE /api/lobby/games/{id}?uid=` (or `?key=` with
+  the game's admin key) is the only thing that deletes a game. It stops that
+  game's AI seat - subprocess terminated, wrapper dispatch handed back to the
+  driver, or kubernetes Job deleted - and deletes the game, freeing a slot
+  under the cap. It never touches `./memory`. A game that reaches its own
+  ending (a concession included) releases all the same runners by itself and
+  keeps the row.
 - **The cap**: `MAX_LIVE_GAMES` (env, default 4) counts lobby games that are
   not yet over; starting a new one past the cap is refused with a 409 naming
-  the count. A finished game does not count against it; only End game frees a
+  the count. A finished game does not count against it; only End frees a
   slot for one still in progress.
 
 ### Agent settings, per game
@@ -467,7 +453,7 @@ below describes the earlier fixed-default rule.
 
 **2026-09-19 (owner direction, cost cutting): model, effort and thinking
 budget are a fixed server-side deployment choice, not a per-request one any
-more.** `POST /api/ui/games`'s `NewUiPlayer` carries no `agent`/`buddy_agent`
+more.** `POST /api/lobby/games`'s `NewUiPlayer` carries no `agent`/`buddy_agent`
 field at all - a request that still sends one is refused (422, `extra=
 "forbid"`) - and every AI seat and buddy alike always runs
 `AgentSettings.default()` (`agent_settings.py`), shown back on `GET
@@ -551,18 +537,15 @@ newest row of its kind rather than assuming exactly one exists.
 
 ### The Replay
 
-A finished game's lobby row offers a "Replay" button (`reviewable(row)`,
-`render/lobby.js`) instead of a Show/Open door onto a page of its own: it
-opens the *same* game screen a live game uses, driven step by step from
-`GET /api/games/{id}/review`'s ledger rather than from the poll. The pass/
-phase controls (`#priority-box`/`#stops-box`/`#rail-pass`) are replaced by a
-transport - step back, play/pause, step forward, a position counter, and a
-scrubber (`#replay-bar`) - and the side panel's advisor becomes a thinking
-log (`#replay-log`): every recorded reasoning, plan, advice, refusal,
-reflection and AI review, `seq`-ordered and seat-coloured, with the current
-step's own message marked. Autoplay starts the moment the door opens, one
-step every 5 seconds, and stops at the last one; stepping manually never
-pauses it, it only moves the next tick's window.
+A finished game opens its replay from History or the game-over window, at
+`/<game id>/replay`; the replay of a match game opens once the match is over.
+It is the live board, read only, built step by step from
+`GET /api/games/{id}/review`'s ledger: a timeline marked by turn, step back,
+play or pause, step forward, speed, and a list of events with each recorded
+reason, plan, advice and AI review. The key moments an AI review names are
+marked on the timeline. Play starts when the replay opens.
+
+![A replay: the board with both hands face up, a targeting arrow from the stack, and on the right the turn timeline, playback buttons and the list of events.](docs/images/replay.webp)
 
 Every non-routine ledger row (a cast, an activation, a declaration, a
 decide, a refusal - CR trainability is the whole point of this engine, so a
@@ -597,7 +580,7 @@ Every seat Job carries `app.kubernetes.io/name=mtg-agent` plus `mtg/game-id`
 and `mtg/seat-uid`, so `-l mtg/game-id=<id>` narrows to one game's seat. A Job
 runs its `agent` and `driver` containers for the length of one match and is
 cleaned up automatically (`ttlSecondsAfterFinished`) once it finishes; deleting
-it early is what End game does.
+it early is what End does.
 
 The cluster is deployed by any-helmfile from the chart `charts/play-magic`; what
 the chart needs beforehand is in its README.
@@ -1262,5 +1245,7 @@ so a seat can *see* the grant it is about to use.
 ## Fan Content notice
 
 unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
+
+The pictures in this README show card art and names under that policy.
 
 Card data comes from [Scryfall](https://scryfall.com).
