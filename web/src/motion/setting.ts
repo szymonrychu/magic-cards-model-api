@@ -2,15 +2,17 @@
 export type MotionSetting = "normal" | "fast" | "off";
 
 const KEY = "mcm.motion";
+/** A check that is about motion sets this to move in an automated browser. */
+const ASKED = "mcm.motion.automated";
 const OWN_MS = 200;
 const THEIRS_MS = 600;
 
 export function motionSetting(): MotionSetting {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
+  // automated tests and agents, whatever the player's stored setting says
+  if (navigator.webdriver && !localStorage.getItem(ASKED)) return "off";
   const stored = localStorage.getItem(KEY);
-  if (stored === "normal" || stored === "fast" || stored === "off") return stored;
-  // automated tests and agents
-  return navigator.webdriver ? "off" : "normal";
+  return stored === "fast" || stored === "off" ? stored : "normal";
 }
 
 export function setMotion(setting: MotionSetting): void {
