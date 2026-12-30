@@ -320,3 +320,20 @@ def test_the_card_art_route_never_accepts_a_url_parameter(
         params={"name": "http://169.254.169.254/latest/meta-data/", "size": "normal"},
     )
     assert response.status_code == 404
+
+
+def test_a_token_is_searched_without_its_token_suffix_past_the_old_misses(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # "Construct Token" is the engine's CR 111.4 name, Scryfall's is "Construct"
+    (isolated_cache / "token-construct_token--0_0.json").write_text("null\n")
+    asked: list[str] = []
+
+    def search(path: str, params: dict[str, str]) -> dict[str, object]:
+        asked.append(params["q"])
+        return {"data": [{"name": "Construct", "power": "0", "toughness": "0"}]}
+
+    monkeypatch.setattr(scryfall, "_get", search)
+
+    assert scryfall.fetch_token("Construct Token", "", "0/0")["name"] == "Construct"
+    assert asked == ['!"Construct" t:token']

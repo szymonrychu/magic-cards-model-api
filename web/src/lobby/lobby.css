@@ -629,12 +629,6 @@ main.lobby-app.lb-phone {
   margin-bottom: 0.4em;
   font-weight: 700;
 }
-.lb-ai > div {
-  display: grid;
-  grid-template-columns: 3.6em repeat(3, minmax(0, 1fr));
-  align-items: center;
-  gap: 0.3em;
-}
 .lb-ai > p {
   margin: 0;
 }
@@ -656,19 +650,18 @@ main.lobby-app.lb-phone {
   flex: 1;
   min-height: 44px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
+  padding: 0.4em 0.7em;
   border: 1px solid #6d6f66;
   border-radius: 8px;
   background: #2b2d28;
-  white-space: nowrap;
   font-size: 0.95em;
 }
 .lb-ai input:checked + span {
   border: 2px solid #d5d5cd;
   background: #55574f;
   color: #fff;
-  font-weight: 700;
 }
 .lb-ai input:disabled {
   cursor: default;

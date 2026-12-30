@@ -267,19 +267,25 @@ export function gameState(row: GameRow): GameState {
 
 /** A model and effort the server lists for an AI seat. */
 export type Pair = { model: string; effort: string };
-export const AI_MODELS = ["Opus", "Sonnet"];
-export const EFFORTS = ["high", "medium", "low"];
 
-/** The listed pair a button stands for. */
-export const listedPair = (pairs: Pair[], model: string, effort: string) =>
-  pairs.find((p) => p.model.includes(model.toLowerCase()) && p.effort === effort);
+/** What the opponent picker offers: Sonnet, at each of these efforts. */
+export const CHOICES = [
+  { effort: "high", name: "Thinks hard", about: "Weighs every play before acting, like an opponent at a tournament. Slowest turns." },
+  { effort: "medium", name: "Thinks a bit", about: "Stops to think about the big plays, does the rest at a normal pace." },
+  { effort: "low", name: "Plays on instinct", about: "Makes the first play that looks good, like a quick casual game. Fastest turns, more mistakes." },
+];
 
-/** Among the pairs that have a button: the last choice, else Opus at high, else the first. */
+/** The listed pair a choice stands for. */
+export const listedPair = (pairs: Pair[], effort: string) => pairs.find((p) => p.model.includes("sonnet") && p.effort === effort);
+
+/** Among the pairs that have a choice: the last one, else at high, else the first. */
 export const chosenPair = (pairs: Pair[], last?: Pair): Pair | undefined => {
-  const shown = AI_MODELS.flatMap((model) => EFFORTS.flatMap((effort) => listedPair(pairs, model, effort) ?? []));
-  return (
-    shown.find((p) => p.model === last?.model && p.effort === last?.effort) ??
-    listedPair(pairs, "Opus", "high") ??
-    pairs.find((p) => shown.includes(p))
-  );
+  const shown = CHOICES.flatMap(({ effort }) => listedPair(pairs, effort) ?? []);
+  return shown.find((p) => p.model === last?.model && p.effort === last?.effort) ?? listedPair(pairs, "high") ?? pairs.find((p) => shown.includes(p));
 };
+
+/** A running game's opponent in the picker's words. */
+export function opponentName(model: string, effort: string | null): string {
+  const name = (CHOICES.find((c) => c.effort === (effort ?? "high")) ?? CHOICES[0]).name;
+  return model.includes("opus") ? `Opus, ${name}` : name;
+}

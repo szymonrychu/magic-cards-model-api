@@ -401,7 +401,7 @@ self-play loop; the post-game review stays the fixed Opus-`high`
 
 The lobby (`/`) is where a game is set up: pick your deck and the opponent's
 from the bundled lists, your own saved decks, or a pasted or uploaded list;
-then best of three, the AI buddy, the opponent's model and effort, names and an
+then best of three, the AI buddy, how hard the opponent thinks, names and an
 optional seed. A deck is checked for Modern legality as you pick it. Saved
 decks, History and statistics need a login.
 
