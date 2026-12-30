@@ -11,11 +11,12 @@ import hashlib
 import hmac
 import importlib.resources
 import os
+from collections import OrderedDict
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from . import audit
+from . import audit, review_zones
 from .repository import RECENT_RECORDS_WINDOW, ArchivedGame
 from .session_seats import AfterGame
 from .sim import gamelog
@@ -97,6 +98,23 @@ def brief(game_id: str) -> str:
     return text.format(ticket=ticket(game_id), game_id=game_id)
 
 
+_ZONES: OrderedDict[str, dict[int, review_zones.Zones]] = OrderedDict()
+_ZONES_GAMES = 4
+
+
+def _zones_by_seq(game_id: str, seqs: list[int]) -> dict[int, review_zones.Zones]:
+    """Built once per finished game, not once per part."""
+    from .app import _review_frame_views  # lazy: it imports this module through `seat_mcp`
+
+    cached = _ZONES.get(game_id)
+    if cached is None:
+        cached = _review_frame_views(game_id, seqs, keep=review_zones.zones)
+        _ZONES[game_id] = cached
+        while len(_ZONES) > _ZONES_GAMES:
+            _ZONES.popitem(last=False)
+    return cached
+
+
 def record_text(game_id: str, part: int = 1) -> str:
     from .sim.claude import ClaudeMatchManager
 
@@ -117,7 +135,8 @@ def record_text(game_id: str, part: int = 1) -> str:
     for player, decklist in store.decklists(game_id).items():
         head.append(f"\ndecklist of {player}:\n{decklist.strip()}")
     flt = gamelog.LogFilter(kinds="all", board="changes")
-    body = "\n".join(line.text for line in gamelog.project(rows, names, flt))
+    states = _zones_by_seq(game_id, [row["seq"] for row in rows])
+    body = "\n".join(review_zones.weave(gamelog.project(rows, names, flt), states))
     text = "\n".join(head) + "\n\n" + body
     for secret in secrets:
         if secret:

@@ -16,7 +16,7 @@ import logging
 import mimetypes
 import os
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -2238,7 +2238,11 @@ def _review_version(
     return digest.hexdigest()
 
 
-def _review_frame_views(game_id: str, exact_frames: list[int]) -> dict[int, dict[str, Any]]:
+def _review_frame_views(
+    game_id: str,
+    exact_frames: list[int],
+    keep: Callable[[dict[str, Any]], Any] = lambda view: view,
+) -> dict[int, Any]:
     """DR2: every `seq` in `exact_frames`, decoded and turned into the
     omniscient board `GET .../review/frames/{seq}` itself serves
     (`serialize.frame_view`) - **one** batched store read
@@ -2247,7 +2251,7 @@ def _review_frame_views(game_id: str, exact_frames: list[int]) -> dict[int, dict
     than one per decision. Skips whatever that batched read itself skips (an
     unrecorded or undecodable `seq` - see its own docstring); the review
     still renders, with `board`/`board_by_perspective: None` for those rows
-    only.
+    only. `keep` reduces each board to what the caller holds on to.
 
     OM1: that read yields one decoded `Game` at a time, and each is dropped
     as soon as its board view exists - only the small views accumulate,
@@ -2255,7 +2259,7 @@ def _review_frame_views(game_id: str, exact_frames: list[int]) -> dict[int, dict
     once was the prod OOM)."""
     if not exact_frames:
         return {}
-    views: dict[int, dict[str, Any]] = {}
+    views: dict[int, Any] = {}
     states = iter(store.record_states_for_seqs(game_id, exact_frames))
     while True:
         with _one_state_at_a_time():
@@ -2263,7 +2267,7 @@ def _review_frame_views(game_id: str, exact_frames: list[int]) -> dict[int, dict
             if item is None:
                 return views
             seq, game = item
-            views[seq] = serialize.frame_view(game, game_id, you=None)
+            views[seq] = keep(serialize.frame_view(game, game_id, you=None))
             del item, game
 
 
