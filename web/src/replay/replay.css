@@ -248,7 +248,8 @@
   gap: 2px;
   min-width: 0;
 }
-.replay-page .event > div > span {
+.replay-page .event > div > span,
+.replay-page .event-said {
   color: #b9c0cf;
 }
 .replay-page button.event {

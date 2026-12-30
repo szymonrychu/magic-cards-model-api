@@ -9,6 +9,7 @@ import { useSeats } from "../menu/useSeats";
 import { resultOf } from "./result";
 import { nextGamePath } from "./target";
 import "./gameover.css";
+import { Markdown } from "../prose/Markdown";
 
 type Match = { match_id: string; status: string; games: { game_id: string; game_number: number }[] };
 /** The match this game is in; null when it is a game on its own. */
@@ -179,6 +180,6 @@ export function Review({ controller, state }: { controller: Controller; state: S
     });
   }, [controller, gameId, state.log.lastSeq]);
   const text = fromMatch?.text ?? fromLog;
-  if (text) return <p data-testid="review-text">{text}</p>;
+  if (text) return <Markdown testId="review-text" text={text} />;
   return <p>{fromMatch?.failed || failed ? "No review of this game could be written." : "No review yet. It appears here once it is written."}</p>;
 }

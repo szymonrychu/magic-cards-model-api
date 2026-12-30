@@ -398,9 +398,6 @@ main.hi-app.hi-phone {
   border-color: var(--act);
   color: var(--act);
 }
-.hi-review {
-  white-space: pre-wrap;
-}
 .hi-app button.lb-bad {
   border-color: var(--down);
   color: #f5c96b;
