@@ -68,9 +68,9 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
         elif "casting-strip" in state:
             page.shot(f"{tag}-cast-{clicks}")
             if not click("strip-confirm") or "casting-strip" in page.state():
-                targets = [c.replace(" *", "") for c in state.get("opp-creatures", [])]
+                targets = page.cards("opp-creatures")
                 if targets:
-                    click(targets[0])
+                    click(targets[0]["id"])
                     click("strip-confirm")
             time.sleep(0.5)
             if "casting-strip" in page.state():
@@ -81,7 +81,7 @@ def play(page: Page, tag: str = "auto", limit: float = 1800) -> bool:
                 and board["step"] in ("precombat_main", "postcombat_main")
                 and not board["stack"]
             )
-            if mine and (_crack(page, board, tried, click) or _act(page, state, tried, click)):
+            if mine and (_crack(page, board, tried, click) or _act(page, tried, click)):
                 continue
             click("main-button")
             _until_changed(page, state)
@@ -149,14 +149,14 @@ def _crack(page: Page, board: dict, tried: set[str], click) -> bool:
     return False
 
 
-def _act(page: Page, state: dict, tried: set[str], click) -> bool:
+def _act(page: Page, tried: set[str], click) -> bool:
     """Play or cast one card of the hand not yet tried this turn."""
-    for card in state.get("my-hand", []):
-        name = card.replace(" *", "")
-        if name in tried or not card.endswith(" *"):
+    for card in page.cards("my-hand"):
+        name = card["line"].replace(" *", "")
+        if name in tried or not card["line"].endswith(" *"):
             continue
         tried.add(name)
-        click(name)
+        click(card["id"])
         options = [
             b
             for b in page.state()["buttons"]

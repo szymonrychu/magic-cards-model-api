@@ -74,6 +74,10 @@ class Page:
         """A visible control or card by exact name, data-testid, card id, else part of a name."""
         return self.js(f"{_READERS};__play.find({json.dumps(what)},{index})")
 
+    def cards(self, row: str) -> list[dict[str, str]]:
+        """The visible cards of one row: `id`, and `line` as `state` writes it."""
+        return self.js(f"{_READERS};__play.cards({json.dumps(row)})")
+
     def click_css(self, selector: str) -> bool:
         """Click the first visible element matching `selector`, False when there is none."""
         found = self.js(f"{_READERS};__play.point({json.dumps(selector)})")

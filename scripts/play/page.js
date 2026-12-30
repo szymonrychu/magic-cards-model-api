@@ -19,11 +19,19 @@
   ];
   const ROWS = ["opp-lands", "opp-creatures", "stack-row", "my-creatures", "my-lands", "my-hand"];
 
+  /** A card's spoken name up to its zone; a printed name may hold commas. */
+  const cardName = (said) => said.split(/, (?:face down|hand|battlefield|graveyard|exile|command|stack|library|sideboard)(?=,|$)/)[0];
+
+  /** The cards of a row, to be clicked by id: a name may stand in two rows. */
+  function cards(row) {
+    return all(`[data-testid="${row}"] [data-card-id]`).map((e) => ({ id: e.dataset.cardId, line: card(e) }));
+  }
+
   function card(e) {
     const said = e.getAttribute("aria-label") || text(e) || "?";
     const tapped = /, tapped(,|$)/.test(said) ? " (T)" : "";
     const marked = /, can be played now(,|$)/.test(said) || /is-(candidate|chosen)/.test(e.className) ? " *" : "";
-    return said.split(", ")[0].slice(0, 60) + tapped + marked;
+    return cardName(said).slice(0, 60) + tapped + marked;
   }
 
   /** Who the game waits for: over, decision (a window or a cast is open), me or opponent. */
@@ -58,7 +66,7 @@
     const controls = all("button, [role=button], [role=menuitem], label, [data-card-id], input, select");
     const name = (e) =>
       (e.dataset.cardId
-        ? (e.getAttribute("aria-label") || "").split(", ")[0]
+        ? cardName(e.getAttribute("aria-label") || "")
         : (e.tagName === "BUTTON" && e.innerText.trim()) || e.getAttribute("aria-label") || e.title || e.innerText || "")
         .replace(/\s+/g, " ").trim().toLowerCase();
     let found = controls.filter((e) => e.dataset.cardId === what || e.dataset.testid === what || name(e) === wanted);
@@ -81,5 +89,5 @@
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }
 
-  window.__play = { state, find, point, waitingFor };
+  window.__play = { state, cards, find, point };
 })();
