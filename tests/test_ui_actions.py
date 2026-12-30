@@ -160,7 +160,7 @@ def test_needs_choices_is_true_for_a_hand_alternative_cost_the_targeting_hints_n
     hand-zone alternative cost (evoke) is visible before the affordance
     itself has been fetched is the card's own `cast_options`
     (`serialize._cast_options_of`, published on every hand card in the board
-    poll) - `needsChoices` must read it, or `beginCast` never fetches the
+    poll) - `needsChoices` must read it, or the page never fetches the
     affordance and the evoke chip is never drawn."""
     wistfulness = {
         "id": "w1",
@@ -295,7 +295,7 @@ def test_pinned_source_leads_the_mana_sources() -> None:
 
 def test_a_colourless_pinned_source_leads_the_mana_sources_as_a_bare_id() -> None:
     """Pinning a source with no colour (`mana.js`'s `pin(pinned, id, null)` -
-    what `app.js`'s `pinLand` now does when `colorOptions` comes back empty,
+    what the page does when `colorOptions` comes back empty,
     a one-option ability's `mana_options: null`) must not turn into the
     coloured `{card_id, colors}` shape `test_pinned_source_leads_the_mana_sources`
     exercises - it goes out as a bare id, same as any other untapped source,
@@ -654,7 +654,7 @@ def test_an_up_to_slot_needs_done_before_it_can_fire_empty() -> None:
 
 
 def test_needs_explicit_fire_covers_pinned_division_and_up_to_slots() -> None:
-    """`needsExplicitFire` is the one predicate `ribbon.js`'s Cast button and
+    """`needsExplicitFire` is the one predicate the Cast button and
     `readyToFire`'s own open-slot gate both read - pinned mana, a division,
     or any "up to"/unbounded slot (CR 115.6, CR 601.2d) all mean "wait for
     the player to say so" rather than auto-firing the moment the
@@ -694,7 +694,7 @@ def test_needs_explicit_fire_waits_for_an_unchosen_available_alternative_cost() 
     """The owner's report ("I'm not able to evoke through webUI ... I tried to
     evoke Wistfulness"): a non-targeting cast with no unbounded slot and no
     pinned mana used to be treated as decision-free and fired the instant its
-    affordance landed, so the evoke chip `ribbon.js`'s `renderAltCosts` draws
+    affordance landed, so the casting strip's evoke chip
     was never clickable - the cast had already gone out at full price.
 
     A CR 118.9 alternative cost the affordance published as an option is a
@@ -779,8 +779,8 @@ def test_needs_explicit_fire_waits_for_an_unchosen_available_alternative_cost() 
 
 
 def test_ready_to_fire_waits_for_the_chosen_alt_costs_own_object_requirement() -> None:
-    """The third problem the task brief names: `onChooseAltCost` used to call
-    `previewAndMaybeFire` the instant Evoke was picked, with `choosing` still
+    """The third problem the task brief names: the page used to
+    dry-run the cast the instant Evoke was picked, with `choosing` still
     empty - Solitude's evoke costs "exile a white card from your hand", so
     that dry run came back refused before the player ever got to click a
     pitch chip, and every intermediate click on the way to `requires` posted
@@ -926,8 +926,8 @@ def test_selecting_the_station_creature_twice_clears_it() -> None:
 def test_from_zone_is_sent_only_when_begun_from_a_permission() -> None:
     """`fromZone` (CR 601.3's dynamic play permissions - cascade, suspend's
     own third ability) defaults to unset, matching `CastRequest.from_zone`'s
-    own "hand" default (`schemas.py`) - only a cast begun through
-    `beginCastFromPermission` sends it at all."""
+    own "hand" default (`schemas.py`) - only a cast begun from a
+    permission sends it at all."""
     result = run_module(
         "actions.js",
         "(() => { const ordinary = m.begin('cast', memnite, {}); "
@@ -983,7 +983,7 @@ def test_announcing_x_drops_any_queued_pending_target() -> None:
 
 def test_target_slot_index_defers_to_active_slot_index_by_default() -> None:
     """No manual focus (`focusSlot: null`, `begin`'s own default) means the
-    board click and `render/board.js`'s highlight both fall back to
+    board click and the board's highlight both fall back to
     `targeting.js`'s own `activeSlotIndex` guess."""
     result = run_module(
         "actions.js",
@@ -1177,7 +1177,7 @@ MARCH_OF_OTHERWORLDLY_LIGHT = {
 
 
 def test_a_printed_optional_cost_is_a_choice_worth_stopping_for() -> None:
-    """`needsChoices` is what decides whether `beginCast` opens the casting
+    """`needsChoices` is what decides whether a cast opens the casting
     strip at all, and `needsExplicitFire` is what keeps it open until the
     player clicks Cast - the two gates the reported cast walked straight
     past."""
@@ -1423,7 +1423,7 @@ def test_a_non_mana_x_is_announced_like_any_other() -> None:
 
 
 def test_a_non_mana_x_spell_is_never_fired_on_the_click() -> None:
-    """`needsChoices` is what `app.js`'s `beginCast` asks before firing
+    """`needsChoices` is what the page asks before firing
     straight away. Toxic Deluge targets nothing, has no modes and prints no
     optional additional cost, so every other check in it reads false - the X
     is the only thing standing between the click and a -0/-0 wrath."""
@@ -1497,7 +1497,7 @@ def test_improvise_artifacts_appear_in_the_body() -> None:
 
 def test_an_improvise_card_needs_choices_before_it_is_cast() -> None:
     """The reported defect: nothing else about Kappa Cannoneer asks the
-    player anything, so `beginCast` fired it at the full {5}{U} on the click
+    player anything, so the page fired it at the full {5}{U} on the click
     that opened its own menu, with the artifact-tap step never drawn."""
     assert run_module("actions.js", "m.needsChoices(kappa, null)", kappa=KAPPA_CANNONEER) is True
 
@@ -1524,7 +1524,7 @@ def test_a_card_paying_with_no_objects_still_fires_on_its_own() -> None:
 
 
 def test_a_mode_the_engine_cannot_read_cannot_be_announced() -> None:
-    """No silent refusal path: the chip is never drawn (`render/ribbon.js`),
+    """No silent refusal path: the casting strip offers no chip for it,
     and the store refuses the mode too, so it cannot reach `CastRequest.modes`
     and be refused after the targets have been chosen."""
     modes = run_module(
@@ -1538,7 +1538,7 @@ def test_a_mode_the_engine_cannot_read_cannot_be_announced() -> None:
 
 # ------------------------------- the legal-action row an announcement IS ---
 #
-# `app.js`'s menu read (`enrichActionMenu`) already fetches
+# The menu read already fetches
 # `GET .../legal-actions` on the click that opens a card's menu, and the
 # announcement begun from that menu is one of the rows it answered with.
 # `rowFor` is what finds it again, and `xRange`/`optionalCostOffer` are the

@@ -1,5 +1,5 @@
 """The click-to-cast path, whole: a real board, the real card view the
-browser is served, the real `ui/*.js` modules under Node, and the real API
+page is served, the page's own modules under Node, and the real API
 endpoints the requests they build are posted to. No stubbed payloads
 anywhere in this file - every card is a real Scryfall printing out of the
 engine's own packaged corpus, and every assertion is about what the served
@@ -7,12 +7,11 @@ page would actually do with what the served API actually says.
 
 Three defects, all of them in this one path, and all of them silently WRONG
 rather than merely missing - which is why they are pinned end to end here
-rather than only at the unit seams (`tests/test_ui_app.py`,
-`tests/test_ui_actions.py`, `tests/test_ui_menus.py`,
+rather than only at the unit seams (`tests/test_ui_actions.py`, `tests/test_ui_menus.py`,
 `tests/test_affordances.py` each hold their own half):
 
 1. **A modal double-faced card was played as a land when the player meant to
-   cast it.** `planHandCardClick` decided landness with
+   cast it.** The page decided landness with
    `/land/i.test(card.type_line)`, and a modal double-faced card's
    `type_line` off the battlefield is the printing's COMBINED line -
    "Creature - Human Warlock // Land" for Witch Enchanter //
@@ -60,16 +59,20 @@ from magic_cards_model_api.store import store
 
 pytestmark = requires_node
 
-UI = Path(__file__).resolve().parents[1] / "ui"
-APP_URL = (UI / "app.js").as_uri()
+PLANS_URL = (Path(__file__).resolve().parents[1] / "web" / "src" / "game" / "plans.ts").as_uri()
 
-#: What `app.js` needs on `globalThis` before it can even be imported under
-#: Node: its own module-level `createStore({... P.loadStops(localStorage)})`
-#: runs at import time. `fetch` throws so a path that accidentally reaches
-#: the network fails loudly instead of hanging - nothing in this file lets
-#: the browser modules make their own requests; every request here is posted
-#: by the test, through the real `TestClient`.
-_NODE_PRELUDE = """
+#: Node strips the types itself; the hook only adds the `.ts` the page's build
+#: lets an import leave out. `fetch` throws so a path that reaches the network
+#: fails loudly - every request here is posted by the test, through the real
+#: `TestClient`.
+TS_PRELUDE = """
+  const { registerHooks } = await import("node:module");
+  registerHooks({ resolve(specifier, context, next) {
+    try { return next(specifier, context); } catch (error) {
+      if (!specifier.startsWith(".")) throw error;
+      return next(specifier + ".ts", context);
+    }
+  } });
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.fetch = () => { throw new Error("the page must not call out here"); };
 """
@@ -89,20 +92,21 @@ def legal_actions(client: TestClient, game: str, player: str = "alice") -> list[
 
 
 def hand_menu(card: dict, rows: list[dict] | None = None) -> list[dict]:
-    """The menu the real page opens on a click on `card`: `app.js`'s own
-    `planHandCardClick` fed into `menus.js`'s `handMenuItems`, then enriched
-    with the engine's own `legal-actions` answer exactly as `app.js` does."""
+    """The menu the page opens on a click on `card`: `game/plans.ts`'s own
+    `planHandCard` fed into `menus.js`'s `handMenuItems`, then enriched with
+    the engine's own `legal-actions` answer."""
     return run_module(
         "menus.js",
-        _NODE_PRELUDE
-        + """(async () => {
-          const app = await import(appUrl);
-          const items = m.handMenuItems(app.planHandCardClick(card, { action: null }), card);
+        "(async () => {"
+        + TS_PRELUDE
+        + """
+          const plans = await import(plansUrl);
+          const items = m.handMenuItems(plans.planHandCard(card, null), card);
           return rows === null ? items : m.enrichItems(items, rows);
         })()""",
         card=card,
         rows=rows,
-        appUrl=APP_URL,
+        plansUrl=PLANS_URL,
     )
 
 

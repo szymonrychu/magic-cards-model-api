@@ -1,37 +1,16 @@
-"""The UI's own drift guard, mirroring `test_decision_kinds.py`.
+"""The page's own drift guard, mirroring `test_decision_kinds.py`.
 
 `decide` (`app.py`, `decisions.ANSWERABLE_KINDS`) is only half of what stops a
-new `DecisionKind` from freezing a *live* game: it also needs a form in the
-browser UI's own decision-kind table, or a human clicking through cannot
-answer a question the server-side endpoint would gladly accept. This test
-enumerates the engine's own `DecisionKind` members (the same enumeration
-`test_decision_kinds.py` walks) and fails, by name, the moment one of them has
-no entry in that table - so a future engine addition fails a test here instead
-of silently hanging a live browser game the way `decisions.py`'s module
-docstring already documents happening twice server-side.
+new `DecisionKind` from freezing a *live* game: the page also needs a question
+for it, or a human cannot answer what the server would gladly accept. Two
+tables carry that, and both are held to the engine's own members here:
+`web/src/questions/kinds.ts`'s `WIDGET_BY_KIND` (which window a kind opens)
+and `web/src/logic/js/decisions.js`'s `DECISION_KINDS` (the view model that
+window shows and the answer it posts).
 
-**Two tables, until Task 17.** `ui/app.js`'s `DECISION_RENDERERS` was the
-table that predated Task 12, and it was what a live browser actually answered
-a decision through for a while - Task 12 added `ui/decisions.js`'s
-`DECISION_KINDS` as a pure view-model table, but no screen was wired to it yet
-at the time, so `ui/app.js`'s own decision box kept serving real games in the
-meantime, and `_TABLES` below parametrized every kind-coverage check over
-both so a kind missing from *either* would fail loudly. Task 17 rewrote
-`ui/app.js` as the new buildless module (`render/ribbon.js` and
-`render/decision_controls.js` render every decision through
-`ui/decisions.js`'s `DECISION_KINDS` now), and that rewrite carries no
-`DECISION_RENDERERS` object at all - so `_TABLES` still parametrizes over both
-paths (a regression that reintroduced a stray table would still be caught),
-but `_object_literal_keys` skips (not fails) a path whose own `const_name`
-object literal is genuinely absent, exactly the way it already skipped a
-path that was deleted outright.
-
-Neither table is Python-importable (there is deliberately no build step,
-`CLAUDE.md`/the task brief both say so), so this reads each file's source
-text and extracts its own object-literal keys with a regex tied to that
-object's exact shape - the same "read the real artifact, do not re-implement
-its logic" approach `test_decision_kinds.py` takes reading
-`decisions.ANSWERABLE_KINDS` directly rather than hard-coding a copy of it.
+Neither is Python-importable, so this reads each file's source and extracts its
+own object-literal keys - read the real artifact, do not re-implement it. A
+missing file or table is a failure, never a skip.
 """
 
 from __future__ import annotations
@@ -39,39 +18,22 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
 from magic_cards_model.machines.decisions import DecisionKind
+from ui_node import requires_node, run_module
 
 from magic_cards_model_api import decisions
 
-UI_APP_JS = Path(__file__).resolve().parents[1] / "ui" / "app.js"
-UI_DECISIONS_JS = Path(__file__).resolve().parents[1] / "ui" / "decisions.js"
-UI_COMBAT_JS = Path(__file__).resolve().parents[1] / "ui" / "combat.js"
 WEB_SRC = Path(__file__).resolve().parents[1] / "web" / "src"
+DECISIONS_JS = WEB_SRC / "logic" / "js" / "decisions.js"
+COMBAT_JS = WEB_SRC / "logic" / "js" / "combat.js"
+KINDS_TS = WEB_SRC / "questions" / "kinds.ts"
 
-#: (path, object-literal const name), one per place a decision-kind table
-#: lives right now. See the module docstring for why both are checked.
-_TABLES = [
-    pytest.param(UI_APP_JS, "DECISION_RENDERERS", id="app.js:DECISION_RENDERERS"),
-    pytest.param(UI_DECISIONS_JS, "DECISION_KINDS", id="decisions.js:DECISION_KINDS"),
-]
-
-#: `declare_attackers`/`declare_blockers` reach `decide` now (pausing put
-#: both in `decisions.ANSWERABLE_KINDS` alongside every other kind), but the
-#: UI never routes a human through the generic decision box for either: it
-#: already has its own dedicated attack/block screen (`app.js`'s
-#: `planPermanentClick` -> `{kind: "attack"}`/`{kind: "block"}`,
-#: `confirmAttack`/`confirmBlocks`), driven by `attackBody`/`blockBody` in
-#: `ui/combat.js` and posted straight to `actions/attack`/
-#: `actions/declare-blockers` - the same two aliases `decide()` itself
-#: resumes the paused command through (`app.py`'s `_answer_declaration`), not
-#: a second transport around it. So `ui/decisions.js`'s `DECISION_KINDS`
-#: deliberately carries no entry for either: a flat yes/no-shaped control has
-#: nothing useful to render for "pick which creatures attack, and whom", and
-#: the dedicated screen already exists and already works. Checked by name
-#: below rather than assumed, the same way `test_decision_kinds.py` proves
-#: `decide`'s answerability for them rather than merely citing the module
-#: docstring.
+#: `declare_attackers`/`declare_blockers` reach `decide`, but the page does not
+#: answer them from a view model: their widget is "combat", driven by
+#: `attackBody`/`blockBody` in `logic/js/combat.js` and posted to
+#: `actions/attack`/`actions/declare-blockers`, the two aliases `decide()`
+#: resumes the paused command through (`app.py`'s `_answer_declaration`). So
+#: `DECISION_KINDS` deliberately has no entry for either.
 _UI_HANDLED_ELSEWHERE = {
     DecisionKind.DECLARE_ATTACKERS: "attackBody",
     DecisionKind.DECLARE_BLOCKERS: "blockBody",
@@ -101,137 +63,68 @@ _UI_HANDLED_ELSEWHERE = {
 _NEVER_REACHES_A_LIVE_SEAT: set[DecisionKind] = set()
 
 
-def _object_literal_keys(path: Path, const_name: str) -> set[str] | None:
-    """Every kind name used as `const_name`'s object-literal key in `path`, or
-    `None` when `path` no longer defines that object literal at all (Task 17
-    dropped `ui/app.js`'s own `DECISION_RENDERERS` entirely - see the module
-    docstring)."""
-    text = path.read_text()
-    match = re.search(rf"const {const_name} = \{{(.*?)\n\}};", text, re.S)
-    if match is None:
-        return None
-    return set(re.findall(r"^\s*(\w+):", match.group(1), re.M))
+def _object_literal(path: Path, const_name: str) -> dict[str, str]:
+    """`const_name`'s object literal in `path`, as `{key: the rest of its line}`."""
+    match = re.search(rf"const {const_name}\b[^=\n]*= \{{(.*?)\n\}};", path.read_text(), re.S)
+    assert match is not None, f"{path.name} no longer defines {const_name}"
+    return dict(re.findall(r"^\s*(\w+):(.*)$", match.group(1), re.M))
 
 
-def test_web_has_no_question_table_of_its_own() -> None:
-    """`web/` answers questions through `ui/decisions.js`, so the tables above
-    cover both. A table of its own would be one this file does not read."""
-    web = [*WEB_SRC.rglob("*.ts"), *WEB_SRC.rglob("*.tsx")]
-    assert web, "web/src has no sources"
-    assert any("../../../ui/decisions.js" in path.read_text() for path in web)
-    assert not [p.name for p in web if "const DECISION_KINDS" in p.read_text()]
+def test_the_page_asks_through_the_table_checked_here() -> None:
+    wrapper = (WEB_SRC / "logic" / "decisions.ts").read_text()
+    assert 'from "./js/decisions.js"' in wrapper
+    sources = [*WEB_SRC.rglob("*.ts"), *WEB_SRC.rglob("*.tsx")]
+    assert not [p.name for p in sources if "const DECISION_KINDS" in p.read_text()]
 
 
 def test_web_has_a_widget_for_every_kind() -> None:
-    """`web/src/questions/kinds.ts` names the widget of each kind; a kind it
-    does not name would open with nothing to answer it with."""
-    text = (WEB_SRC / "questions" / "kinds.ts").read_text()
-    match = re.search(r"WIDGET_BY_KIND[^=]*= \{(.*?)\n\};", text, re.S)
-    assert match is not None
-    assert set(re.findall(r"^\s*(\w+):", match.group(1), re.M)) == {k.value for k in DecisionKind}
+    """A kind `WIDGET_BY_KIND` does not name would open with nothing to answer
+    it with; only the combat declarations may open the combat widget."""
+    widgets = _object_literal(KINDS_TS, "WIDGET_BY_KIND")
+    assert set(widgets) == {kind.value for kind in DecisionKind}
+    combat = {kind for kind, widget in widgets.items() if '"combat"' in widget}
+    assert combat == {kind.value for kind in _UI_HANDLED_ELSEWHERE}
 
 
-def test_ui_decisions_js_exists() -> None:
-    assert UI_DECISIONS_JS.is_file(), "ui/decisions.js is missing - the browser UI was not built"
-
-
-@pytest.mark.parametrize("path,const_name", _TABLES)
-def test_ui_decision_kinds_match_decide_answerable_kinds(path: Path, const_name: str) -> None:
-    """Every kind `decide` accepts (`decisions.ANSWERABLE_KINDS`) has an entry
-    in this table, and vice versa - no kind the UI claims to handle that the
-    server would actually refuse. See the module docstring for why both
-    `ui/app.js`'s `DECISION_RENDERERS` and `ui/decisions.js`'s
-    `DECISION_KINDS` are checked.
-
-    `_UI_HANDLED_ELSEWHERE` kinds are excluded from the "missing" half on
-    purpose: `decide` genuinely answers `declare_attackers`/
-    `declare_blockers` now, but this flat table is not how a human answers
-    either - see `_UI_HANDLED_ELSEWHERE`'s own docstring for the dedicated
-    screen that is. They stay *in* the "stale" half below: if this table ever
-    grew an entry for one anyway, that would be dead code (the dedicated
-    screen would still be the one actually posting the answer), worth
-    catching the same way any other stale entry is.
-    """
-    if not path.is_file():
-        pytest.skip(f"{path.name} is gone - already removed from the served UI")
+def test_decision_kinds_match_decide_answerable_kinds() -> None:
+    """Every kind `decide` accepts has a view model on the page and vice versa,
+    the combat declarations aside (see `_UI_HANDLED_ELSEWHERE`)."""
     server_side = {kind.value for kind in decisions.ANSWERABLE_KINDS}
     handled_elsewhere = {kind.value for kind in _UI_HANDLED_ELSEWHERE}
-    ui_side = _object_literal_keys(path, const_name)
-    if ui_side is None:
-        pytest.skip(f"{path.name} no longer defines {const_name} - its own table is gone")
-    missing_in_ui = server_side - ui_side - handled_elsewhere
-    assert not missing_in_ui, (
-        f"decide() answers {sorted(missing_in_ui)} but {path.name}'s {const_name} "
-        "has no form for it - a human playing through the browser cannot answer this "
-        "kind of decision, and the game will sit frozen until it times out"
+    page = set(_object_literal(DECISIONS_JS, "DECISION_KINDS"))
+    missing = server_side - page - handled_elsewhere
+    assert not missing, (
+        f"decide() answers {sorted(missing)} but DECISION_KINDS has no view model for "
+        "it - a human cannot answer this kind, and the game sits until it times out"
     )
-    stale_in_ui = ui_side - server_side
-    assert not stale_in_ui, (
-        f"{path.name} claims to handle {sorted(stale_in_ui)}, which decide() does not "
-        "accept - dead code or a kind that was removed from ANSWERABLE_KINDS"
-    )
+    stale = page - server_side
+    assert not stale, f"DECISION_KINDS claims {sorted(stale)}, which decide() does not accept"
 
 
-@pytest.mark.parametrize("path,const_name", _TABLES)
-def test_every_engine_decision_kind_is_covered_somewhere_in_the_ui(
-    path: Path, const_name: str
-) -> None:
-    """Every `DecisionKind` the engine can ask is, from a browser player's own
-    point of view, one of: answerable through a dedicated action UI
-    (`_UI_HANDLED_ELSEWHERE`), answerable through the generic decision box
-    (`ANSWERABLE_KINDS`), or provably unable to ever reach a live seat at all
-    (`_NEVER_REACHES_A_LIVE_SEAT`). A kind in none of the three is the exact
-    drift this test exists to catch. Parametrized the same way as
-    `test_ui_decision_kinds_match_decide_answerable_kinds` above - see the
-    module docstring.
-
-    `_UI_HANDLED_ELSEWHERE` is checked *before* `ANSWERABLE_KINDS`, not
-    `elif`-excluded by it: `declare_attackers`/`declare_blockers` are both
-    server-answerable (in `ANSWERABLE_KINDS`) *and* UI-handled-elsewhere at
-    once now, which the two-branch, mutually-exclusive shape this test used
-    to have could not express - it would have demanded a flat `DECISION_KINDS`
-    entry for a kind the dedicated combat screen already owns. Checking the
-    dedicated-UI membership first is what lets a kind be both without this
-    test contradicting itself.
-    """
-    if not path.is_file():
-        pytest.skip(f"{path.name} is gone - already removed from the served UI")
-    ui_side = _object_literal_keys(path, const_name)
-    if ui_side is None:
-        pytest.skip(f"{path.name} no longer defines {const_name} - its own table is gone")
-    combat_js_text = UI_COMBAT_JS.read_text()
+def test_every_engine_decision_kind_is_covered_somewhere_in_the_ui() -> None:
+    """Every `DecisionKind` the engine can ask is answerable through the combat
+    widget, answerable through a view model, or proven never to reach a live
+    seat. A kind in none of the three is the drift this file exists to catch."""
+    page = set(_object_literal(DECISIONS_JS, "DECISION_KINDS"))
+    combat_js = COMBAT_JS.read_text()
     for kind in DecisionKind:
         if kind in _UI_HANDLED_ELSEWHERE:
             marker = _UI_HANDLED_ELSEWHERE[kind]
-            assert marker in combat_js_text, (
-                f"{kind} is supposed to be handled by {marker}() in ui/combat.js, "
+            assert f"export function {marker}(" in combat_js, (
+                f"{kind} is supposed to be handled by {marker}() in logic/js/combat.js, "
                 "but that function is no longer there"
             )
         elif kind in decisions.ANSWERABLE_KINDS:
-            assert kind.value in ui_side, (
-                f"{kind} is answerable server-side but {path.name}'s {const_name} has "
-                "no entry for it"
-            )
-        elif kind in _NEVER_REACHES_A_LIVE_SEAT:
-            pass
-        else:
+            assert kind.value in page, f"{kind} is answerable but DECISION_KINDS lacks it"
+        elif kind not in _NEVER_REACHES_A_LIVE_SEAT:
             raise AssertionError(
                 f"{kind} is a new DecisionKind this test has not been taught about: add "
-                "it to ANSWERABLE_KINDS and every table in _TABLES, to _UI_HANDLED_ELSEWHERE "
-                "with its own dedicated UI, or to _NEVER_REACHES_A_LIVE_SEAT with proof (like "
-                "decisions.SERVED_ELSEWHERE's MULLIGAN case) that it can never reach a "
-                "live seat's pending_decision at all"
+                "it to ANSWERABLE_KINDS and both page tables, to _UI_HANDLED_ELSEWHERE "
+                "with its own screen, or to _NEVER_REACHES_A_LIVE_SEAT with proof"
             )
-        # Every kind the engine has must be accounted for by one of the three
-        # branches above, or `decisions.py`'s own drift test already failed
-        # first (this module imports `decisions.ANSWERABLE_KINDS` directly,
-        # so the two can never silently disagree about which kinds are
-        # server-answerable).
 
 
-#: The kinds answered in `ui/render/decision_window.js`'s floating window
-#: (several cards to see, arrange or pick) - every other `DECISION_KINDS`
-#: entry keeps rendering in `#prompt-box`.
+#: The kinds `usesDecisionWindow` names: several cards to see, arrange or pick.
 _WINDOW_KINDS = {
     "scry",
     "surveil",
@@ -242,19 +135,11 @@ _WINDOW_KINDS = {
 }
 
 
+@requires_node
 def test_every_ui_decision_kind_has_exactly_one_surface() -> None:
-    """Routing is decided by `ui/decisions.js`'s `usesDecisionWindow`, and a
-    kind with a renderer must land on exactly one surface: the decision
-    window for the complex kinds, the prompt box for the rest. The combat
-    declarations are on neither - their dedicated screen owns them."""
-    import shutil
-
-    if shutil.which("node") is None:
-        pytest.skip("node is not on PATH")
-    from ui_node import run_module
-
-    ui_side = _object_literal_keys(UI_DECISIONS_JS, "DECISION_KINDS")
-    assert ui_side is not None
+    """`usesDecisionWindow` names exactly the complex kinds; the combat
+    declarations are in neither list - their own widget owns them."""
+    ui_side = set(_object_literal(DECISIONS_JS, "DECISION_KINDS"))
     routed = run_module(
         "decisions.js",
         "Object.fromEntries(ks.map((k) => [k, m.usesDecisionWindow({ kind: k })]))",
@@ -285,10 +170,8 @@ def test_every_ui_decision_kind_has_exactly_one_surface() -> None:
     }
 
 
-#: The small kinds that open `ui/render/decision_popover.js`'s popover beside
-#: their source card when `pending_decision.source_card_id` names a rendered
-#: card, and fall back to `#prompt-box` otherwise. `choose_targets` is small
-#: but answered by clicking the board, so it never anchors.
+#: The kinds `usesDecisionPopover` names: small ones tied to a source card.
+#: `choose_targets` is small but answered on the board.
 _POPOVER_KINDS = {
     "may",
     "pay_life",
@@ -306,20 +189,11 @@ _POPOVER_KINDS = {
 }
 
 
+@requires_node
 def test_every_popover_kind_has_a_prompt_box_renderer_and_no_window() -> None:
-    """`ui/decisions.js`'s `usesDecisionPopover` names exactly the small kinds
-    that anchor to their card. Each still has its `DECISION_KINDS` renderer
-    (the popover and its ribbon fallback render through it), none of them
-    uses the decision window, and the combat declarations are on no surface
-    of this table at all."""
-    import shutil
-
-    if shutil.which("node") is None:
-        pytest.skip("node is not on PATH")
-    from ui_node import run_module
-
-    ui_side = _object_literal_keys(UI_DECISIONS_JS, "DECISION_KINDS")
-    assert ui_side is not None
+    """`usesDecisionPopover` names exactly the small kinds. Each has its
+    `DECISION_KINDS` view model and none is also a window kind."""
+    ui_side = set(_object_literal(DECISIONS_JS, "DECISION_KINDS"))
     kinds = sorted(ui_side | {kind.value for kind in _UI_HANDLED_ELSEWHERE})
     routed = run_module(
         "decisions.js",

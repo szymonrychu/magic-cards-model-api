@@ -237,9 +237,9 @@ def test_a_card_moved_and_kept_again_returns_to_the_order() -> None:
 
 
 def test_trigger_order_options_carries_each_abilitys_source_card_id() -> None:
-    """`orderMode` (`ui/render/decision_window.js`) highlights the permanent
+    """A trigger-ordering window points at the permanent
     that asked each trigger while a player orders CR 603.3b's batch - it needs
-    each option's source id to point at. `card_details`' `source_card_id` is
+    each option's source id. `card_details`' `source_card_id` is
     what names it, positionally aligned with `cards` like the rest of this
     view already reads; `null` when the id has no `card_details` entry at all
     (`t3`) or an entry that itself carries no `source_card_id` (`t4`, the
