@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Board } from "../api/types";
 import { SEND_MS, type Controller } from "../game/controller";
+import { lostGame, type Asked } from "../game/lost";
 import { gameAddress, rememberSeat } from "../game/seats";
 import type { State } from "../game/store";
 import { config, http } from "../logic/api";
@@ -39,10 +40,6 @@ function open(seat: { gameId: string; uid: string | null; aiUid: string | null }
   location.assign(gameAddress(seat.gameId));
 }
 
-type Listed = { game_id: string; players: string[]; is_over: boolean; seats: Record<string, string> };
-/** The games there were before the first ask: a new one is the answer that got lost. */
-type Asked = { current: Set<string> | null };
-
 /** The same decks and settings again: a new match, or a new game when this
  * one was on its own. */
 async function rematch(board: Board, uid: string, match: InMatch, asked: Asked) {
@@ -71,14 +68,8 @@ async function rematch(board: Board, uid: string, match: InMatch, asked: Asked) 
   const ai = players.find((p) => p.ai);
   const go = (gameId: string, uids: Record<string, string>) =>
     open({ gameId, uid: uids[board.you!], aiUid: ai ? uids[ai.username] : null });
-  const { games } = await http.api<{ games: Listed[] }>("GET", `${config.lobbyBase()}/games`);
-  if (asked.current) {
-    const lost = games.find(
-      (g) => !asked.current!.has(g.game_id) && !g.is_over && g.seats[board.you!] && players.every((p) => g.players.includes(p.username)),
-    );
-    if (lost) return go(lost.game_id, lost.seats);
-  }
-  asked.current ??= new Set(games.map((g) => g.game_id));
+  const lost = await lostGame(board.you!, players.map((p) => p.username), asked);
+  if (lost) return go(lost.game_id, lost.seats);
   const made = await http.api<{ game_id: string; seat_uids: Record<string, string> }>("POST", `${config.lobbyBase()}/games`, { players });
   go(made.game_id, made.seat_uids);
 }

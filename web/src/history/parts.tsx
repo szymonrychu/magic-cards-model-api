@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SEND_MS } from "../game/controller";
+import { lostGame, type Asked } from "../game/lost";
 import { rememberSeat, gameAddress } from "../game/seats";
 import { ownDecks, seatPairs, startGame, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
 import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
-import { chosenPair } from "../lobby/model";
+import { chosenPair, FORM_KEY } from "../lobby/model";
 import { usePractice } from "../lobby/hooks";
 import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
@@ -40,8 +42,17 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
 
 type Namer = ReturnType<typeof deckNamer>;
 
+/** The lobby's own buddy setting, for a game that did not record one. */
+function lobbyBuddy() {
+  try {
+    return !!(JSON.parse(localStorage.getItem(FORM_KEY) ?? "null") as { buddy?: boolean } | null)?.buddy;
+  } catch {
+    return false;
+  }
+}
+
 /** A new game as a past single one was, started at once by the lobby's own Start. */
-async function gameAgain(game: PastGame) {
+async function gameAgain(game: PastGame, asked: Asked) {
   const setup = await pastGameSetup(game.game_id);
   if (setup.closed) throw new Error(setup.closed);
   const { decklist, opponent_decklist: theirs } = setup;
@@ -54,10 +65,15 @@ async function gameAgain(game: PastGame) {
     return kept ? { name, deckId: kept.id } : { name, text };
   };
   const last = game.ai_model && game.ai_effort ? { model: game.ai_model, effort: game.ai_effort } : undefined;
+  const lost = await lostGame(setup.player, [setup.player, setup.opponent], asked);
+  if (lost) {
+    rememberSeat(localStorage, { gameId: lost.game_id, uid: lost.seats[setup.player], aiUid: lost.seats[setup.opponent] ?? null });
+    return location.assign(gameAddress(lost.game_id));
+  }
   const id = await startGame(localStorage, {
     me: seat(setup.player, game.deck.deck, decklist),
     opp: seat(setup.opponent, game.opponent_deck.deck, theirs),
-    buddy: !!setup.buddy,
+    buddy: setup.buddy ?? lobbyBuddy(),
     seed: "",
     pair: practice ? undefined : chosenPair(pairs, last),
   });
@@ -137,11 +153,13 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useRestored(() => setBusy(false));
+  const asked = useRef<Set<string> | null>(null);
   const game = row.games[row.games.length - 1];
   const run = (what: () => Promise<unknown>) => {
     setBusy(true);
     setMessage("");
-    what().catch((e: ApiError) => {
+    const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error("No answer. Try again.")), SEND_MS));
+    Promise.race([what(), late]).catch((e: ApiError) => {
       const detail = e.detail as { reason?: string } | undefined;
       const said = e.message.startsWith("decklist(s) failed validation") ? "A deck of this game can no longer be used." : e.message;
       setMessage(detail?.reason ? lobby.waitPopupModel(e.detail as never, true).text : said);
@@ -163,7 +181,7 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
             Starting...
           </button>
         ) : (
-          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => (row.match ? matchAgain(game.match_id!) : gameAgain(game)))} />
+          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => (row.match ? matchAgain(game.match_id!) : gameAgain(game, asked)))} />
         )}
       </span>
       {message && (
