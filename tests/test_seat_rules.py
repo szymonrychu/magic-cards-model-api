@@ -219,3 +219,22 @@ def test_an_automatic_answer_is_for_one_question_of_one_effect() -> None:
     assert rules.auto_answer(answers, "Charm", "t", "lose 2 life?") is None
     assert rules.auto_answer(answers, "Charm", "other", "draw a card?") is None
     assert rules.auto_answer(answers, "Other", "t", "draw a card?") is None
+
+
+def test_yield_turn_passes_what_is_cast_and_still_stops_for_the_rest() -> None:
+    start = board(active_player="bob", step="upkeep")
+    cast = board(active_player="bob", step="draw", stack=[spell("s1")])
+    columns = settings(theirs=["end_step"])
+    later = board(active_player="bob", step="end_step")
+    mine = board(turns_taken=6, step="upkeep")
+    stopped = first_stop(start, [cast, later, mine], columns, "yield_turn")
+    assert stopped == (2, "the turn has ended")
+
+    attack = board(
+        active_player="bob",
+        step="declare_blockers",
+        combat={"attacks": [{"defender": "alice"}]},
+    )
+    assert first_stop(start, [cast, attack], columns, "yield_turn") == (1, "you are being attacked")
+    asked = board(active_player="bob", pending_decision={"player": "alice", "kind": "may"})
+    assert first_stop(start, [cast, asked], columns, "yield_turn") == (1, "a decision is pending")

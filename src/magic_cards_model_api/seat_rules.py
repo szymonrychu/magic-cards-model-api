@@ -241,7 +241,10 @@ def _reached(state: dict[str, Any], goal: dict[str, Any]) -> str | None:
     until, new_turn = goal["until"], goal["turn"] != turn_of(state)
     if until == "stack_empty" and not state.get("stack"):
         return "the stack is empty"
-    if new_turn and (until == "end_of_turn" or (until == "something" and goal.get("this_turn"))):
+    ends_with_turn = until in ("end_of_turn", "yield_turn") or (
+        until == "something" and goal.get("this_turn")
+    )
+    if new_turn and ends_with_turn:
         return "the turn has ended"
     if until == "end_of_turn" and position(state) == "end_step" and not _at_origin(goal, state):
         mine = state.get("active_player") == state["you"]
@@ -281,7 +284,7 @@ def stop_reason(
     """Why the run `goal` must end on this board, or `None`. `settings` is the
     `seat_runs` columns. Ticked stops count for `until: something` without `this_turn`
     only (Magic Online's key 2 runs past them, as the destinations do); one-time stops
-    count for all.
+    count for all. `yield_turn` (key 6) also passes what is new on the stack.
 
     A decision addressed to somebody else is not a stop (the owner's ruling); the caller
     does not pass while one stands."""
@@ -294,9 +297,13 @@ def stop_reason(
     if attacked_now(state) and not _at_origin(goal, state):
         return "you are being attacked"
     stops = settings["stops"]
-    if stops.get("on_stack", True) and any(
-        obj["id"] not in goal["known"] and not is_yielded(obj, settings["yields"])
-        for obj in state.get("stack") or ()
+    if (
+        goal["until"] != "yield_turn"
+        and stops.get("on_stack", True)
+        and any(
+            obj["id"] not in goal["known"] and not is_yielded(obj, settings["yields"])
+            for obj in state.get("stack") or ()
+        )
     ):
         return "something new is on the stack"
     fired = fired_stop(state, one_time)

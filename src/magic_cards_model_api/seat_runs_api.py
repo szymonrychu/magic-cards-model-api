@@ -77,7 +77,8 @@ class PassingUpdate(RequestModel):
 
 
 class RunRequest(RequestModel):
-    until: Literal["something", "end_of_turn", "my_turn", "stack_empty", "step"]
+    until: Literal["something", "end_of_turn", "my_turn", "stack_empty", "step", "yield_turn"]
+    """`yield_turn`: the rest of this turn, also past what is new on the stack."""
     this_turn: bool = False
     """With `something`: end with the turn too."""
     step: Step | None = None

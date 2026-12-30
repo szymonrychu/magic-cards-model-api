@@ -27,6 +27,7 @@ function Sheet({ title, close, children }: { title: string; close(): void; child
 const UNTIL: [PassUntil, string][] = [
   ["something", "Until something happens"],
   ["end_of_turn", "Until end of turn"],
+  ["yield_turn", "Yield through this turn"],
   ["my_turn", "Until my next turn"],
   ["stack_empty", "Until the stack is empty"],
 ];

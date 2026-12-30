@@ -1,7 +1,7 @@
 import type { Board } from "../api/types";
 import { priority, type StopFlag, type Stops } from "../logic/priority";
 
-export type PassUntil = "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step";
+export type PassUntil = "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step" | "yield_turn";
 
 /** `stale`: refused because the game had moved past the board it was asked on. */
 export type Answer = { ok: boolean; reason?: string; stale?: boolean };

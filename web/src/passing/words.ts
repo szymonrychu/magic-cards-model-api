@@ -6,6 +6,7 @@ import type { Board } from "../api/types";
 const UNTIL: Record<string, string> = {
   something: "until something happens",
   end_of_turn: "until end of turn",
+  yield_turn: "through this turn",
   my_turn: "until your next turn",
   stack_empty: "until the stack is empty",
 };

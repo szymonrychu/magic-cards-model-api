@@ -1076,7 +1076,7 @@ export type RunRequest = {
   "side"?: "mine" | "theirs" | "both";
   "step"?: "upkeep" | "draw" | "precombat_main" | "beginning_of_combat" | "declare_attackers" | "declare_blockers" | "first_strike_damage" | "combat_damage" | "end_of_combat" | "postcombat_main" | "end_step" | null;
   "this_turn"?: boolean;
-  "until": "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step";
+  "until": "something" | "end_of_turn" | "my_turn" | "stack_empty" | "step" | "yield_turn";
 };
 
 export type SeatPair = {
