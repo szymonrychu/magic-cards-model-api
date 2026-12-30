@@ -3,7 +3,7 @@ import type { Places, SeatPairsResponse } from "../api/schema.gen";
 import { lobby } from "../logic/lobby";
 import { places as askPlaces, seatPairs, startGame, type ApiError } from "./api";
 import { useCheck, useDeckText, useOnline, useRestored, type DeckText } from "./hooks";
-import { AI_MODELS, chosenPair, EFFORTS, listedPair, type DeckEntry, type Pair, type Side } from "./model";
+import { CHOICES, chosenPair, listedPair, type DeckEntry, type Pair, type Side } from "./model";
 import { Checks, Pips } from "./parts";
 
 export type Form = { name: string; opponent: string; seed: string; buddy: boolean; bo3: boolean; pair?: Pair };
@@ -281,29 +281,32 @@ export function MatchFields({
   );
 }
 
-/** One model and effort of those the server can start. */
+/** How hard the opponent thinks, of what the server can start. */
 function AiPicker({ match, onPick }: { match: Match; onPick: (pair: Pair) => void }) {
   const { pairs, pair, practice } = match;
   const offered = practice ? [] : pairs;
-  const all = AI_MODELS.every((model) => EFFORTS.every((effort) => listedPair(offered, model, effort)));
-  const why = !match.listed ? "Reading the list of AI models..." : practice ? "This server has no AI: a scripted practice opponent plays" : all ? "" : "Greyed: not set up on this server.";
+  const all = CHOICES.every(({ effort }) => listedPair(offered, effort));
+  const why = !match.listed
+    ? "Looking for your opponent..."
+    : practice
+      ? "There is no AI here: you play a simple practice opponent that follows a script."
+      : all
+        ? ""
+        : "Greyed choices are not set up on this server.";
   return (
     <fieldset className="lb-ai" aria-describedby={why ? "lb-ai-why" : undefined}>
-      <legend>Opponent AI: model and effort</legend>
-      {AI_MODELS.map((model) => (
-        <div key={model}>
-          <span className="lb-small">{model}</span>
-          {EFFORTS.map((effort) => {
-            const found = listedPair(offered, model, effort);
-            return (
-              <label key={effort} title={found ? undefined : why}>
-                <input type="radio" name="ai-pair" aria-label={`${model} ${effort}`} disabled={!found} checked={!!found && found === pair} onChange={() => onPick(found!)} />
-                <span>{effort}</span>
-              </label>
-            );
-          })}
-        </div>
-      ))}
+      <legend>How hard your opponent thinks</legend>
+      {CHOICES.map(({ effort, name, about }) => {
+        const found = listedPair(offered, effort);
+        return (
+          <label key={effort} title={found ? undefined : why}>
+            <input type="radio" name="ai-pair" disabled={!found} checked={!!found && found === pair} onChange={() => onPick(found!)} />
+            <span>
+              <b>{name}</b> <span className="lb-small">{about}</span>
+            </span>
+          </label>
+        );
+      })}
       {why && (
         <p id="lb-ai-why" className="lb-mute lb-small">
           {why}

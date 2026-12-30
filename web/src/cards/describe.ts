@@ -170,6 +170,34 @@ export function fitName(name: string, room: number, lines: 1 | 2, measure: Measu
   return split(words, at);
 }
 
+/** `fitName` for a card too small to clip: every line fits, by breaking a word
+ * with a hyphen, and dots only where the name is too long for that. */
+export function knownName(name: string, room: number, most: 1 | 2, measure: Measure): string[] {
+  const fits = (text: string) => measure(text) <= room;
+  const found = fitName(name, room, most, measure);
+  if (found.every(fits)) return found;
+  const text = name.split(",")[0];
+  const cut = (rest: string) => {
+    if (fits(rest)) return rest;
+    let at = rest.length;
+    while (at && !fits(`${rest.slice(0, at).trimEnd()}...`)) at--;
+    return `${rest.slice(0, at).trimEnd()}...`;
+  };
+  if (most === 1) return [cut(text)];
+  // the longest first line that ends in the middle of a word and leaves the rest whole
+  for (let at = text.length - 2; at > 2; at--) {
+    const lines = [`${text.slice(0, at)}-`, text.slice(at)];
+    if (/\p{L}{3}$/u.test(text.slice(0, at)) && /^\p{L}{2}/u.test(lines[1]) && lines.every(fits)) return lines;
+  }
+  // else at a word border, or through a first word too long by itself
+  let at = text.length - 1;
+  while (at && !(/[ -]/.test(text[at - 1]) && fits(text.slice(0, at).trimEnd()))) at--;
+  if (at) return [text.slice(0, at).trimEnd(), cut(text.slice(at))];
+  at = text.length - 2;
+  while (at > 1 && !fits(`${text.slice(0, at)}-`)) at--;
+  return [`${text.slice(0, at)}-`, cut(text.slice(at))];
+}
+
 const widths = new Map<string, number>();
 let pen: CanvasRenderingContext2D | null = null;
 

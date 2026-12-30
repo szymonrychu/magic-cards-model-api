@@ -288,6 +288,8 @@ def fetch_card(name: str) -> dict[str, Any]:
 def fetch_token(name: str, colors: str, pt: str | None) -> dict[str, Any]:
     """A token printing called `name`, preferring the one with these colour
     letters and power/toughness. Cached apart from the cards."""
+    # the engine names a token by CR 111.4, "Construct Token"; Scryfall says "Construct"
+    name = name.removesuffix(" Token")
     stats_key = (pt or "").replace("*", "s").replace("+", "p").replace("/", "_")
     path = cache_dir() / f"token-{slug(name)}-{colors}-{stats_key}.json"
     missing = f"Scryfall has no token called {name!r}"
