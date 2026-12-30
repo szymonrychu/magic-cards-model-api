@@ -21,8 +21,9 @@ import asyncio
 import json
 
 import httpx
-from conftest import add_card, find, life_of, state
+from conftest import add_card, find, force_turn_position, life_of, state
 from fastapi.testclient import TestClient
+from magic_cards_model.machines import Step
 from magic_cards_model.machines.casting import optional_additional_costs
 from magic_cards_model.models.card import Card
 from synthetic_cards_testkit import UNCHARGEABLE_COST_RAW, UNCHARGEABLE_COST_TEXT
@@ -976,3 +977,46 @@ def test_rottenmouth_viper_sacrifices_permanents_to_cut_its_cost(client, game):
     )
     assert body["allowed"] is True, body
     assert [c["name"] for c in state(client, game)["graveyards"]["alice"]].count("Memnite") == 4
+
+
+def test_a_kicked_cast_asks_each_of_its_questions_once(client, game, monkeypatch):
+    """CR 603.3b and 603.3d: two cast triggers give one ordering question, one
+    target and one search, and nothing is asked again as they resolve."""
+    monkeypatch.setattr(httpx, "Client", lambda *a, **k: TestClient(app))
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    for name in ["Forest"] + ["Wastes"] * 5:
+        add_card(client, game, name, "alice", "battlefield")
+    target = add_card(client, game, "Island", "bob", "battlefield")["added"]["card_id"]
+    add_card(client, game, "Eldrazi Temple", "alice", "library")
+    add_card(client, game, "Sowing Mycospawn", "alice", "hand")
+    uid = next(uid for uid, who in store.seat_uids(game).items() if who == "alice")
+    server = build_server(Seats(api="http://testserver", game_id=game))
+
+    def call(tool: str, **args):
+        result = asyncio.run(server.call_tool(tool, {"player_uid": uid, **args}))
+        text = result.request_state if hasattr(result, "request_state") else result.content[0].text
+        return json.loads(str(text))
+
+    call("cast", card="Sowing Mycospawn", optional_costs="Kicker", reasoning="kick it")
+    asked = []
+    for _ in range(20):
+        board = state(client, game, uid)
+        pending = board["pending_decision"]
+        if pending is None:
+            if not board["stack"]:
+                break
+            who = {"player": board["priority_holder"]}
+            client.post(f"/api/games/{game}/actions/pass-priority", json=who).raise_for_status()
+            continue
+        asked.append(pending["kind"])
+        answer = {"generation": pending["generation"], "reasoning": "answer"}
+        if pending["kind"] == "order_triggers":
+            answer["order"] = ",".join(pending["cards"])
+        elif pending["kind"] == "choose_targets":
+            answer["targets"] = target
+        else:
+            answer["card_ids"] = pending["cards"][0]
+        call("decide", **answer)
+
+    assert asked == ["order_triggers", "choose_targets", "choose_cards"]
+    assert state(client, game)["stack"] == []

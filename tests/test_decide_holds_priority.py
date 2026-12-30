@@ -402,3 +402,41 @@ def test_a_decide_during_the_opponents_spell_leaves_priority_where_the_engine_pu
     after = state(client, game)
     assert after["priority_holder"] == "bob", after["priority_holder"]
     assert after["stack"] == [], after["stack"]
+
+
+@pytest.mark.parametrize("search", ["Green Sun's Zenith", "Nature's Rhythm"])
+def test_answering_a_sorcerys_search_leaves_the_caster_its_priority(
+    client, game, monkeypatch, search
+):
+    """CR 117.3b: the sorcery resolves in alice's turn, so once its search is
+    answered alice holds priority on an empty stack, in the same step."""
+    wire(monkeypatch)
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    for _ in range(4):
+        add_card(client, game, "Forest", "alice", "battlefield")
+    add_card(client, game, "Llanowar Elves", "alice", "library")
+    add_card(client, game, search, "alice", "hand")
+    uid = seats_for(game)["alice"]
+    cast = mcp_call(game, "cast", player_uid=uid, card=search, x_value="1", reasoning="search")
+    assert cast["outcome"]["allowed"] is True, cast
+    pass_as(client, game, "bob")
+    pending = state(client, game, uid=uid)["pending_decision"]
+    assert pending["kind"] == "choose_cards", pending
+
+    answer = mcp_call(
+        game,
+        "decide",
+        player_uid=uid,
+        card_ids=pending["cards"][0],
+        generation=pending["generation"],
+        reasoning="take the Elves",
+    )
+
+    assert "pass_outcome" not in answer, answer.get("pass_outcome")
+    board = state(client, game)
+    assert (board["step"], board["priority_holder"], board["stack"]) == (
+        "precombat_main",
+        "alice",
+        [],
+    )
+    assert find(board["battlefield"], "Llanowar Elves")

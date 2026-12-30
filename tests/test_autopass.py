@@ -2134,3 +2134,33 @@ def test_a_failed_legal_actions_read_stops_for_the_stack():
 def test_the_seats_own_stack_object_always_stops():
     mine = [{"id": "s2", "name": "Lightning Bolt", "controller": "alice"}]
     assert seatkit.stack_stop_needs_you(mine, _view(PASS_ROW), BOARD, "alice") is True
+
+
+def test_a_run_started_over_a_loyalty_ability_resolves_it_and_goes_on(client, game, monkeypatch):
+    """CR 606.3: the ability is one activation this turn. A run started while it
+    is on the stack lets it resolve once and carries on to its destination."""
+    seats, uids = wired(monkeypatch, game)
+    set_step(client, game, "precombat_main")
+    ugin = add_card(client, game, "Ugin, Eye of the Storms", "alice", "battlefield")
+    ugin_id = ugin["added"]["card_id"]
+    add_card(client, game, "Island", "alice", "library")
+    plus_two = {"player": "alice", "card_id": ugin_id, "ability_index": 0}
+    activated = client.post(f"/api/games/{game}/actions/activate", json=plus_two).json()
+    assert activated["allowed"] is True, activated
+
+    alice, resume = seats.seat_for(uids["alice"]), None
+    for _ in range(20):
+        result = pass_until(alice, until_step="end_step", whose_turn="mine", resume=resume)
+        if result["finished"]:
+            break
+        resume = result["resume"]
+        assert state(client, game)["priority_holder"] == "bob"
+        client.post(
+            f"/api/games/{game}/actions/pass-priority", json={"player": "bob"}
+        ).raise_for_status()
+
+    assert result["stopped_because"] == "reached your end step", result["stopped_because"]
+    board = state(client, game)
+    assert board["stack"] == []
+    assert find(board["battlefield"], "Ugin, Eye of the Storms")["counters"]["loyalty"] == 9
+    assert [c["name"] for c in board["hands"]["alice"]] == ["Island"]
