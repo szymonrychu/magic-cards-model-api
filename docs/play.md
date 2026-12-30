@@ -24,7 +24,7 @@ Screenshots are in `.play/shots/`.
     p click main-button                    # the green button; prints only what changed
     p seq decision-confirm main-button
     p wait                                 # until you are asked something
-    p key F6                               # F2 Pass, F6 Pass until
+    p key F6                               # F2 main button, F6 yields through the turn (opponent spells resolve)
     p size 844 390 mobile                  # 1440 900 to go back
     p shot board                           # prints the file path
     p js "document.title"                   # `p state` says `waiting`: me, decision, opponent or over

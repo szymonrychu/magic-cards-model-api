@@ -93,13 +93,14 @@ on a phone or Menu on an upright tablet.
 **Stack.** The newest spell is on top, with its targets in words. From there
 you can stop before a spell resolves, always yield to it, or pass until the
 stack is empty. A switch there, on by default, stops passing whenever anything
-new is on the stack. The opponent's spell is also shown large for a moment.
+new is on the stack (not while you yield through the turn). The opponent's spell is also shown large for a moment.
 
 **Stops and passing.** Each icon in the phase strip, except untap and cleanup,
 is a stop: tap it to cycle off, your turn, their turn, both. Hold it to pass until that step once; right
 click opens the same choices as a menu. The green button passes on to the next
 stop, and Pass until offers the next step, until something happens, until end
-of turn, until your next turn and until the stack is empty. Keep priority is on
+of turn, through this turn whatever is cast, until your next turn and until the
+stack is empty. Keep priority is on
 by default and has its own switch. Passing runs on the server. Every run stops
 when you are attacked, must choose, or the game ends. Runs to end of turn or
 your next turn skip your ticked stops. Outside your own main phases, the server
@@ -107,7 +108,8 @@ also passes when you can do nothing.
 
 **Keys** are Magic Online's: 1, Space, Enter or F2 is the main button, 2 or F4
 passes until something happens this turn, 3 and 4 answer yes and no, 5 or F3
-cancels yields and runs, 6 or F6 yields through the turn, 7 stacks identical
+cancels yields and runs, 6 or F6 yields through the turn (whatever the opponent
+casts resolves), 7 stacks identical
 triggers, 8 or F8 skips stops while there is nothing to do, Ctrl+Z or Cmd+Z
 takes back mana, held Shift (Ctrl too, not on a Mac) keeps priority for one
 cast, held W, Q and E tap a land, zoom a card and show your
