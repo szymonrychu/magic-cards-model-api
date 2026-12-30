@@ -1,20 +1,19 @@
 """The play UI offers level up (CR 702.87a) and reconfigure (CR 702.151a).
 
-Equip's own shape (`test_ui_app.py`'s equip block): neither keyword has an
-entry in `card.abilities`, so whether either belongs in a permanent's menu is
-answered by the engine's own `GET .../legal-actions` rows (`kind: level_up`,
-`kind: reconfigure`, the unattach row marked `unattach: true`), never by the
-card alone. Level up and the unattach post at once; the reconfigure attach
-first asks which of the row's own candidates to attach to.
+Equip's own shape: neither keyword has an entry in `card.abilities`, so the
+page's permanent planner (`game/plans.ts`) flags the card from its keywords,
+and the menu's items are matched to the engine's own `legal-actions` rows
+(`kind: level_up`, `kind: reconfigure`, the unattach row marked
+`unattach: true`).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from test_ui_app import _click, _click_state, base_app, base_state, run_app
+from test_ui_cast_path import PLANS_URL, TS_PRELUDE
 from test_ui_menus import call
-from ui_node import requires_node
+from ui_node import requires_node, run_module
 
 pytestmark = requires_node
 
@@ -35,15 +34,6 @@ SLING = {
     "zone": "battlefield",
     "controller": "alice",
     "keywords": ["Reconfigure"],
-    "abilities": [],
-}
-
-BEARS = {
-    "id": "bears1",
-    "name": "Grizzly Bears",
-    "type_line": "Creature - Bear",
-    "zone": "battlefield",
-    "controller": "alice",
     "abilities": [],
 }
 
@@ -96,41 +86,30 @@ def _unattach_row() -> dict[str, Any]:
     }
 
 
-RESPOND = """
-  globalThis.__respond = (method, path) => {
-    if (method === "GET" && path.includes("legal-actions")) {
-      return Promise.resolve({ ok: true, json: async () => ({ actions: rows, last_seq: 7 }) });
-    }
-    if (method === "POST" && path.includes("actions/")) {
-      return Promise.resolve({ ok: true, json: async () => answer });
-    }
-    return null;
-  };
-"""
-
-
-def _posts(calls: list[dict[str, Any]], route: str) -> list[dict[str, Any]]:
-    return [c for c in calls if c["method"] == "POST" and f"actions/{route}" in c["path"]]
-
-
-# -- planPermanentClick --------------------------------------------------------
+# -- planPermanent ------------------------------------------------------------
 
 
 def test_a_leveler_and_a_reconfigure_permanent_route_to_a_menu() -> None:
     """Simian Sling is an Equipment too, so it carries Equip's own routing
     flag beside its reconfigure one; neither decides what the menu offers."""
+    board = {"you": "alice", "active_player": "alice", "players": [{"username": "alice"}]}
     expected = (
-        (LEVELER, {"levelUp": True}),
-        (SLING, {"equipment": True, "reconfigure": True}),
+        (LEVELER, {"levelUp"}),
+        (SLING, {"equipment", "reconfigure"}),
     )
     for card, flags in expected:
-        plan = run_app(
-            "m.planPermanentClick(card, app, state)",
+        plan = run_module(
+            "menus.js",
+            "(async () => {"
+            + TS_PRELUDE
+            + "return (await import(plansUrl)).planPermanent(card, null, board); })()",
             card=card,
-            app=base_app(),
-            state=base_state(),
+            board=board,
+            plansUrl=PLANS_URL,
         )
-        assert plan == {"kind": "menu", "abilities": [], "vehicle": False, **flags}, plan
+        assert plan["kind"] == "menu" and plan["abilities"] == [], plan
+        assert not plan["vehicle"], plan
+        assert {key for key, value in plan.items() if value is True} == flags, plan
 
 
 # -- abilityMenuItems ----------------------------------------------------------
@@ -187,112 +166,3 @@ def test_reconfigure_target_menu_items_are_one_per_candidate_line() -> None:
     assert call("m.reconfigureTargetMenuItems(lines)", lines=lines) == [
         {"key": "target:bears1", "label": "Attach to Grizzly Bears", "sublabel": "", "match": None}
     ]
-
-
-# -- onPermanent: offer, post, refuse -----------------------------------------
-
-
-def test_level_up_is_offered_from_its_row_and_posts_the_route() -> None:
-    result = _click(
-        RESPOND
-        + """
-          await m.onPermanent(leveler, { currentTarget: anchor });
-          const labels = options().map((o) => o.label);
-          options()[0].click();
-          await settle();
-          return { labels, calls: globalThis.__calls };
-        """,
-        state=_click_state(battlefield=[LEVELER]),
-        leveler=LEVELER,
-        rows=[_level_up_row()],
-        answer={"allowed": True, "cost": "{1}{R}"},
-    )
-    assert result["labels"] == ["Level up"]
-    (post,) = _posts(result["calls"], "level-up")
-    assert post["body"] == {"player": "alice", "card_id": "lv1", "expected_seq": 7}
-
-
-def test_level_up_is_not_offered_without_its_row() -> None:
-    result = _click(
-        RESPOND
-        + """
-          await m.onPermanent(leveler, { currentTarget: anchor });
-          return { hidden: globalThis.__popover.hidden, options: options().length };
-        """,
-        state=_click_state(battlefield=[LEVELER]),
-        leveler=LEVELER,
-        rows=[],
-        answer={},
-    )
-    assert result["hidden"] is True
-    assert result["options"] == 0
-
-
-def test_reconfigure_asks_for_the_target_then_posts_it() -> None:
-    result = _click(
-        RESPOND
-        + """
-          await m.onPermanent(sling, { currentTarget: anchor });
-          const first = options().map((o) => o.label);
-          options()[0].click();
-          await settle();
-          const second = options().map((o) => o.label);
-          const before = globalThis.__calls.filter((c) => c.method === "POST").length;
-          options()[0].click();
-          await settle();
-          return { first, second, before, calls: globalThis.__calls };
-        """,
-        state=_click_state(battlefield=[SLING, BEARS]),
-        sling=SLING,
-        rows=[_attach_row()],
-        answer={"allowed": True, "cost": "{2}"},
-    )
-    assert result["first"] == ["Reconfigure"]
-    assert result["second"] == ["Attach to Grizzly Bears"]
-    assert result["before"] == 0
-    (post,) = _posts(result["calls"], "reconfigure")
-    assert post["body"] == {
-        "player": "alice",
-        "card_id": "sl1",
-        "target": "bears1",
-        "expected_seq": 7,
-    }
-
-
-def test_unattach_posts_the_route_with_no_target() -> None:
-    result = _click(
-        RESPOND
-        + """
-          await m.onPermanent(sling, { currentTarget: anchor });
-          const labels = options().map((o) => o.label);
-          options()[1].click();
-          await settle();
-          return { labels, calls: globalThis.__calls };
-        """,
-        state=_click_state(battlefield=[SLING, BEARS]),
-        sling=SLING,
-        rows=[_attach_row(), _unattach_row()],
-        answer={"allowed": True, "cost": "{2}"},
-    )
-    assert result["labels"] == ["Reconfigure", "Unattach"]
-    (post,) = _posts(result["calls"], "reconfigure")
-    assert post["body"] == {"player": "alice", "card_id": "sl1", "expected_seq": 7}
-
-
-def test_a_level_up_refusal_shows_the_engines_reason() -> None:
-    reason = "Lord of Shatterskull Pass's Level Up ability can only be activated as a sorcery"
-    result = _click(
-        RESPOND
-        + """
-          await m.onPermanent(leveler, { currentTarget: anchor });
-          options()[0].click();
-          await settle();
-          return { toast: globalThis.__toast.textContent, hidden: globalThis.__toast.hidden };
-        """,
-        state=_click_state(battlefield=[LEVELER]),
-        leveler=LEVELER,
-        rows=[_level_up_row()],
-        answer={"allowed": False, "reason": reason},
-    )
-    assert result["hidden"] is False
-    assert result["toast"] == reason

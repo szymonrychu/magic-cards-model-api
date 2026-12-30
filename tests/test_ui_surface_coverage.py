@@ -142,7 +142,7 @@ away from.
 A promise also rots by being parked on the wrong owner, which is the second
 thing that happened here. `ActionRow.unreadable_modes` and the two
 `UnreadableModeView` fields behind it were parked on U1 and delivered by U2,
-in `logic/js/menus.js` rather than on the ribbon; a round of this file read the
+in `logic/js/menus.js` rather than on the mode chips; a round of this file read the
 gap as "nobody is coming for these" and wrote them into
 `_NOT_CONSUMED_ON_PURPOSE` as `superseded` - an exemption asserting the
 browser deliberately does not read three fields it had begun reading
@@ -653,7 +653,7 @@ _CONSUMED_GENERICALLY: tuple[_GenericConsumer, ...] = (
         path="game/plans.ts",
         proof="Object.keys(special).filter(",
         why=(
-            "`planHandCardClick` takes every key of `special_actions` except `cycling` and "
+            "`planHandCard` takes every key of `special_actions` except `cycling` and "
             "turns it into a menu item, so a new CR 116.2 special action is offered the day "
             "the api publishes it"
         ),
@@ -1076,7 +1076,7 @@ def test_a_collision_on_an_unreachable_view_does_not_clear_a_promise() -> None:
     """The merge-time false clear, pinned on the entries it actually hit.
     `UnreadableModeView` hangs off `ActionRow.unreadable_modes`, so a browser
     that does not read *that* is not reading this view's `notice`, whatever
-    the name says - and the ribbon's own `m.notice` must not report the
+    the name says - and a mode chip's own `m.notice` must not report the
     promise landed while the link is still unread.
 
     The source here is the read and nothing else, deliberately: a pin built
