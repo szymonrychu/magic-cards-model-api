@@ -7,7 +7,7 @@ import { manaLimits } from "../board/mana";
 import type { Controller } from "../game/controller";
 import { control } from "../logic/control";
 import { Decide } from "../questions/Decide";
-import { chosen, costsOf, groups, paid, printsCost } from "../game/costs";
+import { alternativesFor, chosen, costsOf, groups, paid, printsCost } from "../game/costs";
 import { actionVerb } from "../game/main";
 import type { State } from "../game/store";
 import { actions, type Action } from "../logic/actions";
@@ -217,7 +217,8 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   }, [split]);
   if (!stripNeeded(action)) return null;
   const { cast } = controller;
-  const pool = board.players.find((p) => p.username === board.you)?.mana_pool;
+  const payer = action.kind === "special" ? board.you : control.actionPlayer(board, action.card);
+  const pool = board.players.find((p) => p.username === payer)?.mana_pool;
   const limits = pool && (action.kind === "cast" || action.kind === "activate") ? manaLimits(pool) : [];
   // a question comes first: the main answer is then its window's
   const question = controller.question();
@@ -231,7 +232,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   const faces = action.kind === "cast" ? (card.cast?.spell_faces ?? []) : [];
   const modes = action.kind === "cast" ? card.cast?.modes : null;
   const colors = ability ? mana.colorChoices(card, action.abilityIndex!) : [];
-  const alternatives = (action.kind === "cast" && affordance?.alternative_costs) || [];
+  const alternatives = action.kind === "cast" ? alternativesFor(card, affordance) : [];
   const alternative = alternatives.find((a) => a.index === action.altCost);
   const costs = affordance?.object_costs;
   const additional = action.kind === "cast" ? actions.additionalCosts(card) : [];

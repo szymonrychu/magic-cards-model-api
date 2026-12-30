@@ -221,8 +221,8 @@ test("the hand of an opponent we control lies face up", async () => {
 });
 
 test("a disabled alternative cost says why in words, not in a tooltip", async () => {
-  const card = { ...held("m1", "Shock", "me"), mana_cost: "{X}{R}", cast: { needs_x: true }, cast_options: [{ keyword: "Overload", pays_mana_cost: true }] };
-  const alternative = { index: 0, keyword: "Overload", description: "{4}{R}", available: false, unavailable: "Shock is not in your graveyard (CR 702.96a)", source_name: "Shock", candidates: [] };
+  const card = { ...held("m1", "Shock", "me"), mana_cost: "{X}{R}", cast: { needs_x: true }, cast_options: [{ keyword: "Spectacle", alternative_cost: "Spectacle", pays_mana_cost: false }] };
+  const alternative = { index: 0, source: "keyword", keyword: "Spectacle", alternative_cost: "Spectacle", description: "{R}", available: false, unavailable: "no opponent of me has lost life this turn, so Shock cannot be cast for its Spectacle cost (CR 702.137a)", source_name: "Shock", candidates: [] };
   const page = await open({ hands: { me: [card] } }, [], { understood: true, candidates: [], alternative_costs: [alternative] });
   const click = async (selector: string) => {
     await act(async () => page.element.querySelector<HTMLElement>(selector)!.click());
@@ -231,5 +231,5 @@ test("a disabled alternative cost says why in words, not in a tooltip", async ()
   // a finger raises the card first, the second tap casts it
   await click('[data-testid=my-hand] [data-card-id="m1"]');
   await click('[data-testid=my-hand] [data-card-id="m1"]');
-  expect(page.element.querySelector(".strip-why")?.textContent).toBe("Overload: Shock is not in your graveyard");
+  expect(page.element.querySelector(".strip-why")?.textContent).toBe("Spectacle: no opponent of me has lost life this turn, so Shock cannot be cast for its Spectacle cost");
 });
