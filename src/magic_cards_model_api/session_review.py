@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import importlib.resources
+import logging
 import os
 from collections import OrderedDict
 from typing import Any
@@ -21,6 +22,8 @@ from .repository import RECENT_RECORDS_WINDOW, ArchivedGame
 from .session_seats import AfterGame
 from .sim import gamelog
 from .store import store
+
+logger = logging.getLogger(__name__)
 
 KIND = "review"
 POOL = "play-magic-review"
@@ -108,7 +111,11 @@ def _zones_by_seq(game_id: str, seqs: list[int]) -> dict[int, review_zones.Zones
 
     cached = _ZONES.get(game_id)
     if cached is None:
-        cached = _review_frame_views(game_id, seqs, keep=review_zones.zones)
+        try:
+            cached = _review_frame_views(game_id, seqs, keep=review_zones.zones)
+        except Exception as exc:  # noqa: BLE001 - the record stands without its zones
+            logger.warning("review zones of game %s failed (%s)", game_id, type(exc).__name__)
+            cached = {}
         _ZONES[game_id] = cached
         while len(_ZONES) > _ZONES_GAMES:
             _ZONES.popitem(last=False)

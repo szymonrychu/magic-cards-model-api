@@ -9,7 +9,7 @@ from conftest import add_card
 from fastapi.testclient import TestClient
 from magic_cards_model.models import Zone
 
-from magic_cards_model_api import audit, session_review
+from magic_cards_model_api import audit, review_zones, session_review
 from magic_cards_model_api.sim import gamelog
 from magic_cards_model_api.sim.claude import ClaudeMatchManager
 from magic_cards_model_api.store import store
@@ -133,3 +133,16 @@ def test_a_game_without_recorded_states_reads_as_before(
     text = session_review.record_text(game_id)
 
     assert text.endswith("\n\n" + lines) and "sees:" not in text
+
+
+def test_a_failure_building_the_zones_still_gives_the_log(
+    finished: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_view: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(review_zones, "zones", broken)
+
+    text = session_review.record_text(finished["game_id"])
+
+    assert 'add_card "Mountain"' in text and "sees:" not in text
