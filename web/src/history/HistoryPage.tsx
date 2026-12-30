@@ -78,6 +78,11 @@ export function HistoryPage() {
             <MatchList past={past} filters={filters} />
           </>
         )}
+        <p className="about-foot">
+          <a className="about-link" href="/#about">
+            About
+          </a>
+        </p>
       </div>
     </Frame>
   );
