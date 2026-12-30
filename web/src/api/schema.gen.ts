@@ -16,6 +16,7 @@ export type AbilityView = {
   "mana_choice_count"?: number | null;
   "mana_cost_value"?: number | null;
   "mana_options"?: Array<string> | null;
+  "modes"?: ModalHintsView | null;
   "needs_x": boolean;
   "restriction"?: RestrictionView | null;
   "targeting": TargetingProfileView;

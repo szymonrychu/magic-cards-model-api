@@ -108,6 +108,13 @@
           "name": "baton",
           "type": "str",
           "type_error": null
+        },
+        {
+          "default": "",
+          "has_default": true,
+          "name": "modes",
+          "type": "str",
+          "type_error": null
         }
       ]
     },

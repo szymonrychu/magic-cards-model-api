@@ -1593,6 +1593,12 @@ def _activate_request(
         return targets
     if targets:
         body["targets"] = targets
+    modes = move.get("modes")
+    if modes:
+        resolved_modes = _resolve_modes(modes, ability.get("modes"))
+        if isinstance(resolved_modes, ScriptExit):
+            return resolved_modes
+        body["modes"] = resolved_modes
     sacrifice = move.get("sacrifice")
     if sacrifice == "source":
         # "source" names the ability's own source as what its cost spends.
@@ -2357,13 +2363,16 @@ def _resolve_face(
     return picked[0]["spell_face"]
 
 
-def _resolve_modes(modes: list[dict[str, Any]], card: dict[str, Any]) -> list[int] | ScriptExit:
-    """`CastMove.modes` (FD2, CR 700.2a): each `ModeChoice.text_has` matched
-    against this card's own printed mode text (`cast.modes.options`,
+def _resolve_modes(
+    modes: list[dict[str, Any]], hints: dict[str, Any] | None
+) -> list[int] | ScriptExit:
+    """`modes` of a cast or activate move (FD2, CR 700.2a): each
+    `ModeChoice.text_has` matched against the printed mode text of `hints`
+    (`cast.modes` or an ability's `modes`,
     published the same unconditional way `spell_faces` is), in the order
     given - never the mode's own printed number, which is not a
     characteristic a script may read off the card."""
-    options = ((card.get("cast") or {}).get("modes") or {}).get("options") or []
+    options = (hints or {}).get("options") or []
     chosen: list[int] = []
     for index, mode in enumerate(modes):
         phrase = mode["text_has"].casefold()
@@ -2522,7 +2531,7 @@ def cast_body(
             body["spell_face"] = resolved_face
     modes = move.get("modes")
     if modes:
-        resolved_modes = _resolve_modes(modes, card)
+        resolved_modes = _resolve_modes(modes, (card.get("cast") or {}).get("modes"))
         if isinstance(resolved_modes, ScriptExit):
             return resolved_modes
         body["modes"] = resolved_modes

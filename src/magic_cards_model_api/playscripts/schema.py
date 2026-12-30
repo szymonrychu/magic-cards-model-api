@@ -1309,12 +1309,14 @@ class ActivateMove(_Strict):
     footing `sacrifice`/`discard` are on for an activation cost's own
     "Exile ..." piece), `x` (CR 107.3a's X, announced as the activation
     begins) and `color` (which coloured symbol a mana ability with more than
-    one colour to give covers)."""
+    one colour to give covers). `modes` names a modal ability's modes by a
+    phrase each, as `CastMove.modes` does."""
 
     kind: Literal["activate"]
     source: ZonedCard
     ability_text_has: NonBlank = None
     ability_index: AbilityIndex = None
+    modes: Annotated[list[ModeChoice], Field(min_length=1, max_length=MAX_MODES)] = None
     targets: list[Target] = Field(default_factory=list, max_length=MAX_TARGETS)
     sacrifice: Sacrifice = None
     discard: Discard = None

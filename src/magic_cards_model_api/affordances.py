@@ -106,6 +106,7 @@ from magic_cards_model.machines.cost import (
     cost_announces_x,
     spend_restriction,
 )
+from magic_cards_model.machines.effects import modal_trigger_profile
 from magic_cards_model.machines.effects.amounts import locked_amount_as_cast
 from magic_cards_model.machines.modes import modal_profile
 from magic_cards_model.machines.targeting import (
@@ -363,7 +364,21 @@ def ability_hints(
     # An ability's targeting is read off its effect text, which is what
     # `engine_api.check_target` already asks `profile_for_text` for - the same
     # parse the engine itself runs at CR 602.2b announcement.
-    hints["targeting"] = _profile_view(profile_for_text(effect), text=effect)
+    modal = modal_trigger_profile(effect)
+    if modal is None:
+        hints["targeting"] = _profile_view(profile_for_text(effect), text=effect)
+    else:
+        # CR 700.2c: only the chosen modes' targets are announced, so there is
+        # no targeting until a mode is named - as for a modal spell.
+        hints["targeting"] = _profile_view(TargetingProfile(understood=False), text=effect)
+        hints["modes"] = {
+            "instruction": modal.instruction,
+            "minimum": modal.minimum,
+            "maximum": modal.maximum,
+            "repeatable": modal.repeatable,
+            "understood": modal.understood,
+            "options": [{"number": mode.number, "text": mode.text} for mode in modal.modes],
+        }
     # CR 106.6: "Some spells or abilities that produce mana restrict how that
     # mana can be spent". Read off this ability's own effect text by the
     # engine's `spend_restriction`, which is the same call `machines/cost.py`
