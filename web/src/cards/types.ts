@@ -41,7 +41,7 @@ export interface CardView {
   art_crop?: string | null;
   attached_to?: TargetRefView | null;
   choice?: { kind: string; value: string } | null;
-  exile_pile?: { linked_permanent_id?: string | null } | null;
+  exile_pile?: { marker?: string; linked_permanent_id?: string | null } | null;
   prepared?: boolean | null;
   status?: PermanentStatus | null;
 }

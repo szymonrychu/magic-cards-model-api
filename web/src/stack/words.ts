@@ -7,6 +7,12 @@ export function whose(object: StackObject, you: string): string {
   return object.controller === you ? "You" : (object.controller ?? "");
 }
 
+/** CR 113.3: what kind of ability this is; nothing for a spell. */
+export function abilityKind(object: StackObject): string {
+  const kind = "activation" in object ? object.activation : null;
+  return kind ? (kind === "activated" ? "Activated" : "Triggered") : "";
+}
+
 export function textOf(object: StackObject): string {
   return ("text" in object ? object.text : object.oracle_text) ?? "";
 }
