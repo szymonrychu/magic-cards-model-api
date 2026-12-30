@@ -2057,7 +2057,11 @@ def _review_access(
     response_model_exclude_unset=True,
 )
 def game_review(
-    game_id: str, uid: str | None = None, key: str | None = None, request: Request = None
+    game_id: str,
+    uid: str | None = None,
+    key: str | None = None,
+    request: Request = None,
+    boards: bool = True,
 ) -> dict[str, Any]:
     """The post-game review: every declaration this game's seats made,
     paired with what actually happened next, over the whole ledger.
@@ -2101,6 +2105,12 @@ def game_review(
     it rides along in `unloadable`, and no `Game` is decoded from that
     snapshot anywhere.
 
+    `boards=false` decodes no recorded state, for a reader that fetches each
+    board from `.../review/frames/{seq}` itself (the replay page).
+    `decisions` and `dsl_coverage` are then empty: converting a decision
+    reads those states. Each row of `entries` also comes without its
+    `legal_actions_before`, most of the answer's size.
+
     A seat and the admin key see the same thing here. Post-game, so does
     everyone else who could be shown it - there is no hidden information
     left to protect and pretending otherwise would make the review useless
@@ -2129,6 +2139,21 @@ def game_review(
     # OM1: one build per game at a time (the second caller waits, then reads
     # the first one's payload), cached under a fingerprint of everything the
     # payload is built from - see `review_cache`.
+    # Built in milliseconds, so it never takes a place from a full review.
+    if not boards:
+        built = review.build_review(
+            archived,
+            ledger,
+            exact_frames=_exact_frames(game_id, archived, ledger),
+            viewer=seat,
+            corpora=_review_corpora(game_id, archived, list(archived.seat_uids.values())),
+            with_decisions=False,
+        )
+        built["entries"] = [
+            {name: value for name, value in row.items() if name != "legal_actions_before"}
+            for row in built["entries"]
+        ]
+        return built
     with _REVIEW_CACHE.building(game_id):
         exact_frames = _exact_frames(game_id, archived, ledger)
         corpora = _review_corpora(game_id, archived, list(archived.seat_uids.values()))

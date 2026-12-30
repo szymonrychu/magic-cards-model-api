@@ -52,7 +52,7 @@ function useReview(gameId: string): Loaded {
   useEffect(() => {
     let gone = false;
     void resolveSeat(localStorage, gameId).then(async ({ uid }) => {
-      const path = `${config.apiBase()}/games/${gameId}/review`;
+      const path = `${config.apiBase()}/games/${gameId}/review?boards=false`;
       try {
         const review = await http.api<Review>("GET", uid ? http.withUid(path, uid) : path);
         if (!gone) setLoaded({ review, uid });
