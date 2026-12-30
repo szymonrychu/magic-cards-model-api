@@ -297,6 +297,13 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
                 {a.keyword ?? a.source_name}: {a.description}
               </Chip>
             ))}
+            {alternatives.map((a) =>
+              a.available || !a.unavailable ? null : (
+                <span key={a.index} className="strip-note strip-why">
+                  {a.keyword ?? a.source_name}: {a.unavailable.replace(/ \(CR [^)]*\)/g, "")}
+                </span>
+              ),
+            )}
           </Step>
         )}
         {!short && !!alternative?.requires && (

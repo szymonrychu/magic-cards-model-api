@@ -182,6 +182,12 @@
   margin: 0;
   color: #ffab8f;
 }
+/* why a disabled chip is disabled, on its own line: a phone has no hover */
+.strip-why {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.25;
+}
 .strip-actions {
   display: flex;
   margin-left: auto;
