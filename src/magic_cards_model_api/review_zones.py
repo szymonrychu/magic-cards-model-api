@@ -20,11 +20,17 @@ def _grouped(names: Iterable[str]) -> str:
 
 
 def _name(card: Mapping[str, Any]) -> str:
-    return card.get("card_name") or card.get("name") or "unknown card"
+    """What the object is now; `card_name`, the printed card, only when it has no name of its
+    own, which is a face-down card this viewer may look at."""
+    return card.get("name") or card.get("card_name") or "unknown card"
 
 
 def _on_battlefield(card: Mapping[str, Any], phased: bool = False) -> str:
     text = _name(card) if card.get("face_up", True) else "face-down card"
+    status = card.get("status") or {}
+    printed = card.get("card_name")
+    if status.get("is_copy") and not status.get("token") and printed not in (None, text):
+        text += f" (printed {printed})"
     if card.get("power") is not None:
         text += f" {card['power']}/{card.get('toughness')}"
     if card.get("tapped"):

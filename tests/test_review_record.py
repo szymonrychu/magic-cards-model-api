@@ -25,6 +25,7 @@ def finished(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Iterator[di
     add_card(client, game_id, "Forest", "alice", "hand")
     add_card(client, game_id, "Forest", "alice", "hand")
     add_card(client, game_id, "Shock", "bob", "hand")
+    add_card(client, game_id, "Witch Enchanter // Witch-Blessed Meadow", "bob", "battlefield")
     add_card(client, game_id, "Island", "bob", "library")
     add_card(client, game_id, "Lightning Bolt", "alice", "exile", face_up=False)
 
@@ -69,6 +70,7 @@ def test_the_record_says_what_each_player_saw_and_when_it_changed(finished: dict
     assert not any("Lightning Bolt" in line for line in alice)
     public = [line for line in text.splitlines() if "public: " in line]
     assert not any("Island" in line for line in seen + public)
+    assert "   public: battlefield bob: Witch Enchanter 2/2" in public
 
     assert "alice sees: known in bob's hand: Shock" in _after(text, "report: looked")
     quiet = text.split("report: nothing changed")[1].split("\n#")[0]
