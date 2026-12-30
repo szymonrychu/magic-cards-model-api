@@ -87,12 +87,7 @@ BOARDS_PER_READ = 4
 #: permanent its player controls prohibits it (CR 305.1, CR 101.2), off the
 #: computed board so a granted or lost line counts (CR 611.3a) - one more
 #: in-command board, the same on any battlefield size.
-#:
-#: 18, not 17, since engine 5813256: a land that cannot enter the battlefield
-#: cannot be played (CR 614.17d), so the land play check asks
-#: `cant_enter_reason` off the computed board - one more in-command board per
-#: land drop, the same on any battlefield size.
-BOARDS_PER_ACTION = 18
+BOARDS_PER_ACTION = 17
 
 READS = (
     "get_state",
