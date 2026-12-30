@@ -1,4 +1,4 @@
-"""`ui/replay_model.js` - the pure replay model behind the "Replay" door that
+"""`web/src/logic/js/replay_model.js` - the pure replay model behind the "Replay" door that
 succeeds the old "Show thinking" scroll page.
 
 No DOM, no timers, no `fetch`: everything here is a function over `GET
@@ -20,8 +20,7 @@ below:
    `game_over` - fully shown once the last step is reached rather than
    trailing off just past the board's final frame.
 3. `snapshotView`/`omniscient` - a ledger row's snapshot turned into the
-   exact shape `board_layout.js` and `render/board.js`/`render/panels.js`
-   already read, so the replay draws with the live board's own renderers.
+   exact shape `board_layout.js` reads, the same as the live board's state.
 4. The transport state machine - pure reducers over `{index, playing,
    lastAt}`, driven by an explicit `now` rather than a timer, so the
    5-second autoplay cadence is asserted with arithmetic instead of a sleep.
@@ -678,7 +677,7 @@ def test_collapse_messages_spans_the_real_step_range_of_a_repeated_refusal() -> 
 
 
 def test_collapse_messages_composed_with_messages_at_shows_the_correct_partial_count() -> None:
-    """The composition `render/replay.js` actually uses: `collapseMessages`
+    """The composition the replay needs: `collapseMessages`
     over `messagesAt`'s own filtered output, never over the full log. That
     order is what makes stepping backward *into* a run of duplicates show a
     partial count rather than an all-or-nothing jump - `messagesAt` decides
@@ -887,12 +886,9 @@ def test_omniscient_forces_you_to_the_given_perspective() -> None:
 
 
 def test_omniscient_leaves_opponent_hand_items_drawing_them_face_up() -> None:
-    """`render/board.js`'s `opponentHandItems` is module-private (not
-    exported) and untouched by this task, so it cannot be imported here -
-    this mirrors its own filter line for line (`(knownByYou(state).hand ||
-    []).filter((card) => card.owner === opp.username)`) over the exact view
-    `omniscient` produces, proving the shape lines up with what it reads
-    rather than re-testing `render/board.js` itself."""
+    """The opponent's hand is drawn from `known_cards[you].hand`, filtered to
+    the cards the opponent owns: the view `omniscient` produces must have that
+    shape."""
     e = entry(1, "advance")
     view = call("m.snapshotView(ENTRY, CAT, YOU)", ENTRY=e, CAT=CATALOGUE, YOU="alice")
     revealed = call("m.omniscient(VIEW, YOU)", VIEW=view, YOU="alice")

@@ -1,7 +1,6 @@
-"""`ui/board_layout.js` - the pure half of how the battlefield is laid out.
+"""`web/src/logic/js/board_layout.js` - the pure half of how the battlefield is laid out.
 
-Three questions, answered without a DOM so they can be tested directly (the
-`bootTarget` seam in `ui/app.js` is the pattern):
+Three questions, answered without a DOM so they can be tested directly:
 
 1. which row a permanent belongs in - lands go in the row nearest their own
    controller, everything else in the row further from them;
@@ -533,8 +532,8 @@ def test_command_zone_cards_are_split_by_whose_they_are() -> None:
 
 
 def test_the_ribbon_reuses_a_layout_it_is_handed() -> None:
-    """`render/board.js` has already computed `boardLayout(state)` to draw the
-    battlefield, and the ribbon takes that answer rather than recomputing it."""
+    """A caller that has already computed `boardLayout(state)` hands it in, and
+    the ribbon takes that answer rather than recomputing it."""
     state = ribbon_state(exile=[exiled("mine", controller="alice")])
     rows = run_module(
         "board_layout.js",
@@ -606,36 +605,6 @@ def test_only_lands_and_cards_without_a_mana_cost_pile() -> None:
 def test_an_opened_pile_shows_its_cards_side_by_side() -> None:
     cards = [forest("f1"), forest("i1", name="Island"), forest("f2")]
     assert piles(cards, opened=["f1", "f2"]) == ["f1", "f2", "i1"]
-
-
-def test_a_choice_combat_or_the_stack_marks_the_one_card_it_is_about() -> None:
-    def differ(app_over=None, state_over=None):
-        app = {"state": {**base([]), **(state_over or {})}, "combatDraft": {}, **(app_over or {})}
-        return run_module(
-            "render/board.js",
-            "JSON.stringify(m.pileMark(app, { id: 'a' }))"
-            " !== JSON.stringify(m.pileMark(app, { id: 'b' }))",
-            app=app,
-        )
-
-    assert not differ()
-    pin = {"card_id": "a", "color": "G", "ability_index": None}
-    assert differ({"decisionDraft": {"pinned": [pin]}})
-    other = {**pin, "card_id": "b", "color": "U"}
-    assert differ({"decisionDraft": {"pinned": [pin, other]}})
-    slots = {"slots": [{"targets": ["a"]}, {"targets": ["b"]}], "affordance": None}
-    assert differ({"decisionTargets": slots})
-    attacks = [{"attacker": "a", "blockers": ["x"]}, {"attacker": "b", "blockers": []}]
-    assert differ(state_over={"combat": {"attacks": attacks}})
-    assert differ({"combatDraft": {"x": "a"}})
-    spell = {"id": "s", "target_refs": [{"kind": "card", "id": "a"}]}
-    assert differ(state_over={"stack": [spell]})
-    assert differ(state_over={"pending_decision": {"source_card_id": "a"}})
-    assert differ({"action": {"crewing": ["a"], "pinned": [], "slots": []}})
-    assert differ({"action": {"tapping": "a", "pinned": [], "slots": []}})
-    assert differ({"decisionDraft": {"card_ids": ["a"]}})
-    assert differ({"pendingBlocker": "a"})
-    assert differ(state_over={"combat": {"attacks": [{"attacker": "x", "defender": "a"}]}})
 
 
 def test_two_engine_tokens_pile(client, game) -> None:
