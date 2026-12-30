@@ -41,6 +41,12 @@ html.has-new-version :is(main.lobby-app, main.hi-app) {
 html.has-new-version .game-page > .safe-probe {
   padding-bottom: 0;
 }
+html.has-new-version .replay-page {
+  --bottom: 0px;
+}
+html.has-new-version .mt-drop {
+  bottom: var(--version-bar);
+}
 /* the dock is placed from the foot of the screen with the board's own numbers */
 html.has-new-version .dock {
   margin-bottom: var(--version-bar);
@@ -79,5 +85,13 @@ html.has-new-version .dock {
   }
   html.has-new-version .dock {
     margin-bottom: 0;
+  }
+  html.has-new-version .replay-page {
+    --right: 0px;
+    --bottom: var(--safe-bottom, env(safe-area-inset-bottom));
+  }
+  html.has-new-version .mt-drop {
+    right: var(--version-bar);
+    bottom: var(--safe-bottom);
   }
 }

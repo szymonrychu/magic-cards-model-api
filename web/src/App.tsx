@@ -26,11 +26,23 @@ export function App({ path, search, buildId }: { path: string; search: string; b
   const hash = useHash();
   const newVersion = <NewVersion buildId={buildId} />;
   const matchGame = matchGameFromPath(path);
-  if (matchGame) return <MatchPage gameId={matchGame} />;
+  if (matchGame)
+    return (
+      <>
+        {newVersion}
+        <MatchPage gameId={matchGame} />
+      </>
+    );
   const gameId = gameIdFromPath(path);
   // the text page stays for tests, at the game's own address with `?debug`
   const debug = new URLSearchParams(search).has("debug");
-  if (gameId && isReplayPath(path)) return <ReplayPage gameId={gameId} />;
+  if (gameId && isReplayPath(path))
+    return (
+      <>
+        {newVersion}
+        <ReplayPage gameId={gameId} />
+      </>
+    );
   if (gameId && !debug)
     return (
       <>
