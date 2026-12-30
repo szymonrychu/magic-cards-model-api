@@ -8,7 +8,7 @@ container's own `claude` CLI boot (measured `boot_ms` around 5000), then the
 player had nothing on screen that said whether their opponent was coming,
 stuck, or dead.
 
-This runs `aiSeatLoadingNotice` out of the real `ui/store.js` under Node, the
+This runs `aiSeatLoadingNotice` out of the real `web/src/logic/js/store.js` under Node, the
 same black-box way `test_ui_ai_stall.py` runs `aiStallNotice` - no Python
 restatement of the JS anywhere here. `aiStatus` is `ai_seat.registry.status`
 verbatim (the same payload `GET .../ai-seat/status` and `GET .../seats` both
@@ -45,7 +45,7 @@ def test_a_human_vs_human_game_gets_no_notice_at_all():
 
 def test_no_notice_once_the_ai_uid_is_known_but_nothing_has_been_polled_yet():
     """Right after game creation `ai-seat/start` is fired without being
-    awaited (`ui/render/lobby.js`) - the very first tick or two can have an
+    awaited by the lobby - the very first tick or two can have an
     `aiUid` with no status payload behind it yet. That is still the ordinary
     boot window, not a failure."""
     assert notice("ai-uid", None) == {"failed": False, "message": "starting the agent"}
@@ -212,7 +212,7 @@ def test_wrapper_driver_unreachable_is_reported_as_a_failure_not_a_loading_state
 
 
 def test_a_poll_that_never_landed_is_treated_as_still_loading_not_failed():
-    """`pollSeats` (`ui/app.js`) swallows its own fetch failures and leaves
+    """The page's seat poll swallows its own fetch failures and leaves
     `aiStatus` exactly as it was - so a status payload that never arrived at
     all must not be dressed up as a definite failure. It stays the honest
     "still loading" default and the next poll tries again."""
