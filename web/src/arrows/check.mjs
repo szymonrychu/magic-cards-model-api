@@ -302,6 +302,20 @@ async function tapAndLight(size, width, height) {
   await expect("another card", 1, 2);
   await tap(elsewhere);
   await expect("a tap on nothing with arrows", 0, 0);
+  // a question with a target to choose ends the light, and it stays ended
+  await tap(mine);
+  await run(`(() => {
+    const find = (name) => window.scene.board().battlefield.find((c) => c.name === name);
+    const rats = find("Typhoid Rats");
+    window.scene.show({ pending_decision: { kind: "choose_targets", player: "You", generation: 2, source: "Glorious Anthem", prompt: "a creature", target_minimum: 1, target_maximum: 1, source_card_id: find("Glorious Anthem").id, targets: [{ id: rats.id, name: rats.name, kind: "card" }] } });
+  })()`);
+  if (!(await until('!!document.querySelector(".game-page.is-aiming")'))) fail(`${size} tap: no target was asked for`);
+  await expect("a choice that begins", 0, 0);
+  await run("window.scene.show({ pending_decision: null })");
+  // the light would come back a frame after the choice has gone
+  if (!(await until('!document.querySelector(".game-page.is-aiming")'))) fail(`${size} tap: the choice stayed`);
+  await sleep(300);
+  await expect("a choice that is over", 0, 0);
   await tap(mine);
   const combat = await run("JSON.stringify(window.scene.board().combat)");
   await run("window.scene.show({ combat: { attacks: [] } })");

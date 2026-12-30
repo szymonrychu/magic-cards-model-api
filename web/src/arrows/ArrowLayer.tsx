@@ -235,6 +235,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     frame = requestAnimationFrame(() => {
       layout();
       aim();
+      // a choice that begins moves no arrow, and nothing may stay dimmed under it
+      if (choosing()) tapped = null;
+      light();
     });
   };
 
