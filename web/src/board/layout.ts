@@ -508,7 +508,7 @@ function knownStrip(total: number, known: number, zone: Rect): Rect[] {
   const step = backs > 1 ? Math.min(backW * 0.35, (zone.w * 0.25) / (backs - 1)) : 0;
   const tail = backs ? backW + step * (backs - 1) + gap : 0;
   const fit = (count: number, room: number) => Math.floor((room - 4 - gap * (count - 1)) / count);
-  const w = Math.max(8, Math.min(170, fit(each, zone.w), fit(last, zone.w - tail)));
+  const w = Math.max(8, Math.min(140, Math.round(h * 3.6), fit(each, zone.w), fit(last, zone.w - tail)));
   const out: Rect[] = [];
   let x = 0;
   for (let line = 0; line < lines; line++) {

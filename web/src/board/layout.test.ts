@@ -68,6 +68,15 @@ describe("layout", () => {
     }
   });
 
+  it("keeps a lone known card a small strip and leaves many of them as they were", () => {
+    for (const [width, height, seven] of [[393, 660, 93], [1440, 900, 137]]) {
+      const [lone] = computeLayout({ ...crowded(width, height), oppKnown: 1 }).oppHand;
+      expect(lone.w).toBeLessThanOrEqual(Math.min(140, Math.round(lone.h * 3.6)));
+      const full = computeLayout({ ...crowded(width, height), oppHand: 7, oppKnown: 7 }).oppHand;
+      expect(full.map((r) => r.w)).toEqual(Array(7).fill(seven));
+    }
+  });
+
   it("never moves a zone for the cards in it", () => {
     for (const [width, height] of SIZES) {
       const empty = computeLayout({ width, height, rows: { oppLands: [], oppCreatures: [], myCreatures: [], myLands: [] }, hand: 0, oppHand: 0 });
