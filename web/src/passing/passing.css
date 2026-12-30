@@ -36,8 +36,6 @@
   .pass-status.is-idle span {
     -webkit-line-clamp: 2;
   }
-}
-@media (max-width: 499px) {
   .pass-status {
     justify-content: center;
     padding: 0 4px;

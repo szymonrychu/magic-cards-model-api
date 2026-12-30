@@ -1162,8 +1162,9 @@ def test_the_advisor_wrapper_prose_forbids_both_reads_its_wait_answers() -> None
 def test_a_game_created_with_the_lobbys_seat_entries_registers_an_advisor(
     client: TestClient,
 ) -> None:
-    """`lobby_model.js`'s `seatEntry` builds each seat of the create body, the
-    buddy toggled on, and those exact entries - not hand-written ones - are
+    """`lobby_model.js`'s `seatEntry` (the debug lobby's; the real lobby builds
+    its body in `web/src/lobby/api.ts`, which this does not run) builds each
+    seat of the create body, the buddy toggled on, and those exact entries are
     what the server gets. It must mint an advisor for the human, holding the
     server's fixed default settings (2026-09-19: no model field is sent), and
     nothing under the name-keyed agent map."""

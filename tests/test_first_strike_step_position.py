@@ -3,8 +3,7 @@
 "magic_cards_model_api and every other service repo are tested by ordinary
 practice: fakes, in-memory implementations, and test doubles are legitimate
 tools there"). `tests/test_first_strike_step_label.py` is the real-engine
-half; `tests/test_ui_priority.py`/`test_ui_panels.py`/`test_ui_ribbon.py`
-carry the node-driven UI half.
+half; `tests/test_ui_priority.py` carries the node-driven UI half.
 
 The engine keeps one `Step.COMBAT_DAMAGE` for both occurrences of the combat
 damage step (`Game.is_first_strike_damage_step`'s own docstring), so a real

@@ -19,8 +19,7 @@ keywords) - both real Modern-legal printings.
 
 (b)-(g) (seatkit/playscripts fake states, the UI's node-driven pattern) live
 in their own modules per the plan: `tests/test_autopass.py`,
-`tests/test_playscript_runtime.py`, `tests/test_ui_panels.py`,
-`tests/test_ui_priority.py`, `tests/test_ui_ribbon.py`,
+`tests/test_playscript_runtime.py`, `tests/test_ui_priority.py`,
 `tests/test_first_strike_step_position.py`. This file is the real-engine half
 alone.
 """

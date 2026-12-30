@@ -273,9 +273,9 @@ export function lobbyViewModel(games, saved) {
 // migrates that old key into the new list, once, the first time anything
 // reads it.
 //
-// The page appends on start
-// (and, reading the list for its `GET /api/lobby/games?uids=...` query, and dropping
-// a row on End) go through these rather than each rolling its own
+// Appending on start, reading the list for its
+// `GET /api/lobby/games?uids=...` query and dropping a row on End all go through
+// these rather than each rolling its own
 // `JSON.parse`/`JSON.stringify`, so the two never drift on the key name or
 // the migration.
 

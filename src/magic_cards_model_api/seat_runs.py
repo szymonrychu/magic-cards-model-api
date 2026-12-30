@@ -489,7 +489,7 @@ class Driver:
 
     def _answer(self, key: tuple[str, str], row: SeatRun, pending: dict[str, Any]) -> bool:
         """Give the answers the server gives: always-yes, always-no and identical
-        triggers at any time; during a run also the ones the old page gives by itself (a
+        triggers at any time; during a run also the ones no player has to think about (a
         declaration with nothing to declare or not asked for, a forced decision)."""
         from .app import action_attack, action_declare_blockers, decide, decide_forced
 
