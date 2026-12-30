@@ -13,7 +13,7 @@ because each one has already been got wrong somewhere:
 
 1. **The advisor's `AgentSettings` live inside its own advisor entry**, never
    in `store.register_agent_settings`, which is keyed by *username*. The
-   lobby's own seat resolution (`ui/lobby_model.js`'s `seatsFromRow`) decides
+   lobby's own seat resolution (`lobby_model.js`'s `seatsFromRow`) decides
    "me" = the seat with no entry in `agents`, so a buddy's settings filed
    under the human's name would make the browser think the human is the AI
    seat and hand them the wrong uid.
@@ -1159,30 +1159,23 @@ def test_the_advisor_wrapper_prose_forbids_both_reads_its_wait_answers() -> None
 
 
 @requires_node
-def test_a_game_created_through_the_lobby_form_with_the_buddy_registers_an_advisor(
+def test_a_game_created_with_the_lobbys_seat_entries_registers_an_advisor(
     client: TestClient,
 ) -> None:
-    """The real `ui/render/lobby.js` builds the create body from its form (the
-    buddy toggled on), and that exact body - not a hand-written one - is what
-    the server gets. It must mint an advisor for the human, holding the
-    server's fixed default settings (2026-09-19: the form carries no model
-    field any more for `submitCreate` to fill in), and nothing under the
-    name-keyed agent map."""
-    from test_ui_lobby import FAKE_DOM, LOBBY_FORM
-
-    captured = run_module(
-        "render/lobby.js",
-        FAKE_DOM + LOBBY_FORM + "submitCreate(opts)",
-        opts={
-            "youName": "you",
-            "aiName": "bot",
-            "youDeck": LEGAL_DECK,
-            "aiDeck": LEGAL_DECK_B,
-            "buddy": True,
-        },
+    """`lobby_model.js`'s `seatEntry` builds each seat of the create body, the
+    buddy toggled on, and those exact entries - not hand-written ones - are
+    what the server gets. It must mint an advisor for the human, holding the
+    server's fixed default settings (2026-09-19: no model field is sent), and
+    nothing under the name-keyed agent map."""
+    players = run_module(
+        "lobby_model.js",
+        "seats.map(m.seatEntry)",
+        seats=[
+            {"username": "you", "decklistText": LEGAL_DECK, "ai": False, "buddy": True},
+            {"username": "bot", "decklistText": LEGAL_DECK_B, "ai": True},
+        ],
     )
-    assert len(captured["posted"]) == 1, f"the lobby sent no create request: {captured}"
-    response = client.post("/api/lobby/games", json=captured["posted"][0])
+    response = client.post("/api/lobby/games", json={"players": players})
     assert response.status_code == 200, response.text
     created = response.json()
     assert list(created["advisor_uids"]) == ["you"]

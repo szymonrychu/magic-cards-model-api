@@ -15,9 +15,7 @@ as a refusal to refresh on rather than a request to re-send:
 
 - the server, in memory and on a real `PostgresRepository`: the 409, the pause
   cleared, and the original action re-issued, paused and decided;
-- a seat (`seatkit.run_action`): one decide on the wire, then a state read;
-- the browser (`ui/app.js` `decide()`): one decide on the wire, then a board
-  refresh.
+- a seat (`seatkit.run_action`): one decide on the wire, then a state read.
 """
 
 from __future__ import annotations
@@ -32,7 +30,6 @@ from conftest import _ADMIN_KEYS, add_card, find, force_turn_position, state
 from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
 from postgres_store_testkit import postgres_store
-from test_ui_app import run_app
 
 from magic_cards_model_api import store as store_module
 from magic_cards_model_api.main import app
@@ -188,79 +185,6 @@ def test_a_seat_handed_the_expired_question_reads_state_and_never_re_sends(
         assert repo.paused_command(game_id) is None
     finally:
         client.delete(f"/api/games/{game_id}", params={"key": _ADMIN_KEYS.pop(game_id)})
-
-
-def test_the_browser_decide_refreshes_on_the_expired_question_and_never_re_sends() -> None:
-    board = {
-        "you": "alice",
-        "pending_decision": {"player": "alice", "kind": "choose_a_quality", "generation": 3},
-        "step": "precombat_main",
-        "active_player": "alice",
-        "priority_holder": "alice",
-        "battlefield": [],
-        "hands": {"alice": []},
-        "stack": [],
-        "combat": {"attacks": []},
-        "winner": None,
-        "drawn": False,
-        "pregame": None,
-    }
-    expired = {
-        "detail": EXPIRED_DETAIL,
-        "reason": EXPIRED_DETAIL,
-        "expired": True,
-        "accepted": False,
-        "allowed": False,
-    }
-    out = run_app(
-        """
-        (async () => {
-          globalThis.__calls = [];
-          const toastEl = { hidden: true, textContent: "" };
-          globalThis.document = { querySelector: (sel) => (sel === "#toast" ? toastEl : null) };
-          globalThis.fetch = (path, opts) => {
-            const method = opts ? opts.method : "GET";
-            globalThis.__calls.push({ method, path });
-            if (method === "POST") {
-              return Promise.resolve({ ok: false, status: 409, json: async () => expired });
-            }
-            if (path.includes("/log")) {
-              return Promise.resolve({
-                ok: true, status: 200, json: async () => ({ log: [], last_seq: 0 }),
-              });
-            }
-            const fresh = { ...board, pending_decision: null };
-            return Promise.resolve({ ok: true, status: 200, json: async () => fresh });
-          };
-          m.store.set({
-            gameId: "g1", uid: "u1", state: board,
-            pendingRelease: { seat: "alice", generation: 3, readSeq: 0 },
-          });
-          await m.decide({ choice: "White" });
-          const calls = globalThis.__calls;
-          const firstPost = calls.findIndex((c) => c.method === "POST");
-          return {
-            posts: calls.filter((c) => c.method === "POST").map((c) => c.path),
-            readsAfter: calls
-              .slice(firstPost + 1)
-              .filter((c) => c.method === "GET" && !c.path.includes("/log")).length,
-            toast: toastEl.hidden ? null : toastEl.textContent,
-            release: m.store.get().pendingRelease ?? null,
-            connection: m.store.get().connection ?? null,
-            pending: m.store.get().state.pending_decision,
-          };
-        })()
-        """,
-        board=board,
-        expired=expired,
-    )
-
-    assert len(out["posts"]) == 1 and "/decide" in out["posts"][0], out
-    assert out["readsAfter"] >= 1, out
-    assert out["toast"] == EXPIRED_DETAIL, out
-    assert out["release"] is None, out
-    assert not str(out["connection"] or "").startswith("error"), out
-    assert out["pending"] is None, out
 
 
 def stale_attack_pause(client: TestClient, repo: Any) -> tuple[str, dict[str, str], str]:
