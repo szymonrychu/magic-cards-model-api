@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { accessibleName, SEEN_BY_OPPONENT, chips, cornerCounter, fitting, fitName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
+import { accessibleName, SEEN_BY_OPPONENT, chips, cornerCounter, fitting, fitName, knownName, measureName, nameSize, pictureUrl, powerChange, printsName, type CardFlags, type Measure, type PictureSize } from "./describe";
 import type { CardView } from "./types";
 import "./cards.css";
 
@@ -101,16 +101,6 @@ export function Eye() {
   );
 }
 
-/** `fitName`, but a single word too wide for so small a card is broken. */
-function knownName(name: string, room: number, most: 1 | 2, measure: Measure): string[] {
-  const lines = fitName(name, room, most, measure);
-  const [word] = lines;
-  if (most === 1 || lines.length > 1 || word.includes(" ") || measure(word) <= room) return lines;
-  let at = word.length - 3;
-  while (at > 3 && measure(`${word.slice(0, at)}-`) > room) at--;
-  return [`${word.slice(0, at)}-`, word.slice(at)];
-}
-
 /** A card of their hand we have seen: a small card, its name over its art. */
 export function KnownCard({ card, width, height, style, flags = {}, onActivate }: Pick<CardProps, "card" | "width" | "height" | "style" | "flags" | "onActivate">) {
   const line = nameLine();
@@ -118,7 +108,7 @@ export function KnownCard({ card, width, height, style, flags = {}, onActivate }
   let letters = nameSize();
   let lines = fitted(letters);
   // one size down where the table's letters are large and a word just misses
-  if (letters > 8 && lines.some((text) => measureName(letters)(text) > width - 4)) lines = fitted(--letters);
+  if (letters > 8 && fitName(card.name, width - 4, 2, measureName(letters)).some((text) => measureName(letters)(text) > width - 4)) lines = fitted(--letters);
   return (
     <button
       type="button"
