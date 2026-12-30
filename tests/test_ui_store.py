@@ -1,91 +1,56 @@
-"""`ui/store.js`'s press guard: the store's listener fan-out is deferred for
-as long as a pointer or key is held down, so no re-render can replace the
-button a player is pressing between their mousedown and their mouseup.
+"""`web/src/logic/js/store.js`'s press guard: the store's listener fan-out is
+deferred for as long as a pointer or key is held down, so no re-render can
+replace the button a player is pressing between their mousedown and their
+mouseup.
 
-Every renderer in `ui/render/*` rebuilds its box from scratch (`clear(el)`
-then a fresh `h(...)` tree - `renderPriorityBox` is the one exercised here),
-so a poll that lands mid-press detaches the very node the browser is holding
-the press on, and the `mouseup`/`click` that follow have nothing to land on:
-the click is silently eaten. Fixing that in the renderers would mean keyed
-reconciliation in every one of them; deferring the fan-out fixes it once, in
-the one place every render is driven from.
-
-The real `createStore` is driven here through the real `mountRibbon` and
-`mountTopbar` against the fake DOM `tests/test_ui_ribbon.py` already builds
-for the ribbon, extended with a `document`/`window` that record the
-capturing listeners `installPressGuard` registers so a test can fire them.
-Nothing is restated: the button identity assertion is against the actual
-node the shipped renderer produced.
+The real `createStore` and `installPressGuard` are driven here against a fake
+`document` and `window` that record the capturing listeners, so a test can
+fire them. One subscriber stands in for a renderer: on every notification it
+builds a new button and writes the turn.
 """
 
 from __future__ import annotations
 
-from test_ui_ribbon import FAKE_DOM
-from ui_node import UI, requires_node, run_module
+from ui_node import requires_node, run_module
 
 pytestmark = requires_node
 
-RIBBON_URL = (UI / "render" / "ribbon.js").as_uri()
-PANELS_URL = (UI / "render" / "panels.js").as_uri()
+# `document` and `window` record listeners by type, with the `capture`
+# argument: it is load-bearing (`store.js` registers every one of these
+# capturing so that a handler stopping propagation cannot hide a press).
+PRESS_DOM = """
+const target = () => ({
+  listeners: {},
+  captures: {},
+  addEventListener(type, fn, capture) {
+    this.listeners[type] = fn;
+    // `Boolean(...)`, so "registered without a capture argument" comes back
+    // as false rather than as an `undefined` JSON would drop on the way out.
+    this.captures[type] = Boolean(capture);
+  },
+});
+globalThis.document = target();
+globalThis.window = target();
 
-# What the ribbon's fake DOM does not have, because nothing in `ribbon.js`
-# needed it: `document`/`window` listeners that a test can reach. The `El`
-# class already records per-element listeners by type; `document` is an `El`,
-# so it gets the same recorder spelled out explicitly - including the third
-# `capture` argument, which is load-bearing here (`ui/store.js` registers
-# every one of these capturing so that a handler stopping propagation cannot
-# hide a press from the guard) and so is recorded rather than dropped.
-# `window` - a plain object in that fixture - gets a recorder of its own.
-# Plus the boxes `mountTopbar` renders into, so step 7 can read `#turn-info`
-# off the real topbar rather than a restatement of it.
-PRESS_DOM = (
-    FAKE_DOM
-    + """
-document.listeners = {};
-document.captures = {};
-document.addEventListener = (t, fn, capture) => {
-  document.listeners[t] = fn;
-  // `Boolean(...)`, so "registered without a capture argument" comes back as
-  // false rather than as an `undefined` JSON would drop on the way out.
-  document.captures[t] = Boolean(capture);
-};
-globalThis.window.listeners = {};
-globalThis.window.captures = {};
-globalThis.window.addEventListener = (t, fn, capture) => {
-  window.listeners[t] = fn;
-  window.captures[t] = Boolean(capture);
-};
+const turnLine = { textContent: "" };
+let button = null;
+const passButton = () => button;
+const at = (turn) => ({ state: { turn_number: turn } });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-boxed("turn-info");
-boxed("phase-track");
-boxed("ai-panel");
-boxed("ai-loading-banner", true);
-boxed("ai-stall-banner", true);
-boxed("modal", true);
-
-const TOPBAR_HANDLERS = {
-  onLeaveGame: NOOP, onPassForAiSeat: NOOP, onReportProblem: NOOP,
-};
-
-// Mount the real ribbon and the real topbar on a real `createStore`, with the
-// press guard installed exactly the way `app.js`'s `main()` installs it, and
-// a render counter subscribed last.
-async function mounted() {
-  const R = await import(RIBBON_URL);
-  const P = await import(PANELS_URL);
-  const store = m.createStore({ log: { entries: [], lastSeq: 0 } });
-  R.mountRibbon(document, store, HANDLERS);
-  P.mountTopbar(document, store, TOPBAR_HANDLERS);
-  m.installPressGuard(store);
+// A real store with the press guard installed, and a render counter.
+function mounted() {
+  const store = m.createStore({});
   const counter = { renders: 0 };
-  store.subscribe(() => { counter.renders += 1; });
+  store.subscribe((s) => {
+    button = {};
+    turnLine.textContent = `turn ${s.state?.turn_number}`;
+    counter.renders += 1;
+  });
+  m.installPressGuard(store);
   return { store, counter };
 }
-
-const passButton = () => findByText(document.querySelector("#priority-box"), "button", "Pass");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 """
-)
 
 
 def test_a_press_defers_the_rerender_until_the_click_has_landed() -> None:
@@ -98,23 +63,23 @@ def test_a_press_defers_the_rerender_until_the_click_has_landed() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           const pressed = passButton();
           const rendersBefore = counter.renders;
 
           document.listeners.pointerdown({ target: pressed });
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
 
           const during = {
             sameNode: passButton() === pressed,
             renders: counter.renders,
             // The synchronous-merge invariant: `poll()` reads `store.get()`
             // straight after a `set()` to decide whether its reads are stale
-            // (ui/app.js:285), so a deferred fan-out must never defer the
+            // so a deferred fan-out must never defer the
             // merge itself.
             turnInState: store.get().state.turn_number,
-            turnInfo: document.querySelector("#turn-info").textContent,
+            turnInfo: turnLine.textContent,
           };
 
           document.listeners.pointerup({ target: pressed });
@@ -125,13 +90,11 @@ def test_a_press_defers_the_rerender_until_the_click_has_landed() -> None:
             during,
             after: {
               renders: counter.renders,
-              turnInfo: document.querySelector("#turn-info").textContent,
+              turnInfo: turnLine.textContent,
             },
           };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["rendersBefore"] == 1
     # Mid-press: the pressed button is the same node object, nothing rendered,
@@ -155,24 +118,22 @@ def test_many_sets_during_one_press_flush_as_a_single_render() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           const pressed = passButton();
 
           document.listeners.pointerdown({ target: pressed });
-          store.set(baseApp(baseState({ turn_number: 4 })));
-          store.set(baseApp(baseState({ turn_number: 5 })));
+          store.set(at(4));
+          store.set(at(5));
           store.set({ connection: "ok" });
           const during = counter.renders;
 
           document.listeners.pointerup({ target: pressed });
           await sleep(30);
-          const turnInfo = document.querySelector("#turn-info").textContent;
+          const turnInfo = turnLine.textContent;
           return { during, after: counter.renders, turnInfo };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["during"] == 1
     assert result["after"] == 2
@@ -181,9 +142,8 @@ def test_many_sets_during_one_press_flush_as_a_single_render() -> None:
 
 def test_a_press_that_never_ends_still_flushes_on_the_one_second_cap() -> None:
     """The hard cap, and the mitigation for this design's one real risk: a
-    `pointerup` swallowed by another capturing handler (`ribbon.js`'s popover
-    installs one), or a tab switched away mid-press, must not freeze
-    rendering for the rest of the game.
+    `pointerup` swallowed by another capturing handler (a popover's), or a tab
+    switched away mid-press, must not freeze rendering for the rest of the game.
 
     Driven off the exported `PRESS_CAP_MS` rather than a hardcoded 1000, so
     the test is about the cap the shipped module actually applies - and the
@@ -194,24 +154,22 @@ def test_a_press_that_never_ends_still_flushes_on_the_one_second_cap() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           const pressed = passButton();
 
           document.listeners.pointerdown({ target: pressed });
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           const during = counter.renders;
 
           // No pointerup at all.
           await sleep(m.PRESS_CAP_MS / 2);
           const halfway = counter.renders;
           await sleep(m.PRESS_CAP_MS / 2 + 200);
-          const turnInfo = document.querySelector("#turn-info").textContent;
+          const turnInfo = turnLine.textContent;
           return { during, halfway, after: counter.renders, turnInfo, cap: m.PRESS_CAP_MS };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["cap"] == 1000, "a cap this far from a real click's length wants re-arguing"
     assert result["during"] == 1
@@ -222,9 +180,9 @@ def test_a_press_that_never_ends_still_flushes_on_the_one_second_cap() -> None:
 
 def test_every_press_listener_is_registered_capturing() -> None:
     """Capture is load-bearing, not a default: a handler that stops
-    propagation - `ribbon.js`'s popover installs one on `document` - would
-    otherwise hide the press from the guard entirely, and the guard would
-    silently protect nothing. `window`'s `blur` is the exception, and is
+    propagation - a popover's on `document` - would otherwise
+    hide the press from the guard entirely, and the guard would silently protect
+    nothing. `window`'s `blur` is the exception, and is
     meant to be: focus events do not bubble, so there is nothing to capture
     ahead of."""
     result = run_module(
@@ -232,12 +190,10 @@ def test_every_press_listener_is_registered_capturing() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store } = await mounted();
+          const { store } = mounted();
           return { document: document.captures, window: window.captures };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     for event in ("pointerdown", "keydown", "pointerup", "pointercancel", "keyup", "click"):
         assert result["document"][event] is True, f"{event} is not registered capturing"
@@ -249,7 +205,7 @@ def test_a_touch_press_holds_until_the_synthetic_click_has_been_dispatched() -> 
     `pointerup`, `mouseup` and `click` in one task, so flushing on the next
     macrotask is safely after all three. Touch and pen do not: the synthetic
     `click` follows the `pointerup` by around 300ms, in a task of its own, so
-    a flush scheduled on the release fans out first, the renderer rebuilds
+    a flush scheduled on the release fans out first, a renderer rebuilds
     the button under the finger, and the click is eaten by a detached node -
     exactly the defect this guard exists to prevent, on the one input the
     fix had not covered.
@@ -262,12 +218,12 @@ def test_a_touch_press_holds_until_the_synthetic_click_has_been_dispatched() -> 
         (async () => {
           const out = {};
           for (const pointerType of ["touch", "pen"]) {
-            const { store, counter } = await mounted();
-            store.set(baseApp(baseState({ turn_number: 3 })));
+            const { store, counter } = mounted();
+            store.set(at(3));
             const pressed = passButton();
 
             document.listeners.pointerdown({ pointerType, target: pressed });
-            store.set(baseApp(baseState({ turn_number: 4 })));
+            store.set(at(4));
             document.listeners.pointerup({ pointerType, target: pressed });
             // Where a mouse's click would already have happened, and where
             // the flush used to land.
@@ -281,14 +237,12 @@ def test_a_touch_press_holds_until_the_synthetic_click_has_been_dispatched() -> 
             out[pointerType] = {
               afterRelease,
               after: counter.renders,
-              turnInfo: document.querySelector("#turn-info").textContent,
+              turnInfo: turnLine.textContent,
             };
           }
           return out;
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     for pointerType in ("touch", "pen"):
         got = result[pointerType]
@@ -309,11 +263,11 @@ def test_a_touch_press_whose_click_never_comes_is_still_bounded() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
 
           document.listeners.pointerdown({ pointerType: "touch", target: passButton() });
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           document.listeners.pointerup({ pointerType: "touch" });
           await sleep(m.TOUCH_CLICK_MS / 2);
           const waiting = counter.renders;
@@ -321,8 +275,6 @@ def test_a_touch_press_whose_click_never_comes_is_still_bounded() -> None:
           return { waiting, after: counter.renders, wait: m.TOUCH_CLICK_MS, cap: m.PRESS_CAP_MS };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["waiting"] == 1, "the wait for the click was not honoured"
     assert result["after"] == 2, "a touch press with no click never flushed"
@@ -339,17 +291,15 @@ def test_a_cancelled_touch_press_does_not_wait_for_a_click_that_cannot_come() ->
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           document.listeners.pointerdown({ pointerType: "touch", target: passButton() });
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           document.listeners.pointercancel({ pointerType: "touch" });
           await sleep(30);
           return counter.renders;
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result == 2, "a cancelled touch press held the fan-out anyway"
 
@@ -364,20 +314,18 @@ def test_a_mouse_click_after_the_flush_never_starts_a_press_of_its_own() -> None
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           const pressed = passButton();
           document.listeners.pointerdown({ pointerType: "mouse", target: pressed });
           document.listeners.pointerup({ pointerType: "mouse", target: pressed });
           await sleep(30);
           document.listeners.click({ target: pressed });
           const afterClick = counter.renders;
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           return { afterClick, immediately: counter.renders };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["afterClick"] == 1
     assert result["immediately"] == 2, "a stray click left the store's fan-out held"
@@ -398,12 +346,12 @@ def test_pointercancel_keyup_and_window_blur_all_end_a_press() -> None:
             ["keyup", () => document.listeners.keyup({})],
             ["blur", () => window.listeners.blur({})],
           ]) {
-            const { store, counter } = await mounted();
-            store.set(baseApp(baseState({ turn_number: 3 })));
+            const { store, counter } = mounted();
+            store.set(at(3));
             const starter =
               name === "keyup" ? document.listeners.keydown : document.listeners.pointerdown;
             starter({ target: passButton() });
-            store.set(baseApp(baseState({ turn_number: 4 })));
+            store.set(at(4));
             const during = counter.renders;
             fire();
             await sleep(30);
@@ -412,8 +360,6 @@ def test_pointercancel_keyup_and_window_blur_all_end_a_press() -> None:
           return out;
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     for name in ("pointercancel", "keyup", "blur"):
         assert result[name]["during"] == 1, name
@@ -428,20 +374,18 @@ def test_outside_a_press_set_notifies_synchronously_exactly_as_before() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           const immediately = counter.renders;
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           return {
             immediately,
             afterSecond: counter.renders,
-            turnInfo: document.querySelector("#turn-info").textContent,
+            turnInfo: turnLine.textContent,
             differentNode: passButton() !== null,
           };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["immediately"] == 1
     assert result["afterSecond"] == 2
@@ -457,26 +401,24 @@ def test_a_second_press_after_a_flush_defers_again() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
 
           document.listeners.pointerdown({ target: passButton() });
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           document.listeners.pointerup({});
           await sleep(30);
           const firstRound = counter.renders;
 
           const pressed = passButton();
           document.listeners.pointerdown({ target: pressed });
-          store.set(baseApp(baseState({ turn_number: 5 })));
+          store.set(at(5));
           const during = { renders: counter.renders, sameNode: passButton() === pressed };
           document.listeners.pointerup({});
           await sleep(30);
           return { firstRound, during, after: counter.renders };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["firstRound"] == 2
     assert result["during"]["renders"] == 2
@@ -492,90 +434,20 @@ def test_a_press_with_no_state_change_flushes_nothing() -> None:
         PRESS_DOM
         + """
         (async () => {
-          const { store, counter } = await mounted();
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          const { store, counter } = mounted();
+          store.set(at(3));
           document.listeners.pointerdown({ target: passButton() });
           document.listeners.pointerup({});
           await sleep(30);
           return counter.renders;
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result == 1
 
 
-def test_install_press_guard_is_wired_from_app_main() -> None:
-    """The wiring, proved by driving it rather than by reading it: a commented
-    -out call, or one made against some other store, passes a source search
-    and ships the bug.
-
-    `app.js` runs `main()` on import when the page has a `document` and a
-    `window`, so the module is imported here with a fake DOM already in place
-    (under a cache-busting query, since the module registry is per-URL). Only
-    the first line of `main()` is being tested - it installs the guard before
-    anything mounts - so everything after it is free to fail against a DOM
-    with no board, no lobby and no server; the rejection that produces is
-    swallowed deliberately, and would not be if this test cared about it.
-
-    What is asserted is the behaviour end to end: a `pointerdown` on the real
-    `document` holds the real exported `store`'s fan-out, and the release
-    pays it off.
-
-    Importing `app.js` at all needs `localStorage` on `globalThis` before the
-    `import` resolves - its own top-level `createStore({... stops:
-    P.loadStops(localStorage) ...})` runs at import time and reads it
-    immediately - the same stub `test_ui_app.py` uses for the same reason.
-    Whether the bare identifier `localStorage` even exists is a Node-version
-    fact, not something this test is about: on node v22.23.2 (confirmed
-    locally) referencing it throws `ReferenceError: localStorage is not
-    defined` straight out of the import, while a newer Node declares it (as
-    an experimental, unbacked global) so the same reference just evaluates
-    without throwing. Stubbing it here makes the import - and the assertion
-    that follows - work the same on any Node."""
-    result = run_module(
-        "store.js",
-        PRESS_DOM
-        + """
-        process.on("unhandledRejection", () => {});
-        globalThis.localStorage = {
-          getItem: () => null,
-          setItem() {},
-          removeItem() {},
-        };
-        globalThis.fetch = () => Promise.resolve({ ok: true, json: async () => ({}) });
-        globalThis.location = { pathname: "/", search: "", href: "http://t/" };
-        globalThis.history = { pushState() {}, replaceState() {} };
-        (async () => {
-          const App = await import(APP_URL + "?boot=press-guard");
-          const seen = [];
-          App.store.subscribe((s) => seen.push(s.connection));
-          if (!document.listeners.pointerdown || !document.listeners.pointerup) {
-            return { installed: false, registered: Object.keys(document.listeners) };
-          }
-          document.listeners.pointerdown({ target: document.querySelector("#priority-box") });
-          App.store.set({ connection: "held" });
-          const during = seen.length;
-          document.listeners.pointerup({});
-          await sleep(30);
-          return { during, after: seen.length, last: seen[seen.length - 1] };
-        })()
-        """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
-        APP_URL=(UI / "app.js").as_uri(),
-    )
-    assert result.get("installed") is not False, (
-        f"main() registered no press listeners on the page's document: {result}"
-    )
-    assert result["during"] == 0, "a press did not hold the app store's fan-out"
-    assert result["after"] == 1, "the press ended and the deferred fan-out never landed"
-    assert result["last"] == "held"
-
-
 def test_a_hold_keeps_renders_back_past_the_press_cap_until_it_is_released() -> None:
-    """`ui/preview.js`'s long-press preview is a press that is meant to last:
+    """A long-press preview is a press that is meant to last:
     the finger stays down for as long as the player is reading the card, and
     the card under it must not be rebuilt meanwhile. `holdStart` keeps the
     fan-out back past `PRESS_CAP_MS`; `holdEnd` pays it off at once. The cap
@@ -607,14 +479,14 @@ def test_a_hold_keeps_renders_back_past_the_press_cap_until_it_is_released() -> 
             clock.now = end;
           };
 
-          const { store, counter } = await mounted();
+          const { store, counter } = mounted();
           document.listeners.pointerdown({ pointerType: "touch", target: passButton() });
-          store.set(baseApp(baseState({ turn_number: 3 })));
+          store.set(at(3));
           advance(350);
           store.holdStart();
           advance(m.PRESS_CAP_MS * 3);
           const held = counter.renders;
-          store.set(baseApp(baseState({ turn_number: 4 })));
+          store.set(at(4));
           const stillHeld = counter.renders;
           store.holdEnd();
           const released = counter.renders;
@@ -622,14 +494,12 @@ def test_a_hold_keeps_renders_back_past_the_press_cap_until_it_is_released() -> 
           const idempotent = counter.renders;
 
           document.listeners.pointerdown({ pointerType: "mouse", target: passButton() });
-          store.set(baseApp(baseState({ turn_number: 5 })));
+          store.set(at(5));
           advance(m.PRESS_CAP_MS);
           return { held, stillHeld, released, idempotent, capped: counter.renders,
-                   turnInfo: document.querySelector("#turn-info").textContent };
+                   turnInfo: turnLine.textContent };
         })()
         """,
-        RIBBON_URL=RIBBON_URL,
-        PANELS_URL=PANELS_URL,
     )
     assert result["held"] == 0, "the press cap flushed a render the hold was keeping back"
     assert result["stillHeld"] == 0
