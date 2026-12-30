@@ -3,6 +3,7 @@
 // steps this card has are drawn.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Affordance, Board } from "../api/types";
+import { manaLimits } from "../board/mana";
 import type { Controller } from "../game/controller";
 import { control } from "../logic/control";
 import { Decide } from "../questions/Decide";
@@ -216,6 +217,8 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   }, [split]);
   if (!stripNeeded(action)) return null;
   const { cast } = controller;
+  const pool = board.players.find((p) => p.username === board.you)?.mana_pool;
+  const limits = pool && (action.kind === "cast" || action.kind === "activate") ? manaLimits(pool) : [];
   // a question comes first: the main answer is then its window's
   const question = controller.question();
   const asked = !!question && control.decisionIsMine(board, question);
@@ -462,6 +465,11 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             {tapped?.length ? <span data-testid="mana-preview">will tap {tapped.map((t) => t.name ?? names(t.card_id)).join(", ")}</span> : null}
           </Step>
         ) : null}
+        {limits.map((limit, i) => (
+          <p key={i} className="strip-limit" data-testid="mana-limit-line">
+            {limit.amounts.map(([colour, amount]) => `${amount} ${colour}`).join(", ")} limited: {limit.sentence}
+          </p>
+        ))}
       </div>
       {action.error && (
         <p className="strip-error" data-testid="strip-error">

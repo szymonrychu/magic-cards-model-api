@@ -1,7 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Mark as Lit } from "../cards/describe";
 import type { PlayerView } from "../cards/types";
+import { Panel } from "../menu/Dialogs";
 import type { Rect } from "./layout";
+import { manaChips, type Limit } from "./mana";
 
 export type Zone = "library" | "graveyard" | "exile" | "hand";
 
@@ -12,6 +15,8 @@ const ICONS: Record<Zone, string> = {
   hand: "M3 8l8-2 3 12-8 2zM13 6l8 2-3 12-4-1",
 };
 const COLOURS: Record<string, string> = { W: "#efe6c0", U: "#4f9bd9", B: "#8d8496", R: "#d4603f", G: "#5da955", C: "#b5bcc2" };
+const LOCK = "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3";
+const CROSS = "M5 5l14 14M19 5L5 19";
 const COUNTERS: Record<string, string> = { poison: "Ps", energy: "En" };
 
 interface Mark {
@@ -59,7 +64,8 @@ const place = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, he
 export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone, onPlayer, mark: lit, badge, seen }: PlayerPanelProps) {
   const upright = area.h > area.w * 0.7;
   const marks = playerMarks(player, dayNight);
-  const pool = Object.entries(player.mana_pool.floating).filter(([, amount]) => amount);
+  const pool = manaChips(player.mana_pool);
+  const [read, setRead] = useState<Limit | null>(null);
   const zones: [Zone, number][] = [
     ["library", player.library_count],
     ["graveyard", player.graveyard_count],
@@ -121,11 +127,32 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
       </div>
       {(marks.length > 0 || pool.length > 0) && (
         <div className={`panel-marks${crowded ? " is-crowded" : ""}`}>
-          {pool.map(([colour, amount]) => (
-            <span key={colour} className="mana" title={`${amount} ${colour} mana floating`} style={{ background: COLOURS[colour] }}>
-              {amount}
-            </span>
-          ))}
+          {pool.map(({ colour, amount, limit }, i) => {
+            if (!limit) {
+              return (
+                <span key={colour} className="mana" title={`${amount} ${colour} mana floating`} style={{ background: COLOURS[colour] }}>
+                  {amount}
+                </span>
+              );
+            }
+            const label = `${amount} ${colour} mana, limited: ${limit.sentence}`;
+            return (
+              <button
+                key={`${colour}-${i}`}
+                type="button"
+                className={`mana mana-limited${limit.understood ? "" : " is-unusable"}`}
+                title={label}
+                aria-label={label}
+                style={{ backgroundColor: COLOURS[colour] }}
+                onClick={() => setRead(limit)}
+              >
+                {amount}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={limit.understood ? LOCK : CROSS} />
+                </svg>
+              </button>
+            );
+          })}
           {marks.map((mark) => (
             <span key={mark.text} className="mark" title={mark.text} aria-label={mark.text}>
               {words ? mark.text : mark.short}
@@ -133,6 +160,15 @@ export function PlayerPanel({ player, side, area, font, exiled, dayNight, onZone
           ))}
         </div>
       )}
+      {read &&
+        createPortal(
+          <Panel title="Limited mana" testid="mana-limit" close={() => setRead(null)}>
+            <p>
+              {read.amounts.map(([colour, amount]) => `${amount} ${colour}`).join(", ")}: {read.sentence}
+            </p>
+          </Panel>,
+          document.body,
+        )}
     </div>
   );
 }
