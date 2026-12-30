@@ -9,7 +9,10 @@ client.
 
 from __future__ import annotations
 
-from conftest import add_card, state
+import json
+
+from conftest import add_card, force_turn_position, life_of, state
+from magic_cards_model.machines import Step
 
 from magic_cards_model_api import visibility
 
@@ -562,3 +565,39 @@ def test_another_seats_targets_keep_the_name_of_a_public_source_only() -> None:
 
     assert seen("Guide of Souls") == "choose targets for Guide of Souls"
     assert seen("Duress") == ""
+
+
+def test_a_life_paid_spell_leaves_the_opponents_log_and_state_no_hidden_names(client, game):
+    """CR 400.2: hand and library are hidden zones. Casting with Phyrexian mana
+    paid in life puts neither, nor the caster's reasoning, in front of the
+    opponent."""
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    add_card(client, game, "Dismember", "alice", "hand")
+    add_card(client, game, "Counterspell", "alice", "hand")
+    add_card(client, game, "Island", "alice", "library")
+    add_card(client, game, "Swamp", "alice", "battlefield")
+    target = add_card(client, game, "Grizzly Bears", "bob", "battlefield")["added"]["card_id"]
+    uids = seats_for(client, game)
+    life_before = life_of(state(client, game), "alice")
+
+    cast = client.post(
+        f"/api/games/{game}/actions/cast",
+        params={"uid": uids["alice"]},
+        json={
+            "player": "alice",
+            "card": "Dismember",
+            "targets": [target],
+            "reasoning": "holding Counterspell",
+        },
+    )
+    assert cast.status_code == 200 and cast.json()["allowed"] is True, cast.text
+    assert life_of(state(client, game), "alice") < life_before
+
+    seen = json.dumps(
+        [
+            client.get(f"/api/games/{game}", params={"uid": uids["bob"]}).json(),
+            client.get(f"/api/games/{game}/log", params={"uid": uids["bob"]}).json(),
+        ]
+    )
+    assert "Dismember" in seen
+    assert "Counterspell" not in seen and "Island" not in seen

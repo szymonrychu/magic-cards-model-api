@@ -117,15 +117,11 @@ COMBAT_MOVE_KINDS = ("declare_attackers", "declare_blockers")
 #: exactly as `CAST_COSTS` already spells it.
 ALTERNATIVE_COST_CAST_COSTS = frozenset({"printed", "impending"})
 
-#: FD3: an activation/cast cost object's own "Exile ..." piece (CR 118.3) has
-#: no one canonical zone the way "Sacrifice ..." (always the battlefield) and
-#: "Discard ..." (always hand) do - a printed exile cost names its own zone in
-#: its own words, and neither `CastMove.exile`/`ActivateMove.exile` nor `Pick`
-#: carries a zone field of its own to say which. The two engine docstring
-#: examples this vocabulary is built against (`CastRequest.exiling`'s
-#: Abhorrent Oculus, `ActivateRequest.exiling`'s Back from the Brink) are both
-#: graveyard costs, so that is this runner's own default pool.
-EXILE_COST_ZONE = "graveyard"
+#: An "Exile ..." cost (CR 118.3) has no one zone the way "Sacrifice ..."
+#: (the battlefield) and "Discard ..." (the hand) do: it names its zone in its
+#: own words, and a `Pick` carries no zone field. `_exile_cost_zone` reads it
+#: off the cost text; a text naming none leaves the graveyard.
+EXILE_FROM_HAND = re.compile(r"\bexile\b[^.:]*\bfrom your hand\b", re.I)
 
 MAX_SCRIPTS_PER_RUN = 3
 MAX_MOVES_PER_RUN = 6
@@ -1657,10 +1653,10 @@ def _activate_request(
     exile = move.get("exile")
     if isinstance(exile, dict):
         # FD2: an activation cost's own "Exile ..." piece (CR 118.3) - the
-        # same footing `sacrifice`/`discard` are on, over `EXILE_COST_ZONE`
-        # (no zone field of its own on the Pick to say otherwise).
+        # same footing `sacrifice`/`discard` are on, over the zone the
+        # ability's cost names.
         exiled = _pick(
-            _zone_cards(state, EXILE_COST_ZONE, me),
+            _zone_cards(state, _exile_cost_zone(str(ability.get("cost") or "")), me),
             exile["select"],
             "the card to exile",
             exile.get("prefer"),
@@ -2426,6 +2422,7 @@ def _cost_object_pick(
     *,
     hypo: Hypo | None = None,
     mana: int | None = None,
+    but: str | None = None,
 ) -> list[str] | ScriptExit:
     """One cost-object `Pick` (FD2's `sacrifice`/`discard`/`exile`/`tap` on a
     cast's own printed additional cost, and its `convoke`/`delve`/
@@ -2433,9 +2430,10 @@ def _cost_object_pick(
     own, or 1 when left out - the engine's own count refusal
     ("sacrifice needs N chosen, M given") is the backstop for a script that
     under-names one, exactly the discipline `_activate_request`'s own
-    `sacrifice`/`discard` already keep)."""
+    `sacrifice`/`discard` already keep). `but` is the spell being cast, which
+    is never part of its own cost (CR 601.2a puts it on the stack first)."""
     chosen = _pick(
-        _zone_cards(state, zone, me),
+        [card for card in _zone_cards(state, zone, me) if card["id"] != but],
         pick["select"],
         what,
         pick.get("prefer"),
@@ -2448,6 +2446,24 @@ def _cost_object_pick(
     if isinstance(chosen, ScriptExit):
         return chosen
     return [card["id"] for card in chosen]
+
+
+def _exile_cost_zone(cost_text: str) -> str:
+    return "hand" if EXILE_FROM_HAND.search(cost_text) else "graveyard"
+
+
+def _cast_cost_text(card: dict[str, Any], cost: str | None) -> str:
+    """The text of the cost a `cast` move pays: the chosen cast option's own
+    for an alternative cost, else the card's printed additional cost."""
+    if cost is None or cost == "normal":
+        text = str(card.get("oracle_text") or "")
+        return " ".join(line for line in text.splitlines() if "additional cost" in line.lower())
+    keyword = None if cost == "printed" else cost
+    return " ".join(
+        str(option.get("cost") or "")
+        for option in card.get("cast_options") or []
+        if (option.get("keyword") or "").lower() == (keyword or "")
+    )
 
 
 def cast_body(
@@ -2531,7 +2547,7 @@ def cast_body(
     for cost_field, zone_name, key in (
         ("sacrifice", "battlefield", "sacrificing"),
         ("discard", "hand", "discarding"),
-        ("exile", EXILE_COST_ZONE, "exiling"),
+        ("exile", _exile_cost_zone(_cast_cost_text(card, cost)), "exiling"),
         ("tap", "battlefield", "tapping"),
         ("delve", "graveyard", "delve"),
         ("improvise", "battlefield", "improvise"),
@@ -2540,7 +2556,14 @@ def cast_body(
         if pick is None:
             continue
         ids = _cost_object_pick(
-            pick, state, me, zone_name, f"the {cost_field} cost", hypo=hypo, mana=mana
+            pick,
+            state,
+            me,
+            zone_name,
+            f"the {cost_field} cost",
+            hypo=hypo,
+            mana=mana,
+            but=card["id"],
         )
         if isinstance(ids, ScriptExit):
             return ids
