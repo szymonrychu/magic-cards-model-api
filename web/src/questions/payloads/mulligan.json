@@ -404,7 +404,10 @@
       "bob": 0
     },
     "opening_hand_actor": null,
-    "opening_hand_notices": [],
+    "opening_hand_notices": {
+      "alice": [],
+      "bob": []
+    },
     "opening_hand_options": {
       "alice": [
         {

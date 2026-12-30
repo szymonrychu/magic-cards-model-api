@@ -206,7 +206,7 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     }
     view["players"] = [_redact_player(player, viewer) for player in view.get("players", [])]
     if view.get("pregame") is not None:
-        view["pregame"] = _redact_pregame(view["pregame"], viewer)
+        view["pregame"] = redact_pregame(view["pregame"], viewer)
     if "exile" in view:
         view["exile"] = [
             _redact_cast_options(_redact_facedown_card(card, viewer, seen), viewer, seen)
@@ -425,27 +425,25 @@ def _redact_player(player: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     return {key: value for key, value in player.items() if key != "decklist"}
 
 
-def _redact_pregame(pregame: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
+def redact_pregame(pregame: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     """The CR 103.5/CR 103.6 pregame block (`opening.pregame_view`), as
     `viewer` may see it.
 
     Who owes a declaration, how many mulligans each seat has taken, how many
     cards keeping would cost them, and whose CR 103.6 turn it is are all
     public - they are the visible half of a mulligan across a real table.
-    `opening_hand_options` is not: it names cards sitting in a player's opening
-    hand, and CR 402.3 says "a player can't look at the cards in another
-    player's hand". Each seat keeps its own list and gets an empty one for
-    everybody else, the same shape `hands` uses.
+    `opening_hand_options` and `opening_hand_notices` are not: they tell which
+    cards sit in a player's opening hand, and CR 402.3 says "a player can't look
+    at the cards in another player's hand". Each seat keeps its own list and gets
+    an empty one for everybody else, the same shape `hands` uses.
     """
-    options = pregame.get("opening_hand_options")
-    if not isinstance(options, dict):
-        return pregame
-    return {
-        **pregame,
-        "opening_hand_options": {
-            name: (offers if name == viewer else []) for name, offers in options.items()
-        },
-    }
+    redacted = dict(pregame)
+    for key in ("opening_hand_options", "opening_hand_notices"):
+        if isinstance(by_seat := pregame.get(key), dict):
+            redacted[key] = {
+                name: (entries if name == viewer else []) for name, entries in by_seat.items()
+            }
+    return redacted
 
 
 def _redact_facedown_card(
@@ -869,10 +867,11 @@ _HIDDEN_ZONES = {"hand", "library", "sideboard"}
 #: words rather than a bare number or id - `ModeNotice.mode_number` and this
 #: module's own `zone`/`controller` bookkeeping are deliberately not here,
 #: since neither names a card. `InterveningIfNotice.clause`,
-#: `CastConditionNotice.condition`, and `OpeningHandNotice.card_name`/`.text`
-#: are the three that are not plainly `text` - see each notice's own model in
-#: the engine (`machines/triggers.py`, `machines/opening_hand.py`).
-_NOTICE_TEXT_FIELDS = ("text", "clause", "condition", "card_name")
+#: `CastConditionNotice.condition`, and `OpeningHandNotice.card_name`/`.text`/
+#: `.reason` (which quotes an unread rider) are the ones that are not plainly `text`
+#: - see each notice's own model in the engine (`machines/triggers.py`,
+#: `machines/opening_hand.py`).
+_NOTICE_TEXT_FIELDS = ("text", "clause", "condition", "card_name", "reason")
 
 
 def redact_event(event: Any, viewer: Viewer) -> Any:

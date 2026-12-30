@@ -25,6 +25,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
+from magic_cards_model.machines.opening_hand import OpeningHandNotice
 from test_mulligans import (
     FIRST_PLAYABLE_STEP,
     LEYLINE_DECK,
@@ -150,5 +151,62 @@ def test_a_repeated_refused_pregame_call_is_told_to_stop_and_what_to_do(
         # Once the pregame moves, the same call is judged afresh.
         assert finish_opening_hand(client, info, "alice").status_code == 200
         assert finish_opening_hand(client, info, "bob").json()["step"] == FIRST_PLAYABLE_STEP
+    finally:
+        delete(client, info)
+
+
+def test_a_pregame_answer_names_no_card_in_the_other_seats_opening_hand(
+    client: TestClient,
+) -> None:
+    """CR 402.3: `opening_hand_options` names cards in a hand, so every pregame
+    route answers a seat with its own list only, as the state view does."""
+    info = boot(
+        client,
+        alice_deck=LEYLINE_DECK,
+        bob_deck=PLAIN_DECK,
+        seed=SEED_WITH_A_LEYLINE_IN_ALICES_HAND,
+    )
+    try:
+        assert declare(client, info, "alice", take=False).status_code == 200
+        mulligan = declare(client, info, "bob", take=False)
+        assert mulligan.status_code == 200, mulligan.text
+        assert mulligan.json()["pregame"]["opening_hand_options"] == {"alice": [], "bob": []}
+        assert mulligan.json()["pregame"]["opening_hand_notices"] == {"alice": [], "bob": []}
+
+        (offer,) = view(client, info, "alice")["pregame"]["opening_hand_options"]["alice"]
+        taken = take_action(client, info, "alice", offer["card_id"])
+        assert taken.status_code == 200, taken.text
+        assert taken.json()["pregame"]["opening_hand_options"]["bob"] == []
+    finally:
+        delete(client, info)
+
+
+def test_an_opening_hand_notice_is_read_by_its_holder_and_the_admin_only(
+    client: TestClient,
+) -> None:
+    """CR 402.3: a notice prints the paragraph of a card in a hand. No printing
+    here raises one, so it is put on the live game."""
+    info = boot(
+        client,
+        alice_deck=LEYLINE_DECK,
+        bob_deck=PLAIN_DECK,
+        seed=SEED_WITH_A_LEYLINE_IN_ALICES_HAND,
+    )
+    try:
+        store.get(info["game_id"]).opening_hand_notices.append(
+            OpeningHandNotice(card_name="Leyline of the Void", text="test text", reason="why")
+        )
+
+        def notices(**params: str) -> Any:
+            response = client.get(f"/api/games/{info['game_id']}", params=params)
+            assert response.status_code == 200, response.text
+            return response.json()["pregame"]["opening_hand_notices"]
+
+        held = {"alice": ["test text"], "bob": []}
+        nothing = {"alice": [], "bob": []}
+        assert notices(uid=info["seat_uids"]["alice"]) == held
+        assert notices(uid=info["admin_key"]) == held
+        assert notices(uid=info["seat_uids"]["bob"]) == nothing
+        assert notices() == nothing
     finally:
         delete(client, info)
