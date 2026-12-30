@@ -332,19 +332,26 @@ def _with_offered(detail: dict[str, Any], offered: bool | None) -> dict[str, Any
 _CARD_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
-def paused_rows(game_id: str, action: str, player: str | None) -> list[int]:
+def paused_rows(game_id: str, action: str, player: str | None, answered: int) -> list[int]:
     """The `seq`s of the standing or just answered `action` of `player`: its
-    paused rows and the answers since the first of them."""
+    paused rows and the answers since the first of them. `answered` is how many
+    answers its tape holds: an accepted one beyond that, or the refusal that
+    ended a command, belongs to an older one."""
     from .repository import RECENT_RECORDS_WINDOW
     from .store import store
 
     asked: list[int] = []
     answers: list[int] = []
+    accepted = 0
     for row in reversed(store.recent_records(game_id, RECENT_RECORDS_WINDOW)):
         payload = row["payload"]
         kind = payload.get("action")
         detail = payload.get("detail") or {}
         if kind == "decide":
+            if detail.get("allowed") is not False:
+                accepted += 1
+            if accepted > answered or detail.get("finished"):
+                break
             answers.append(row["seq"])
         elif kind == action and detail.get("paused") and detail.get("player") == player:
             asked.append(row["seq"])

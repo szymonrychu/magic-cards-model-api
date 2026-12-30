@@ -1,4 +1,4 @@
-"""Taking back a mana ability, and cancelling a cast that is not finished.
+"""Taking back a mana ability, and cancelling a cast or activation that is not finished.
 
 The run is the mana abilities one player has activated in a row: the board
 before the first, then each command with the board after it (CR 734.1 as the
@@ -221,7 +221,7 @@ def taken_back(game_id: str, run: Run) -> None:
 
 def cancel_refusal(game: Game, paused: Any, player: str) -> str | None:
     """Why `player` can not cancel the paused command, or `None` when they can."""
-    if paused is None or paused[0].kind != "cast":
+    if paused is None or paused[0].kind not in ("cast", "activate_ability"):
         return "no cast is waiting to be cancelled"
     command, tape, _ = paused
     if command.payload.get("player") != player:
@@ -232,6 +232,12 @@ def cancel_refusal(game: Game, paused: Any, player: str) -> str | None:
     # CR 601.2i: the record of a cast is written when the spell becomes cast.
     if set(board.cast_records) - set(game.cast_records):
         return "the spell is already cast (CR 601.2i), so it can not be cancelled"
+    # A mana ability never reaches the stack, so the activation count is asked too.
+    if command.kind == "activate_ability" and (
+        board.activations != game.activations
+        or {obj.id for obj in board.stack} - {obj.id for obj in game.stack}
+    ):
+        return "the ability is already activated (CR 602.2), so it can not be cancelled"
     if _hidden(board) != _hidden(game):
         return "a card was revealed or a library changed, so this cast can not be cancelled"
     return None

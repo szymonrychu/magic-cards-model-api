@@ -904,7 +904,8 @@ def _attempt(
     try:
         outcome = handler(working, command.payload)
     except DecisionPending as exc:
-        return working, None, exc.pending
+        # The engine counts scripted answers too; an answer's seq is its place on the tape.
+        return working, None, replace(exc.pending, seq=len(tape))
     return working, outcome, None
 
 

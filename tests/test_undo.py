@@ -249,6 +249,36 @@ def test_a_cast_that_is_not_finished_is_cancelled(client, game) -> None:
     assert row["action"] == "cancel_cast" and row["detail"]["takes_back"], row
 
 
+def test_a_cancel_takes_back_only_the_standing_cast(client, game) -> None:
+    put(client, game, "Swamp", "Swamp", "Test Rest", "Test Phoenix", "Test Phoenix")
+    swamps = [c["id"] for c in state(client, game)["battlefield"] if c["name"] == "Swamp"]
+    for _ in range(2):
+        add_card(client, game, "Test Rites", "alice", "hand")
+
+    # Both taps first: an action between the casts would end the walk back by itself.
+    for swamp in swamps:
+        activate(client, game, swamp)
+
+    def cast() -> None:
+        body = {"player": "alice", "card": "Test Rites"}
+        body["sacrificing"] = [put(client, game)["Test Phoenix"]]
+        assert client.post(f"/api/games/{game}/actions/cast", json=body).json()["paused"] is True
+
+    cast()
+    answer = client.post(
+        f"/api/games/{game}/decide",
+        params={"uid": uid(game, "alice")},
+        json={"player": "alice", "choice": "Test Rest"},
+    )
+    assert answer.json()["accepted"] is True, answer.text
+    cast()
+
+    assert cancel(client, game)["allowed"] is True
+
+    *_, asked, cancelled = client.get(f"/api/games/{game}/log").json()["log"]
+    assert cancelled["detail"]["takes_back"] == [asked["seq"]]
+
+
 def test_a_cancelled_cast_adds_no_events(client, game) -> None:
     put(client, game, "Swamp", "Test Rest", "Test Phoenix")
     add_card(client, game, "Test Rites", "alice", "hand")

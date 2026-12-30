@@ -89,17 +89,19 @@ def action_undo(game_id: str, req: UndoRequest, uid: str | None = None) -> dict[
 def action_cancel_cast(
     game_id: str, req: CancelCastRequest, uid: str | None = None
 ) -> dict[str, Any]:
-    """Drop a cast that is waiting for a question before it is finished. The
-    committed game was never touched by it."""
+    """Drop a cast or an activation that is waiting for a question before it is
+    finished. The committed game was never touched by it."""
     actor, barred = _gate(game_id, "cancel_cast", req, uid)
     records.require_reasoning(game_id, actor, req.reasoning)
     records.require_plan(game_id, actor)
     if barred:
         return _refused(game_id, "cancel_cast", req.player, barred)
     with seat_runs.driver.lock(game_id), store.locked(game_id) as game:
-        reason = undo.cancel_refusal(game, store.paused_command(game_id), req.player)
+        paused = store.paused_command(game_id)
+        reason = undo.cancel_refusal(game, paused, req.player)
         if reason is None:
-            takes_back = audit.paused_rows(game_id, "cast", req.player)
+            action = "activate" if paused[0].kind == "activate_ability" else "cast"
+            takes_back = audit.paused_rows(game_id, action, req.player, len(paused[1]))
             store.clear_paused_command(game_id)
             seat_runs.driver.drop_keep_next(game_id, player_control.decider(game, req.player))
     if reason is not None:

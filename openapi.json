@@ -21044,7 +21044,7 @@
     },
     "/api/games/{game_id}/actions/cancel-cast": {
       "post": {
-        "description": "Drop a cast that is waiting for a question before it is finished. The\ncommitted game was never touched by it.",
+        "description": "Drop a cast or an activation that is waiting for a question before it is\nfinished. The committed game was never touched by it.",
         "operationId": "action_cancel_cast_api_games__game_id__actions_cancel_cast_post",
         "parameters": [
           {
