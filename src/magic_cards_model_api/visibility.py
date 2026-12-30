@@ -206,7 +206,7 @@ def redact_view(view: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     }
     view["players"] = [_redact_player(player, viewer) for player in view.get("players", [])]
     if view.get("pregame") is not None:
-        view["pregame"] = _redact_pregame(view["pregame"], viewer)
+        view["pregame"] = redact_pregame(view["pregame"], viewer)
     if "exile" in view:
         view["exile"] = [
             _redact_cast_options(_redact_facedown_card(card, viewer, seen), viewer, seen)
@@ -425,7 +425,7 @@ def _redact_player(player: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     return {key: value for key, value in player.items() if key != "decklist"}
 
 
-def _redact_pregame(pregame: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
+def redact_pregame(pregame: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     """The CR 103.5/CR 103.6 pregame block (`opening.pregame_view`), as
     `viewer` may see it.
 

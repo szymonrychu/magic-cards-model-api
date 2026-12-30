@@ -152,3 +152,28 @@ def test_a_repeated_refused_pregame_call_is_told_to_stop_and_what_to_do(
         assert finish_opening_hand(client, info, "bob").json()["step"] == FIRST_PLAYABLE_STEP
     finally:
         delete(client, info)
+
+
+def test_a_pregame_answer_names_no_card_in_the_other_seats_opening_hand(
+    client: TestClient,
+) -> None:
+    """CR 402.3: `opening_hand_options` names cards in a hand, so every pregame
+    route answers a seat with its own list only, as the state view does."""
+    info = boot(
+        client,
+        alice_deck=LEYLINE_DECK,
+        bob_deck=PLAIN_DECK,
+        seed=SEED_WITH_A_LEYLINE_IN_ALICES_HAND,
+    )
+    try:
+        assert declare(client, info, "alice", take=False).status_code == 200
+        mulligan = declare(client, info, "bob", take=False)
+        assert mulligan.status_code == 200, mulligan.text
+        assert mulligan.json()["pregame"]["opening_hand_options"] == {"alice": [], "bob": []}
+
+        (offer,) = view(client, info, "alice")["pregame"]["opening_hand_options"]["alice"]
+        taken = take_action(client, info, "alice", offer["card_id"])
+        assert taken.status_code == 200, taken.text
+        assert taken.json()["pregame"]["opening_hand_options"]["bob"] == []
+    finally:
+        delete(client, info)

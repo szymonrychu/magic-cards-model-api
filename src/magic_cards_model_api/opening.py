@@ -241,7 +241,7 @@ def pregame_view(game: Game, game_id: str | None = None) -> dict[str, Any] | Non
     is playing that it REFUSED to answer, because the answer was a choice
     rather than a forced move (`ai_pregame.is_forced`). Public - which seat
     the table is waiting on, and why, is the visible half of a stalled
-    pregame - so `visibility._redact_pregame` leaves it alone. Empty for
+    pregame - so `visibility.redact_pregame` leaves it alone. Empty for
     every game that is waiting on nobody, and `[]` rather than absent so a
     client never has to tell "no stalls" from "an older server".
 

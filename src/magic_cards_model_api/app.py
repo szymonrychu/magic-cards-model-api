@@ -5879,6 +5879,16 @@ def _pregame_seat(game_id: str, uid: str | None, player: str) -> None:
         raise ValueError(f"that uid does not open {player}'s seat")
 
 
+def _pregame_response(
+    game_id: str, player: str, uid: str | None, result: dict[str, Any]
+) -> dict[str, Any]:
+    """A pregame answer as its caller may see it: `opening_hand_options` names cards
+    in hands (CR 402.3), so a seat gets only its own list; the admin key sees all."""
+    if result.get("pregame") is None or (uid and store.is_admin(game_id, uid)):
+        return result
+    return {**result, "pregame": visibility.redact_pregame(result["pregame"], player)}
+
+
 def _settled(game: Game, result: dict[str, Any]) -> dict[str, Any]:
     """Run the game past any step nobody receives priority in, and correct the
     `step` this pregame response reports to where it actually ended up.
@@ -5934,9 +5944,10 @@ def pregame_mulligan(game_id: str, req: MulliganRequest, uid: str | None = None)
         game.player(req.player)  # 404 for a player who is not in this game
         call = f"mulligan take={req.take} bottom={sorted(map(str, req.bottom or []))}"
         with opening.refusal_guard(game_id, game, req.player, call):
-            return opening.declare_mulligan(
+            result = opening.declare_mulligan(
                 game_id, game, req.player, req.take, req.bottom, reasoning=req.reasoning
             )
+        return _pregame_response(game_id, req.player, uid, result)
 
 
 @app.post(
@@ -5965,9 +5976,10 @@ def pregame_opening_hand_action(
     with store.locked(game_id) as game:
         game.player(req.player)
         with opening.refusal_guard(game_id, game, req.player, f"opening_hand_action {req.card_id}"):
-            return opening.take_opening_hand_action(
+            result = opening.take_opening_hand_action(
                 game_id, game, req.player, req.card_id, reasoning=req.reasoning
             )
+        return _pregame_response(game_id, req.player, uid, result)
 
 
 @app.post(
@@ -6018,7 +6030,7 @@ def pregame_opening_hand_finish(
             result = opening.finish_opening_hand_actions(
                 game_id, game, req.player, reasoning=req.reasoning
             )
-        return _settled(game, result)
+        return _pregame_response(game_id, req.player, uid, _settled(game, result))
 
 
 @app.post(
