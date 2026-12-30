@@ -6,11 +6,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Board } from "../api/types";
 import { motionSetting } from "../motion/setting";
-import { SLOP } from "../play/gesture";
+import { HOLD_MS, SLOP } from "../play/gesture";
 import { endElement, visibleBox } from "./dom";
 import { aimedAt, box, drawArrow, planArrow, planFree, SNAP, type Box, type Drawing, type Plan, type Request, type Table } from "./geometry";
 import { drawPlates, plateSources } from "./plates";
-import { keyOf, type Aim, type End, type Spec } from "./specs";
+import { endOf, keyOf, type Aim, type End, type Spec } from "./specs";
 import "./arrows.css";
 
 const KEEP = '.zone .card-name, .zone .card-stats b, .zone .chip, .card-count, .life, .mark, [class~="mana"], .panel-name';
@@ -37,6 +37,10 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   let pointer: [number, number] | null = null;
   let hover: string | null = null;
   let focus: string | null = null;
+  /** Lit by a finger's tap, which has no hover. */
+  let tapped: string | null = null;
+  /** The last press: by what, where and when. */
+  let down: { type: string; at: [number, number]; time: number } | null = null;
   let snapped: Element | null = null;
   let frame = 0;
   let growing = 0;
@@ -79,17 +83,28 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     };
   }
 
+  /** The part of a card no later card of its row lies on: the buddy's arrow is
+   * short, so it has to end where the card it means can be seen. */
+  function uncovered(card: HTMLElement): Box {
+    const b = visibleBox(card, root);
+    for (let next = card.nextElementSibling; next; next = next.nextElementSibling) {
+      const left = next.matches(".card") ? next.getBoundingClientRect().left : 0;
+      if (left > b.l && left < b.r) return box(b.l, b.t, left - b.l, b.h);
+    }
+    return b;
+  }
+
   function find(): Found[] {
     const { specs, board } = input();
     const you = board.you ?? "";
     const quiet = [...root.querySelectorAll<HTMLElement>("[data-buddy-arrow]")].map((element) => ({
       element,
-      spec: { from: { card: "buddy" } as End, to: { card: element.dataset.buddyArrow! } as End, kind: "buddy" as const },
+      spec: { from: { card: "buddy" } as End, to: endOf(board, element.dataset.buddyArrow!), kind: "buddy" as const },
     }));
     return [...specs.map((spec) => ({ spec, element: null as HTMLElement | null })), ...quiet].flatMap(({ spec, element }) => {
       const from = element ?? endElement(root, spec.from, you, true);
       const to = endElement(root, spec.to, you, false);
-      return from && to && from !== to ? [{ spec, from, to, A: visibleBox(from, root), B: visibleBox(to, root) }] : [];
+      return from && to && from !== to ? [{ spec, from, to, A: visibleBox(from, root), B: spec.kind === "buddy" ? uncovered(to) : visibleBox(to, root) }] : [];
     });
   }
 
@@ -116,6 +131,8 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       ctx.taken.push([plan.tip[0], plan.tip[1], plan.hl]);
       return { id: `${index}`, kind: f.spec.kind, broken: f.spec.broken, from: keyOf(f.spec.from), to: keyOf(f.spec.to), thin: q.thin, plan, big: f.from.matches("[data-big-spell]") };
     });
+    // arrows that went with the board take the tap's light with them
+    if (tapped && !hasArrows(tapped)) tapped = null;
     const names = new Set(arrows.map((a) => `${a.from}>${a.to}`));
     const fresh = new Set([...names].filter((n) => !drawn.has(n)));
     drawn = names;
@@ -145,6 +162,11 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     }
     light();
   }
+
+  const hasArrows = (key: string) => arrows.some((a) => a.from === key || a.to === key);
+  /** While a target is chosen, or attackers or blockers are being declared:
+   * who fights whom has to be read. */
+  const choosing = () => !!following() || !!input().board.pending_decision?.kind.startsWith("declare_");
 
   const TARGETS = ".zone [data-card-id], [data-stack-row], [data-player]";
 
@@ -198,11 +220,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
   }
 
   function light() {
-    // nothing dims while a target is chosen, or while attackers or blockers are
-    // being declared: who fights whom has to be read
-    const { board } = input();
-    const choosing = !!following() || !!board.pending_decision?.kind.startsWith("declare_");
-    const key = choosing ? null : (hover ?? focus);
+    const key = choosing() ? null : (hover ?? focus ?? tapped);
     const all = [...under.querySelectorAll<SVGGElement>("g.ar"), ...over.querySelectorAll<SVGGElement>("g.ar")];
     const any = !!key && all.some((g) => g.dataset.from === key || g.dataset.to === key);
     for (const g of all) {
@@ -217,6 +235,9 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
     frame = requestAnimationFrame(() => {
       layout();
       aim();
+      // a choice that begins moves no arrow, and nothing may stay dimmed under it
+      if (choosing()) tapped = null;
+      light();
     });
   };
 
@@ -239,6 +260,7 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
       "pointerdown",
       (e) => {
         pointer = [e.clientX, e.clientY];
+        down = { type: e.pointerType, at: pointer, time: e.timeStamp };
         const found = following() ? pick(pointer) : null;
         pressed = found?.gap ? { at: pointer, lit: found.hit?.element ?? null } : null;
         if (input().aim) schedule();
@@ -274,6 +296,13 @@ function createPainter(root: HTMLElement, under: SVGSVGElement, over: SVGSVGElem
         if (press?.lit) {
           e.stopPropagation();
           return press.lit.click();
+        }
+        // a finger's tap, not a long press, a drag or a script's click
+        const tap = e.detail && down && down.type !== "mouse" && e.timeStamp - down.time < HOLD_MS && Math.hypot(e.clientX - down.at[0], e.clientY - down.at[1]) <= SLOP;
+        if (e.detail) {
+          const element = (e.target as Element).closest<HTMLElement>("[data-card-id], [data-player], [data-big-spell]");
+          const tappedKey = element ? (element.dataset.cardId ?? element.dataset.player ?? element.dataset.bigSpell ?? null) : null;
+          tapped = tap && !choosing() && tappedKey !== tapped && tappedKey && hasArrows(tappedKey) ? tappedKey : null;
         }
         const handed = (e.target as Element).closest<HTMLElement>(TARGETS);
         const id = handed?.dataset.cardId ?? handed?.dataset.stackRow ?? handed?.dataset.player;

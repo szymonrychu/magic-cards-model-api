@@ -1,5 +1,6 @@
 /** What a card says about itself: its chips, its picture and its spoken name. */
 import { layoutForm } from "../board/layout";
+import { heldBySickness } from "../logic/combat";
 import type { CardView } from "./types";
 
 /** Why a card or a player is lit while something is being chosen. */
@@ -75,7 +76,7 @@ export function chips(card: CardView, flags: CardFlags = {}): Chip[] {
   const onBoard = card.zone === "battlefield";
   const status = card.status ?? {};
   if (flags.phased) add("info", "Phased out", "Ph");
-  if (onBoard && card.summoning_sick && isCreature(card)) add("plain", "Sick", "zz");
+  if (onBoard && heldBySickness(card) && isCreature(card)) add("plain", "Sick", "zz");
   const corner = cornerCounter(card);
   for (const [kind, amount] of Object.entries(card.counters ?? {})) {
     if (!amount || kind === corner?.kind) continue;

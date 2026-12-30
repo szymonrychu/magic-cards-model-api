@@ -175,6 +175,7 @@ from .seatkit import (
     board_signature,
     decides_for,
     decision_is_mine,
+    held_by_sickness,
     holds_priority,
     untapped_mana_sources,
 )
@@ -468,7 +469,7 @@ def attack_candidates(state: dict[str, Any], player: str) -> list[dict[str, Any]
     return [
         card
         for card in _creatures(state, player)
-        if not card.get("tapped") and not card.get("summoning_sick")
+        if not card.get("tapped") and not held_by_sickness(card)
     ]
 
 

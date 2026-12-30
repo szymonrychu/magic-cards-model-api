@@ -23,25 +23,10 @@ export type DeckEntry = {
 export const PASTED: Record<Side, string> = { me: "pasted", opp: "pasted:opp" };
 export const pastedSide = (ref: string): Side | null => (ref === PASTED.me ? "me" : ref === PASTED.opp ? "opp" : null);
 export type Pasted = Record<Side, string>;
-/** A list of a past game played again that no kept deck holds any more. */
-export const AGAIN: Record<Side, string> = { me: "again:me", opp: "again:opp" };
-export const AGAIN_KEY = "mcm.again.v1";
-export type Again = Partial<Record<Side, { name: string; text: string }>>;
-
-export function loadAgain(storage: Storage | null): Again {
-  try {
-    return JSON.parse(storage?.getItem(AGAIN_KEY) || "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
-
 /** The lists that live in this browser only, by deck ref. */
-export const localTexts = (pasted: Pasted, again: Again): Record<string, string> => ({
+export const localTexts = (pasted: Pasted): Record<string, string> => ({
   [PASTED.me]: pasted.me,
   [PASTED.opp]: pasted.opp,
-  ...(again.me && { [AGAIN.me]: again.me.text }),
-  ...(again.opp && { [AGAIN.opp]: again.opp.text }),
 });
 export const PICKS_KEY = "mcm.pick.v1";
 export const FORM_KEY = "mcm.form.v1";
@@ -54,7 +39,7 @@ export const PASTED_KEYS: Record<Side, string> = { me: "mcm.ownDeck.v1", opp: "m
 
 const DEFAULTS: Picks = { me: "bundled:boros_energy.txt", opp: "bundled:dimir_control.txt" };
 
-export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: Pasted, again: Again = {}): DeckEntry[] {
+export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: Pasted): DeckEntry[] {
   const facts = (deck: { colors?: string[]; type?: string | null; cover_card?: string | null }) => ({
     colors: deck.colors ?? [],
     type: deck.type ?? null,
@@ -62,7 +47,6 @@ export function deckList(bundled: BundledDeckFacts[], own: OwnDeck[], pasted: Pa
   });
   const local = (ref: string, name: string) => ({ ref, name, own: true, colors: [], type: null, cover: null, valid: true, fingerprint: null });
   return [
-    ...(["me", "opp"] as const).flatMap((side) => (again[side] ? [local(AGAIN[side], again[side].name)] : [])),
     ...(["me", "opp"] as const)
       .filter((side) => pasted[side].trim())
       .map((side) => local(PASTED[side], side === "me" ? "Pasted list" : "Pasted list, opponent")),
@@ -120,10 +104,6 @@ export function missingDeck(ref: string, own: OwnState, listFailed: boolean): st
     loaded: "The deck you picked is gone. Choose another.",
   }[own];
 }
-
-/** A kept deck with the list that was played, so that it keeps its name and record. */
-export const rematchPick = (decks: DeckEntry[], fingerprint: string | null, side: Side) =>
-  (fingerprint && decks.find((d) => d.fingerprint === fingerprint)?.ref) || AGAIN[side];
 
 export type DeckFilter = { search: string; color: string; type: string; sort: "name" | "color" | "type" | "won"; up: boolean };
 

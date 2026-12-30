@@ -54,3 +54,22 @@ test("a rematch whose answer was lost opens the game that was made", async () =>
   expect(posts).toBe(1);
   expect(assign).toHaveBeenCalledWith(expect.stringContaining("n"));
 });
+
+test("Rematch of a single game asks for a listed AI pair, not the past one", async () => {
+  const listed = [{ model: "claude-sonnet-5", effort: "high" }];
+  let players: { ai: boolean }[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.includes("/me/")) return reply({}, 404);
+    if (url.includes("/seat-pairs")) return reply({ pairs: listed, sessions: true });
+    if (url.includes("/seats"))
+      return reply({ seats: [{ player: "me", decklist: "d" }, { player: "them", decklist: "d", agent: { model: "claude-opus-5-5", effort: "medium" } }] });
+    if (init?.method !== "POST") return reply({ games: [] });
+    players = JSON.parse(init.body as string).players;
+    return reply({ game_id: "n", seat_uids: { me: "a", them: "b" } });
+  });
+  vi.stubGlobal("location", { ...window.location, assign: vi.fn() });
+  const find = await shown();
+  await act(async () => find("rematch")!.click());
+  await act(async () => void (await new Promise((done) => setTimeout(done))));
+  expect(players[1]).toMatchObject({ ai: true, ...listed[0] });
+});

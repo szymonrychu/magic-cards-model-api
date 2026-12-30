@@ -1,0 +1,45 @@
+main.about {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 16px);
+  background: #141816;
+  color: #e8e6df;
+  line-height: 1.45;
+}
+.about > div {
+  max-width: 40em;
+  margin: 0 auto;
+}
+.about h1 {
+  margin: 0.3em 0;
+  font-size: 1.5em;
+}
+.about h2 {
+  margin: 1.4em 0 0.4em;
+  font-size: 1.05em;
+}
+.about ul {
+  padding-left: 1.2em;
+}
+.about a {
+  color: #e8b64c;
+}
+.about-licence {
+  color: #9aa49d;
+  font-size: 0.85em;
+}
+.about-lines {
+  white-space: pre-line;
+}
+a.about-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: #e8b64c;
+}
+.about-foot {
+  text-align: center;
+}

@@ -1,0 +1,97 @@
+/* The line has a row of its own: the page above it ends where it begins, and
+ * every window of the page lies over it, so it covers nothing. */
+html.has-new-version {
+  --version-bar: calc(46px + var(--safe-bottom));
+}
+.new-version {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: var(--version-bar);
+  padding: 1px var(--safe-right) var(--safe-bottom) var(--safe-left);
+  border-top: 1px solid #39423d;
+  background: #101311;
+  color: #9aa49d;
+  font-size: 14px;
+}
+.new-version button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #39423d;
+  border-radius: 8px;
+  background: #252c28;
+  color: #e8e6df;
+  font: inherit;
+  cursor: pointer;
+}
+html.has-new-version :is(main.lobby-app, main.hi-app, .game-page) {
+  bottom: var(--version-bar);
+}
+/* the home bar lies under the line now, not under the page */
+html.has-new-version :is(main.lobby-app, main.hi-app) {
+  padding-bottom: 0;
+}
+html.has-new-version .game-page > .safe-probe {
+  padding-bottom: 0;
+}
+html.has-new-version .replay-page {
+  --bottom: 0px;
+}
+html.has-new-version .mt-drop {
+  bottom: var(--version-bar);
+}
+/* the dock is placed from the foot of the screen with the board's own numbers */
+html.has-new-version .dock {
+  margin-bottom: var(--version-bar);
+}
+/* A lying phone has no height to give, only width: the line stands at the right. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .new-version {
+    top: 0;
+    left: auto;
+    flex-direction: column;
+    width: var(--version-bar);
+    height: auto;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) 0;
+    border-top: 0;
+    border-left: 1px solid #39423d;
+    font-size: 11px;
+    text-align: center;
+  }
+  .new-version button {
+    padding: 0;
+  }
+  html.has-new-version {
+    --version-bar: calc(52px + var(--safe-right));
+  }
+  html.has-new-version :is(main.lobby-app, main.hi-app, .game-page) {
+    right: var(--version-bar);
+    bottom: 0;
+  }
+  html.has-new-version :is(main.lobby-app, main.hi-app) {
+    padding-right: 0;
+    padding-bottom: var(--safe-bottom);
+  }
+  html.has-new-version .game-page > .safe-probe {
+    padding-right: 0;
+    padding-bottom: var(--safe-bottom);
+  }
+  html.has-new-version .dock {
+    margin-bottom: 0;
+  }
+  html.has-new-version .replay-page {
+    --right: 0px;
+    --bottom: var(--safe-bottom, env(safe-area-inset-bottom));
+  }
+  html.has-new-version .mt-drop {
+    right: var(--version-bar);
+    bottom: var(--safe-bottom);
+  }
+}

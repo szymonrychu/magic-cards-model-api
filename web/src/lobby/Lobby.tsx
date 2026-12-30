@@ -8,7 +8,7 @@ import { Nav } from "../nav/Nav";
 import { GamesList, resumable, useGames } from "./Games";
 import { useScreen, useScreenBox } from "./hooks";
 import { MatchFields, PlacesNote, StartBar, useMatch, type Form } from "./Match";
-import { AGAIN, deckList, DRAFTS_KEY, FORM_KEY, hasPick, loadAgain, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, rematchPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
+import { deckList, DRAFTS_KEY, FORM_KEY, hasPick, loadPicks, localTexts, missingDeck, PASTED, PASTED_KEYS, PICKS_KEY, presentPick, type DeckEntry, type Draft, type OwnState, type Picks, type Side, type Tally } from "./model";
 import { Cover, Modal, Pips, Tag } from "./parts";
 import "./lobby.css";
 
@@ -55,7 +55,6 @@ export function Lobby({ buildId }: { buildId: string }) {
   const [won, setWon] = useState<Record<string, Tally> | null>(null);
   const [error, setError] = useState("");
   const [pasted, setPasted] = useState(() => ({ me: stored(PASTED_KEYS.me) ?? "", opp: stored(PASTED_KEYS.opp) ?? "" }));
-  const [again] = useState(() => loadAgain(localStorage));
   const [picks, setPicks] = useState<Picks>(() => loadPicks(localStorage));
   const [last, setLast] = useState<string | null>(null);
   const [side, setSide] = useState<Side>("me");
@@ -99,12 +98,12 @@ export function Lobby({ buildId }: { buildId: string }) {
     };
   }, []);
 
-  const decks = deckList(bundled ?? [], own ?? [], pasted, again);
-  const local = localTexts(pasted, again);
-  const played = last ? rematchPick(decks, last, "me") : AGAIN.me;
+  const decks = deckList(bundled ?? [], own ?? [], pasted);
+  const local = localTexts(pasted);
+  const played = last ? decks.find((d) => d.fingerprint === last)?.ref : undefined;
   useEffect(() => {
     if (screen !== "home") untouched.current = false;
-    if (!untouched.current || played === AGAIN.me || hasPick(localStorage)) return;
+    if (!untouched.current || !played || hasPick(localStorage)) return;
     untouched.current = false;
     setPicks((now) => ({ ...now, me: played }));
   }, [screen, played]);
@@ -237,7 +236,7 @@ export function Lobby({ buildId }: { buildId: string }) {
       )}
     </div>
   );
-  const footer = <p className="lb-mute lb-small lb-build">build {buildId}</p>;
+  const footer = <p className="lb-mute lb-small lb-build">build {buildId} - <a className="about-link" href="#about">About</a></p>;
 
   const tiles = (list: DeckEntry[]) => (
     <div className="lb-strip">

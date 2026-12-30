@@ -277,13 +277,13 @@ export function ReplayPage({ gameId }: { gameId: string }) {
       )}
       {hovered && (
         <div className="hover-preview" style={gestures.hover!.x < size!.width / 2 ? { right: 8 } : { left: 8 }}>
-          <CardPreview card={hovered} width={Math.min(260, size!.width * 0.18)} />
+          <CardPreview card={hovered} board={board!} width={Math.min(260, size!.width * 0.18)} />
         </div>
       )}
       {pictured && <NamePreview name={pictured} close={() => setPictured(null)} />}
       {large && (
         <HeldPreview key={large.id} onClose={() => setPreview(null)}>
-          <CardPreview card={large} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
+          <CardPreview card={large} board={board!} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
           <button type="button" className="replay-button">
             Close
           </button>

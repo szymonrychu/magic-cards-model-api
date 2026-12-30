@@ -3,6 +3,7 @@
 import type { Board } from "../api/types";
 import { stepName } from "../board/PhaseStrip";
 import { priority } from "../logic/priority";
+import { heldBySickness } from "../logic/combat";
 
 const WORDS: Record<string, string> = {
   declare_blockers: "blocks",
@@ -32,7 +33,7 @@ export function onward(board: Board, { stops, askAttackers, once, skipIdle }: On
         c.controller === player &&
         /\bCreature\b/i.test(c.type_line ?? "") &&
         !(c.keywords ?? []).some((k) => /^defender$/i.test(k)) &&
-        !(today && (c.tapped || c.summoning_sick)),
+        !(today && (c.tapped || heldBySickness(c))),
     );
 
   /** `ticks` false: only what the run stops at whatever is skipped. */

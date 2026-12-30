@@ -8,13 +8,19 @@
 
 import { actingAs } from "./control.js";
 
+/** Whether summoning sickness stops this card attacking or using {T}: the
+ * view's flag does not look at haste (CR 702.10b). */
+export function heldBySickness(card) {
+  return !!card.summoning_sick && !(card.keywords || []).some((k) => /^haste$/i.test(k));
+}
+
 export function attackCandidates(state) {
   const acting = actingAs(state);
   return (state.battlefield || []).filter(
     (c) =>
       c.controller === acting &&
       !c.tapped &&
-      !c.summoning_sick &&
+      !heldBySickness(c) &&
       /creature/i.test(c.type_line || "")
   );
 }

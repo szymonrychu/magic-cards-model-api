@@ -275,6 +275,60 @@ async function castAndAim(size, width, height, finger) {
   }
 }
 
+/** A finger's tap lights a card's arrows, and nothing keeps them lit. */
+async function tapAndLight(size, width, height) {
+  await driver.resize(width, height, true);
+  await open("blocks");
+  const creature = (side, name) => run(`(() => { const r = [...document.querySelectorAll('[data-testid=${side}-creatures] .card')].find((c) => c.getAttribute('aria-label').startsWith('${name}')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const mine = await creature("my", "Serra");
+  const theirs = await creature("opp", "Frost");
+  const elsewhere = await run('(() => { const r = document.querySelector("[data-testid=opp-life]").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');
+  const expect = async (what, hi, dim) => {
+    let lit;
+    await settled(async () => ((lit = await run('[document.querySelectorAll(".ar.hi").length, document.querySelectorAll(".ar.dim").length]')), lit[0] === hi && lit[1] === dim ? [] : [1]));
+    if (lit[0] !== hi || lit[1] !== dim) fail(`${size} tap: ${what} lights ${lit}, not ${[hi, dim]}`);
+  };
+  const tap = async (at) => {
+    await driver.tap(...at);
+    await sleep(100);
+  };
+  await tap(mine);
+  await expect("a blocker", 1, 2);
+  await shot(`${size}-tapped`);
+  await tap(mine);
+  await expect("the same card again", 0, 0);
+  await tap(mine);
+  await tap(theirs);
+  await expect("another card", 1, 2);
+  await tap(elsewhere);
+  await expect("a tap on nothing with arrows", 0, 0);
+  // a question with a target to choose ends the light, and it stays ended
+  await tap(mine);
+  await run(`(() => {
+    const find = (name) => window.scene.board().battlefield.find((c) => c.name === name);
+    const rats = find("Typhoid Rats");
+    window.scene.show({ pending_decision: { kind: "choose_targets", player: "You", generation: 2, source: "Glorious Anthem", prompt: "a creature", target_minimum: 1, target_maximum: 1, source_card_id: find("Glorious Anthem").id, targets: [{ id: rats.id, name: rats.name, kind: "card" }] } });
+  })()`);
+  if (!(await until('!!document.querySelector(".game-page.is-aiming")'))) fail(`${size} tap: no target was asked for`);
+  await expect("a choice that begins", 0, 0);
+  await run("window.scene.show({ pending_decision: null })");
+  // the light would come back a frame after the choice has gone
+  if (!(await until('!document.querySelector(".game-page.is-aiming")'))) fail(`${size} tap: the choice stayed`);
+  await sleep(300);
+  await expect("a choice that is over", 0, 0);
+  await tap(mine);
+  const combat = await run("JSON.stringify(window.scene.board().combat)");
+  await run("window.scene.show({ combat: { attacks: [] } })");
+  if (!(await until('!document.querySelector(".ar")'))) fail(`${size} tap: the arrows stayed`);
+  await run(`window.scene.show({ combat: ${combat} })`);
+  await expect("arrows that come back", 0, 0);
+  await driver.resize(width, height, false);
+  await open("blocks");
+  await driver.click(...(await creature("my", "Serra")));
+  await driver.move(1, 1);
+  await expect("a mouse click", 0, 0);
+}
+
 try {
   if (shots) mkdirSync(shots, { recursive: true });
   for (const size of (sizes || SIZES).split(/[ ,]+/)) {
@@ -388,12 +442,13 @@ try {
       }
     }
     for (const finger of [false, true]) await castAndAim(size, width, height, finger);
+    await tapAndLight(size, width, height);
     console.log(`${size}: ${counts.join(", ")}`);
     await driver.resize(width, height, fingers);
 
     // thirty tokens arrive, then everything dies at once, with motion on
     await open("targets");
-    await run('localStorage.setItem("mcm.motion", "normal")');
+    await run('localStorage.setItem("mcm.motion", "normal"); localStorage.setItem("mcm.motion.automated", "on")');
     const burst = await run(`(async () => {
       const board = window.scene.board();
       const token = window.scene.cards.find((c) => c.name === "Grizzly Bears");
@@ -425,7 +480,7 @@ try {
         arrows: document.querySelectorAll(".arrow-layer g.ar").length,
       };
     })()`);
-    // a press ends what is running; with no setting an automated browser has no motion
+    // a press ends what is running; unasked, an automated browser has no motion
     const pressed = await run(`(async () => {
       const board = window.scene.board();
       const cards = () => !!document.querySelector("[data-testid$=-creatures] .card, [data-testid$=-lands] .card");
@@ -442,7 +497,7 @@ try {
       dispatchEvent(new KeyboardEvent("keydown", { key: "x" }));
       const after = document.querySelector(".motion-flight").childElementCount;
       await new Promise((done) => setTimeout(done, 700));
-      localStorage.removeItem("mcm.motion");
+      localStorage.removeItem("mcm.motion.automated");
       return { before, after, automated: await wipe(), board: !!board };
     })()`);
     if (!pressed.before || pressed.after || pressed.automated) fail(`${size} press or setting: ${JSON.stringify(pressed)}`);

@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { SEND_MS } from "../game/controller";
+import { lostGame, useAgain, type Asked } from "../game/lost";
 import { rememberSeat, gameAddress } from "../game/seats";
-import { bundledDecks, ownDecks, type ApiError } from "../lobby/api";
+import { ownDecks, seatPairs, startGame, type ApiError } from "../lobby/api";
 import { useRestored } from "../lobby/hooks";
 import { leaveMatch, rematch, rememberMatch } from "../lobby/matches";
-import { AGAIN, AGAIN_KEY, deckList, FORM_KEY, PICKS_KEY, rematchPick, type Again, type Picks, type Side } from "../lobby/model";
+import { chosenPair, FORM_KEY } from "../lobby/model";
 import { usePractice } from "../lobby/hooks";
 import { Modal, Sure } from "../lobby/parts";
 import { lobby } from "../logic/lobby";
@@ -40,37 +42,42 @@ export function Frame({ screen, children }: { screen: "history" | "past"; childr
 
 type Namer = ReturnType<typeof deckNamer>;
 
-/** Opens the lobby's New game as a single past game was set up; the player starts it. */
-async function setUpAgain(game: PastGame) {
+/** The lobby's own buddy setting, for a game that did not record one. */
+function lobbyBuddy() {
+  try {
+    return !!(JSON.parse(localStorage.getItem(FORM_KEY) ?? "null") as { buddy?: boolean } | null)?.buddy;
+  } catch {
+    return false;
+  }
+}
+
+/** A new game as a past single one was, started at once by the lobby's own Start. */
+async function gameAgain(game: PastGame, asked: Asked) {
   const setup = await pastGameSetup(game.game_id);
   if (setup.closed) throw new Error(setup.closed);
-  const lists = { me: setup.decklist, opp: setup.opponent_decklist };
-  if (!lists.me || !lists.opp) throw new Error("The lists of this game are not stored, so it can not be played again.");
-  // without the kept decks the lists themselves are used
-  const [bundled, own] = await Promise.all([bundledDecks().catch(() => []), ownDecks().catch(() => null)]);
-  const decks = deckList(bundled, own ?? [], { me: "", opp: "" });
-  const picks = {} as Picks;
-  const again: Again = {};
-  for (const side of ["me", "opp"] as Side[]) {
-    const played = side === "me" ? game.deck : game.opponent_deck;
-    picks[side] = rematchPick(decks, played.deck, side);
-    if (picks[side] === AGAIN[side]) again[side] = { name: `${played.name ?? "Past list"} (rematch)`, text: lists[side]! };
+  const { decklist, opponent_decklist: theirs } = setup;
+  if (!decklist || !theirs) throw new Error("The lists of this game are not stored, so it can not be played again.");
+  if (!setup.opponent_ai) throw new Error("This game was not against the AI, so it can not be started again here.");
+  const [{ pairs, practice }, own] = await Promise.all([seatPairs(), ownDecks().catch(() => null)]);
+  // a kept deck with the list that was played keeps its name and record
+  const seat = (name: string, fingerprint: string | null, text: string) => {
+    const kept = fingerprint ? own?.find((d) => d.valid && d.fingerprint === fingerprint) : undefined;
+    return kept ? { name, deckId: kept.id } : { name, text };
+  };
+  const last = game.ai_model && game.ai_effort ? { model: game.ai_model, effort: game.ai_effort } : undefined;
+  const lost = await lostGame(setup.player, [setup.player, setup.opponent], asked);
+  if (lost) {
+    rememberSeat(localStorage, { gameId: lost.game_id, uid: lost.seats[setup.player], aiUid: lost.seats[setup.opponent] ?? null });
+    return location.assign(gameAddress(lost.game_id));
   }
-  localStorage.setItem(AGAIN_KEY, JSON.stringify(again));
-  localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
-  const form = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
-  localStorage.setItem(
-    FORM_KEY,
-    JSON.stringify({
-      ...form,
-      name: setup.player,
-      opponent: setup.opponent,
-      buddy: setup.buddy ?? !!form.buddy,
-      bo3: false,
-      ...(game.ai_model && game.ai_effort && { pair: { model: game.ai_model, effort: game.ai_effort } }),
-    }),
-  );
-  location.assign("/#match");
+  const id = await startGame(localStorage, {
+    me: seat(setup.player, game.deck.deck, decklist),
+    opp: seat(setup.opponent, game.opponent_deck.deck, theirs),
+    buddy: setup.buddy ?? lobbyBuddy(),
+    seed: "",
+    pair: practice ? undefined : chosenPair(pairs, last),
+  });
+  location.assign(`/${id}/`);
 }
 
 /** A new match as the old one was, started at once. */
@@ -146,13 +153,16 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useRestored(() => setBusy(false));
+  const again = useAgain();
   const game = row.games[row.games.length - 1];
   const run = (what: () => Promise<unknown>) => {
     setBusy(true);
     setMessage("");
-    what().catch((e: ApiError) => {
+    const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error("No answer. Try again.")), SEND_MS));
+    Promise.race([what(), late]).catch((e: ApiError) => {
       const detail = e.detail as { reason?: string } | undefined;
-      setMessage(detail?.reason ? lobby.waitPopupModel(e.detail as never, true).text : e.message);
+      const said = e.message.startsWith("decklist(s) failed validation") ? "A deck of this game can no longer be used." : e.message;
+      setMessage(detail?.reason ? lobby.waitPopupModel(e.detail as never, true).text : said);
       setBusy(false);
     });
   };
@@ -170,12 +180,8 @@ function Actions({ row, onChanged }: { row: MatchRow; onChanged: () => void }) {
           <button type="button" disabled>
             Starting...
           </button>
-        ) : row.match ? (
-          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => matchAgain(game.match_id!))} />
         ) : (
-          <button type="button" onClick={() => run(() => setUpAgain(game))}>
-            Rematch
-          </button>
+          <Sure label="Rematch" sure="Start it?" onSure={() => run(() => again((asked) => (row.match ? matchAgain(game.match_id!) : gameAgain(game, asked))))} />
         )}
       </span>
       {message && (

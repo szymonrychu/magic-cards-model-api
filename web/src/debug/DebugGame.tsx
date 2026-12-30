@@ -10,6 +10,7 @@ import { QuestionHost } from "../questions/QuestionHost";
 import { CardViewers, type ViewerRequest } from "../viewers/CardViewers";
 import type { State } from "../game/store";
 import { control } from "../logic/control";
+import { heldBySickness } from "../logic/combat";
 
 export function DebugGame({ gameId }: { gameId: string }) {
   const controller = useGame(gameId)?.controller;
@@ -24,7 +25,7 @@ function cardName(card: Card, state: State): string {
     card.name,
     card.power !== null && card.power !== undefined ? `${card.power}/${card.toughness}` : "",
     card.tapped ? "tapped" : "",
-    card.summoning_sick && card.zone === "battlefield" ? "sick" : "",
+    heldBySickness(card) && card.zone === "battlefield" ? "sick" : "",
     attacking ? "attacking" : "",
     state.pendingBlocker === card.id ? "blocking" : "",
   ]

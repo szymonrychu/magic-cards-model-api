@@ -51,6 +51,10 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
       const main = document.querySelector('[data-testid="main-button"]');
       if (!main) return;
       const cards = (proposal?.cards ?? []).map(cardElement).filter((e): e is Element => !!e);
+      // the arrow layer draws to the first of them that is on the board, in a hand or on the stack
+      const spoken = proposal?.cards.find((id) => document.querySelector(`.game-page .zone [data-card-id="${id}"], .game-page [data-stack-row="${id}"]`));
+      if (spoken) node.dataset.buddyArrow = spoken;
+      else delete node.dataset.buddyArrow;
       const safe = getComputedStyle(document.querySelector(".game-page .safe-probe")!);
       const inset = (side: string) => parseFloat(safe.getPropertyValue(`padding-${side}`)) || 0;
       const x = inset("left") + 4;

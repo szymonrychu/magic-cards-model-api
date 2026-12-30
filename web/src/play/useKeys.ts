@@ -32,7 +32,7 @@ export function useKeys(controller: Controller, options: Options) {
       yes: () => controller.answer(true),
       no: () => controller.answer(false),
       cancelAll: () => controller.passing.cancelAll(),
-      yieldTurn: () => controller.passing.passThisTurn(),
+      yieldTurn: () => controller.passing.passUntil("yield_turn"),
       stackTriggers: () => controller.passing.stackTriggers(),
       skipStops: () => controller.passing.skipStops(),
       undo: () => controller.undo(),

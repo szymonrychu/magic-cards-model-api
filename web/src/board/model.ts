@@ -89,6 +89,23 @@ export function knownInHand(view: GameView): CardView[] {
     .slice(0, opp.hand_count);
 }
 
+/** What combat, the Ring and phasing say about a card, and what is exiled with
+ * it: the same words on the board and on the large card. */
+export function ruleFlags(view: GameView): (card: CardView) => CardFlags {
+  const attacks = view.combat?.attacks ?? [];
+  const attackers = new Set(attacks.map((a) => a.attacker));
+  const blockers = new Set(attacks.flatMap((a) => a.blockers));
+  const away = new Set((view.phased_out ?? []).map((card) => card.id));
+  const bearers = new Set(view.players.map((p) => p.marks?.ring_bearer_id));
+  return (card) => ({
+    attacking: attackers.has(card.id),
+    blocking: blockers.has(card.id),
+    phased: away.has(card.id),
+    ringBearer: bearers.has(card.id),
+    linked: view.exile.filter((c) => c.exile_pile?.linked_permanent_id === card.id).length || undefined,
+  });
+}
+
 export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const me = view.players.find((p) => p.username === view.you) ?? view.players[0];
   const opp = view.players.find((p) => p !== me) ?? me;
@@ -96,19 +113,12 @@ export function boardModel(view: GameView, options: ModelOptions): BoardModel {
   const split = boardLayout({ battlefield: inPlace(view.battlefield, phased, options.order ?? []), exile: view.exile }) as unknown as {
     seats: Record<string, { lands: { card: CardView; under: CardView[] }[]; main: { card: CardView; under: CardView[] }[] }>;
   };
-  const attacks = view.combat?.attacks ?? [];
-  const attackers = new Set(attacks.map((a) => a.attacker));
-  const blockers = new Set(attacks.flatMap((a) => a.blockers));
-  const away = new Set(phased.map((card) => card.id));
-  const bearers = new Set(view.players.map((p) => p.marks?.ring_bearer_id));
+  const flagsByRule = ruleFlags(view);
   const playable = options.playable ?? {};
   const opened = new Set(options.opened);
   const flagsOf = (card: CardView): CardFlags => ({
-    attacking: attackers.has(card.id),
-    blocking: blockers.has(card.id),
-    phased: away.has(card.id),
+    ...flagsByRule(card),
     playable: !!playable[card.id]?.length,
-    ringBearer: bearers.has(card.id),
     mark: options.marks?.[card.id],
   });
   const entry = (card: CardView, under: CardView[]): Entry => {

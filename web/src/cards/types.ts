@@ -37,6 +37,7 @@ export interface CardView {
   counters?: Record<string, number> | null;
   damage?: number | null;
   summoning_sick?: boolean | null;
+  keywords?: string[] | null;
   image?: string | null;
   art_crop?: string | null;
   attached_to?: TargetRefView | null;

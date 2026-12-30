@@ -4,6 +4,8 @@ import type { Board, Card } from "../api/types";
 /** Attacker (or blocker) id to defender (or attacker) id. */
 export type CombatDraft = Record<string, string>;
 
+export const heldBySickness = raw.heldBySickness as (card: { summoning_sick?: boolean | null; keywords?: string[] | null }) => boolean;
+
 export const combat = raw as unknown as {
   attackCandidates(board: Board): Card[];
   blockCandidates(board: Board): Card[];

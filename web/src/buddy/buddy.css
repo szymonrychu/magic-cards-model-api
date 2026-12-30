@@ -1,3 +1,7 @@
+/* over the arrows: its own arrow leaves from under it and covers none of its words */
+.slot[data-slot="buddy"] {
+  z-index: 16;
+}
 .buddy {
   position: fixed;
   z-index: 24;

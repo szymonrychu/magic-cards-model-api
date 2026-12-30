@@ -71,10 +71,10 @@ export function isTextField(target: EventTarget | null): boolean {
 
 export const HELP: [string, string][] = [
   ["1, Space, Enter, F2", "the main button: on to the next stop"],
-  ["2, F4", "pass until something happens this turn"],
+  ["2, F4", "pass this turn until something happens"],
   ["3 / 4", "yes / no"],
   ["5, F3", "cancel all yields and runs"],
-  ["6, F6", "yield through this turn"],
+  ["6, F6", "yield through this turn, whatever is cast"],
   ["7", "stack identical triggers automatically"],
   ["8, F8", "skip stops for the rest of the game while there is nothing to do"],
   ["Shift, held (Ctrl too, not on a Mac)", "keep priority for this cast"],

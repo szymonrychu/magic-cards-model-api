@@ -31,7 +31,8 @@ export function usePlacement(ref: RefObject<HTMLElement | null>, clear: string[]
       const rects = [...root.querySelectorAll(".dock > *, .question-layer .question")].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
       // a panel the player opened covers cards if it must
       if (floating && !opened) {
-        for (const id of clear) {
+        const buddy = root.querySelector<HTMLElement>("[data-buddy-arrow]")?.dataset.buddyArrow;
+        for (const id of buddy ? [...clear, buddy] : clear) {
           const card = root.querySelector(`.zone [data-card-id="${CSS.escape(id)}"]`);
           if (card) rects.push(card.getBoundingClientRect());
         }
@@ -76,7 +77,7 @@ export function usePlacement(ref: RefObject<HTMLElement | null>, clear: string[]
       const root = ref.current?.closest(".game-page");
       if (root && !watched) {
         watched = true;
-        observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+        observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "data-buddy-arrow"] });
       }
     };
     run.current();

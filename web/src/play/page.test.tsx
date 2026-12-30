@@ -47,14 +47,18 @@ async function open(extra: object, log: object[] = [], affordance: object = {}) 
     ...extra,
   };
   const posts: string[] = [];
+  const bodies: unknown[] = [];
   const json = (body: unknown) => new Response(JSON.stringify(body));
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const path = new URL(input, "http://localhost").pathname;
     if (path.endsWith("/events")) return new Response(new ReadableStream());
-    if (init.method === "POST" && !JSON.parse((init.body as string) || "{}").dry_run) posts.push(path.split("/games/g/")[1]);
+    if (init.method === "POST" && !JSON.parse((init.body as string) || "{}").dry_run) {
+      posts.push(path.split("/games/g/")[1]);
+      bodies.push(JSON.parse((init.body as string) || "{}"));
+    }
     if (path.endsWith("/log")) return json({ log, last_seq: log.length ? 2 : 0 });
     if (path.endsWith("/playable")) return json({ playable: {} });
-    if (path.endsWith("/passing")) return json({ active: true, run: null, one_time_stops: [], settings: { stops: {}, yields: [], auto_answers: [], keep_priority: true }, seq: 2 });
+    if (path.endsWith("/passing") || path.endsWith("/passing/run")) return json({ active: true, run: null, one_time_stops: [], settings: { stops: {}, yields: [], auto_answers: [], keep_priority: true }, seq: 2 });
     if (path === "/api/games/g") return json(board);
     if (path.includes("/affordances/")) return json(affordance);
     return json({ allowed: true });
@@ -77,7 +81,7 @@ async function open(extra: object, log: object[] = [], affordance: object = {}) 
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 50))));
   await settle();
   await settle();
-  return { element, board, posts, settle };
+  return { element, board, posts, bodies, settle };
 }
 
 test("Space with 'Since you left' open sends nothing", async () => {
@@ -232,4 +236,11 @@ test("a disabled alternative cost says why in words, not in a tooltip", async ()
   await click('[data-testid=my-hand] [data-card-id="m1"]');
   await click('[data-testid=my-hand] [data-card-id="m1"]');
   expect(page.element.querySelector(".strip-why")?.textContent).toBe("Spectacle: no opponent of me has lost life this turn, so Shock cannot be cast for its Spectacle cost");
+});
+
+test("key 6 yields through the turn", async () => {
+  const page = await open({});
+  await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "6", code: "Digit6" })));
+  await page.settle();
+  expect(page.bodies).toContainEqual(expect.objectContaining({ until: "yield_turn" }));
 });

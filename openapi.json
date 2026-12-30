@@ -16758,7 +16758,8 @@
               "end_of_turn",
               "my_turn",
               "stack_empty",
-              "step"
+              "step",
+              "yield_turn"
             ],
             "title": "Until",
             "type": "string"
