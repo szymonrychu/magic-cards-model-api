@@ -96,8 +96,7 @@ stack is empty. A switch there, on by default, stops passing whenever anything
 new is on the stack. The opponent's spell is also shown large for a moment.
 
 **Stops and passing.** Each icon in the phase strip, except untap and cleanup,
-is a stop: tap it to cycle
-off, your turn, their turn, both. Hold it to pass until that step once; right
+is a stop: tap it to cycle off, your turn, their turn, both. Hold it to pass until that step once; right
 click opens the same choices as a menu. The green button passes on to the next
 stop, and Pass until offers the next step, until something happens, until end
 of turn, until your next turn and until the stack is empty. Keep priority is on
@@ -132,8 +131,8 @@ Lobby are at the top right of a large screen, and under More or Menu elsewhere.
 ### When a game ends
 
 Starting a game from the lobby never touches another: games live side by side,
-up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End
-** is the only reset there is - a human picks a game in the lobby and ends
+up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End** is
+the only reset there is - a human picks a game in the lobby and ends
 it, rather than starting a new one silently ending an old one. Ending a game
 stops opening its seat uids, stops its pregame watcher thread, and stops its
 AI seat - a subprocess is terminated, a wrapper-mode seat is handed back to
@@ -155,8 +154,8 @@ The work is bounded by `lobby.POSTGAME_RELEASE_SECONDS` (about an hour after
 the `game_over` row): past that, whatever is still running is hard-released
 once and a second `game_retired` row says "post-game work overran". The game
 itself is **not** deleted: it is still there to open, still refuses every
-action with "the game is over", and still has a review. End (Forget once it is over) is the hard
-stop, and the only thing that clears the row.
+action with "the game is over", and still has a review. End
+(Forget once it is over) is the hard stop, and the only thing that clears the row.
 
 **An unfinished handover gets one follow-up.** Every handover files a
 `plays_outcome` row (`POST /api/games/{id}/plays-outcome`). When it says
