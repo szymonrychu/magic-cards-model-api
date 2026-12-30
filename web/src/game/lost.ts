@@ -16,7 +16,8 @@ export function useAgain() {
   return (what: (asked: Asked) => Promise<unknown>) =>
     (running.current ??= what(asked)
       .catch((e: { status?: number }) => {
-        if (e.status) asked.current = null;
+        // a 5xx may come from the gateway after the game was made: a lost answer
+        if (e.status && e.status < 500) asked.current = null;
         throw e;
       })
       .finally(() => (running.current = null)));

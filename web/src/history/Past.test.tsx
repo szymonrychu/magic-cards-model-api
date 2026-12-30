@@ -178,3 +178,13 @@ test("after a refusal the next Rematch starts a game and opens no other one", as
   expect(posted).toHaveLength(2);
   expect(assign.mock.calls).toEqual([["/n/"]]);
 });
+
+test("after a gateway error the next Rematch opens the game that was made", async () => {
+  let games: object[] = [];
+  const { posted, assign, press } = await rematched(undefined, { post: () => new Response("{}", { status: 503 }), games: () => games });
+  games = [{ game_id: "lost", players: ["me", "claude"], is_over: false, seats: { me: "x", claude: "y" } }];
+  await press("Rematch");
+  await press("Start it?");
+  expect(posted).toHaveLength(1);
+  expect(assign).toHaveBeenCalledWith(expect.stringContaining("lost"));
+});
