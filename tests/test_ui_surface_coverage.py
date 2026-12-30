@@ -398,50 +398,40 @@ class _Reason(NamedTuple):
     why: str
 
 
+_RULE_NUMBER = _Reason(
+    "cosmetic", 'a Comprehensive Rules citation such as "CR 702.51a", nothing a player acts on'
+)
+
+
 #: `(declaring class, field) -> reason`. Every entry below was checked
 #: against the browser source when it was written - the class that declares
 #: the field, what the browser does instead, and which of the five kinds that
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    # Published, and the page does not show it. Each is a hole a player can feel.
-    ("StackAbilityView", "activation"): _Reason(
-        "known-gap", "the stack does not tell a triggered ability from an activated one"
-    ),
     ("GameEventView", "ledger"): _Reason(
-        "known-gap", "the game log and replay never read the event's ledger row"
+        "superseded",
+        "the log row the event came from; the log and the replay read the rows themselves "
+        "(`LogEntry.seq`), and events only drive motion",
     ),
     ("AbilityView", "restriction"): _Reason(
-        "known-gap", "a CR 106.6 mana restriction is not shown on the ability that adds it"
+        "known-gap",
+        "a source tapped with one tap, or from its colour menu, does not show the limit first",
     ),
     ("Action", "restriction"): _Reason(
-        "known-gap", "a CR 106.6 mana restriction is not shown on the row that adds it"
+        "known-gap", "the same limit on the legal-actions row, unread for the same taps"
     ),
-    ("Action", "rule"): _Reason("known-gap", "the rule a legal action rests on is not shown"),
-    ("AdditionalCostHintView", "rule"): _Reason(
-        "known-gap", "the rule text of an additional cost is not shown"
-    ),
-    ("AlternativeCostView", "rule"): _Reason(
-        "known-gap", "the rule text of an alternative cost is not shown"
-    ),
-    ("AlternativeCostView", "unavailable"): _Reason(
-        "known-gap", "why an alternative cost cannot be paid now is not shown"
-    ),
-    ("CastOptionView", "rule"): _Reason("known-gap", "the rule text of a cast option is not shown"),
-    ("ConvokeCostView", "rule"): _Reason("known-gap", "the rule text of convoke is not shown"),
-    ("CrewCostView", "rule"): _Reason("known-gap", "the rule text of crew is not shown"),
-    ("DelveCostView", "rule"): _Reason("known-gap", "the rule text of delve is not shown"),
-    ("ExilePileView", "marker"): _Reason(
-        "known-gap", "exiled cards are not labelled by the marker of their exile pile"
-    ),
-    ("ImproviseCostView", "rule"): _Reason("known-gap", "the rule text of improvise is not shown"),
-    ("ObjectCostHintView", "rule"): _Reason(
-        "known-gap", "the rule text of an object cost is not shown"
-    ),
-    ("OptionalCostView", "rule"): _Reason(
-        "known-gap", "the rule text of an optional cost is not shown"
-    ),
-    ("StationCostView", "rule"): _Reason("known-gap", "the rule text of station is not shown"),
+    ("Action", "rule"): _RULE_NUMBER,
+    ("AdditionalCostHintView", "rule"): _RULE_NUMBER,
+    ("AlternativeCostView", "rule"): _RULE_NUMBER,
+    ("CastOptionView", "rule"): _RULE_NUMBER,
+    ("ConvokeCostView", "rule"): _RULE_NUMBER,
+    ("CrewCostView", "rule"): _RULE_NUMBER,
+    ("DelveCostView", "rule"): _RULE_NUMBER,
+    ("ImproviseCostView", "rule"): _RULE_NUMBER,
+    ("ObjectCostHintView", "rule"): _RULE_NUMBER,
+    ("OptionalCostView", "rule"): _RULE_NUMBER,
+    ("StationCostView", "rule"): _RULE_NUMBER,
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "
@@ -508,7 +498,8 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "from `AbilityView.text` and `mana_options`, which it already holds",
     ),
     ("Action", "restriction_understood"): _Reason(
-        "known-gap", "the page never says that a CR 106.6 restriction could not be read"
+        "known-gap",
+        "one tap can make mana under a limit nobody could read; the pool says so only afterwards",
     ),
     ("Action", "splice_options"): _Reason(
         "unreachable",
