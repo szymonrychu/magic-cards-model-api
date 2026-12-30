@@ -2108,7 +2108,8 @@ def game_review(
     `boards=false` decodes no recorded state, for a reader that fetches each
     board from `.../review/frames/{seq}` itself (the replay page).
     `decisions` and `dsl_coverage` are then empty: converting a decision
-    reads those states.
+    reads those states. Each row of `entries` also comes without its
+    `legal_actions_before`, most of the answer's size.
 
     A seat and the admin key see the same thing here. Post-game, so does
     everyone else who could be shown it - there is no hidden information
@@ -2138,11 +2139,26 @@ def game_review(
     # OM1: one build per game at a time (the second caller waits, then reads
     # the first one's payload), cached under a fingerprint of everything the
     # payload is built from - see `review_cache`.
-    with _REVIEW_CACHE.building(game_id if boards else f"{game_id}?boards=false"):
+    # Built in milliseconds, so it never takes a place from a full review.
+    if not boards:
+        built = review.build_review(
+            archived,
+            ledger,
+            exact_frames=_exact_frames(game_id, archived, ledger),
+            viewer=seat,
+            corpora=_review_corpora(game_id, archived, list(archived.seat_uids.values())),
+            with_decisions=False,
+        )
+        built["entries"] = [
+            {name: value for name, value in row.items() if name != "legal_actions_before"}
+            for row in built["entries"]
+        ]
+        return built
+    with _REVIEW_CACHE.building(game_id):
         exact_frames = _exact_frames(game_id, archived, ledger)
         corpora = _review_corpora(game_id, archived, list(archived.seat_uids.values()))
         version = _review_version(archived, ledger, exact_frames, corpora)
-        cached = _REVIEW_CACHE.get(game_id, seat, version, boards=boards)
+        cached = _REVIEW_CACHE.get(game_id, seat, version)
         if cached is not None:
             return cached
         built = review.build_review(
@@ -2150,11 +2166,10 @@ def game_review(
             ledger,
             exact_frames=exact_frames,
             viewer=seat,
-            frame_views=_review_frame_views(game_id, exact_frames) if boards else None,
+            frame_views=_review_frame_views(game_id, exact_frames),
             corpora=corpora,
-            with_decisions=boards,
         )
-        _REVIEW_CACHE.put(game_id, seat, version, built, boards=boards)
+        _REVIEW_CACHE.put(game_id, seat, version, built)
         return built
 
 

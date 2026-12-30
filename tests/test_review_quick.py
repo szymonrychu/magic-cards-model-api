@@ -9,7 +9,7 @@ from test_review import _played_out, _review
 from magic_cards_model_api.store import store
 
 
-def test_without_boards_no_state_is_decoded_and_the_two_answers_are_cached_apart(
+def test_without_boards_no_state_is_decoded_and_the_full_review_stays_whole(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     info = _played_out(client)
@@ -21,7 +21,11 @@ def test_without_boards_no_state_is_decoded_and_the_two_answers_are_cached_apart
             quick = _review(client, game_id, key=key, boards="false").json()
         full = _review(client, game_id, key=key).json()
 
-        derived = ("decisions", "dsl_coverage")
+        derived = ("decisions", "dsl_coverage", "entries")
+        assert any(row["legal_actions_before"] for row in full["entries"])
+        assert quick["entries"] == [
+            {k: v for k, v in row.items() if k != "legal_actions_before"} for row in full["entries"]
+        ]
         assert quick["exact_frames"]
         assert quick["decisions"] == {} and quick["dsl_coverage"] == {}
         assert any(row["board"] for rows in full["decisions"].values() for row in rows)
