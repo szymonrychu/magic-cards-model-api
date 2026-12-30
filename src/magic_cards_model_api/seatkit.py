@@ -3042,6 +3042,13 @@ def controlled_notice(state: dict[str, Any], me: str) -> str | None:
     return None if decider is None else f"{decider} is making {me}'s decisions this turn (CR 723.5)"
 
 
+def held_by_sickness(card: dict[str, Any]) -> bool:
+    """Whether summoning sickness stops this card view attacking or using {T}
+    (CR 302.6). The view's flag does not look at haste (CR 702.10b)."""
+    keywords = card.get("keywords") or ()
+    return bool(card.get("summoning_sick")) and not any(k.lower() == "haste" for k in keywords)
+
+
 def holds_priority(state: dict[str, Any], me: str) -> bool:
     """Whether the priority held right now is `me`'s to act on (`decides_for`)."""
     holder = state.get("priority_holder")

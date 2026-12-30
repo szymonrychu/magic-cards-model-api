@@ -41,6 +41,7 @@ from .board_scope import on_one_board, read_on_one_board
 from .decisions import PendingDecision
 from .engine_api import list_abilities
 from .opening import pregame_view
+from .seatkit import held_by_sickness
 from .store import store
 
 StackObject = CardState | AbilityOnStack
@@ -1235,7 +1236,8 @@ def snapshot(game: Game) -> dict[str, Any]:
         bits = [f"{state.controller}: {state.name}"]
         if state.tapped:
             bits.append("(tapped)")
-        if state.is_summoning_sick(game):
+        sick = state.is_summoning_sick(game)
+        if held_by_sickness({"summoning_sick": sick, "keywords": _keywords_of(game, state)}):
             bits.append("(sick)")
         # Computed, not printed (CR 613.5): a battlefield permanent's power
         # and toughness are whatever the layer system currently makes them -

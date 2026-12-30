@@ -592,3 +592,22 @@ def test_a_run_never_plays_a_turn_of_ours_away(
     board = state(client, game)
     assert (view["stopped_because"], board["step"]) == stopped
     assert board["active_player"] == "alice"
+
+
+@pytest.mark.parametrize("until", ["something", "yield_turn"])
+def test_a_run_stops_for_a_haste_creature_to_attack(
+    client: TestClient, game: str, until: str
+) -> None:
+    force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
+    add_card(client, game, "Mountain", "alice", "battlefield")
+    add_card(client, game, "Monastery Swiftspear", "alice", "hand")
+    passing(client, game, "PUT", **QUIET)
+    act(client, game, "actions/cast", "alice", card="Monastery Swiftspear")
+    passing(client, game, "POST", "/run", until=until)
+    for _ in range(4):
+        if state(client, game)["pending_decision"] is None:
+            bob_passes(client, game)
+    board = state(client, game)
+    assert board["pending_decision"]["kind"] == "declare_attackers", board["step"]
+    assert board["combat"]["attacks"] == []
+    assert passing(client, game)["stopped_because"] == "a decision is pending"

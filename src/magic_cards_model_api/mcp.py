@@ -794,7 +794,7 @@ def _digest_line(card: dict[str, Any], attacking: str | None) -> str:
         parts.append(f"{power}/{toughness}")
     if card.get("tapped"):
         parts.append("T")
-    if card.get("summoning_sick"):
+    if seatkit.held_by_sickness(card):
         parts.append("sick")
     counters = card.get("counters")
     if isinstance(counters, dict):
