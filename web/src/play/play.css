@@ -170,6 +170,13 @@
   gap: 4px;
   align-items: center;
 }
+.strip-limit {
+  flex: none;
+  margin: 0;
+  color: #ffd34d;
+  font-size: 12px;
+  line-height: 1.25;
+}
 .strip-note,
 .strip-error {
   margin: 0;
