@@ -18,3 +18,24 @@ test("the worker stores the page and static files, never the api, login or a sea
     expect(keyFor(ORIGIN + path), path).toBeNull();
   }
 });
+
+test("the worker stores neither a redirect nor the login page a redirect led to", async () => {
+  const stored: string[] = [];
+  const caches = { open: async () => ({ put: async (key: string) => void stored.push(key), keys: async () => [] }) };
+  const self = { location: { origin: ORIGIN }, addEventListener: () => {} };
+  const keep = new Function("self", "caches", `${source}; return keep;`)(self, caches) as (key: string, response: unknown) => Promise<boolean>;
+  const answer = (extra: object) => ({
+    status: 200,
+    redirected: false,
+    type: "basic",
+    headers: new Headers({ "Content-Type": "text/html" }),
+    clone: () => ({ text: async () => "" }),
+    ...extra,
+  });
+  for (const bad of [answer({ redirected: true }), answer({ status: 0, type: "opaqueredirect" }), answer({ status: 401 })]) {
+    expect(await keep(`${ORIGIN}/`, bad)).toBe(false);
+  }
+  expect(await keep(`${ORIGIN}/assets/a.js`, answer({}))).toBe(false);
+  expect(stored).toEqual([]);
+  expect(await keep(`${ORIGIN}/`, answer({}))).toBe(true);
+});

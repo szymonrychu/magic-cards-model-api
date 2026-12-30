@@ -7,6 +7,7 @@ import { aimOf, arrowSpecs, pointedAt } from "../arrows/specs";
 import { Extras } from "../menu/Extras";
 import { noticeCount, Toolbar } from "../menu/Menu";
 import { uiOf, useUi } from "../menu/ui";
+import { buddyFailure } from "../buddy/model";
 import { AiBadge } from "../status/AiBadge";
 import { controlNote } from "../status/control";
 import { useConnection } from "../status/useConnection";
@@ -219,6 +220,10 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
     void controller.tapCard(id, { direct: true });
   };
 
+  // never over an open cast: a lying phone's strip would give it room
+  const failure = over || action || state.ask || settings.muted() ? null : buddyFailure(state.log.entries, me);
+  const buddyOff = failure && `Buddy is not running: ${failure}`;
+
   const shown = preview ?? (peek.zoom ? gestures.hover?.id : null);
   // nothing lies over the board while a target is aimed at
   const hovered = !shown && !state.menu && gestures.hover && !aimOf(board, state)?.follow ? findCard(board, gestures.hover.id) : null;
@@ -287,7 +292,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
         }}
       />
       {slots.arrows(props)}
-      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size, known).slots.message} notices={state.notices} />}
+      {size && <PassStatus passing={passing} board={board} area={emptyLayout(size, known).slots.message} notices={state.notices} idle={buddyOff} />}
       <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>

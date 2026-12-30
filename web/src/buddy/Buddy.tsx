@@ -82,6 +82,7 @@ export function Buddy({ controller, state, settings }: { controller: Controller;
     >
       <div className="buddy-words">
         <strong>{proposal.summary || "A suggestion"}</strong>
+        {proposal.validated === false && <p data-testid="buddy-unsure">Buddy is unsure about this play.</p>}
         {proposal.reason && <p>{proposal.reason}</p>}
       </div>
       <div className="buddy-actions">

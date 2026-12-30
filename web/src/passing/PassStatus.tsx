@@ -14,8 +14,8 @@ export interface Notice {
 /** The one message of the page: what was just refused or
  * done, else the run, a one-time stop or why passing stopped. Only a run stays;
  * the rest goes after a few seconds. It takes no tap and has a place of its own,
- * over no card of the game. */
-export function PassStatus({ passing, board, area, notices }: { passing: ServerPassing | null; board: Board; area: Rect; notices: Notice[] }) {
+ * over no card of the game. `idle` shows, faintly, while there is nothing else. */
+export function PassStatus({ passing, board, area, notices, idle }: { passing: ServerPassing | null; board: Board; area: Rect; notices: Notice[]; idle?: string | null }) {
   const view = passing?.view() ?? null;
   // Why it stopped is news where it stopped: gone once the game moves on.
   const reason = view?.stopped_because ?? null;
@@ -40,14 +40,15 @@ export function PassStatus({ passing, board, area, notices }: { passing: ServerP
   }, [after]);
   const notice = last && last.id > gone ? last.text : null;
   // a run says where it goes; without one the newest news is the last line
-  const text = notice ?? (view?.run ? lines[0] : after === seen ? null : after);
+  const news = notice ?? (view?.run ? lines[0] : after === seen ? null : after);
+  const text = news ?? idle;
   if (!text) return null;
   return (
     <p
-      className="pass-status"
-      data-testid={notice ? "toast" : "pass-status"}
+      className={news ? "pass-status" : "pass-status is-idle"}
+      data-testid={notice ? "toast" : news ? "pass-status" : "buddy-off"}
       role="status"
-      style={{ left: area.x, top: area.y, width: area.w, minHeight: area.h }}
+      style={{ left: area.x, top: area.y, width: area.w, minHeight: news ? area.h : undefined }}
     >
       <span>{text}</span>
     </p>
