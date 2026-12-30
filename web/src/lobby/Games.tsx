@@ -5,7 +5,7 @@ import { matchPath } from "../match/route";
 import { endGame, forgetGame, games, seatPairs } from "./api";
 import { useRestored } from "./hooks";
 import { leaveMatch } from "./matches";
-import { gameState, gameTitle, type GameRow } from "./model";
+import { gameState, gameTitle, type GameRow, opponentName } from "./model";
 import { Sure, Tag } from "./parts";
 
 /** How often the list is asked for again while a game's record is being written. */
@@ -98,9 +98,7 @@ export function GamesList({ games }: { games: Games }) {
                 <span title={row.gameId}>{lobby.shortGameId(row.gameId)}</span>
                 {row.createdAt && <span title={row.createdAt}>{lobby.relativeTime(row.createdAt)}</span>}
                 {row.model && !games.practice && (
-                  <span>
-                    {row.model} {row.effort ?? "high"}
-                  </span>
+                  <span>{opponentName(row.model, row.effort)}</span>
                 )}
               </>
             }

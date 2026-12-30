@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { startGame, type Http } from "./api";
-import { chosenPair, deckList, listedPair, loadPicks, parseDeck, presentPick, rematchPick, problemText, recordText, records, stacks } from "./model";
+import { chosenPair, deckList, listedPair, opponentName, loadPicks, parseDeck, presentPick, rematchPick, problemText, recordText, records, stacks } from "./model";
 
 function storage(items: Record<string, string> = {}): Storage {
   return {
@@ -82,16 +82,20 @@ test("a best of three starts as a match, and its AI seat is found on the games l
   expect(JSON.parse(kept.getItem("mcm.matches.v1")!)).toEqual({ abc: "m1" });
 });
 
-test("the server's pairs say which button can be pressed and what is chosen first", () => {
+test("only Sonnet pairs can be pressed or are chosen, at high first", () => {
   const pairs = [
-    { model: "sonnet", effort: "high" },
     { model: "claude-opus-5", effort: "high" },
+    { model: "claude-sonnet-5", effort: "low" },
+    { model: "claude-sonnet-5", effort: "high" },
   ];
-  expect(listedPair(pairs, "Opus", "high")).toBe(pairs[1]);
-  expect(listedPair(pairs, "Opus", "low")).toBeUndefined();
-  expect(chosenPair(pairs)).toBe(pairs[1]);
-  expect(chosenPair(pairs, { model: "sonnet", effort: "high" })).toBe(pairs[0]);
-  expect(chosenPair(pairs.slice(0, 1), { model: "opus", effort: "low" })).toBe(pairs[0]);
+  expect(listedPair(pairs, "high")).toBe(pairs[2]);
+  expect(listedPair(pairs, "medium")).toBeUndefined();
+  expect(chosenPair(pairs)).toBe(pairs[2]);
+  expect(chosenPair(pairs, pairs[1])).toBe(pairs[1]);
+  expect(chosenPair(pairs, pairs[0])).toBe(pairs[2]);
+  expect(chosenPair(pairs.slice(0, 2), pairs[0])).toBe(pairs[1]);
+  expect(chosenPair(pairs.slice(0, 1))).toBeUndefined();
+  expect([opponentName("claude-sonnet-5", "medium"), opponentName("claude-opus-5", null)]).toEqual(["Thinks a bit", "Opus, Thinks hard"]);
 });
 
 test("a deck's record stays silent under five games", () => {

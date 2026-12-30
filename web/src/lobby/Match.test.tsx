@@ -17,7 +17,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const listed = { pairs: [{ model: "claude-opus-4", effort: "high" }] };
+const listed = { pairs: [{ model: "claude-sonnet-5", effort: "high" }] };
 const answer = () => new Response(JSON.stringify(listed));
 
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
