@@ -5819,6 +5819,10 @@ def decide(game_id: str, req: DecideRequest, uid: str | None = None) -> dict[str
     # (a paused cast/activate resumed to completion) or a plain `dict`
     # (`pass_priority`/`advance`/`state_based_actions`/...), the same
     # duality `commands._attach_notices` itself already handles.
+    # The answer was taken, but the cast or activation it finished was then
+    # refused: the caller hears why.
+    if isinstance(result.outcome, engine_api.Outcome) and not result.outcome.allowed:
+        return refuse(result.outcome.reason, _fill_seq=seq_hint, **detail)
     notices: list[dict[str, Any]] | None = None
     if result.status is commands.RunStatus.COMPLETED:
         outcome_detail = (
