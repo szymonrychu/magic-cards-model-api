@@ -86,7 +86,7 @@ shown face up. Cards of yours that the opponent has seen carry an eye mark.
 
 **Zones.** Tap a graveyard or exile count to see the cards. Your decklist and
 sideboard open from the Deck and Side buttons on a large screen, and from More
-on a phone.
+on a phone or Menu on an upright tablet.
 
 ![A window over the board titled "Your graveyard" with four cards in it.](docs/images/graveyard.webp)
 
@@ -95,27 +95,36 @@ you can stop before a spell resolves, always yield to it, or pass until the
 stack is empty. A switch there, on by default, stops passing whenever anything
 new is on the stack. The opponent's spell is also shown large for a moment.
 
-**Stops and passing.** Each icon in the phase strip is a stop: tap it to cycle
+**Stops and passing.** Each icon in the phase strip, except untap and cleanup,
+is a stop: tap it to cycle
 off, your turn, their turn, both. Hold it to pass until that step once; right
 click opens the same choices as a menu. The green button passes on to the next
 stop, and Pass until offers the next step, until something happens, until end
 of turn, until your next turn and until the stack is empty. Keep priority is on
-by default and has its own switch. Passing runs on the server.
+by default and has its own switch. Passing runs on the server. Every run stops
+when you are attacked, must choose, or the game ends. Runs to end of turn or
+your next turn skip your ticked stops. Outside your own main phases, the server
+also passes when you can do nothing.
 
 **Keys** are Magic Online's: 1, Space, Enter or F2 is the main button, 2 or F4
 passes until something happens this turn, 3 and 4 answer yes and no, 5 or F3
 cancels yields and runs, 6 or F6 yields through the turn, 7 stacks identical
 triggers, 8 or F8 skips stops while there is nothing to do, Ctrl+Z or Cmd+Z
-takes back mana, held W, Q and E tap a land, zoom a card and show your
+takes back mana, held Shift (Ctrl too, not on a Mac) keeps priority for one
+cast, held W, Q and E tap a land, zoom a card and show your
 face-down cards, Esc cancels and ? lists the keys.
 
 **Settings** holds the stops as a table, the passing switches, stored yields
 and automatic answers, animation speed, card face (art tiles or whole cards),
-playmat, muting the buddy and, on Android, vibration.
+playmat, muting the buddy and, on Android, vibration. Stops, passing switches,
+playmat and animation speed follow your login (without one, this browser); card
+face and vibration stay on the device, muting the buddy with the game.
 
 **AI buddy.** With "AI buddy proposes plays" on, an advisor shows a speech
 bubble at the card it means, with Do it and Dismiss. It never proposes a pass,
 and a proposal disappears once the board has moved on.
+
+![A speech bubble above a card in the player's hand: it proposes casting Galvanic Discharge at Psychic Frog, gives a short reason, and has Do it and Dismiss buttons.](docs/images/buddy.webp)
 
 The Log button lists the game as sentences. Concede (two taps), Report and
 Lobby are at the top right of a large screen, and under More or Menu elsewhere.
@@ -124,7 +133,7 @@ Lobby are at the top right of a large screen, and under More or Menu elsewhere.
 
 Starting a game from the lobby never touches another: games live side by side,
 up to `MAX_LIVE_GAMES` at once (see "Several games at once" below). **End
-game** is the only reset there is - a human picks a game in the lobby and ends
+** is the only reset there is - a human picks a game in the lobby and ends
 it, rather than starting a new one silently ending an old one. Ending a game
 stops opening its seat uids, stops its pregame watcher thread, and stops its
 AI seat - a subprocess is terminated, a wrapper-mode seat is handed back to
@@ -146,8 +155,8 @@ The work is bounded by `lobby.POSTGAME_RELEASE_SECONDS` (about an hour after
 the `game_over` row): past that, whatever is still running is hard-released
 once and a second `game_retired` row says "post-game work overran". The game
 itself is **not** deleted: it is still there to open, still refuses every
-action with "the game is over", and still has a review. End game is the hard
-stop at any time, and the only thing that clears the row.
+action with "the game is over", and still has a review. End (Forget once it is over) is the hard
+stop, and the only thing that clears the row.
 
 **An unfinished handover gets one follow-up.** Every handover files a
 `plays_outcome` row (`POST /api/games/{id}/plays-outcome`). When it says
@@ -167,7 +176,7 @@ another: one follow-up per (game, uid), deduped by the Job's
 `mtg/followup-of` label and by the ledger's `plays_outcome_followup` row.
 Every other `AI_SEAT_MODE` records that row as `unavailable`. While it runs
 the lobby row stays "recording plays...", bounded by the follow-up's own
-window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End game deletes the Job at once,
+window (`lobby.FOLLOWUP_RELEASE_SECONDS`); End deletes the Job at once,
 and Forget has reconcile delete it within a minute - its driver stops the
 turn and files the outcome as `stopped`.
 
@@ -400,8 +409,8 @@ decks, History and statistics need a login.
 - **Best of three**: between games you move cards between main deck and
   sideboard; the first game's player is random, later the loser of the previous
   game chooses to play or draw.
-- **History** (`/history`): live games and past games and matches, each with
-  Replay, Review (the AI's review of your play) and Rematch. Past matches
+- **History** (`/history`): live games to open, and past games and matches, each
+  with Replay, Review (the AI's review of your play) and Rematch. Past matches
   (`/history/statistics`) has win rates by deck, opponent, AI model and play or
   draw, and average turns and length.
 
@@ -427,7 +436,7 @@ decks, History and statistics need a login.
   keeps the row.
 - **The cap**: `MAX_LIVE_GAMES` (env, default 4) counts lobby games that are
   not yet over; starting a new one past the cap is refused with a 409 naming
-  the count. A finished game does not count against it; only End game frees a
+  the count. A finished game does not count against it; only End frees a
   slot for one still in progress.
 
 ### Agent settings, per game
@@ -445,7 +454,7 @@ below describes the earlier fixed-default rule.
 
 **2026-09-19 (owner direction, cost cutting): model, effort and thinking
 budget are a fixed server-side deployment choice, not a per-request one any
-more.** `POST /api/ui/games`'s `NewUiPlayer` carries no `agent`/`buddy_agent`
+more.** `POST /api/lobby/games`'s `NewUiPlayer` carries no `agent`/`buddy_agent`
 field at all - a request that still sends one is refused (422, `extra=
 "forbid"`) - and every AI seat and buddy alike always runs
 `AgentSettings.default()` (`agent_settings.py`), shown back on `GET
@@ -572,7 +581,7 @@ Every seat Job carries `app.kubernetes.io/name=mtg-agent` plus `mtg/game-id`
 and `mtg/seat-uid`, so `-l mtg/game-id=<id>` narrows to one game's seat. A Job
 runs its `agent` and `driver` containers for the length of one match and is
 cleaned up automatically (`ttlSecondsAfterFinished`) once it finishes; deleting
-it early is what End game does.
+it early is what End does.
 
 The cluster is deployed by any-helmfile from the chart `charts/play-magic`; what
 the chart needs beforehand is in its README.
