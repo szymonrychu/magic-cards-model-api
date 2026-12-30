@@ -867,10 +867,11 @@ _HIDDEN_ZONES = {"hand", "library", "sideboard"}
 #: words rather than a bare number or id - `ModeNotice.mode_number` and this
 #: module's own `zone`/`controller` bookkeeping are deliberately not here,
 #: since neither names a card. `InterveningIfNotice.clause`,
-#: `CastConditionNotice.condition`, and `OpeningHandNotice.card_name`/`.text`
-#: are the three that are not plainly `text` - see each notice's own model in
-#: the engine (`machines/triggers.py`, `machines/opening_hand.py`).
-_NOTICE_TEXT_FIELDS = ("text", "clause", "condition", "card_name")
+#: `CastConditionNotice.condition`, and `OpeningHandNotice.card_name`/`.text`/
+#: `.reason` (which quotes an unread rider) are the ones that are not plainly `text`
+#: - see each notice's own model in the engine (`machines/triggers.py`,
+#: `machines/opening_hand.py`).
+_NOTICE_TEXT_FIELDS = ("text", "clause", "condition", "card_name", "reason")
 
 
 def redact_event(event: Any, viewer: Viewer) -> Any:

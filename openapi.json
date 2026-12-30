@@ -14661,7 +14661,7 @@
         "type": "object"
       },
       "PregameView": {
-        "description": "What the game is waiting for in the pregame (`opening.pregame_view`),\nor `None` once CR 103.8's first turn has begun. `opening_hand_options`\nand `opening_hand_notices` tell of cards in a hidden zone (CR 402.3), so\n`visibility.redact_pregame` empties every seat's entry but the viewer's own\n- never removes the key, so this needs no `| None` of its own beyond the\nwhole field on\n`GameStateView`.",
+        "description": "What the game is waiting for in the pregame (`opening.pregame_view`),\nor `None` once CR 103.8's first turn has begun. `opening_hand_options`\nand `opening_hand_notices` tell of cards in a hidden zone (CR 402.3), so\n`visibility.redact_pregame` empties every seat's entry but the viewer's own\n- never removes the key, so this needs no `| None` of its own beyond the\nwhole field on `GameStateView`.",
         "properties": {
           "awaiting_mulligan": {
             "items": {

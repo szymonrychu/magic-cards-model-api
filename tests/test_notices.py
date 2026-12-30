@@ -365,6 +365,9 @@ def test_an_opening_hand_notice_is_captured_as_hand_with_no_controller(monkeypat
     assert notice["kind"] == "opening_hand_notices"
     assert notice["zone"] == "hand"
     assert notice["controller"] is None
+    # The engine's reason quotes an unread rider, so it names the card too.
+    (redacted,) = visibility.redact_notices([notice], "bob")
+    assert [redacted[name] for name in ("card_name", "text", "reason")] == ["<hidden>"] * 3
 
 
 def test_a_layer_remainder_notice_reaches_the_seats_own_result(monkeypatch, client, game):

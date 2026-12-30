@@ -2353,8 +2353,7 @@ class PregameView(BaseModel):
     and `opening_hand_notices` tell of cards in a hidden zone (CR 402.3), so
     `visibility.redact_pregame` empties every seat's entry but the viewer's own
     - never removes the key, so this needs no `| None` of its own beyond the
-    whole field on
-    `GameStateView`."""
+    whole field on `GameStateView`."""
 
     step: str
     awaiting_mulligan: list[str]
