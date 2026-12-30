@@ -12,7 +12,7 @@ field was added to a response model, the browser was never taught to read
 it, and nothing anywhere failed.
 
 The rule this file enforces: **every field published on a browser-facing
-surface is either read somewhere under `ui/`, or written down here with a
+surface is either read somewhere under `web/src/`, or written down here with a
 one-line reason why not.** A new field is a failing test until one of those
 two things happens. That is the whole mechanism - the allowlist is not
 bookkeeping, it is the thing that makes the guard survive contact with a
@@ -29,14 +29,13 @@ both.
 
 Consumption detection
 ---------------------
-There is no build step and no type information crossing the boundary (the
-browser is buildless ES modules, `CLAUDE.md` says so deliberately), so this
-is a static read of `ui/*.js` + `ui/render/*.js` source. The rule, in full:
+The names are not followed through types, so this is a static read of the page's
+sources: `web/src/**/*.ts(x)` and `web/src/logic/js/*.js`, without generated
+types, tests, the development fixture pages and the raw debug pages, none of
+which is a surface a player is served. The rule, in full:
 
 1. JS comments are stripped first. A field named only in a comment is **not**
-   consumed - `CardView.keywords` is mentioned in a comment in
-   `ui/actions.js` and read by nothing, and without this step the guard would
-   have called it wired.
+   consumed.
 2. A field counts as consumed when the stripped source contains a property
    *read* of that name: `.name` (not immediately followed by `=`), a bracket
    read `["name"]`/`['name']`/[`name`], or a destructuring binding
@@ -50,7 +49,7 @@ is a static read of `ui/*.js` + `ui/render/*.js` source. The rule, in full:
 4. **Generic reads are declared, not guessed.** Some fields are consumed
    without their names ever appearing: `SpecialActionsView`'s `plot`,
    `foretell` and `suspend` are read as *keys* by
-   `Object.keys(card.special_actions || {})` in `ui/app.js`. A by-name sweep
+   `web/src/game/plans.ts`, which takes `Object.keys` of `card.special_actions`. A by-name sweep
    flags those as dead, so they are declared in `_CONSUMED_GENERICALLY`
    together with the source snippet that does the reading - and the test
    asserts that snippet is **still in the file**, so deleting the generic
@@ -59,28 +58,20 @@ is a static read of `ui/*.js` + `ui/render/*.js` source. The rule, in full:
 5. **A read only counts on a view the browser can reach.** A nested view
    arrives inside a field, so a field nobody reads is a view nobody holds:
    `UnreadableModeView` is published only inside `ActionRow.unreadable_modes`,
-   so for as long as nothing reads *that*, no line in `ui/` can be reading
-   `UnreadableModeView.notice`, whatever the name says - and `ui/render/
-   ribbon.js` does read a `.notice`, on `ModeOptionView`. (U2 has since
-   wired the row list in `ui/menus.js`, which is what makes all three of
-   those keys land together rather than a name collision clearing one of
-   them early.) `reachable_models` walks the surfaces as a graph, following
-   an edge only when the field labelling it is read (by name, or generically
-   as in 4), and `is_reached` is `is_consumed` plus "and at least one view
-   carrying this field is reachable".
+   so for as long as nothing reads *that*, no line can be reading
+   `UnreadableModeView.notice`, whatever the name says - `.notice` is also a
+   field of `ModeOptionView`. `reachable_models` walks the surfaces as a graph,
+   following an edge only when the field labelling it is read (by name, or
+   generically as in 4), and `is_reached` is `is_consumed` plus "and at least
+   one view carrying this field is reachable".
 
-Two other generic reads the sweep turned up are deliberately **not**
-modelled here, because neither is a field on these surfaces.
 `CardView.counters` is a `dict[str, int]` whose keys are counter kinds, not
-model fields, and `ui/cards.js` walks it with `Object.entries`; the engine's
-19 notice lists are keyed by name in `ui/app.js`'s
-`ENGINE_GAP_NOTICE_MESSAGES` and already have their own drift guard in
-`tests/test_notices.py`. Naming them would have meant enumerating something
-this file does not publish.
+model fields, and the engine's notice lists are keyed by name and have their own
+drift guard in `tests/test_notices.py`, so neither is modelled here.
 
 What this rule can and cannot see, stated plainly rather than implied. It is
 name-based, not type-flow-based: two published models that share a field
-name are indistinguishable to rule 2, so a name read anywhere in `ui/` would
+name are indistinguishable to rule 2, so a name read anywhere in the page would
 otherwise count everywhere. On the ordinary guard that is a deliberate lean
 towards false negatives on *common* names (`id`, `name`, `cost`), and it is
 the right lean, because the drift that caused all six bugs is a **newly
@@ -131,7 +122,7 @@ finding a defensible sentence. `_NAMED_AS_BUGS_BY_THE_BRIEF` holds it
 instead, with two tests that have no answer between them but wiring the
 field up: a named field may not appear in the exemption list at all
 (`test_a_field_the_brief_named_as_a_bug_is_never_an_exemption`), and it must
-be read by `ui/` or still owed by a task that has shipped none of its own
+be read by the page or still owed by a task that has shipped none of its own
 fields (`test_every_field_the_brief_named_as_a_bug_is_read_or_still_owed`).
 Both `x_range` and `optional_costs` are wired now - the X box carries the
 engine's own floor and ceiling, and the additional-cost step carries its own
@@ -151,7 +142,7 @@ away from.
 A promise also rots by being parked on the wrong owner, which is the second
 thing that happened here. `ActionRow.unreadable_modes` and the two
 `UnreadableModeView` fields behind it were parked on U1 and delivered by U2,
-in `ui/menus.js` rather than on the ribbon; a round of this file read the
+in `logic/js/menus.js` rather than on the ribbon; a round of this file read the
 gap as "nobody is coming for these" and wrote them into
 `_NOT_CONSUMED_ON_PURPOSE` as `superseded` - an exemption asserting the
 browser deliberately does not read three fields it had begun reading
@@ -204,19 +195,23 @@ from pydantic import BaseModel
 
 from magic_cards_model_api import api_results, schemas, seat_runs_api, user_decks
 
-_UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 _WEB_DIR = Path(__file__).resolve().parents[1] / "web" / "src"
+
+#: Development fixture pages and their data, and the raw debug pages: a field
+#: read only there is not a field a player is shown.
+_NOT_A_PLAYER_SURFACE = frozenset({"fixtures.tsx", "fixtureData.ts", "scenes.ts"})
 
 
 def _ui_files() -> list[Path]:
-    """Every browser module of the old UI (`ui/`) and the new one (`web/src/`),
-    in a stable order. Generated types and tests read no field."""
-    web = (
+    """Every module of the served page, in a stable order. Generated types and
+    tests read no field."""
+    return sorted(
         path
-        for path in _WEB_DIR.rglob("*.ts*")
+        for path in [*_WEB_DIR.rglob("*.ts*"), *(_WEB_DIR / "logic" / "js").glob("*.js")]
         if not path.name.endswith((".gen.ts", ".d.ts", ".test.ts", ".test.tsx"))
+        and path.name not in _NOT_A_PLAYER_SURFACE
+        and "debug" not in path.relative_to(_WEB_DIR).parts
     )
-    return sorted(_UI_DIR.glob("*.js")) + sorted((_UI_DIR / "render").glob("*.js")) + sorted(web)
 
 
 def strip_js_comments(text: str) -> str:
@@ -254,7 +249,7 @@ def is_consumed(name: str, source: str) -> bool:
 @pytest.fixture(scope="module")
 def ui_source() -> str:
     files = _ui_files()
-    assert files, f"no browser modules under {_UI_DIR} - the served UI is missing"
+    assert files, f"no page modules under {_WEB_DIR} - the served page is missing"
     return "\n".join(strip_js_comments(path.read_text()) for path in files)
 
 
@@ -409,25 +404,48 @@ class _Reason(NamedTuple):
 #: makes it. None of them is a guess, and "known-gap" is used where the
 #: honest answer is that something is missing rather than unwanted.
 _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
-    # The new web UI reads these (S-820). Not on a guarded surface, so only named
-    # here: `PlayerView.starting_life`/`marks` and `GameStateView.phased_out`/`marks`
-    # are F3's, `GameStateView.decklists` (`?include=decklist`) is F6's,
-    # `GameStateView.last_event` (`?include=events`, where the stream starts) is F5's (T-3455).
-    # `MatchView.ai_answer` (awaited, arrived, fallback; between games) is F11's.
-    # Arrows and stack data, all read by the new web UI (F5): `source`, `activation`,
-    # `modes`, `x_value`, `is_copy`, `cast_choices`, `target_states` (`zone`, `owner`,
-    # `legal`, `amount`) and combat `attack_states`. Only those the guard can tell apart
-    # from a same-named field `ui/` already reads need an entry.
+    # Published, and the page does not show it. Each is a hole a player can feel.
     ("StackAbilityView", "activation"): _Reason(
-        "known-gap", "triggered or activated, read by the new web UI (F5)"
+        "known-gap", "the stack does not tell a triggered ability from an activated one"
     ),
     ("GameEventView", "ledger"): _Reason(
-        "known-gap", "the event's ledger row, read by the new web UI (F8 log, F12 replay)"
+        "known-gap", "the game log and replay never read the event's ledger row"
     ),
+    ("AbilityView", "restriction"): _Reason(
+        "known-gap", "a CR 106.6 mana restriction is not shown on the ability that adds it"
+    ),
+    ("Action", "restriction"): _Reason(
+        "known-gap", "a CR 106.6 mana restriction is not shown on the row that adds it"
+    ),
+    ("Action", "rule"): _Reason("known-gap", "the rule a legal action rests on is not shown"),
+    ("AdditionalCostHintView", "rule"): _Reason(
+        "known-gap", "the rule text of an additional cost is not shown"
+    ),
+    ("AlternativeCostView", "rule"): _Reason(
+        "known-gap", "the rule text of an alternative cost is not shown"
+    ),
+    ("AlternativeCostView", "unavailable"): _Reason(
+        "known-gap", "why an alternative cost cannot be paid now is not shown"
+    ),
+    ("CastOptionView", "rule"): _Reason("known-gap", "the rule text of a cast option is not shown"),
+    ("ConvokeCostView", "rule"): _Reason("known-gap", "the rule text of convoke is not shown"),
+    ("CrewCostView", "rule"): _Reason("known-gap", "the rule text of crew is not shown"),
+    ("DelveCostView", "rule"): _Reason("known-gap", "the rule text of delve is not shown"),
+    ("ExilePileView", "marker"): _Reason(
+        "known-gap", "exiled cards are not labelled by the marker of their exile pile"
+    ),
+    ("ImproviseCostView", "rule"): _Reason("known-gap", "the rule text of improvise is not shown"),
+    ("ObjectCostHintView", "rule"): _Reason(
+        "known-gap", "the rule text of an object cost is not shown"
+    ),
+    ("OptionalCostView", "rule"): _Reason(
+        "known-gap", "the rule text of an optional cost is not shown"
+    ),
+    ("StationCostView", "rule"): _Reason("known-gap", "the rule text of station is not shown"),
     ("AbilityView", "mana"): _Reason(
         "superseded",
         "the same boolean as `is_mana_ability` (`engine_api.list_abilities` computes both "
-        "from `is_mana_ability`), and `ui/mana.js`/`ui/actions.js` read that one",
+        "from `is_mana_ability`), and the page reads that one",
     ),
     ("AbilityView", "mana_amount"): _Reason(
         "agent-facing",
@@ -442,16 +460,16 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("Action", "additional_cost_options"): _Reason(
         "superseded",
         "the engine's own copy of the enumeration the browser already announces from, "
-        "`CastHintsView.additional_costs` (`ui/actions.js`'s `announceable`)",
+        "`CastHintsView.additional_costs` (`logic/js/actions.js`'s `announceable`)",
     ),
     ("Action", "attacker_id"): _Reason(
         "superseded",
-        "blocker drafting happens on the board's own combat view in `ui/combat.js`, which "
+        "blocker drafting happens on the board's own combat view in `logic/js/combat.js`, which "
         "already knows which attack each blocker is being put in front of",
     ),
     ("Action", "color_choice_count"): _Reason(
         "known-gap",
-        "how many colours a mana ability takes; `ui/mana.js` asks for exactly one, so an "
+        "how many colours a mana ability takes; `logic/js/mana.js` asks for exactly one, so an "
         '"in any combination of colors" source cannot be driven from the browser yet',
     ),
     ("Action", "color_options"): _Reason(
@@ -472,7 +490,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("Action", "decision_option"): _Reason(
         "superseded",
         "one enumerated legal answer per row; the browser renders a form per kind from "
-        "`ui/decisions.js`'s `DECISION_KINDS` and posts its own answer",
+        "`logic/js/decisions.js`'s `DECISION_KINDS` and posts its own answer",
     ),
     ("Action", "decision_seq"): _Reason(
         "superseded",
@@ -490,9 +508,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "from `AbilityView.text` and `mana_options`, which it already holds",
     ),
     ("Action", "restriction_understood"): _Reason(
-        "superseded",
-        "the browser shows a CR 106.6 restriction through `AbilityView.restriction` and "
-        "`ManaPoolView.restricted`, both of which carry their own `understood` flag",
+        "known-gap", "the page never says that a CR 106.6 restriction could not be read"
     ),
     ("Action", "splice_options"): _Reason(
         "unreachable",
@@ -512,7 +528,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("ActionRow", "activate_first"): _Reason(
         "known-gap",
         "CR 118.3c mana abilities a row the engine already calls affordable cannot be paid "
-        "without; `ui/menus.js` can activate a permanent's mana ability from the board and "
+        "without; `logic/js/menus.js` can activate a permanent's mana ability from the board and "
         "nothing on the casting strip says which activations this row is waiting on",
     ),
     ("ActionRow", "printed_cost"): _Reason(
@@ -530,7 +546,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ("ActionRow", "x_costs"): _Reason(
         "known-gap",
         "what an X row is charged at each X its `cost` string cannot describe once a floor "
-        "or a reduction has eaten into it; `renderXInput` now bounds the box by the row's "
+        "or a reduction has eaten into it; the X box is bounded by the row's "
         "`x_range`, which is what the engine will accept, but no price per X is shown and "
         "an unaffordable X inside that range is still found by dry-running it",
     ),
@@ -546,8 +562,7 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     ("ExilePileView", "turn_exiled"): _Reason(
         "cosmetic",
-        "the turn a card landed in an exile pile; the browser labels a pile with its "
-        "`marker` and owner and shows no turn",
+        "the turn a card landed in an exile pile; the page shows no turn for exiled cards",
     ),
     ("ManaPlanEntry", "adds"): _Reason(
         "agent-facing",
@@ -604,13 +619,13 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
     ),
     ("TargetRequirementView", "mode_text"): _Reason(
         "cosmetic",
-        "a modal requirement's own mode text; `ui/targeting.js` labels the slot "
+        "a modal requirement's own mode text; `logic/js/targeting.js` labels the slot "
         '"Mode N: <phrase>" from `mode` and `phrase`',
     ),
     ("TargetRequirementView", "variable_count"): _Reason(
         "known-gap",
         'whether a requirement\'s count is itself variable ("X target creatures"); '
-        "`ui/targeting.js` branches on `count` and `unbounded` only",
+        "`logic/js/targeting.js` branches on `count` and `unbounded` only",
     ),
     ("_CardViewFields", "printed_type_line"): _Reason(
         "cosmetic",
@@ -635,12 +650,12 @@ _CONSUMED_GENERICALLY: tuple[_GenericConsumer, ...] = (
     _GenericConsumer(
         owner="SpecialActionsView",
         fields=("plot", "foretell", "suspend"),
-        path="app.js",
-        proof="Object.keys(card.special_actions",
+        path="game/plans.ts",
+        proof="Object.keys(special).filter(",
         why=(
             "`planHandCardClick` takes every key of `special_actions` except `cycling` and "
             "turns it into a menu item, so a new CR 116.2 special action is offered the day "
-            "the api publishes it - none of these three names appears in ui/ at all"
+            "the api publishes it"
         ),
     ),
 )
@@ -669,7 +684,7 @@ class _Pending(NamedTuple):
 #: anybody, and they are reported the moment the first one lands. That is
 #: the check the last round of this wave was missing. Of the fifteen fields
 #: the first round parked, all seven on U1 ended up read - four by U1, three
-#: by U2 in `ui/menus.js`, which is the mis-parking the module docstring
+#: by U2 in `logic/js/menus.js`, which is the mis-parking the module docstring
 #: describes - while U2 wired two of its own eight, and the six it left read
 #: as "in flight" forever.
 _OPEN_WAVE_TASKS: tuple[str, ...] = ()
@@ -697,7 +712,7 @@ _OPEN_WAVE_TASKS: tuple[str, ...] = ()
 #: task, that task is still named here, and a task that has wired some of
 #: its fields has shipped and may not park the rest. A field whose owner is
 #: gone belongs in `_NOT_CONSUMED_ON_PURPOSE` with a reason kind, or in
-#: `ui/`.
+#: the page.
 #: Empty: U1 (cast path correctness) and U2 (cost surfaces) - the two tasks
 #: that parked fields here - have each shipped every field they owed. A
 #: future wave that publishes a field one sibling task reads and another has
@@ -752,7 +767,7 @@ def reachable_models(ui_source: str) -> set[type[BaseModel]]:
 
 
 def is_reached(field: _Field, ui_source: str, reachable: set[type[BaseModel]]) -> bool:
-    """Whether `ui/` reads this field *as published here*: the name is read,
+    """Whether the page reads this field *as published here*: the name is read,
     and at least one of the views that carries it is one the browser holds."""
     return any(model in reachable for model in field.containers) and is_consumed(
         field.name, ui_source
@@ -822,7 +837,7 @@ def wired_allowlist_entries(ui_source: str) -> list[tuple[str, str]]:
 
 def test_every_published_field_is_consumed_or_written_down(ui_source: str) -> None:
     """The guard itself. A field published on a surface the browser reads is
-    read by `ui/`, declared as a generic read, listed as a sibling task's
+    read by the page, declared as a generic read, listed as a sibling task's
     in-flight fix, or written down with a reason - and nothing else."""
     generic = _generic_index()
     reachable = reachable_models(ui_source)
@@ -844,11 +859,11 @@ def test_every_published_field_is_consumed_or_written_down(ui_source: str) -> No
             f"{field.owner}.{field.name} (published on: {', '.join(field.surfaces)})"
         )
     assert not unexplained, (
-        "these fields are published to the browser and nothing under ui/ reads them:\n  "
+        "these fields are published to the browser and nothing under web/src reads them:\n  "
         + "\n  ".join(unexplained)
         + "\n\nThis is the shape of all six of the bugs this guard exists for. Do one of:\n"
-        "  1. wire the field up in ui/ (the usual answer for a field just added), or\n"
-        "  2. if ui/ DOES read it generically (by key, not by name), add it to\n"
+        "  1. wire the field up in web/src (the usual answer for a field just added), or\n"
+        "  2. if web/src DOES read it generically (by key, not by name), add it to\n"
         "     _CONSUMED_GENERICALLY with the snippet that reads it, or\n"
         "  3. if the browser deliberately does not want it, add it to\n"
         "     _NOT_CONSUMED_ON_PURPOSE with a reason kind and one line saying why.\n"
@@ -872,7 +887,7 @@ def test_allowlisted_fields_are_still_published_and_still_unread(ui_source: str)
     )
     wired = [f"{owner}.{name}" for owner, name in wired_allowlist_entries(ui_source)]
     assert not wired, (
-        f"ui/ now reads {wired}, which _NOT_CONSUMED_ON_PURPOSE says it deliberately does "
+        f"web/src now reads {wired}, which _NOT_CONSUMED_ON_PURPOSE says it deliberately does "
         "not - delete those entries so the guard keeps watching the field for real"
     )
 
@@ -897,7 +912,7 @@ def test_every_generic_consumer_is_still_in_the_browser() -> None:
     exemption they no longer earn."""
     published = {(field.owner, field.name) for field in published_fields()}
     for entry in _CONSUMED_GENERICALLY:
-        path = _UI_DIR / entry.path
+        path = _WEB_DIR / entry.path
         assert path.is_file(), f"{entry.path} is gone, but {entry.owner} still points at it"
         source = strip_js_comments(path.read_text())
         assert entry.proof in source, (
@@ -943,7 +958,7 @@ def test_every_unreachable_view_is_anchored_in_a_written_down_link(ui_source: st
         view.__name__ for view in views if view not in reachable and view not in anchored
     )
     assert not orphans, (
-        f"these views are published and unreachable from ui/: {orphans} - and no field "
+        f"these views are published and unreachable from web/src: {orphans} - and no field "
         "carrying one is written down, so their own fields are being skipped for no "
         "recorded reason. Wire up the field that carries the view, or give that field an "
         "entry in _NOT_CONSUMED_ON_PURPOSE or _PENDING_SIBLING_FIXES."
@@ -961,7 +976,7 @@ def test_pending_fixes_have_not_landed_yet(ui_source: str) -> None:
         for owner, name in landed_pending_entries(ui_source)
     ]
     assert not landed, (
-        f"ui/ now reads {landed} - the fix landed, so the entry has done its job. Delete "
+        f"web/src now reads {landed} - the fix landed, so the entry has done its job. Delete "
         "exactly those keys from _PENDING_SIBLING_FIXES in "
         "tests/test_ui_surface_coverage.py and nothing else: every field still listed "
         "there is unread and still owed. Each deleted field is guarded by the ordinary "
@@ -1023,23 +1038,23 @@ def test_bracket_and_destructuring_reads_count() -> None:
 # false negatives on the ordinary rule, and a *dangerous* one on the two
 # self-clearing lists, which react to a read by telling a human to delete an
 # entry. `U2 (cost surfaces)` produced exactly that collision for real: it
-# adds `ModeOptionView.notice` and reads it in `ui/render/ribbon.js` as
+# adds `ModeOptionView.notice` and reads it in a mode chip as
 # `m.notice`, which by name alone clears the `UnreadableModeView.notice`
 # entry - on a view the browser cannot reach until something reads
 # `ActionRow.unreadable_modes`, the field that carries it. Reachability is
 # what separates the two, and it has to hold on *both* lists: the three
 # `unreadable_modes` keys sit in `_PENDING_SIBLING_FIXES` (U2 wires them in
-# `ui/menus.js`), where a false clear would delete a promise rather than an
+# `logic/js/menus.js`), where a false clear would delete a promise rather than an
 # exemption. `TargetSlot.player_candidates` is the allowlist's live instance
 # of the same shape.
 
 
-#: `ui/render/ribbon.js`'s mode chips: a read of a *different* view's
+#: A mode chip's read, a read of a *different* view's
 #: `notice` and `number`. Used to pin the collision rather than describe it.
 _U2_MODE_NOTICE_READ = "const label = m.number + '. ' + m.text; const why = m.notice;"
 
 
-#: The three keys `ui/menus.js` reaches only through `ActionRow.unreadable_modes`,
+#: The three keys `logic/js/menus.js` reaches only through `ActionRow.unreadable_modes`,
 #: in the shape they hold in `_PENDING_SIBLING_FIXES`. Written out rather than
 #: read off the live dict for the reason the source below is written out: a pin
 #: that leans on where an entry happens to sit today stops pinning the rule the
@@ -1065,7 +1080,7 @@ def test_a_collision_on_an_unreachable_view_does_not_clear_a_promise() -> None:
     promise landed while the link is still unread.
 
     The source here is the read and nothing else, deliberately: a pin built
-    on top of the live `ui/` asserts that today's `ui/` happens not to read
+    on top of the live page asserts that today's page happens not to read
     the link, which stops being true the day somebody wires it and turns a
     rule pin into a merge conflict. This pins the rule."""
     landed = landed_pending_entries(_U2_MODE_NOTICE_READ, pending=_UNREADABLE_MODES_PENDING)
@@ -1073,7 +1088,7 @@ def test_a_collision_on_an_unreachable_view_does_not_clear_a_promise() -> None:
 
 
 def test_reading_the_row_list_does_clear_the_whole_promise() -> None:
-    """The other side of it, which is what actually happened: `ui/menus.js`
+    """The other side of it, which is what actually happened: `logic/js/menus.js`
     reads the link and both fields behind it, so all three entries clear
     together. A rule that only ever refuses to clear would be a list that
     never empties."""
@@ -1153,8 +1168,8 @@ def test_an_open_wave_with_nothing_pending_on_it_is_reported() -> None:
 
 #: One task parking two fields, for the two halves of the rule below. The
 #: sources these are measured against are written out in full rather than
-#: appended to the live `ui/`, for the reason the collision pins are: a pin
-#: that leans on what today's `ui/` happens not to read stops pinning the
+#: appended to the live page, for the reason the collision pins are: a pin
+#: that leans on what today's page happens not to read stops pinning the
 #: rule the day somebody wires the field.
 _ONE_TASK_TWO_FIELDS = {
     ("ActionRow", "improvise"): _Pending("U2 (cost surfaces)", "the row's artifacts to tap"),
@@ -1182,7 +1197,7 @@ def test_every_pending_entry_names_a_wave_that_is_still_open() -> None:
     assert not orphans, (
         f"these entries are parked on a task that is no longer open: {orphans} - the task "
         "finished without wiring the field, so it is not pending on anybody. Wire it up in "
-        "ui/, or move it to _NOT_CONSUMED_ON_PURPOSE with a reason kind."
+        "web/src, or move it to _NOT_CONSUMED_ON_PURPOSE with a reason kind."
     )
 
 
@@ -1218,7 +1233,7 @@ def test_no_open_wave_has_finished_leaving_fields_parked(ui_source: str) -> None
 # Prose cannot hold that line, because the whole failure mode is a later
 # reader finding a defensible sentence for a field and writing it down. The
 # two tests below hold it instead: a named field may not appear in the
-# exemption list at all, and it must be either read by `ui/` or still owed by
+# exemption list at all, and it must be either read by the page or still owed by
 # an open task. The only way to satisfy both is to wire it up.
 
 
@@ -1252,14 +1267,14 @@ def test_a_field_the_brief_named_as_a_bug_is_never_an_exemption() -> None:
     assert not excused, (
         f"{excused} sit in _NOT_CONSUMED_ON_PURPOSE, and clause (d) of the brief names "
         "those fields as bugs rather than exemptions. A true sentence about what the "
-        "browser does instead is not a licence to excuse one: wire it up in ui/, or park "
+        "browser does instead is not a licence to excuse one: wire it up in web/src, or park "
         "it in _PENDING_SIBLING_FIXES on a task that is actually going to."
     )
 
 
 def test_every_field_the_brief_named_as_a_bug_is_read_or_still_owed(ui_source: str) -> None:
     """The other half, and the one that cannot be satisfied by moving an entry
-    between two dicts: a named field is read by `ui/`, or it is parked on an
+    between two dicts: a named field is read by the page, or it is parked on an
     open task that has wired none of its own fields yet. Anything else is the
     field quietly going unread with nobody owing it."""
     reached = _reached_index(ui_source)
@@ -1271,7 +1286,7 @@ def test_every_field_the_brief_named_as_a_bug_is_read_or_still_owed(ui_source: s
         and (field.owner, field.name) not in _PENDING_SIBLING_FIXES
     )
     assert not stranded, (
-        f"{stranded} are fields clause (d) named as bugs, and nothing under ui/ reads "
+        f"{stranded} are fields clause (d) named as bugs, and nothing under web/src reads "
         "them and no open task is parked on them. Wire them up - an exemption is not "
         "available for these."
     )
