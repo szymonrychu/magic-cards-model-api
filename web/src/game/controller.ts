@@ -55,6 +55,8 @@ function counted(names: string[]) {
 const NO_ANSWER = "No answer. Look at the board before you try again.";
 /** A cost that can not be taken back. */
 const GIVES_UP = /sacrifice (this|it\b|~)|pay (\d+|x) life/i;
+
+const unreadLimit = (ability: { restriction?: { understood: boolean } | null }) => ability.restriction?.understood === false;
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
 const generationOf = (question: Question | null | undefined) => question?.generation ?? null;
 
@@ -497,9 +499,14 @@ export function createController(options: ControllerOptions) {
     }
     // a finger sees what it gives up before it does
     const risky = finger() && (card.abilities ?? []).some((a) => GIVES_UP.test((a.cost ?? "").replaceAll(card.name, "~")));
-    return openMenu(card, menus.abilityMenuItems(plan, card), (key) => ability(card, key), {
+    // nor is mana under a limit nobody could read made before that is said
+    const unread = new Set((card.abilities ?? []).filter(unreadLimit).map((a) => `activate:${a.index}`));
+    const items = menus
+      .abilityMenuItems(plan, card)
+      .map((item) => (unread.has(item.key) ? { ...item, sublabel: "This mana cannot be used: its limit could not be read" } : item));
+    return openMenu(card, items, (key) => ability(card, key), {
       ...how,
-      direct: how.direct && !risky,
+      direct: how.direct && !risky && !unread.size,
       enrich: true,
     });
   }
@@ -1032,7 +1039,7 @@ export function createController(options: ControllerOptions) {
   function tapMana(id: string) {
     const card = state().board?.battlefield.find((c) => c.id === id);
     const first = card && mana.manaAbilities(card)[0];
-    if (!card || !first || card.tapped || state().action || question()) return tapCard(id, { direct: true });
+    if (!card || !first || unreadLimit(first) || card.tapped || state().action || question()) return tapCard(id, { direct: true });
     if (doubled(id)) return;
     return beginActivate(card, first.index, mana.colorChoices(card, first.index)[0] ?? "");
   }

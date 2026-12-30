@@ -414,13 +414,6 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "the log row the event came from; the log and the replay read the rows themselves "
         "(`LogEntry.seq`), and events only drive motion",
     ),
-    ("AbilityView", "restriction"): _Reason(
-        "known-gap",
-        "a source tapped with one tap, or from its colour menu, does not show the limit first",
-    ),
-    ("Action", "restriction"): _Reason(
-        "known-gap", "the same limit on the legal-actions row, unread for the same taps"
-    ),
     ("Action", "rule"): _RULE_NUMBER,
     ("AdditionalCostHintView", "rule"): _RULE_NUMBER,
     ("AlternativeCostView", "rule"): _RULE_NUMBER,
@@ -458,9 +451,9 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "already knows which attack each blocker is being put in front of",
     ),
     ("Action", "color_choice_count"): _Reason(
-        "known-gap",
-        "how many colours a mana ability takes; `logic/js/mana.js` asks for exactly one, so an "
-        '"in any combination of colors" source cannot be driven from the browser yet',
+        "superseded",
+        "how many colours a mana ability takes, which `logic/js/mana.js` reads off the card as "
+        "`AbilityView.mana_choice_count` and offers every split of",
     ),
     ("Action", "color_options"): _Reason(
         "superseded",
@@ -498,8 +491,9 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "from `AbilityView.text` and `mana_options`, which it already holds",
     ),
     ("Action", "restriction_understood"): _Reason(
-        "known-gap",
-        "one tap can make mana under a limit nobody could read; the pool says so only afterwards",
+        "superseded",
+        "the page reads `AbilityView.restriction.understood` off the card, and such a source "
+        "asks before it is tapped",
     ),
     ("Action", "splice_options"): _Reason(
         "unreachable",

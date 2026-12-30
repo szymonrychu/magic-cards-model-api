@@ -420,3 +420,42 @@ test("a controlled player's spell is paid from their own sources", async () => {
   expect(body).toContain("their-land");
   expect(body).not.toContain('"mine"');
 });
+
+test("a source whose mana limit could not be read asks before it is tapped", () => {
+  const api = server();
+  const { controller, sink } = game();
+  const abilities = [{ index: 0, is_mana_ability: true, cost: "{T}", text: "{T}: Add {C}.", restriction: { text: "Gibberish.", understood: false } }];
+  sink.board(sink.ticket(), board({ battlefield: [{ ...land(false), abilities }] }) as never);
+  void controller.tapCard("b", { direct: true });
+  expect(controller.getState().menu!.items[0].sublabel).toBe("This mana cannot be used: its limit could not be read");
+  expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+});
+
+const bear = { id: "c", name: "Gear", controller: "me", zone: "battlefield", type_line: "Artifact - Equipment", abilities: [] };
+const aimed = { targets: { slots: [{ candidates: ["bear Bear (battlefield, me)"] }] } };
+
+test.each([
+  ["equip", bear, { kind: "equip", ...aimed }, ["equip", "target:bear"], "equip", { target: "bear" }],
+  ["level up", { ...bear, type_line: "Creature", keywords: ["Level up"] }, { kind: "level_up" }, ["level_up"], "level-up", {}],
+  ["reconfigure", { ...bear, keywords: ["Reconfigure"] }, { kind: "reconfigure", ...aimed }, ["reconfigure", "target:bear"], "reconfigure", { target: "bear" }],
+  ["unattach", { ...bear, keywords: ["Reconfigure"] }, { kind: "reconfigure", unattach: true }, ["unattach"], "reconfigure", {}],
+  ["unlock a door", { ...bear, type_line: "Enchantment - Room" }, { kind: "unlock_door", door: "Cellar" }, ["unlock:Cellar"], "unlock-door", { door: "Cellar" }],
+])("a permanent's menu sends %s", async (_, permanent, row, picks, route, fields) => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ battlefield: [permanent] }) as never);
+  void controller.tapCard("c");
+  api.last("legal-actions").answer({ actions: [{ card_id: "c", ...row }], last_seq: 9 });
+  await tick();
+  for (const pick of picks) void controller.choose(pick);
+  await tick();
+  expect(api.last(`actions/${route}`).body).toEqual({ player: "me", card_id: "c", expected_seq: 9, ...fields });
+});
+
+test("a land is played from the hand", () => {
+  const api = server();
+  const { controller, sink } = game();
+  sink.board(sink.ticket(), board({ hands: { me: [{ id: "f", name: "Forest", type_line: "Basic Land", zone: "hand" }] } }) as never);
+  void controller.tapCard("f", { direct: true });
+  expect(api.last("actions/play-land").body).toEqual({ player: "me", card_id: "f" });
+});
