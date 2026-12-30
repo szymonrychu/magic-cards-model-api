@@ -5,6 +5,8 @@ import { gameAddress, rememberSeat } from "../game/seats";
 import type { State } from "../game/store";
 import { config, http } from "../logic/api";
 import { uiOf } from "../menu/ui";
+import { seatPairs } from "../lobby/api";
+import { chosenPair } from "../lobby/model";
 import { useSeats } from "../menu/useSeats";
 import { resultOf } from "./result";
 import { nextGamePath } from "./target";
@@ -52,6 +54,10 @@ async function rematch(board: Board, uid: string, match: InMatch, asked: Asked) 
     return open({ gameId: next.game_id, uid: next.seat_uid, aiUid: null });
   }
   const { seats } = await http.api<{ seats: Seat[] }>("GET", http.withUid(`${config.lobbyBase()}/games/${board.game_id}/seats`, uid));
+  // a past model is not asked for directly: the lobby's rule names the one to use
+  const listed = seats.some((s) => s.role !== "advisor" && s.agent) ? await seatPairs() : null;
+  const pairFor = ({ model, effort }: NonNullable<Seat["agent"]>) =>
+    listed && !listed.practice ? chosenPair(listed.pairs, model && effort ? { model, effort } : undefined) : undefined;
   const players = seats
     .filter((s) => s.role !== "advisor")
     .map((s) => ({
@@ -59,7 +65,7 @@ async function rematch(board: Board, uid: string, match: InMatch, asked: Asked) 
       decklist_text: s.decklist,
       ai: !!s.agent,
       buddy: seats.some((other) => other.role === "advisor" && other.player === s.player),
-      ...(s.agent ? { model: s.agent.model, effort: s.agent.effort } : {}),
+      ...(s.agent ? pairFor(s.agent) : {}),
     }));
   if (players.some((p) => !p.decklist_text)) throw new Error("the decks of this game can no longer be read");
   const ai = players.find((p) => p.ai);
@@ -154,7 +160,7 @@ export function GameOver({ controller, board }: { controller: Controller; board:
           )}
           {known && !running && board.you && controller.uid && (
             <button type="button" className="primary" data-testid="rematch" disabled={busy} onClick={again}>
-              Rematch
+              {busy ? "Starting..." : "Rematch"}
             </button>
           )}
         </div>
