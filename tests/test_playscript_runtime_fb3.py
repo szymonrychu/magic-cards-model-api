@@ -1175,8 +1175,8 @@ def test_cast_exile_cost_object_pick(
     client: TestClient, board: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Abhorrent Oculus: "As an additional cost to cast this spell, exile
-    six cards from your graveyard." - `exile` on a cast reads the graveyard
-    (`EXILE_COST_ZONE`), the same footing `sacrifice`/`discard` are on."""
+    six cards from your graveyard." - `exile` on a cast reads the zone that
+    sentence names."""
     alice = seat_uid(board, "alice")
     script = one_move_script(
         "oculus",
@@ -1206,6 +1206,56 @@ def test_cast_exile_cost_object_pick(
     assert result.script_exit.exit is Exit.CHAIN_COMPLETE, result.to_dict()
     [body] = hook.posts("/actions/cast")
     assert sorted(body["exiling"]) == sorted(filler_ids)
+
+
+@pytest.mark.parametrize(
+    ("name", "cost", "fodder", "count", "color", "answers"),
+    [
+        # Evoke's sacrifice and the enters ability trigger together (CR 603.3b).
+        ("Solitude", "evoke", "Savannah Lions", 1, "W", [order_answer([{}])]),
+        ("Allosaurus Rider", "printed", "Llanowar Elves", 2, "G", []),
+    ],
+)
+def test_cast_exiles_from_hand_to_pay_an_alternative_cost(
+    client: TestClient,
+    board: str,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    cost: str,
+    fodder: str,
+    count: int,
+    color: str,
+    answers: list[dict[str, Any]],
+) -> None:
+    """CR 118.9: a cost that names the hand is paid from it, and never with
+    the spell itself, which matches the same selector."""
+    alice = seat_uid(board, "alice")
+    script = one_move_script(
+        "pitch",
+        {
+            "kind": "cast",
+            "card": {"zone": "hand", "select": {"oracle_has": "exile"}},
+            "cost": cost,
+            "exile": pick({"colors_any": [color]}, count=count),
+            "answers": answers,
+        },
+    )
+    register(client, board, alice, script)
+    add_card(client, board, name, "alice", "hand")
+    fodder_ids = [
+        add_card(client, board, fodder, "alice", "hand")["added"]["card_id"] for _ in range(count)
+    ]
+    seats = wired(monkeypatch, board)
+    seat, hook = hooked_seat(seats, alice)
+
+    with opponent_passes(board):
+        result = run_script(
+            seat, script_id="pitch", reasoning=REASONING, corpora=seats.script_corpora
+        )
+
+    assert result.script_exit.exit is Exit.CHAIN_COMPLETE, result.to_dict()
+    [body] = hook.posts("/actions/cast")
+    assert sorted(body["exiling"]) == sorted(fodder_ids)
 
 
 def test_cast_tap_cost_object_pick(
@@ -1831,3 +1881,39 @@ def test_cycle_with_no_matching_card_exits_unforeseen(
 
     assert result.script_exit.exit is Exit.UNFORESEEN, result.to_dict()
     assert hook.posts("/actions/cycle") == []
+
+
+def test_activate_exile_cost_from_hand(
+    client: TestClient, board: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Holistic Wisdom: "{2}, Exile a card from your hand: Return target card
+    from your graveyard to your hand if it shares a card type with the card
+    exiled this way." - an activation cost naming the hand is paid from it."""
+    alice = seat_uid(board, "alice")
+    script = one_move_script(
+        "wisdom",
+        {
+            "kind": "activate",
+            "source": {"zone": "battlefield", "select": {"types_all": ["Enchantment"]}},
+            "ability_index": 0,
+            "exile": pick({"types_all": ["Creature"]}),
+            "targets": [card_target({"types_all": ["Creature"]}, side="me", zone="graveyard")],
+        },
+    )
+    register(client, board, alice, script)
+    add_card(client, board, "Holistic Wisdom", "alice", "battlefield")
+    fodder = add_card(client, board, "Grizzly Bears", "alice", "hand")["added"]["card_id"]
+    add_card(client, board, "Runeclaw Bear", "alice", "graveyard")
+    for _ in range(2):
+        add_card(client, board, "Forest", "alice", "battlefield")
+    seats = wired(monkeypatch, board)
+    seat, hook = hooked_seat(seats, alice)
+
+    with opponent_passes(board):
+        result = run_script(
+            seat, script_id="wisdom", reasoning=REASONING, corpora=seats.script_corpora
+        )
+
+    assert result.script_exit.exit is Exit.CHAIN_COMPLETE, result.to_dict()
+    [body] = hook.posts("/actions/activate")
+    assert body["exiling"] == [fodder]
