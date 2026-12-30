@@ -8,11 +8,13 @@ from typing import Any
 
 from conftest import add_card, find, state
 
+from magic_cards_model_api.store import store
 
-def _board(client, game_id: str) -> dict[str, Any]:
+
+def _board(client, game_id: str, lands: int = 2) -> dict[str, Any]:
     add_card(client, game_id, "Insidious Fungus", "alice", "battlefield")
     add_card(client, game_id, "Sol Ring", "bob", "battlefield")
-    for _ in range(2):
+    for _ in range(lands):
         add_card(client, game_id, "Forest", "alice", "battlefield")
     board = state(client, game_id)["battlefield"]
     return {"fungus": find(board, "Insidious Fungus"), "ring": find(board, "Sol Ring")}
@@ -81,3 +83,80 @@ def test_targets_for_a_targetless_mode_are_refused_before_anything_is_paid(clien
     after = state(client, game)["battlefield"]
     assert find(after, "Insidious Fungus")
     assert not any(card["tapped"] for card in after)
+
+
+def _uid(game_id: str) -> str:
+    return next(u for u, seat in store.seat_uids(game_id).items() if seat == "alice")
+
+
+def _decide(client, game_id: str, **body: Any) -> dict[str, Any]:
+    response = client.post(
+        f"/api/games/{game_id}/decide",
+        params={"uid": _uid(game_id)},
+        json={"player": "alice", **body},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _cancel(client, game_id: str) -> dict[str, Any]:
+    return client.post(f"/api/games/{game_id}/actions/cancel-cast", json={"player": "alice"}).json()
+
+
+def _names(client, game_id: str) -> list[str]:
+    return [card["name"] for card in state(client, game_id)["battlefield"]]
+
+
+def test_a_named_mode_is_asked_for_its_target_and_resolves(client, game):
+    board = _board(client, game)
+
+    asked = _activate(client, game, board, modes=[1])
+    assert asked["pending_decision"]["kind"] == "choose_targets", asked
+
+    assert _decide(client, game, targets=[board["ring"]["id"]])["accepted"] is True
+    client.post(f"/api/games/{game}/resolve-top", json={})
+    assert "Sol Ring" not in _names(client, game)
+
+
+def test_the_sacrifice_trigger_asks_after_a_named_mode_and_target(client, game):
+    board = _board(client, game)
+    add_card(client, game, "Blood Artist", "alice", "battlefield")
+
+    asked = _activate(client, game, board, modes=[1], targets=[board["ring"]["id"]])
+    assert asked["pending_decision"]["kind"] == "choose_targets", asked
+    refused = _cancel(client, game)
+    assert refused["allowed"] is False and "already activated" in refused["reason"], refused
+
+    assert _decide(client, game, targets=["bob"])["accepted"] is True
+    for _ in range(2):
+        client.post(f"/api/games/{game}/resolve-top", json={})
+    assert "Sol Ring" not in _names(client, game)
+    assert state(client, game)["stack"] == []
+
+
+def test_the_mode_question_is_cancelled_with_nothing_paid(client, game):
+    board = _board(client, game)
+    before = state(client, game)["battlefield"]
+
+    asked = _activate(client, game, board)
+    assert asked["pending_decision"]["kind"] == "choose_a_mode", asked
+    assert state(client, game)["undo"]["alice"]["cancel"] is True
+
+    assert _cancel(client, game)["allowed"] is True
+    after = state(client, game)
+    assert after["pending_decision"] is None
+    assert after["battlefield"] == before
+    row = client.get(f"/api/games/{game}/log").json()["log"][-1]
+    assert row["action"] == "cancel_cast" and row["detail"]["takes_back"], row
+
+
+def test_a_mode_that_can_not_be_paid_for_is_answered_with_the_refusal(client, game):
+    board = _board(client, game, lands=1)
+    asked = _activate(client, game, board)
+
+    answer = _decide(client, game, choice=asked["pending_decision"]["options"][0])
+    if answer.get("paused"):
+        answer = _decide(client, game, targets=[board["ring"]["id"]])
+    assert answer["accepted"] is False, answer
+    assert answer["reason"]
+    assert find(state(client, game)["battlefield"], "Insidious Fungus")
