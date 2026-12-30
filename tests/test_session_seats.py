@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
+import re
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api import lobby, session_seats
+from magic_cards_model_api import ai_seat, lobby, session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
 from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.seat_brief import build
@@ -358,3 +361,11 @@ def test_a_review_lost_before_it_was_sent_is_sent_at_the_next_startup(
 @pytest.mark.parametrize("action", ["script_run", "script_staged"])
 def test_a_script_row_does_not_move_the_game(action: str) -> None:
     assert not session_seats._moves_the_game({"action": action, "detail": {}})
+
+
+def test_the_page_knows_the_words_a_failed_buddy_is_recorded_with() -> None:
+    page = Path(__file__).resolve().parents[1] / "web/src/buddy/model.ts"
+    prefix = re.search(r'const NOT_STARTED = "([^"]+)"', page.read_text())[1]
+    for module in (ai_seat, session_seats):
+        written = re.findall(r'note = f"(NOT[^{]*)\{', inspect.getsource(module))
+        assert written and set(written) == {prefix}
