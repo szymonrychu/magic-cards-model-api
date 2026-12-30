@@ -285,7 +285,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
         seen={seenZones(board)}
         slots={{
           stack,
-          preview: hovered && wide ? <CardPreview card={hovered} seen={shownToThem.has(hovered.id!)} width={Math.min(300, size!.width * 0.18)} /> : null,
+          preview: hovered && wide ? <CardPreview card={hovered} board={board} seen={shownToThem.has(hovered.id!)} width={Math.min(300, size!.width * 0.18)} /> : null,
           buddy: slots.buddy(props),
           log: slots.log(props),
           menu: toolbar ? <Toolbar controller={controller} state={state} more={() => setSheet("more")} /> : null,
@@ -296,7 +296,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
       <Extras controller={controller} board={board} state={state} settings={settings} ui={ui} />
       {hovered && !wide && !gestures.drag && size && (
         <div className="hover-preview" style={gestures.hover!.x < size.width / 2 ? { right: 8 } : { left: 8 }}>
-          <CardPreview card={hovered} seen={shownToThem.has(hovered.id!)} width={Math.min(240, size.width * 0.3)} />
+          <CardPreview card={hovered} board={board} seen={shownToThem.has(hovered.id!)} width={Math.min(240, size.width * 0.3)} />
         </div>
       )}
 
@@ -348,7 +348,7 @@ function Table({ gameId, controller, settings, slots, held }: { gameId: string; 
       {stepMenu && passing && <PhaseMenu step={stepMenu} passing={passing} close={() => setStepMenu(null)} />}
       {large && (
         <HeldPreview key={large.id} onClose={() => setPreview(null)}>
-          <CardPreview card={large} seen={shownToThem.has(large.id!)} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
+          <CardPreview card={large} board={board} seen={shownToThem.has(large.id!)} width={Math.min(320, size!.width * 0.7, size!.height * 0.45)} />
           {preview && <button type="button">Close</button>}
         </HeldPreview>
       )}

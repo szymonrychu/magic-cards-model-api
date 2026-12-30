@@ -1,15 +1,20 @@
 // The large card: what a long press or a resting mouse shows, with every state
 // in words, the rules of its abilities and both faces.
-import type { Card } from "../api/types";
+import type { Board, Card } from "../api/types";
+import { ruleFlags } from "../board/model";
 import { Card as CardPicture, Eye } from "../cards/Card";
 import { chips, SEEN_BY_OPPONENT } from "../cards/describe";
-import type { CardView } from "../cards/types";
+import type { CardView, GameView } from "../cards/types";
 
 const faceArt = (name: string, face: string) =>
   `/api/card-art?name=${encodeURIComponent(name)}&size=large&face=${encodeURIComponent(face)}`;
 
-export function CardPreview({ card, width, seen }: { card: Card; width: number; seen?: boolean }) {
+/** `board` gives what the card does in it: combat, the Ring, what it holds in exile. */
+export function CardPreview({ card, width, seen, board }: { card: Card; width: number; seen?: boolean; board?: Board }) {
   const view = card as unknown as CardView;
+  const game = board as unknown as GameView | undefined;
+  const flags = game ? ruleFlags(game)(view) : {};
+  const blocked = (game?.combat?.attacks ?? []).filter((a) => a.blockers.includes(view.id)).map((a) => game!.battlefield.find((c) => c.id === a.attacker)?.name);
   // a face-down card shows its front to whoever the server told its name
   const hidden = !card.face_up && !card.card_name;
   const name = card.face_up ? card.name : (card.card_name ?? "Face-down card");
@@ -21,8 +26,10 @@ export function CardPreview({ card, width, seen }: { card: Card; width: number; 
     !card.face_up && "face down",
     card.damage ? `${card.damage} damage` : "",
     card.power != null && `${card.power}/${card.toughness}`,
+    flags.attacking && "attacking",
+    flags.blocking && `blocking ${blocked.filter(Boolean).join(" and ")}`.trim(),
     card.attached_to && `attached to ${card.attached_to.name}`,
-    ...chips(view).map((chip) => chip.text),
+    ...chips(view, flags).map((chip) => chip.text),
     ...Object.entries(card.counters ?? {}).map(([kind, amount]) => amount && `${amount} ${kind} counter(s)`),
   ].filter(Boolean);
   return (
