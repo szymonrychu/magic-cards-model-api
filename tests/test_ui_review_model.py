@@ -1,10 +1,8 @@
-"""`ui/review_model.js` - pure functions over `GET /api/games/{id}/review`'s
+"""`web/src/logic/js/review_model.js` - pure functions over `GET /api/games/{id}/review`'s
 own JSON, with no DOM, so this file can ask them the awkward questions
-directly the way `tests/test_ui_board_layout.py` asks `ui/board_layout.js`.
+directly the way `tests/test_ui_board_layout.py` asks `board_layout.js`.
 
-What survives here, after R5 retired the old scroll page
-(`ui/render/review.js`) and trimmed this module to what the Replay door
-still builds on (`ui/replay_model.js`, `render/replay.js`):
+What the module holds, and what the replay (`replay_model.js`) builds on:
 
 - the snapshot parse (`parsePermanent`/`frameState`/`cardNamesIn`), which
   `audit.py` writes as one *string* per permanent ("alice: Grizzly Bears
@@ -16,7 +14,7 @@ still builds on (`ui/replay_model.js`, `render/replay.js`):
   log both read;
 - `perspectiveOf`, whose seat's side of the table a replay opens on;
 - `adviceOf`, mtg-buddy's own approved/followed/refused derivation, which
-  the replay's thinking log reads exactly as the old page did.
+  the replay's thinking log reads.
 """
 
 from __future__ import annotations
@@ -259,16 +257,15 @@ def test_an_attached_permanent_with_counters_and_damage_still_parses_clean() -> 
 
 
 def test_a_frame_state_is_shaped_the_way_board_layout_reads_it() -> None:
-    """`frameState` hands `board_layout.js` and `cards.js` exactly what they
-    already read off a live state view - so the review draws its boards with
-    the game's own renderers rather than a second set."""
+    """`frameState` hands `board_layout.js` exactly what it already reads off a
+    live state view - so a review's board needs no second set of renderers."""
     state = call("m.frameState(snap, {})", snap=snapshot())
     assert [c["name"] for c in state["battlefield"]] == ["Mountain", "Grizzly Bears"]
     assert len({c["id"] for c in state["battlefield"]}) == 2
     assert [c["name"] for c in state["hands"]["bob"]] == ["Forest", "Grizzly Bears"]
     assert state["life"] == {"alice": 20, "bob": 17}
     assert state["seats"] == ["alice", "bob"]
-    # every id in the frame is unique, since `dom.js`'s keyed patch uses them
+    # every id in the frame is unique, since a keyed render uses them
     ids = [c["id"] for c in state["battlefield"]]
     ids += [c["id"] for hand in state["hands"].values() for c in hand]
     assert len(ids) == len(set(ids))
@@ -446,7 +443,7 @@ def test_with_no_declarations_the_perspective_falls_back_to_the_first_seat() -> 
 #
 # `reflectionOf`/`aiReviewsOf` kept exported (R5) for `tests/test_review.py`/
 # `tests/driver/test_review_filing.py`, which drive them directly against a
-# real server-filed review body - `ui/replay_model.js`'s `logMessages` reads
+# real server-filed review body - `replay_model.js`'s `logMessages` reads
 # the same rows itself now, by its own `REFLECTION_ACTIONS`/
 # `AI_REVIEW_ACTIONS` scan, rather than calling either.
 

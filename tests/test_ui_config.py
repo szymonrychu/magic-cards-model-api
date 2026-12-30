@@ -1,5 +1,5 @@
-"""`ui/config.js` under Node: the resolved API/lobby origins `app.js`'s
-`gamePath()` and every `/api/lobby/...` call build on top of (T4, M5, 2b's
+"""`web/src/logic/js/config.js` under Node: the resolved API/lobby origins the
+page's game reads and every `/api/lobby/...` call build on top of (T4, M5, 2b's
 T8's namespace split).
 
 The two facts worth pinning: with no `/config.json` reachable (this repo's
@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-CONFIG_JS = Path(__file__).resolve().parents[1] / "ui" / "config.js"
+CONFIG_JS = Path(__file__).resolve().parents[1] / "web" / "src" / "logic" / "js" / "config.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not on PATH")
 
