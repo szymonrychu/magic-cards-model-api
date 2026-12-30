@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from conftest import add_card, force_turn_position, state
+from conftest import add_card, force_turn_position, resolve_whole_stack, state
 from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
 
@@ -177,7 +177,7 @@ def test_casting_the_creature_face_is_answered_not_crashed(client, game, target,
     with and without something for its enters ability to destroy (CR 603.3d)."""
     add_card(client, game, "Witch Enchanter", "alice", "hand")
     if target:
-        add_card(client, game, target, "bob", "battlefield")
+        ring = add_card(client, game, target, "bob", "battlefield")["added"]["card_id"]
     for _ in range(4):
         add_card(client, game, "Plains", "alice", "battlefield")
     force_turn_position(game, Step.PRECOMBAT_MAIN, "alice")
@@ -189,3 +189,21 @@ def test_casting_the_creature_face_is_answered_not_crashed(client, game, target,
 
     assert response.status_code == 200, response.text
     assert response.json()["allowed"] is True, response.json()
+
+    if not dry_run:
+        if target:
+            client.post(f"/api/games/{game}/resolve-top")  # the creature; its trigger asks
+            decided = client.post(
+                f"/api/games/{game}/decide",
+                params={"uid": _uids(game)["alice"]},
+                json={"player": "alice", "targets": [ring]},
+            )
+            assert decided.json()["accepted"] is True, decided.text
+        resolve_whole_stack(client, game)
+
+    board = state(client, game)
+    creature_entered = "Witch Enchanter" in [card["name"] for card in board["battlefield"]]
+    assert creature_entered is not dry_run
+    if target:
+        ring_destroyed = "Sol Ring" in [card["name"] for card in board["graveyards"]["bob"]]
+        assert ring_destroyed is not dry_run
