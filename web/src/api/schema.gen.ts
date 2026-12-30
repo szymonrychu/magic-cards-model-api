@@ -1050,7 +1050,7 @@ export type PregameView = {
   "hand_kept": Record<string, boolean>;
   "mulligans_taken": Record<string, number>;
   "opening_hand_actor"?: string | null;
-  "opening_hand_notices": Array<string>;
+  "opening_hand_notices": Record<string, Array<string>>;
   "opening_hand_options": Record<string, Array<OpeningHandOptionView>>;
   "stalled"?: Array<PregameStallView>;
   "step": string;

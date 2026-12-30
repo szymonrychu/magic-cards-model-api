@@ -2350,9 +2350,10 @@ class PregameStallView(BaseModel):
 class PregameView(BaseModel):
     """What the game is waiting for in the pregame (`opening.pregame_view`),
     or `None` once CR 103.8's first turn has begun. `opening_hand_options`
-    names cards in a hidden zone (CR 402.3), so `visibility.redact_pregame`
-    empties every seat's entry but the viewer's own - never removes the key,
-    so this needs no `| None` of its own beyond the whole field on
+    and `opening_hand_notices` tell of cards in a hidden zone (CR 402.3), so
+    `visibility.redact_pregame` empties every seat's entry but the viewer's own
+    - never removes the key, so this needs no `| None` of its own beyond the
+    whole field on
     `GameStateView`."""
 
     step: str
@@ -2363,7 +2364,7 @@ class PregameView(BaseModel):
     can_mulligan: dict[str, bool]
     opening_hand_actor: str | None = None
     opening_hand_options: dict[str, list[OpeningHandOptionView]]
-    opening_hand_notices: list[str]
+    opening_hand_notices: dict[str, list[str]]
     stalled: list[PregameStallView] = []
     """Pregame moves owed by a seat nothing is playing that the backstop
     refused to make - `[]` for every game waiting on nobody, which is nearly

@@ -272,7 +272,16 @@ def pregame_view(game: Game, game_id: str | None = None) -> dict[str, Any] | Non
             ]
             for player in game.players
         },
-        "opening_hand_notices": [notice.text for notice in game.opening_hand_notices],
+        # A notice prints a card's paragraph and names no seat: it is filed under
+        # the seats holding that card, so redaction can treat it like an option.
+        "opening_hand_notices": {
+            player.username: [
+                notice.text
+                for notice in game.opening_hand_notices
+                if any(card.card.name == notice.card_name for card in player.hand)
+            ]
+            for player in game.players
+        },
     }
 
 

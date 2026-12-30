@@ -170,6 +170,7 @@ def test_a_pregame_answer_names_no_card_in_the_other_seats_opening_hand(
         mulligan = declare(client, info, "bob", take=False)
         assert mulligan.status_code == 200, mulligan.text
         assert mulligan.json()["pregame"]["opening_hand_options"] == {"alice": [], "bob": []}
+        assert mulligan.json()["pregame"]["opening_hand_notices"] == {"alice": [], "bob": []}
 
         (offer,) = view(client, info, "alice")["pregame"]["opening_hand_options"]["alice"]
         taken = take_action(client, info, "alice", offer["card_id"])

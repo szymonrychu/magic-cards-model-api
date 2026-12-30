@@ -432,20 +432,18 @@ def redact_pregame(pregame: dict[str, Any], viewer: Viewer) -> dict[str, Any]:
     Who owes a declaration, how many mulligans each seat has taken, how many
     cards keeping would cost them, and whose CR 103.6 turn it is are all
     public - they are the visible half of a mulligan across a real table.
-    `opening_hand_options` is not: it names cards sitting in a player's opening
-    hand, and CR 402.3 says "a player can't look at the cards in another
-    player's hand". Each seat keeps its own list and gets an empty one for
-    everybody else, the same shape `hands` uses.
+    `opening_hand_options` and `opening_hand_notices` are not: they tell which
+    cards sit in a player's opening hand, and CR 402.3 says "a player can't look
+    at the cards in another player's hand". Each seat keeps its own list and gets
+    an empty one for everybody else, the same shape `hands` uses.
     """
-    options = pregame.get("opening_hand_options")
-    if not isinstance(options, dict):
-        return pregame
-    return {
-        **pregame,
-        "opening_hand_options": {
-            name: (offers if name == viewer else []) for name, offers in options.items()
-        },
-    }
+    redacted = dict(pregame)
+    for key in ("opening_hand_options", "opening_hand_notices"):
+        if isinstance(by_seat := pregame.get(key), dict):
+            redacted[key] = {
+                name: (entries if name == viewer else []) for name, entries in by_seat.items()
+            }
+    return redacted
 
 
 def _redact_facedown_card(
