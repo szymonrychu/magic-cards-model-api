@@ -11,7 +11,7 @@ import pytest
 from conftest import add_card, force_turn_position, state
 from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
-from mcp_types import InputRequiredResult
+from mcp_types import CallToolResult, InputRequiredResult, TextContent
 from test_action_answer_size import busy_board, stage_card
 from test_cast_cost_choices import text_of
 from test_mcp_input_required import call_tool, wired
@@ -272,3 +272,37 @@ def test_the_seat_server_sends_the_compact_form_and_passes_a_decision(
     assert f"chars={len(board)}" in caplog.text
     assert isinstance(asked, InputRequiredResult)
     assert json.loads(asked.request_state)["pending_decision"]["answer_with"]
+
+
+def test_owner_sick_and_split_faces_are_printed_where_they_hold() -> None:
+    sick = {"summoning_sick": True, "power": 2, "toughness": 2}
+    cast = {"spell_faces": [{"spell_face": None}, {"spell_face": "Ice", "mana_cost": "{1}{U}"}]}
+    answer = {
+        "step": "upkeep",
+        "exile": [{"id": "x", "zone": "exile", "owner": "bob"}],
+        "hands": {"alice": [{"id": "h", "zone": "hand", "owner": "alice", "cast": cast, **sick}]},
+        "battlefield": [
+            {"id": "slow", "zone": "battlefield", "controller": "alice", **sick},
+            {"id": "fast", "zone": "battlefield", "controller": "alice", "keywords": ["haste"]}
+            | sick,
+        ],
+    }
+    short = compact_answer.render("pass", "nobody", json.dumps(answer))
+    lines = {line.split()[0]: line for line in short.splitlines()}
+    assert "owner bob" in lines["x"] and "owner" not in lines["h"]
+    assert "sick" in lines["slow"].split()
+    assert "sick" not in lines["fast"].split() + lines["h"].split()
+    assert "face Ice {1}{U}" in lines["h"] and "face None" not in short
+
+
+def test_a_failing_renderer_keeps_the_landed_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr(compact_answer, "_visible_names", fail)
+    result = CallToolResult(content=[TextContent(type="text", text='{"step":"upkeep"}')])
+
+    assert seat_mcp._compact("pass", "secret-uid", result) is result
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text

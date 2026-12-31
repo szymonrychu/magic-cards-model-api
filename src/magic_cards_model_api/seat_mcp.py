@@ -142,15 +142,21 @@ async def _session_guard(
 
 
 def _compact(name: str, uid: str, result: Any) -> Any:
-    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes."""
+    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes.
+    The call's action has landed by now, so a failure here gives back the answer as it was."""
     if not isinstance(result, CallToolResult):
         return result
-    content = [
-        TextContent(type="text", text=compact_answer.render(name, uid, c.text))
-        if isinstance(c, TextContent)
-        else c
-        for c in result.content
-    ]
+    try:
+        content = [
+            TextContent(type="text", text=compact_answer.render(name, uid, c.text))
+            if isinstance(c, TextContent)
+            else c
+            for c in result.content
+        ]
+    except Exception as exc:
+        # The type only: a message or traceback could carry the uid or the answer.
+        logger.error("compact answer failed name=%s error=%s", name, type(exc).__name__)
+        return result
     return result.model_copy(update={"content": content})
 
 
