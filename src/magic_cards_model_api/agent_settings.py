@@ -5,27 +5,29 @@ plays the seat (subprocess argv, wrapper dispatch, or a Job's env).
 Names follow Claude Code's own: `--model`, `--effort` (low, medium, high,
 xhigh, max) and the `MAX_THINKING_TOKENS` environment variable.
 
-The default `effort` is `high` (owner direction, 2026-09-19, superseding the
-2026-09-13 call below): AI seats play on Sonnet now, not Opus, and the cost
-cut that bought is what makes `high` effort affordable again for the whole
-game rather than only "the per-game lobby dropdown for a combo-heavy deck".
+The deployed seat default is `low` (the chart's first seat), since the S-839
+decision replay (2026-12-31) showed no worse play. `DEFAULT_EFFORT`, the
+fallback without the chart, stays `high` (owner direction, 2026-09-19,
+superseding the 2026-09-13 call below): AI seats play on Sonnet now, not Opus,
+and the cost cut that bought is what makes `high` effort affordable again for
+the whole game rather than only "the per-game lobby dropdown for a combo-heavy
+deck".
 The earlier reasoning for `medium` is worth keeping for the record: a
 live-pod audit (14 minutes of real play, 133 inferences) found latency
 correlates almost perfectly with output tokens (corr 0.976), context size
 does not (corr -0.101 - prefill caches nearly perfectly), and ~90% of every
 inference's output is extended-thinking tokens - so effort, not state size,
 is what makes a seat slow. That finding is unchanged; the owner's call on
-what to trade for it is. `low` is still deliberately not the default: it is
-documented as stopping to ask when a task is multi-step, but a seat's
-`AskUserQuestion` tool is denied and it is forbidden from stopping, so a seat
-that wants to ask and cannot may simply stop - worse than slow. This is not
-hypothetical for `docker-compose.aivai.yml` (DR7), which defaults both of its
-seats to `low` on purpose for a cheap self-play loop - the mitigation there
-is not raising the seat's own effort but catching a seat that has gone quiet:
-the Opus-vs-Opus loop's own watcher (DR8) treats a seat with no activity past
-its grace as the stalled case to detect and restart, the same shape
-`ai_pregame.py`'s `GONE`/`activity()` backstop already catches for a seat
-that never started at all.
+what to trade for it is. A risk noted for `low`: it is documented as stopping
+to ask when a task is multi-step, but a seat's `AskUserQuestion` tool is denied
+and it is forbidden from stopping, so a seat that wants to ask and cannot may
+simply stop - worse than slow. `docker-compose.aivai.yml` (DR7) defaults both
+of its seats to `low` for a cheap self-play loop - the mitigation there is not
+raising the seat's own effort but catching a seat that has gone quiet: the
+Opus-vs-Opus loop's own watcher (DR8) treats a seat with no activity past its
+grace as the stalled case to detect and restart, the same shape
+`ai_pregame.py`'s `GONE`/`activity()` backstop already catches for a seat that
+never started at all.
 `AGENT_DEFAULT_EFFORT` overrides the default per deployment, the same as
 `AGENT_DEFAULT_MODEL` does for the model - there is no longer a per-game
 lobby control for either (2026-09-19: the model/effort/thinking-budget
