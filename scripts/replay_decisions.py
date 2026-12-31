@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
@@ -261,7 +262,9 @@ def trim(rows: list[dict[str, Any]], size: int) -> list[dict[str, Any]]:
     return [rows[i] for i in sorted(order)]
 
 
-def play_game(number: int, per_game: int, steps: int) -> tuple[list[dict[str, Any]], str]:
+def play_game(
+    number: int, per_game: int, steps: int, seconds: float
+) -> tuple[list[dict[str, Any]], str]:
     """One game's positions, at most `per_game` of each category, and a line about it."""
     import logging
 
@@ -291,6 +294,7 @@ def play_game(number: int, per_game: int, steps: int) -> tuple[list[dict[str, An
             for n, u in boot.seat_uids.items()
         ]
         idle = 0
+        deadline = time.monotonic() + seconds
         for _ in range(steps):
             acted = False
             for p in players:
@@ -337,7 +341,7 @@ def play_game(number: int, per_game: int, steps: int) -> tuple[list[dict[str, An
             idle = 0 if acted else idle + 1
             if state.get("winner") or state.get("drawn") or idle > 20:
                 break
-            if state.get("turn_number", 0) > 16:
+            if state.get("turn_number", 0) > 16 or time.monotonic() > deadline:
                 break
     except Exception as exc:  # one broken matchup must not lose the others
         stopped = f", stopped: {type(exc).__name__}: {exc}"
@@ -352,7 +356,10 @@ def capture(args: argparse.Namespace) -> None:
     kept: list[dict[str, Any]] = []
     # A process a game: the app and its store are module globals.
     with ProcessPoolExecutor(args.jobs, max_tasks_per_child=1) as pool:
-        games = [pool.submit(play_game, n, args.per_game, args.steps) for n in range(args.games)]
+        games = [
+            pool.submit(play_game, n, args.per_game, args.steps, args.game_seconds)
+            for n in range(args.games)
+        ]
         for game in as_completed(games):
             rows, summary = game.result()
             found += rows
@@ -587,9 +594,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("command", choices=("capture", "ask", "report"))
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, not the repo")
     parser.add_argument("--positions", type=int, default=150)
-    parser.add_argument("--games", type=int, default=18, help="games capture plays")
+    parser.add_argument("--games", type=int, default=12, help="games capture plays")
     parser.add_argument("--per-game", type=int, default=4, help="per category and game")
     parser.add_argument("--steps", type=int, default=1500, help="rounds per game at most")
+    parser.add_argument("--game-seconds", type=float, default=600.0, help="capture: bound per game")
     parser.add_argument("--model", default="sonnet", help="model of ask, and of the new arm")
     parser.add_argument("--effort", default="high", help="effort of ask, and of the new arm")
     parser.add_argument("--old-model", default="sonnet", help="report: the old arm")
