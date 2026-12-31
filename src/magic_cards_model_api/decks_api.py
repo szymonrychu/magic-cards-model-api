@@ -980,8 +980,9 @@ def end_lobby_game(game_id: str, uid: str | None = None, key: str | None = None)
 
     **A game this build cannot decode can still be ended, and that is not
     incidental.** `_live_ui_game_ids` counts an undecodable live row against
-    `MAX_LIVE_GAMES` (see its own note on why), so this route is the one
-    thing standing between that decision and a lobby wedged forever. Nothing
+    `MAX_LIVE_GAMES` unless its ending is recorded (then it counts as
+    finished), so this route is the one thing standing between such a row and
+    a lobby wedged forever. Nothing
     below it needs the board: the credential check reads the seats and
     admin-key columns, and `lobby.reset_game`'s delete is an `UPDATE`. So
     the existence check refuses to be the thing that fails - a row that is
