@@ -39,8 +39,8 @@ def test_legality() -> None:
     assert legal(attack, kind="declare_attackers", attackers=[])
     assert not legal(attack, kind="declare_attackers", attackers=[one, one])
     block = {"mode": "block", "own": ["b"], "against": ["a"]}
-    assert legal(block, kind="declare_blockers", blocks=[{"blocker": "b", "attacker": "a"}])
-    assert not legal(block, kind="declare_blockers", blocks=[{"blocker": "a", "attacker": "a"}])
+    assert legal(block, kind="declare_blockers", blocks=[{"blocker": "b", "blocked": "a"}])
+    assert not legal(block, kind="declare_blockers", blocks=[{"blocker": "a", "blocked": "a"}])
     decision = {"mode": "decision", "field": "card_ids", "amount": 1, "exact": True}
     decision["cards"] = ["x", "y"]
     assert legal(decision, kind="answer_decision", value="x")
@@ -48,6 +48,15 @@ def test_legality() -> None:
     energy = {"mode": "decision", "field": "energy_amount", "amount": 3}
     assert legal(energy, kind="answer_decision", value=2)
     assert not legal(energy, kind="answer_decision", value=4)
+
+
+def test_the_targets_of_a_target_decision_are_their_ids() -> None:
+    pending = {"kind": "choose_targets", "answer_field": "targets", "target_minimum": 1}
+    pending["targets"] = [{"id": "c1", "kind": "permanent"}, {"id": "bob", "kind": "player"}]
+    state = {"players": [{"username": "alice"}, {"username": "bob"}], "pending_decision": pending}
+    legal = replay.legal_of(state, "alice", [])
+    assert legal and legal["targets"] == ["c1", "bob"]
+    assert replay.is_legal(legal, {"kind": "answer_decision", "value": ["bob"]})
 
 
 def test_copies_of_a_card_and_order_of_a_list_are_one_move() -> None:
@@ -110,6 +119,8 @@ def test_report_numbers(tmp_path: Path) -> None:
     assert round(shares["agree_new_old"], 1) == 33.3
     assert shares["agree_new_majority"] == 50
     assert [p["id"] for p, _, _ in differing] == ["p"]
+    short, _ = replay.numbers(positions("p", "q"), answers[:-1], arguments(tmp_path))
+    assert short["positions"] == 1  # q lacks one reply of its new arm
     assert replay.sign_test(5, 0) == 1 / 32 and replay.sign_test(0, 0) == 1
 
 

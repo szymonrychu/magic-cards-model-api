@@ -42,7 +42,7 @@ SYSTEM = (
     "(leave out what does not apply)\n"
     'attack: {"kind": "declare_attackers", "attackers": '
     '[{"card": <id>, "defender": <name or id>}]}\n'
-    'block: {"kind": "declare_blockers", "blocks": [{"blocker": <id>, "attacker": <id>}]}\n'
+    'block: {"kind": "declare_blockers", "blocks": [{"blocker": <id>, "blocked": <attacker id>}]}\n'
     'pending decision: {"kind": "answer_decision", "value": <true/false, a number, one id or '
     "option, or a list of them, as the decision asks>}"
 )
@@ -120,7 +120,7 @@ def is_legal(legal: dict[str, Any], reply: dict[str, Any] | None) -> bool:
     if mode in ("attack", "block"):
         attack = mode == "attack"
         pairs = reply.get("attackers" if attack else "blocks")
-        who, to = ("card", "defender") if attack else ("blocker", "attacker")
+        who, to = ("card", "defender") if attack else ("blocker", "blocked")
         expected = "declare_attackers" if attack else "declare_blockers"
         if kind != expected or not isinstance(pairs, list):
             return False
@@ -208,7 +208,7 @@ def legal_of(
             "amount": pending.get("amount"),
             "exact": pending.get("exact"),
             "cards": tokens("cards"),
-            "targets": tokens("targets"),
+            "targets": [str(ref["id"]) for ref in pending.get("targets") or []],
             "options": [str(v) for v in pending.get("options") or []],
             "minimum": pending.get("target_minimum") or 0,
             "maximum": pending.get("target_maximum"),
@@ -312,6 +312,9 @@ def play_game(
                             if legal["mode"] != "priority"
                             else "wait_for_priority"
                         )
+                        # Before the call, which offers the card texts: each position is
+                        # rendered as to a seat that has read nothing.
+                        compact_answer.forget(p.uid)
                         result = asyncio.run(server.call_tool(tool, {"player_uid": p.uid}))
                         payload = json.loads(result.content[0].text)
                         if legal["mode"] == "priority":
@@ -518,7 +521,7 @@ def numbers(
     differing = []
     for p in positions:
         old, new = got.get((p["id"], "old"), []), got.get((p["id"], "new"), [])
-        if len(old) < 2 or not new:
+        if min(len(old), len(new)) < args.tries or len(old) < 2:  # incomplete
             continue
         moves = {}
         for form, replies in (("old", old), ("new", new)):
