@@ -135,6 +135,7 @@ from .play_records import (
 )
 from .repository import (
     DEFAULT_RESERVATION_TTL_SECONDS,
+    RECENT_RECORDS_WINDOW,
     SIM_MATCH_LIVE_STATUSES,
     Advisor,
     ArchivedGame,
@@ -142,6 +143,7 @@ from .repository import (
     _ReservationLedger,
     decode_record_state,
     encode_record_state,
+    ledger_ending,
 )
 from .revision import changes_game, holds_game
 
@@ -460,6 +462,8 @@ class PostgresRepository(Recorder):
         # and is retried the instant another writer moves its version. See
         # `_game_from_row`.
         self._undecodable: dict[str, tuple[int, str]] = {}
+        # `recorded_ending`'s answers, dropped when the row fails to decode anew.
+        self._endings: dict[str, int | None] = {}
         self._cache_lock = threading.Lock()
         # game_id -> this process's mutation lock for that game. Process-
         # local, like `InMemoryRepository._locks` - not part of the
@@ -545,6 +549,7 @@ class PostgresRepository(Recorder):
             except Exception as exc:
                 reason = str(exc)
                 self._undecodable[game_id] = (version, reason)
+                self._endings.pop(game_id, None)
                 self._cache.pop(game_id, None)
                 log.warning(
                     "game %s (version %s) cannot be decoded by this build and will be "
@@ -595,20 +600,10 @@ class PostgresRepository(Recorder):
         for a caller in the same process, which the contract suite (built
         against `InMemoryRepository`'s shared-reference semantics) assumes.
 
-        **A row that will not decode counts as live, and never raises.**
-        Not raising is the whole point: this is the single count
-        `reserve_slot` makes, so one stale row used to break *creating* a
-        game as surely as listing one. Counting it is the deliberate half
-        - `is_over` (CR 104.1) is a fact about a board this build cannot
-        read, and treating an unreadable game as finished would be the
-        same silent default the engine refuses to make when it declines
-        the snapshot in the first place. The row is there, `archived_at`
-        is null, the lobby still lists it, and the slot it holds is real.
-        What keeps that from wedging the cap forever is that End game
-        works on an undecodable row exactly as it does on any other
-        (`lobby.reset_game`, and `delete()`'s own `UPDATE` decodes
-        nothing) - so the cap is always recoverable by the one deliberate
-        act that was always the way to recover it.
+        **A row that will not decode never raises.** It has ended when the
+        ledger holds its `game_over` row (`recorded_ending`); with none it
+        counts as live, since nothing says the game finished, and End game
+        frees its slot.
         """
         rows = conn.execute(
             select(games.c.id, games.c.state, games.c.version)
@@ -620,10 +615,19 @@ class PostgresRepository(Recorder):
             try:
                 over = self._game_from_row(game_id, state, version).is_over
             except GameUnloadable:
-                over = False
+                over = self.recorded_ending(game_id) is not None
             if not over:
                 live.append(game_id)
         return live
+
+    def recorded_ending(self, game_id: str) -> int | None:
+        with self._cache_lock:
+            if game_id in self._endings:
+                return self._endings[game_id]
+        ending = ledger_ending(self.recent_records(game_id, RECENT_RECORDS_WINDOW))
+        with self._cache_lock:
+            self._endings[game_id] = ending
+        return ending
 
     def _cached_version(self, game_id: str) -> int:
         with self._cache_lock:
@@ -1047,6 +1051,7 @@ class PostgresRepository(Recorder):
         with self._cache_lock:
             self._cache.pop(game_id, None)
             self._undecodable.pop(game_id, None)
+            self._endings.pop(game_id, None)
             self._automatic_pregame.pop(game_id, None)
             self._pregame_stalls.pop(game_id, None)
         with self._locks_lock:

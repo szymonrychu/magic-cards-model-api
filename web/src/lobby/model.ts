@@ -240,8 +240,8 @@ export function gameWhere(row: GameRow): string {
 }
 
 export function gameState(row: GameRow): GameState {
-  if (row.unloadable) return "unopenable";
   if (row.over) return row.postGameWork ? "recording" : "over";
+  if (row.unloadable) return "unopenable";
   return row.turn === 0 ? "pending" : "playing";
 }
 

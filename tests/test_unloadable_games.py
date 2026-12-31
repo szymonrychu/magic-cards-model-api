@@ -45,6 +45,7 @@ from magic_cards_model_api.db import make_engine
 from magic_cards_model_api.decks import load_deck_into_game
 from magic_cards_model_api.repository import GameUnloadable, InMemoryRepository
 from magic_cards_model_api.repository_postgres import PostgresRepository
+from magic_cards_model_api.store import store
 
 _TEST_DATABASE_URL_ENV = "MCM_TEST_DATABASE_URL"
 
@@ -428,13 +429,11 @@ def test_the_lobby_names_the_ledgers_record_of_an_undecodable_games_ending(
     client: TestClient, unloadable: dict[str, str]
 ) -> None:
     """The row that a person who played a game to the end has to be able to
-    act on. `is_over` stays `False` for an undecodable row - CR 104.1 cannot
-    be judged on a board nobody can read, and that value is what
-    `MAX_LIVE_GAMES` counts - but the ledger's own `game_over` row is a
-    different kind of evidence: it was written when it happened, by the build
-    that could still read the board. Naming it is what lets the lobby offer
-    that game's review knowing `GET .../review` will answer it (rebuilt from
-    the same ledger) rather than 409."""
+    act on. The ledger's own `game_over` row is evidence the board can not
+    give: it was written when it happened, by the build that could still read
+    the board. Naming it is what lets the lobby offer that game's review
+    knowing `GET .../review` will answer it (rebuilt from the same ledger)
+    rather than 409."""
     bad = _lobby_game(client, "alice", "bob")
     game_id = bad["game_id"]
     conceded = client.post(
@@ -461,12 +460,32 @@ def test_the_lobby_names_the_ledgers_record_of_an_undecodable_games_ending(
     entry = listed[game_id]
     assert entry["unloadable"] == engine_refusal()
     assert entry["recorded_ending"] == ending[0]["seq"]
-    assert entry["is_over"] is False, (
-        "unchanged: `is_over` is a fact about a board this build cannot read, "
-        "and it is what the live-game cap counts"
-    )
+    assert entry["is_over"] is True
 
     # And the door it justifies actually opens.
     review = client.get(f"/api/games/{game_id}/review", params={"uid": bad["seat_uids"]["alice"]})
     assert review.status_code == 200, review.text
     assert review.json()["reconstructed"] is True
+
+
+def test_only_a_recorded_ending_frees_an_undecodable_games_slot(
+    client: TestClient, unloadable: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAX_LIVE_GAMES", "1")
+    bad = _lobby_game(client, "alice", "bob")
+    unloadable[bad["game_id"]] = engine_refusal()
+    assert store.live_ui_games() == [bad["game_id"]]
+    assert store.reserve_slot(1) is None
+
+    store.append_record(bad["game_id"], {"action": audit.GAME_OVER_ACTION})
+
+    assert store.live_ui_games() == []
+    fresh = _lobby_game(client, "carol", "dave")
+    assert store.live_ui_games() == [fresh["game_id"]]
+
+
+def test_a_recorded_ending_frees_the_slot_in_postgres(pg: PostgresRepository) -> None:
+    stale = _stale_row(pg, ui_game=True)
+    pg.append_record(stale, {"action": audit.GAME_OVER_ACTION})
+    assert pg.live_ui_games() == []
+    assert pg.reserve_slot(1) is not None
