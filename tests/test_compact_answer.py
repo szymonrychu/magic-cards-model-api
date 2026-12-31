@@ -309,7 +309,7 @@ def test_a_gap_in_the_log_is_named_and_a_changed_text_is_said_again() -> None:
 
     assert "| Draw." in told(range(1, 4), 0, "Draw.")
     later = told(range(10, 25), 9, "Draw two.")
-    assert "6 earlier: game_log since=3" in later and "| Draw two." in later
+    assert "6 earlier: game_log since=3 limit=21" in later and "| Draw two." in later
     overlap = told(range(11, 26), 10, "Draw two.")
     assert "#25 " in overlap and "#24 " not in overlap
     assert "earlier" not in overlap and "Draw" not in overlap
@@ -359,3 +359,33 @@ def test_a_failing_size_log_does_not_fail_the_call(
     seat_mcp._log_answer("pass", "secret-uid", CallToolResult(content=[]))
 
     assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
+
+
+def test_a_pending_decisions_card_texts_are_said_once() -> None:
+    card = {"id": "c", "name": "Card", "oracle_text": "Draw.", "mana_cost": "{U}"}
+    pending = {"kind": "choose_cards", "card_details": [card]}
+    answer = json.dumps({"step": "upkeep", "pending_decision": pending})
+
+    first, again = (compact_answer.render("decide", "asked", answer) for _ in range(2))
+
+    assert first.count("Draw.") == 1 and "card_text Card | Draw." in first
+    assert "Draw." not in again and "{U}" in again
+
+
+def test_a_failed_render_marks_nothing_as_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = {
+        "step": "upkeep",
+        "exile": [{"id": "c", "name": "Card", "oracle_text": "Draw."}],
+        "recent_log": {"entries": [{"seq": 1, "action": "pass"}]},
+    }
+
+    def fail(*_: Any) -> None:
+        raise RuntimeError("late")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(compact_answer._Answer, "card_texts", fail)
+        with pytest.raises(RuntimeError):
+            compact_answer.render("pass", "failed", json.dumps(answer))
+    short = compact_answer.render("pass", "failed", json.dumps(answer))
+
+    assert "| Draw." in short and "#1 pass" in short

@@ -114,7 +114,8 @@ CR 723 control it wakes you for the controlled player too.
 
 Action tools already wait; use this when you have done nothing yet, or after `nothing new yet`.
 
-`max_seconds`: use this instead of Bash sleep. 0.0 (default) checks once. Positive (max 25): \
+`max_seconds` (default in the schema): use this instead of Bash sleep. 0 checks once. \
+Positive (max 25): \
 keeps checking that long, re-issued by the server while nothing is new for about two minutes; \
 then `wake_reason` says `nothing new yet - call again to check` - a quiet stretch, not a \
 failure: call again the same way. `the game is gone: ...`: stop calling tools for it. `the wait \
@@ -154,8 +155,9 @@ ability ids - the spell's targets (CR 601.2c), never cost payments. `modes`: com
 `available_actions`; send that row's string (empty = front half). An Adventure goes to exile, \
 castable from there later.
 
-`keyword`: the permission or alternative cost (CR 118.9) you cast by; take it from the card's \
-`cast_options`, never guess. E.g. "Flashback", "Plot" or "Foretell" (on a later turn), "Evoke", \
+`keyword`: the permission or alternative cost (CR 118.9) you cast by; read it from the card's \
+`cast_options` in battlefield_state, never guess. E.g. "Flashback", "Plot" or "Foretell" (on a \
+later turn), "Evoke", \
 "Dash", "Warp", "Sneak" (your declare blockers step only; name the attacker to return in \
 `choosing`). A permission in `play_permissions` needs none. A cascade or suspend free cast is \
 accepted through `decide`, never cast later.
@@ -352,15 +354,16 @@ declare_blockers, first_strike_damage, combat_damage, end_of_combat, postcombat_
 `finished: true`: a stop, named in `stopped_because`. \
 `finished: false`: the opponent holds priority or must answer; send `resume` back verbatim to \
 go on (a fresh run fires no stop in its starting step). The run then continues in the \
-background through their turn, halting before any pass on yours, so \
-`declare_plan(for_turn="next")` meanwhile; `background` says what it did. Other acting tools \
-stop it.
+background through their turn, halting before any pass on yours and \
+before the pass that would end theirs, so `declare_plan(for_turn="next")` meanwhile; \
+`background` says what it did. Other acting tools stop it; battlefield_state, game_log, \
+set_stops, list_scripts and report_problem (and declare_plan) do not.
 
-`max_seconds`: how long to keep retrying (max 25; 0 returns at once).
+`max_seconds` (default in the schema): how long to keep retrying (max 25; 0 returns at once).
 
-`stop_on_stack` (default true) stops for an opponent's spell you can respond to; the rest is in \
-`auto_passed`, read it. `stop_on_stack=false` only when you will respond to nothing. In a \
-`step` run, both off by default: without `stop_when_attacked=true` you block nothing and take \
+`stop_on_stack` (default true) stops for an opponent's spell or trigger you can respond to; the \
+rest is in `auto_passed`, read it. `stop_on_stack=false` only when you will respond to nothing. \
+In a `step` run, both off by default: without `stop_when_attacked=true` you block nothing and take \
 the whole attack (CR 509.1); without `stop_when_you_can_attack=true` you attack with nothing \
 that turn (CR 508.1): "I am not attacking this turn".
 
@@ -381,7 +384,8 @@ manual calls.
 
 Give one of `script` (id) or `body` (inline play document, staged and run; `errors` = nothing \
 ran). It waits for the script's `when`, checks conditions, makes each move as played by hand, \
-answers decisions from its `answers` and passes only over its own objects.
+answers decisions from its `answers` and passes only over its own objects until they resolve - \
+never beyond its last move unless that move is `pass`.
 
 `reasoning` required. `opposing_archetype` (`*` if unknown) and `inputs` (facts the board \
 cannot show, by name) decide which scripts apply. `wait=false`: do not wait for `when`. \
@@ -472,8 +476,8 @@ Anything else is refused.""",
     "game_log": """\
 The full action log: everything both players did or tried, allowed and refused, newest last, \
 each with its board snapshot (your view). Usually unnecessary: every board-carrying answer has a \
-`recent_log` tail. Use it when that tail's `omitted` is above zero, to go further back, or for \
-an entry's full snapshot. `limit`: keep the last N (default 40). `since`: a `seq` you have \
-(typically `recent_log`'s `last_seq`) - returns only newer entries; the answer's `last_seq` is \
-where to resume.""",
+`recent_log`. Use it for a line `N earlier: game_log since=X limit=M` there (that call answers \
+the entries you were not shown, then those you were; in a JSON answer: `omitted` above zero), \
+to go further back, or for an entry's full snapshot. `limit`: keep the last N (default 40). \
+`since`: a `seq` you have (the number after `#`, or `last_seq`) - returns only newer entries.""",
 }

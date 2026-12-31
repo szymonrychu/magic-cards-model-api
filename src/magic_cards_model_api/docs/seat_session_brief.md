@@ -27,7 +27,7 @@ One committing call after another, and nothing in between:
 2. A wait, `wait_for_priority` or `pass_until`, only when the server instructions call for one.
 
 Use `battlefield_state` or `game_log` only for graveyards, exile, a card's text, or a list
-marked `truncated`. Give `game_log` a small `limit` (about 5): you cannot read a longer answer
+marked `truncated`. Give `game_log` a small `limit` (about 5, unless a log line names one): you cannot read a longer answer
 that was saved to a file. After a context summary, call `battlefield_state` for the last log
 entries and every visible card's text again.
 

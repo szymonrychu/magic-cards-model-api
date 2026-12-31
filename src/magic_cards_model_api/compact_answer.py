@@ -13,7 +13,7 @@ that lost its context gets it back.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .seatkit import held_by_sickness
@@ -142,6 +142,11 @@ class _Answer:
         new = bool(words) and key not in self.seen.texts
         self.seen.texts.add(key)
         return new
+
+    def card_texts(self, texts: list[tuple[str, str]]) -> None:
+        for name, words in texts:
+            if self.unseen(name, words):
+                self.add("card_text", name, words)
 
     def card(self, view: dict[str, Any], side: str = "", note: str = "") -> None:
         v = dict(view)
@@ -420,7 +425,14 @@ class _Answer:
     def decision(self, pending: dict[str, Any]) -> None:
         p = dict(pending)
         answer_with, _ = _take(p, "answer_with", "answer_field")
+        texts = []  # rules texts are said once, like any other card's
+        if details := p.get("card_details"):
+            texts = _texts(details)
+            p["card_details"] = [
+                {k: v for k, v in d.items() if k not in ("oracle_text", "faces")} for d in details
+            ]
         self.add("pending_decision:", *_rest(p))
+        self.card_texts(texts)
         if answer_with:
             self.add(f"answer_with: {answer_with}")
 
@@ -461,7 +473,8 @@ class _Answer:
         if new or g:
             self.add("recent_log:", *_rest(g))
         if new and earlier > 0:
-            self.add(f"{earlier} earlier: game_log since={seen.seq}")
+            # `limit` keeps the newest, so it must reach back over the printed ones too
+            self.add(f"{earlier} earlier: game_log since={seen.seq} limit={earlier + len(new)}")
         if entries:
             seen.total = (omitted or 0) + len(entries)
             seen.seq = max(seen.seq, entries[-1].get("seq", 0))
@@ -536,7 +549,9 @@ def render(name: str, uid: str, text: str) -> str:
     parsed = _json_of(text)
     if parsed is None:
         return text
-    seen = _SEEN.setdefault(uid, _Seen())
+    # A copy, kept only once the answer is built: what a failed render marked was never sent.
+    old = _SEEN.get(uid) or _Seen()
+    seen = replace(old, texts=set(old.texts))
     if name == "battlefield_state":  # everything again
         seen.texts.clear()
         if parsed.get("recent_log"):
@@ -546,7 +561,7 @@ def render(name: str, uid: str, text: str) -> str:
         answer.add(text.split("\n", 1)[0])
     answer.render(parsed)
     offered, seen.offered = seen.offered, []
-    for card, words in offered:
-        if answer.unseen(card, words):
-            answer.add("card_text", card, words)
-    return "\n".join(line for line in answer.out if line)
+    answer.card_texts(offered)
+    short = "\n".join(line for line in answer.out if line)
+    _SEEN[uid] = seen
+    return short
