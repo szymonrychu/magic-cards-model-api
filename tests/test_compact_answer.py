@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 from collections.abc import Callable
@@ -11,7 +12,7 @@ import pytest
 from conftest import add_card, force_turn_position, state
 from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
-from mcp_types import InputRequiredResult
+from mcp_types import CallToolResult, InputRequiredResult, TextContent
 from test_action_answer_size import busy_board, stage_card
 from test_cast_cost_choices import text_of
 from test_mcp_input_required import call_tool, wired
@@ -312,3 +313,49 @@ def test_a_gap_in_the_log_is_named_and_a_changed_text_is_said_again() -> None:
     overlap = told(range(11, 26), 10, "Draw two.")
     assert "#25 " in overlap and "#24 " not in overlap
     assert "earlier" not in overlap and "Draw" not in overlap
+
+
+def test_owner_sick_and_split_faces_are_printed_where_they_hold() -> None:
+    sick = {"summoning_sick": True, "power": 2, "toughness": 2}
+    cast = {"spell_faces": [{"spell_face": None}, {"spell_face": "Ice", "mana_cost": "{1}{U}"}]}
+    answer = {
+        "step": "upkeep",
+        "exile": [{"id": "x", "zone": "exile", "owner": "bob"}],
+        "hands": {"alice": [{"id": "h", "zone": "hand", "owner": "alice", "cast": cast, **sick}]},
+        "battlefield": [
+            {"id": "slow", "zone": "battlefield", "controller": "alice", **sick},
+            {"id": "fast", "zone": "battlefield", "controller": "alice", "keywords": ["haste"]}
+            | sick,
+        ],
+    }
+    short = compact_answer.render("pass", "nobody", json.dumps(answer))
+    lines = {line.split()[0]: line for line in short.splitlines()}
+    assert "owner bob" in lines["x"] and "owner" not in lines["h"]
+    assert "sick" in lines["slow"].split()
+    assert "sick" not in lines["fast"].split() + lines["h"].split()
+    assert "face Ice {1}{U}" in lines["h"] and "face None" not in short
+
+
+def test_a_failing_renderer_keeps_the_landed_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr(compact_answer, "_visible_names", fail)
+    result = CallToolResult(content=[TextContent(type="text", text='{"step":"upkeep"}')])
+
+    assert seat_mcp._compact("pass", "secret-uid", result) is result
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
+
+
+def test_a_failing_size_log_does_not_fail_the_call(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr(importlib.import_module("magic_cards_model_api.app"), "find_seat", fail)
+    seat_mcp._log_answer("pass", "secret-uid", CallToolResult(content=[]))
+
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text

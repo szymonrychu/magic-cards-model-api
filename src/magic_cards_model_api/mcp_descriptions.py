@@ -34,7 +34,7 @@ agent seat (a missing one is refused with a 422 naming the field).
 One call, one action: every action tool performs the action, waits for your next decision if it \
 gave up priority, and returns in one answer: the outcome, `state` (the board it left behind), \
 `available_actions` (the engine's own legal list; its `not_now` lists casts blocked only by \
-timing or a prohibition, `castable_now: "no"` with the reason - never legal now), `recent_log` \
+timing or a prohibition, each with the reason - never legal now), `recent_log` \
 (new since your last answer) and `wake_reason`. Answers are short text lines; log entries and card \
 texts come once, `battlefield_state` repeats them. Do not call it or game_log after an action.
 
@@ -141,9 +141,9 @@ hidden (sizes only). Your uid alone gets all of it - normally what you want.
 Unknown names are refused with the list. Turn, step, priority and result are always kept; \
 an `only:` line says what you kept - an absent section is your narrowing, not an empty zone.
 
-`side`: `both` (default), `mine` or `opponent`, resolved from your uid; `focus` (`you`, \
-`opponents`) names the usernames - rely on it in a mirror. It narrows every per-owner section, \
-NOT `combat`, `pregame`, `pending_decision` or `recent_log`.
+`side`: `both` (default), `mine` or `opponent`, resolved from your uid. In a mirror go by \
+username: yours is marked `(you)`, or is `focus.you` in a JSON answer. It narrows every \
+per-owner section, NOT `combat`, `pregame`, `pending_decision` or `recent_log`.
 
 `known_cards`: hidden cards you know: `hand` (revealed or looked-at cards still in another \
 hand), `library` (`index_from_top`; a shuffle ends it), `sideboard` (revealed to you). \

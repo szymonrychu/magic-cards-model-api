@@ -16,6 +16,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from .seatkit import held_by_sickness
 from .store import store
 
 #: Keys that say nothing a player acts on, wherever they stand.
@@ -147,7 +148,8 @@ class _Answer:
         cid, name, printed, cost, type_line, text = _take(
             v, "id", "name", "card_name", "mana_cost", "type_line", "oracle_text"
         )
-        power, toughness, tapped, sick, counters, damage = _take(
+        sick = view.get("zone") == "battlefield" and held_by_sickness(view)
+        power, toughness, tapped, _, counters, damage = _take(
             v, "power", "toughness", "tapped", "summoning_sick", "counters", "damage"
         )
         owner, controller, face_up, host, colors, keywords = _take(
@@ -160,14 +162,12 @@ class _Answer:
             parts.append(f"(card {printed})")
         if power is not None or toughness is not None:
             parts.append(f"{power}/{toughness}")
-        parts += ["tapped" if tapped else "", "sick" if sick and power is not None else ""]
+        parts += ["tapped" if tapped else "", "sick" if sick else ""]
         parts += [f"{kind}x{n}" for kind, n in (counters or {}).items()]
         parts.append(f"damage {damage}" if damage else "")
         parts.append("face-down" if face_up is False else "")
         parts += [
-            f"{k} {p}"
-            for k, p in (("owner", owner), ("controller", controller))
-            if p and side and p != side
+            f"{k} {p}" for k, p in (("owner", owner), ("controller", controller)) if p and p != side
         ]
         if host:
             parts.append(f"on {host.get('id')} {host.get('name')}")
@@ -204,7 +204,11 @@ class _Answer:
                 c, "mana_cost", "needs_x", "spell_faces", "targeting"
             )
             parts.append("needs X" if x else "")
-            parts += [f"face {f.get('spell_face')} {f.get('mana_cost')}" for f in spell_faces or []]
+            parts += [
+                f"face {f['spell_face']} {f.get('mana_cost')}"
+                for f in spell_faces or []
+                if f.get("spell_face")  # the unnamed one is the plain cast
+            ]
             if targeting and targeting.get("division"):
                 parts.append("division=" + _json(targeting["division"]))
             parts += _rest(c)
@@ -278,7 +282,8 @@ class _Answer:
             aim = "-> " + ", ".join(aimed) if aimed else ""
             if e.get("kind") == "spell":
                 e.pop("kind")
-                self.card(e, note=f"by {e.get('controller')} {aim}".strip())
+                by = e.get("controller")
+                self.card(e, side=by, note=f"by {by} {aim}".strip())
             else:
                 self.shown.add(e.get("id"))
                 cid, name, text, _, kind = _take(e, "id", "name", "text", "zone", "kind")

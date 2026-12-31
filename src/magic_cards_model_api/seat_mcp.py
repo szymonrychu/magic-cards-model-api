@@ -142,29 +142,38 @@ async def _session_guard(
 
 
 def _compact(name: str, uid: str, result: Any) -> Any:
-    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes."""
+    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes.
+    The call's action has landed by now, so a failure here gives back the answer as it was."""
     if not isinstance(result, CallToolResult):
         return result
-    content = [
-        TextContent(type="text", text=compact_answer.render(name, uid, c.text))
-        if isinstance(c, TextContent)
-        else c
-        for c in result.content
-    ]
+    try:
+        content = [
+            TextContent(type="text", text=compact_answer.render(name, uid, c.text))
+            if isinstance(c, TextContent)
+            else c
+            for c in result.content
+        ]
+    except Exception as exc:
+        # The type only: a message or traceback could carry the uid or the answer.
+        logger.error("compact answer failed name=%s error=%s", name, type(exc).__name__)
+        return result
     return result.model_copy(update={"content": content})
 
 
 def _log_answer(name: str, uid: str, result: Any) -> None:
-    """The size of what the model gets back; never the whole uid."""
+    """The size of what the model gets back; never the whole uid. The call's action has
+    landed by now, so this never fails it."""
     from .app import find_seat
 
     try:
         game_id = find_seat(uid)["game_id"]
+        content = getattr(result, "content", ())  # an `input_required` answer has none
+        chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
+        logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
     except KeyError:
         return
-    content = getattr(result, "content", ())  # an `input_required` answer has none
-    chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
-    logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
+    except Exception as exc:
+        logger.error("answer log failed name=%s error=%s", name, type(exc).__name__)
 
 
 def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
