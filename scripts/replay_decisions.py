@@ -28,7 +28,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -50,14 +50,14 @@ JUDGE = (
     '{"better": "A"}, {"better": "B"} or {"better": "tie"}.'
 )
 CATEGORIES = ("main", "attack", "block", "response", "decision", "late")
-LATE_TURN = 9
+LATE_TURN = 7
 DECKS = (
     ("boros_energy", "dimir_control"),
     ("affinity", "eldrazi_tron"),
-    ("esper_control", "boros_aggro"),
-    ("ruby_storm", "uw_control"),
+    ("boros_aggro", "45c_aggro"),
     ("golgari_necrodominance", "boros_ponza"),
-    ("eldrazi_ramp", "cutter_affinity"),
+    ("orzhov_martyr", "cutter_affinity"),
+    ("rakdos_delirium", "esper_blink"),
 )
 LIMIT_TEXT = re.compile(r"usage limit|hit your .{0,20}limit|limit reached|rate.?limit", re.I)
 
@@ -245,7 +245,7 @@ def category(state: dict[str, Any], player: str, legal: dict[str, Any]) -> str |
     stack = state.get("stack") or []
     if stack:
         return "response" if stack[-1].get("controller") != player else None
-    if state.get("turn_number", 0) >= LATE_TURN and len(state.get("battlefield") or []) >= 12:
+    if state.get("turn_number", 0) >= LATE_TURN and len(state.get("battlefield") or []) >= 10:
         return "late"
     return "main" if str(state.get("step", "")).endswith("main") else None
 
@@ -261,7 +261,8 @@ def trim(rows: list[dict[str, Any]], size: int) -> list[dict[str, Any]]:
     return [rows[i] for i in sorted(order)]
 
 
-def capture(args: argparse.Namespace) -> None:
+def play_game(number: int, per_game: int, steps: int) -> tuple[list[dict[str, Any]], str]:
+    """One game's positions, at most `per_game` of each category, and a line about it."""
     import logging
 
     import httpx
@@ -275,90 +276,93 @@ def capture(args: argparse.Namespace) -> None:
     logging.disable(logging.CRITICAL)
     client = TestClient(app)
     httpx.Client = lambda *a, **k: TestClient(app)  # the MCP tools' own calls, in process
-    want = math.ceil(args.positions / len(CATEGORIES))
-    have: Counter[str] = Counter()
-    path = args.out / "positions.jsonl"
-    with path.open("w") as out:
-        for number in range(args.games):
-            if sum(have.values()) >= args.positions and all(have[c] >= 10 for c in CATEGORIES):
-                break
-            a, b = DECKS[number % len(DECKS)]
-            match = f"alice=decks/{a}.txt,bob=decks/{b}.txt,seed={number + 1}"
-            state: dict[str, Any] = {}
-            try:
-                (boot,) = serve.setup_all(serve.parse_args(["--match", match]))
-                seats = seatkit.Seats(api="http://testserver", game_id=boot.game_id)
-                server = build_server(seats)
-                players = [
-                    baseline_seat.BaselineSeat(HttpSeatApiClient(http=client), boot.game_id, n, u)
-                    for n, u in boot.seat_uids.items()
-                ]
-                taken: Counter[str] = Counter()
-                idle = 0
-                for _ in range(args.steps):
-                    acted = False
-                    for p in players:
-                        state = p.client.game_state(p.game_id, p.uid)
-                        if state.get("winner") or state.get("drawn"):
-                            break
-                        mine = baseline_seat.has_turn(state, p.player) and not state.get("pregame")
-                        if mine:
-                            rows = p.client.legal_actions(
-                                p.game_id, p.player, p.uid, candidates=True
+    a, b = DECKS[number % len(DECKS)]
+    match = f"alice=decks/{a}.txt,bob=decks/{b}.txt,seed={number + 1}"
+    rows_out: list[dict[str, Any]] = []
+    taken: Counter[str] = Counter()
+    state: dict[str, Any] = {}
+    stopped = ""
+    try:
+        (boot,) = serve.setup_all(serve.parse_args(["--match", match]))
+        seats = seatkit.Seats(api="http://testserver", game_id=boot.game_id)
+        server = build_server(seats)
+        players = [
+            baseline_seat.BaselineSeat(HttpSeatApiClient(http=client), boot.game_id, n, u)
+            for n, u in boot.seat_uids.items()
+        ]
+        idle = 0
+        for _ in range(steps):
+            acted = False
+            for p in players:
+                state = p.client.game_state(p.game_id, p.uid)
+                if state.get("winner") or state.get("drawn"):
+                    break
+                mine = baseline_seat.has_turn(state, p.player) and not state.get("pregame")
+                if mine:
+                    rows = p.client.legal_actions(p.game_id, p.player, p.uid, candidates=True)
+                    legal = legal_of(state, p.player, rows)
+                    kind = legal and category(state, p.player, legal)
+                    if kind and taken[kind] < per_game:
+                        tool = (
+                            "battlefield_state"
+                            if legal["mode"] != "priority"
+                            else "wait_for_priority"
+                        )
+                        result = asyncio.run(server.call_tool(tool, {"player_uid": p.uid}))
+                        payload = json.loads(result.content[0].text)
+                        if legal["mode"] == "priority":
+                            payload["available_actions"] = _compact_actions(
+                                seatkit.available_actions(seats.seat_for(p.uid), payload)
                             )
-                            legal = legal_of(state, p.player, rows)
-                            kind = legal and category(state, p.player, legal)
-                            if kind and have[kind] < want * 3 // 2 and taken[kind] < args.per_game:
-                                tool = (
-                                    "battlefield_state"
-                                    if legal["mode"] != "priority"
-                                    else "wait_for_priority"
-                                )
-                                result = asyncio.run(server.call_tool(tool, {"player_uid": p.uid}))
-                                payload = json.loads(result.content[0].text)
-                                if legal["mode"] == "priority":
-                                    payload["available_actions"] = _compact_actions(
-                                        seatkit.available_actions(seats.seat_for(p.uid), payload)
-                                    )
-                                old = json.dumps(payload)
-                                names = {c["id"]: c["name"] for c in state.get("battlefield", [])}
-                                names |= compact_answer._visible_names(p.uid)[1]
-                                if legal["mode"] == "decision":
-                                    names["_field"] = legal["field"]
-                                out.write(
-                                    json.dumps(
-                                        {
-                                            "id": f"g{number}-{sum(have.values())}",
-                                            "category": kind,
-                                            "decks": [a, b],
-                                            "old": old,
-                                            "new": compact_answer.render(tool, p.uid, old),
-                                            "legal": legal,
-                                            "names": names,
-                                        }
-                                    )
-                                    + "\n"
-                                )
-                                out.flush()
-                                have[kind] += 1
-                                taken[kind] += 1
-                                state = p.client.game_state(p.game_id, p.uid)
-                        p.step(state)
-                        acted |= p.advanced
-                    idle = 0 if acted else idle + 1
-                    if state.get("winner") or state.get("drawn") or idle > 20:
-                        break
-                    if state.get("turn_number", 0) > 24:
-                        break
-            except Exception as exc:  # one broken matchup must not lose the others
-                print(f"game {number} {a}/{b} stopped: {type(exc).__name__}: {exc}")
-            turn, board = state.get("turn_number"), len(state.get("battlefield") or [])
-            print(
-                f"game {number} {a}/{b} (turn {turn}, {board} permanents): {dict(have)}", flush=True
-            )
-    rows = trim(read_jsonl(path), args.positions)
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
-    print(f"{len(rows)} positions {dict(Counter(r['category'] for r in rows))} -> {path}")
+                        old = json.dumps(payload)
+                        names = {c["id"]: c["name"] for c in state.get("battlefield", [])}
+                        names |= compact_answer._visible_names(p.uid)[1]
+                        if legal["mode"] == "decision":
+                            names["_field"] = legal["field"]
+                        rows_out.append(
+                            {
+                                "id": f"g{number}-{len(rows_out)}",
+                                "category": kind,
+                                "decks": [a, b],
+                                "old": old,
+                                "new": compact_answer.render(tool, p.uid, old),
+                                "legal": legal,
+                                "names": names,
+                            }
+                        )
+                        taken[kind] += 1
+                        state = p.client.game_state(p.game_id, p.uid)
+                p.step(state)
+                acted |= p.advanced
+            idle = 0 if acted else idle + 1
+            if state.get("winner") or state.get("drawn") or idle > 20:
+                break
+            if state.get("turn_number", 0) > 16:
+                break
+    except Exception as exc:  # one broken matchup must not lose the others
+        stopped = f", stopped: {type(exc).__name__}: {exc}"
+    turn, board = state.get("turn_number"), len(state.get("battlefield") or [])
+    summary = f"game {number} {a}/{b} (turn {turn}, {board} permanents{stopped}): {dict(taken)}"
+    return rows_out, summary
+
+
+def capture(args: argparse.Namespace) -> None:
+    path = args.out / "positions.jsonl"
+    found: list[dict[str, Any]] = []
+    kept: list[dict[str, Any]] = []
+    # A process a game: the app and its store are module globals.
+    with ProcessPoolExecutor(args.jobs, max_tasks_per_child=1) as pool:
+        games = [pool.submit(play_game, n, args.per_game, args.steps) for n in range(args.games)]
+        for game in as_completed(games):
+            rows, summary = game.result()
+            found += rows
+            # Written after every game, so that a capture cut short still leaves positions.
+            mixed = sorted(found, key=lambda r: r["id"])
+            random.Random(0).shuffle(mixed)  # so that `--limit` and the trim mix the games
+            kept = trim(mixed, args.positions)
+            path.write_text("".join(json.dumps(r) + "\n" for r in kept))
+            print(summary, flush=True)
+    print(f"{len(kept)} positions {dict(Counter(r['category'] for r in kept))} -> {path}")
 
 
 # --- paid calls --------------------------------------------------------------
@@ -583,9 +587,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("command", choices=("capture", "ask", "report"))
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, not the repo")
     parser.add_argument("--positions", type=int, default=150)
-    parser.add_argument("--games", type=int, default=36, help="most games capture plays")
-    parser.add_argument("--per-game", type=int, default=5, help="per category and game")
-    parser.add_argument("--steps", type=int, default=2000, help="rounds per game at most")
+    parser.add_argument("--games", type=int, default=18, help="games capture plays")
+    parser.add_argument("--per-game", type=int, default=4, help="per category and game")
+    parser.add_argument("--steps", type=int, default=1500, help="rounds per game at most")
     parser.add_argument("--model", default="sonnet", help="model of ask, and of the new arm")
     parser.add_argument("--effort", default="high", help="effort of ask, and of the new arm")
     parser.add_argument("--old-model", default="sonnet", help="report: the old arm")
@@ -594,7 +598,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--forms", default="old,new")
     parser.add_argument("--tries", type=int, default=3)
     parser.add_argument("--limit", type=int, default=None, help="ask: only the first N positions")
-    parser.add_argument("--jobs", type=int, default=4, help="calls at once")
+    parser.add_argument("--jobs", type=int, default=4, help="calls or games at once")
     parser.add_argument("--max-usd", type=float, default=45.0)
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
