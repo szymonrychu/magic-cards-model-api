@@ -153,8 +153,11 @@ def build_report(
     best: dict[str, dict[str, Any]],
     cards: dict[str, dict[str, Any]],
     names: dict[str, set[str]],
-) -> tuple[str, set[str]]:
-    """The report and the names of the cards that keep a list from being played."""
+) -> tuple[str, dict[str, str | None]]:
+    """The report, and the cards that keep a list from being played.
+
+    Each comes with why the engine does not handle it, None if it is only illegal.
+    """
     changed = []
     for slug, deck in best.items():
         new = (counts(deck["main_json"]), counts(deck["side_json"]))
@@ -175,23 +178,23 @@ def build_report(
         return ", ".join(sorted(names[name]))
 
     illegal, unhandled, unpooled = [], [], []
-    blocked: set[str] = set()
+    blocked: dict[str, str | None] = {}
     for name in sorted(names):
         raw = cards.get(name)
         if raw is None:
             unhandled.append(f"- {name}: not found on Scryfall ({where(name)})")
-            blocked.add(name)
+            blocked[name] = "not found on Scryfall"
             continue
         if (status := scryfall.modern_status(raw)) != "legal":
             illegal.append(f"- {name}: {status} ({where(name)})")
-            blocked.add(name)
+            blocked[name] = None
         try:
             support = card_support(Card.model_validate(raw)).status
         except Exception:  # noqa: BLE001 - an unloadable card is a finding
             support = "does not load"
         if support != "handled":
             unhandled.append(f"- {name}: {support} ({where(name)})")
-            blocked.add(name)
+            blocked[name] = support
         if scryfall.load_pooled(name) is None:
             unpooled.append(name)
 
@@ -236,7 +239,7 @@ def main() -> int:
     for slug, deck in best.items():
         path = out / "lists" / f"{slug}.txt"
         text = render(slug, deck)
-        missing = sorted(blocked & set().union(*cards_of(text)))
+        missing = sorted(blocked.keys() & set().union(*cards_of(text)))
         if args.playable_only and missing:
             path.unlink(missing_ok=True)
             skipped.append(f"- {slug}: {', '.join(missing)}\n")
@@ -245,6 +248,12 @@ def main() -> int:
     if args.playable_only:
         report += "\n## Lists not written\n" + "".join(skipped or ["none\n"])
     (out / f"{today.isoformat()}.md").write_text(report)
+    engine_work = {
+        name: {"status": status, "decks": sorted(names[name])}
+        for name, status in blocked.items()
+        if status
+    }
+    (out / "blocked_cards.json").write_text(json.dumps(engine_work))
     print(report, end="")
     return 0
 
