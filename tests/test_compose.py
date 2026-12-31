@@ -14,6 +14,21 @@ def compose() -> dict:
     return yaml.safe_load((ROOT / "docker-compose.yml").read_text())
 
 
+def test_every_built_services_context_is_the_parent_so_the_engine_is_in_scope(compose):
+    """magic-cards-model is a path dependency at ../magic-cards-model, so a
+    build context of `.` cannot see it. `postgres` is a stock image with no
+    `build` of its own, so only the services this repo actually builds need
+    this."""
+    for name, service in compose["services"].items():
+        if "build" not in service:
+            continue
+        assert service["build"]["context"] == "..", name
+
+
+def test_the_game_publishes_8000(compose):
+    assert "8000:8000" in compose["services"]["game"]["ports"]
+
+
 def test_postgres_host_port_is_overridable_not_hardcoded(compose):
     """A worktree checkout's postgres must be able to bind an ephemeral host
     port (scripts/compose_env.py exports POSTGRES_HOST_PORT=0 for it) rather

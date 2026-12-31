@@ -112,12 +112,6 @@ ADVISOR_DEFAULT_MODEL = "claude-opus-5"
 #: The buddy's own effort; blank = `AGENT_DEFAULT_EFFORT`.
 ADVISOR_EFFORT_ENV = "ADVISOR_EFFORT"
 
-#: The post-game review's own model/effort - fixed, never read from
-#: `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT` and never a per-request
-#: choice. See the module docstring's last section.
-REVIEW_MODEL = "claude-opus-5"
-REVIEW_EFFORT: Effort = "high"
-
 
 class AgentSettings(BaseModel):
     # `extra="forbid"` to match this model's own committed contract, which

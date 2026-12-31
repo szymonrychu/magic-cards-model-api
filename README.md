@@ -255,10 +255,10 @@ before, just never chosen per game.
   sets one) - a non-negative integer, or `null`, to leave Claude Code's own
   default. `0` disables thinking where the model allows it, for any code path
   that still constructs `AgentSettings` directly with one.
-- **The post-game review is a separate, fixed choice: `claude-opus-5` at
-  `high` effort, always** (`AgentSettings.review_default()`) - never read
-  from `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT`, since those name what a
-  seat *plays* with. See "Post-game AI review" below.
+- **The post-game review has its own session pool**, `play-magic-review`
+  (chart `sessionSeats.review`, `sonnet` at `high` effort by default), never
+  `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT`, since those name what a seat
+  *plays* with. See "Post-game AI review" below.
 
 In `session` mode a model and effort pair names a session pool (`SEAT_POOLS`),
 and a pair without a pool is refused.
