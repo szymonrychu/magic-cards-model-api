@@ -51,6 +51,7 @@ Nothing here mutates the game it is handed.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from itertools import combinations, product
 from typing import Any, NamedTuple
@@ -62,8 +63,10 @@ from magic_cards_model.machines.casting import (
     granted_cast_options,
     keyword_cast_options,
     kicker_costs,
+    mandatory_additional_costs,
     marker_cast_options,
 )
+from magic_cards_model.machines.casting.permissions import play_permissions_on
 from magic_cards_model.machines.cost import (
     ComponentKind,
     TotalCost,
@@ -76,12 +79,14 @@ from magic_cards_model.machines.cost import (
 from magic_cards_model.machines.decisions import PendingDecision
 from magic_cards_model.machines.keywords import off_zone_abilities
 from magic_cards_model.machines.legal_actions import (
+    _base_cost_options,
     _cast_action,
     _cost_affordability,
     _cost_strings,
     legal_actions,
 )
 from magic_cards_model.machines.objects_as_costs import has_improvise, improvise_offer
+from magic_cards_model.machines.spell_grants import granted_affinity_reductions
 from magic_cards_model.models import Action, CardState, Color, Game, Zone
 from magic_cards_model.models.action import ActionKind, Affordability
 from magic_cards_model.models.mana import ManaCost, ManaSpend, ManaSymbol, SymbolKind
@@ -307,15 +312,6 @@ def _cost_text(mana: ManaCost, parts: list[str]) -> tuple[str | None, str | None
     return (None if free else ", ".join(pieces) or "{0}"), (str(mana) if mana.symbols else None)
 
 
-def _component_text(action: Action) -> list[str]:
-    """A row's non-mana cost parts, as text: its `cost` with the leading
-    mana part `str(TotalCost)` put there taken off."""
-    cost, mana = action.cost or "", action.mana_cost or ""
-    if mana and ManaCost.parse(mana).converted or "{X}" in mana:
-        cost = cost.removeprefix(mana).removeprefix(", ")
-    return [cost] if cost else []
-
-
 def _symbols(colors: list[Color]) -> str:
     return "".join(f"{{{color.value}}}" for color in colors)
 
@@ -470,27 +466,16 @@ class _Rows:
     # -- the cost the cast will charge (CR 601.2f) --------------------------------
 
     def with_charged_cost(self, action: Action) -> tuple[Action, dict[str, Any]]:
-        """The row rebuilt at the total cost the cast is charged, and what the
-        view gains for it (`printed_cost`, and `x_costs` on an X row) - or
-        the row unchanged and nothing.
+        """What a charged row's view gains - `printed_cost`, and `x_costs` on
+        an X row - and the row with an X cost restated for every X.
 
         CR 601.2f: "Some effects may increase or reduce the cost to pay". The
-        engine's enumeration prices a cast at its printed (or alternative)
-        mana cost; `Casting.total_cost` charges `apply_modifications(base.
-        with_x(x_value), increases, reductions, floor)` - every board-wide
-        increase, reduction and floor (`Game.static_cost_modifiers_for`) and
-        the spell's own discount (`Game.cost_reduction_for`). These are those
-        same calls, so Malevolent Rumble under Trinisphere reads `{2}{G}`,
-        Emrakul, the Promised End reads what its graveyard makes it, and
-        Solitude's evoke, a cost with no mana in it, is taxed by Sphere of
-        Resistance too. The spell's own discount is asked with no targets
-        announced yet: a discount conditioned on a target (CR 601.2c comes
-        first) is not assumed.
-
-        An X row is priced by `charge_schedule` from the same arithmetic run
-        at each X. A row whose cost strings match none of the card's cast
-        options (`_row_total`) still shows the charged mana, but its other
-        cost parts are only text here, so its payability is not judged."""
+        engine's enumeration prices and judges a cast with every increase,
+        reduction and floor `Casting.total_cost` charges, but says neither
+        what was printed nor, on an X row, what each X is charged: it cannot
+        apply a floor to an X nobody has announced. Those come from the
+        printed cost (`_printed_total`) and `charge_schedule`, which runs the
+        same arithmetic at each X."""
         if action.kind is not ActionKind.CAST:
             return action, {}
         card = self._card(action.card_id)
@@ -498,24 +483,37 @@ class _Rows:
             return action, {}
         try:
             increases, reductions, floor = self.game.static_cost_modifiers_for(card, self.player)
-            own = self.game.cost_reduction_for(card, self.player, targets=[])
+            reductions = [
+                *reductions,
+                *granted_affinity_reductions(self.game, card, self.player, card.zone),
+            ]
+            own = self.game.cost_reduction_for(card, self.player)
         except ValueError:
             return action, {}
         if own.symbols:
-            reductions = [*reductions, own]
+            reductions.append(own)
         if not increases and not reductions and floor is None:
             return action, {}
-        printed = ManaCost.parse(action.mana_cost or "")
+        total = self._printed_total(action, card, increases, reductions, floor)
+        if total is None:
+            if "{X}" not in (action.mana_cost or ""):
+                return action, {}
+            return action.model_copy(
+                update={
+                    "affordable": Affordability.UNKNOWN,
+                    "unaffordable_reason": (
+                        "this row's cost matches none of the card's cast options, so what "
+                        "each X is charged (CR 601.2f) is not judged here"
+                    ),
+                    "pays_with": (),
+                }
+            ), {}
+        printed = total.mana
         schedule = charge_schedule(printed, increases, reductions, floor)
         if not schedule.listed and schedule.words is None and str(schedule.cost) == str(printed):
             return action, {}
-        total = self._row_total(action, card)
-        parts = (
-            [str(component) for component in total.components]
-            if total is not None
-            else _component_text(action)
-        )
-        extra: dict[str, Any] = {"printed_cost": action.cost or "{0}"}
+        parts = [str(component) for component in total.components]
+        extra: dict[str, Any] = {"printed_cost": _cost_strings(total)[0] or "{0}"}
         if schedule.listed:
             extra["x_costs"] = [
                 dict(zip(("x", "cost", "mana_cost"), (x, *_cost_text(mana, parts)), strict=True))
@@ -523,66 +521,89 @@ class _Rows:
             ]
         if schedule.words is None:
             cost, mana_cost = _cost_text(schedule.cost, parts)
-        else:
-            cost, mana_cost = ", ".join([schedule.words, *parts]), None
-        if total is None:
-            return action.model_copy(
-                update={
-                    "cost": cost,
-                    "mana_cost": mana_cost,
-                    "affordable": Affordability.UNKNOWN,
-                    "unaffordable_reason": (
-                        "this row's cost matches none of the card's cast options, so whether "
-                        "the cost the cast is charged (CR 601.2f) can be paid is not judged here"
-                    ),
-                    "pays_with": (),
-                }
-            ), extra
-        least = schedule.listed[0] if schedule.listed else schedule.cost.with_x(0)
-        rebuilt = _cast_action(
-            self.game,
-            self.player,
-            card,
-            rule=action.rule,
-            keyword=action.keyword,
-            alternative_cost=action.alternative_cost,
-            total=TotalCost(mana=least, components=list(total.components)),
-            candidate_scan=self.scan,
-            spell_face=action.spell_face,
-            splice_options=action.splice_options,
-        )
-        update: dict[str, Any] = {
-            "cost": cost,
-            "mana_cost": mana_cost,
-            "x_range": action.x_range,
-        }
-        if schedule.words is not None:
-            update.update(
-                affordable=Affordability.UNKNOWN,
-                unaffordable_reason="X has not been announced yet (CR 107.3a)",
-                pays_with=(),
-            )
-        return rebuilt.model_copy(update=update), extra
+            return action.model_copy(update={"cost": cost, "mana_cost": mana_cost}), extra
+        return action.model_copy(
+            update={
+                "cost": ", ".join([schedule.words, *parts]),
+                "mana_cost": None,
+                "affordable": Affordability.UNKNOWN,
+                "unaffordable_reason": "X has not been announced yet (CR 107.3a)",
+                "pays_with": (),
+            }
+        ), extra
 
-    def _row_total(self, action: Action, card: CardState) -> TotalCost | None:
-        """The `TotalCost` a cast row was priced from, found again among the
-        same cast options the enumeration read (`legal_actions._cast_actions`)
-        by the strings it printed - `None` when no option prints the same."""
-        if action.cost == action.mana_cost:
-            return TotalCost.of(ManaCost.parse(action.mana_cost or ""))
-        totals: list[TotalCost | None] = [
-            option.cost for option in keyword_cast_options(card.card) + marker_cast_options(card)
+    def _printed_total(
+        self,
+        action: Action,
+        card: CardState,
+        increases: list[ManaCost],
+        reductions: list[ManaCost],
+        floor: int | None,
+    ) -> TotalCost | None:
+        """The unmodified `TotalCost` a cast row was priced from, mandatory
+        additional costs included: the one of the card's cast options that,
+        charged as `legal_actions._cast_action` charges it, prints the row's
+        own strings - `None` when none does."""
+        base = [
+            TotalCost.of(mana)
+            for face, mana in _base_cost_options(card)
+            if face == action.spell_face
         ]
-        totals.extend(
+        front = front_face_cost(card)
+        if front is not None and action.spell_face is None:
+            base.append(TotalCost.of(front))
+        others: list[TotalCost] = [
+            option.cost
+            for option in keyword_cast_options(card.card) + marker_cast_options(card)
+            if option.cost is not None
+        ]
+        others.extend(
             granted.option.cost
             for granted in granted_cast_options(self.game, card, self.player, card.zone)
+            if granted.option.cost is not None
         )
-        totals.extend(
+        others.extend(
             alternative.cost for alternative in self.game.alternative_costs_for(card, self.player)
         )
-        for total in totals:
-            if total is not None and _cost_strings(total) == (action.cost, action.mana_cost):
-                return total
+        hand = list(base)
+        for permission in play_permissions_on(self.game, card):
+            surcharge = permission.cost_increase or ManaCost()
+            if permission.pays_mana_cost:
+                base.extend(TotalCost.of(option.mana.plus(surcharge)) for option in hand)
+            else:
+                others.append(TotalCost.of(surcharge))
+        plain = action.keyword is None and action.alternative_cost is None
+        x_announced = "{X}" in (card.card.mana_cost or "") or any(
+            re.search(r"\bX\b", phrase) for phrase in additional_cost_phrases(card.card)
+        )
+        try:
+            extras = mandatory_additional_costs(
+                card,
+                self.player,
+                None,
+                primary_alternatives=None
+                if x_announced
+                else self.game.or_cost_choices_for_judging(card, self.player),
+            )
+        except ValueError:
+            extras = []
+        for option in base + others if plain else others + base:
+            mana, components = option.mana, list(option.components)
+            for extra in extras:
+                mana = mana.plus(extra.mana) if extra.mana.symbols else mana
+                components.extend(
+                    component
+                    for component in extra.components
+                    if not component.variable_count or component.kind is ComponentKind.REVEAL
+                )
+            shown = apply_modifications(
+                mana, increases, reductions, floor=None if mana.x_count else floor
+            )
+            if _cost_strings(TotalCost(mana=shown, components=components)) == (
+                action.cost,
+                action.mana_cost,
+            ):
+                return TotalCost(mana=mana, components=components)
         return None
 
     # -- modes the engine cannot read (CR 700.2a) --------------------------------

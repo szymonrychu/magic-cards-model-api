@@ -383,10 +383,10 @@ def test_an_alternative_cost_with_no_mana_is_taxed(client, game):
     assert charged == evoke["mana_cost"], (charged, evoke)
 
 
-def test_a_row_no_cast_option_prints_is_repriced_and_not_judged(client, game):
-    """The fallback: a cast row whose cost strings match none of the card's
-    cast options still shows the charged mana, and says its payability was
-    not judged rather than quoting the printed cost."""
+def test_an_x_row_no_cast_option_prints_is_not_judged(client, game):
+    """The fallback: an X cast row whose cost strings match none of the card's
+    cast options keeps the engine's own cost, and says what each X is charged
+    was not judged."""
     from magic_cards_model.models import Action
     from magic_cards_model.models.action import ActionKind, Affordability
     from magic_cards_model.models.zone import Zone
@@ -394,27 +394,26 @@ def test_a_row_no_cast_option_prints_is_repriced_and_not_judged(client, game):
     from magic_cards_model_api.action_rows import _Rows
     from magic_cards_model_api.store import store
 
-    add_card(client, game, "Grizzly Bears", "alice", "hand")
+    add_card(client, game, "Walking Ballista", "alice", "hand")
     add_card(client, game, "Sphere of Resistance", "bob", "battlefield")
     engine_game = store.get(game)
-    (bears,) = engine_game.player("alice").hand
+    (ballista,) = engine_game.player("alice").hand
     row = Action(
         kind=ActionKind.CAST,
         player="alice",
         rule="CR 601.2",
-        card_id=bears.id,
+        card_id=ballista.id,
         from_zone=Zone.HAND,
-        cost="{1}{G}, sacrifice a creature",
-        mana_cost="{1}{G}",
+        cost="{X}{X}{1}, sacrifice a creature",
+        mana_cost="{X}{X}{1}",
         affordable=Affordability.YES,
     )
 
-    repriced, extra = _Rows(engine_game, "alice").with_charged_cost(row)
-    assert repriced.mana_cost == "{2}{G}", repriced
-    assert repriced.cost == "{2}{G}, sacrifice a creature", repriced
-    assert repriced.affordable is Affordability.UNKNOWN, repriced
-    assert "601.2f" in (repriced.unaffordable_reason or ""), repriced
-    assert extra == {"printed_cost": "{1}{G}, sacrifice a creature"}, extra
+    judged, extra = _Rows(engine_game, "alice").with_charged_cost(row)
+    assert (judged.cost, judged.mana_cost) == (row.cost, row.mana_cost), judged
+    assert judged.affordable is Affordability.UNKNOWN, judged
+    assert "601.2f" in (judged.unaffordable_reason or ""), judged
+    assert extra == {}, extra
 
 
 # -- B4-02 on activations: the engine charges these rows' own cost ------------
