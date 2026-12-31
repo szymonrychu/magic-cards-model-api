@@ -1,6 +1,7 @@
 """What the seat code and the chart `charts/play-magic` must agree on, and the
 seat and buddy Jobs `mise run k8s:render` shows."""
 
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -19,6 +20,17 @@ def test_the_default_opponent_and_the_buddy_run_sonnet_high() -> None:
     first, buddy = seats["seats"][0], seats["buddy"]
     assert (first["model"], first["effort"]) == ("sonnet", "high")
     assert (buddy["model"], buddy["effort"]) == ("sonnet", "high")
+
+
+def test_every_session_agent_caches_its_prompt_for_five_minutes() -> None:
+    command = ["helm", "template", "t", str(CHART), "--set", "sessionSeats.enabled=true"]
+    rendered = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    agents = [d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "Agent"]
+    seats = yaml.safe_load((CHART / "values.yaml").read_text())["sessionSeats"]["seats"]
+    assert len(agents) == len(seats) + 3
+    for agent in agents:
+        env = {e["name"]: e["value"] for e in agent["spec"]["envs"]}
+        assert env["CLAUDE_CODE_PROMPT_CACHE_TTL"] == "5m"
 
 
 def test_the_chart_sets_every_variable_the_uploads_need() -> None:

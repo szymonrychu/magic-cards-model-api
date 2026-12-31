@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import socket
 import threading
 import time
@@ -85,7 +86,15 @@ def _call(
     return asyncio.run(drive())
 
 
-def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: str) -> None:
+def test_a_seats_wait_lasts_270_seconds_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEAT_WAIT_SECONDS", raising=False)
+    assert seat_mcp.wait_seconds() == 270
+
+
+def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(
+    server: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=seat_mcp.__name__)
     created = httpx.post(
         f"{server}/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
     ).json()
@@ -96,10 +105,19 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: s
     tools = {t.name: t for t in _call(server, "s-alice", "tools/list", {})}
     assert tools["wait_for_priority"].meta["anthropic/alwaysLoad"] is True
     assert not set(seat_mcp.REMOVED_TOOLS) & set(tools)
+    assert not [name for name, tool in tools.items() if tool.output_schema is not None]
 
     first = _call(server, "s-alice", "battlefield_state", {"player_uid": uids["alice"]})
     assert not first.is_error and "alice" in first.content[0].text
     assert session_seats.manager().last_call(uids["alice"]) is not None
+    assert first.structured_content is None
+    assert (
+        f"answer name=battlefield_state game={created['game_id']} seat={uids['alice'][:8]} "
+        f"chars={len(first.content[0].text)}"
+    ) in caplog.messages
+    assert uids["alice"] not in "".join(
+        r.getMessage() for r in caplog.records if r.name == seat_mcp.__name__
+    )
 
     foreign = _call(server, "s-bob", "battlefield_state", {"player_uid": uids["alice"]})
     assert foreign.is_error and "does not belong" in foreign.content[0].text
