@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createController } from "./controller";
 import { alternativesFor } from "./costs";
 import { localRules } from "./rules";
+import { menus } from "../logic/menus";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 afterEach(() => vi.unstubAllGlobals());
@@ -181,4 +182,10 @@ test("cycling with a sacrifice cost asks which permanent, and Cancel sends nothi
   void g.controller.pressMain();
   await g.settle();
   expect(g.sent()).toEqual([expect.objectContaining({ card_id: "s", ability_index: 0, sacrificing: ["bear"] })]);
+});
+
+test("two cycling abilities are told apart by their keywords", () => {
+  const offers = ["Islandcycling", "Swampcycling"].map((keyword, index) => ({ index, keyword, cost: "{2}" }));
+  const items = menus.handMenuItems({ kind: "menu", isLand: true, cycling: offers }, spell("") as never, null);
+  expect(items.map((i) => i.label)).toEqual(["Play", "Islandcycling", "Swampcycling"]);
 });

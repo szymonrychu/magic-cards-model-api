@@ -252,7 +252,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
             {actionVerb(action)}: {face?.name ?? card.name}
           </strong>
           <span className="strip-cost">
-            {action.kind === "cycle" ? costsOf(action)[0]?.description : ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}
+            {action.kind === "cycle" ? short && costsOf(action)[0]?.description : ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}
           </span>
         </span>
         <span className="strip-actions">
