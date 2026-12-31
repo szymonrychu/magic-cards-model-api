@@ -296,6 +296,7 @@ function AiPicker({ match, onPick }: { match: Match; onPick: (pair: Pair) => voi
   return (
     <fieldset className="lb-ai" aria-describedby={why ? "lb-ai-why" : undefined}>
       <legend>How hard your opponent thinks</legend>
+      {!practice && <p className="lb-mute lb-small">The harder it thinks, the more of the AI budget a game uses.</p>}
       {CHOICES.map(({ effort, name, about }) => {
         const found = listedPair(offered, effort);
         return (

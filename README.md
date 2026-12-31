@@ -447,7 +447,7 @@ decks, History and statistics need a login.
 `effort` (`low`, `medium`, `high`, `xhigh`, `max`) on an `ai: true` seat (422
 on a human seat or a value outside the lists); unset fields fall back to the
 deployment default (`AGENT_DEFAULT_MODEL` / `AGENT_DEFAULT_EFFORT`, prod now
-`sonnet` at `high`). The seat's choice is recorded and kept across
+`sonnet` at `low`). The seat's choice is recorded and kept across
 `ai-seat/start`: a restart reuses the seat's recorded model and effort
 (owner decision Q2), so an old game keeps the settings it was created with,
 not the current default. The `agent`/`buddy_agent` objects stay refused. The history
@@ -1015,7 +1015,7 @@ never prints a secret value. It checks that:
   `/api/health` answers `ok`; the sim MCP tool list (`/sim/mcp`, bearer `MTG_SIM_TOKEN`
   from the pod's environment) has no `sim_match`, `sim_match_status` or `sim_play_new`
   and does have `sim_review_mtgo_log`, `sim_card_lookup`, `sim_snapshot`, `sim_restore`;
-  the lobby default is `sonnet` at `high`; and a seat Job rendered by
+  the lobby default is `sonnet` at `low`; and a seat Job rendered by
   `k8s_seats.build_job` does not set `CLAUDE_CODE_EFFORT_LEVEL`.
 
 Access needed in namespace `mtg-engine`: `get deployments`, `get secrets` and
