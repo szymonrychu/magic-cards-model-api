@@ -65,7 +65,7 @@ def _skirmish(table: Table) -> None:
     table.put("alice", "battlefield", "Grizzly Bears", "Karn, the Great Creator")
     table.put("alice", "battlefield", "Goblin Bombardment")
     table.put("bob", "battlefield", "Grizzly Bears", "Elder Gargaroth", "Plains", "Island")
-    table.put("alice", "hand", "Lightning Bolt", "Shock", "Solitude", "Fire // Ice", "Mountain")
+    table.put("alice", "hand", "Lightning Bolt", "Shock", "Solitude", "Fire", "Mountain")
     table.put("bob", "hand", "Counterspell", "Snapcaster Mage")
     table.put("alice", "graveyard", "Preordain", "Abrade")
 
