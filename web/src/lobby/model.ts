@@ -252,7 +252,7 @@ export type Pair = { model: string; effort: string };
 export const CHOICES = [
   { effort: "high", name: "Thinks hard", about: "Weighs every play before acting, like an opponent at a tournament. Slowest turns." },
   { effort: "medium", name: "Thinks a bit", about: "Stops to think about the big plays, does the rest at a normal pace." },
-  { effort: "low", name: "Plays on instinct", about: "Makes the first play that looks good, like a quick casual game. Fastest turns, more mistakes." },
+  { effort: "low", name: "Plays on instinct", about: "The usual choice, like a casual game. Fastest turns and cheapest; the higher levels weigh plays longer." },
 ];
 
 /** The listed pair a choice stands for. */
