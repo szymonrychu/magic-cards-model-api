@@ -1,7 +1,7 @@
 """Play scripts from a finished interactive game, which a workflow of the guides repo later fetches
 from `export_sets`.
 
-The post-game session (`session_review`, which serves the tools) writes them after its reviews.
+The post-game session (`session_review`, which serves the tools) writes them before its reviews.
 """
 
 from __future__ import annotations
