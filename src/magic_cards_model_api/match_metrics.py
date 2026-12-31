@@ -5,7 +5,7 @@ keeps a process registry of when each game first handed a seat to an agent,
 and observes `mtg_match_duration_seconds` once, when the game ends.
 
 `kind` is `aivai` when every seat of the game was dispatched, else `pvai`;
-`mode` is the dispatch mechanism (`subprocess`, `wrapper`, `kubernetes`). A
+`mode` is the dispatch mechanism (`session`). A
 game that never dispatched an AI seat records nothing, and neither does a
 second ending for a game already observed. Advisor (buddy) dispatches are
 filtered out by the caller (`ai_seat.AiSeatRegistry.start`).

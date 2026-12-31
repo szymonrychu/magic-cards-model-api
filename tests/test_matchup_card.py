@@ -39,7 +39,7 @@ from magic_cards_model_api.matchup_card import (
     signature_index,
 )
 
-FIXTURE_GUIDES = Path(__file__).resolve().parents[1] / "fixtures" / "guides"
+FIXTURE_GUIDES = Path(__file__).resolve().parent / "fixtures" / "guides"
 FIXTURE_README = FIXTURE_GUIDES / "README.md"
 
 #: Every boarding plan vendored under `tests/fixtures/guides`. The first

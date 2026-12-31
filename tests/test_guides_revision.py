@@ -1,18 +1,7 @@
-"""Which revision of the deck-guides corpus a container is playing against.
-
-Two mechanisms put the guides on a container's filesystem and this module
-has to answer the same way for both:
-
-- kubernetes (`deploy/seat-job.yaml`) clones the corpus into an emptyDir and
-  stamps the checked-out sha into `.guides-revision` inside it;
-- compose bind-mounts the operator's own `$MTG_DECKS` checkout at `/guides`,
-  where there is no stamp but there IS a real `.git` to read the revision
-  out of.
-
-The `.git` reading is done by hand rather than by shelling out to `git`,
-because the driver image has no git binary and the bind-mounted checkout is
-owned by another uid - `git rev-parse` there fails on `safe.directory`
-before it prints anything.
+"""Which revision of the deck-guides corpus this process is playing against:
+the `.guides-revision` stamp beside the files, else the checkout's own `.git`,
+read by hand (a checkout owned by another uid makes `git rev-parse` refuse on
+`safe.directory`).
 """
 
 from __future__ import annotations
@@ -48,14 +37,14 @@ def checkout(tmp_path: Path) -> Path:
     return repo
 
 
-def test_the_stamp_file_wins_when_the_init_container_wrote_one(tmp_path: Path) -> None:
+def test_the_stamp_file_wins(tmp_path: Path) -> None:
     root = tmp_path / "guides"
     root.mkdir()
     (root / GUIDES_REVISION_FILE).write_text("cafebabe" * 5 + "\n")
     assert guides_revision(root) == "cafebabe" * 5
 
 
-def test_a_bind_mounted_checkout_answers_from_its_own_git(checkout: Path) -> None:
+def test_a_checkout_answers_from_its_own_git(checkout: Path) -> None:
     assert guides_revision(checkout) == _git(checkout, "rev-parse", "HEAD")
 
 

@@ -14,7 +14,6 @@ dependencies = [
     "sqlalchemy>=2.0,<2.1",
     "psycopg[binary]>=3.1,<4",
     "alembic>=1.13,<2",
-    "pyyaml>=6",
     "pyjwt[crypto]>=2.13.0",
 ]
 
@@ -24,8 +23,7 @@ magic-cards-model = { path = "../magic-cards-model", editable = true }
 [dependency-groups]
 # `jsonschema` was already an indirect dependency (via `mcp`); listed
 # explicitly because `tests/test_agent_settings_contract.py` imports it
-# directly to validate `contract/agent-settings.schema.json`. `pyyaml` is a
-# real dependency now (T9's renderer reads the Job template), not a dev one.
+# directly to validate `contract/agent-settings.schema.json`.
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
@@ -40,11 +38,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project.scripts]
-cc-stop-hook = "mtg_agent.wrapper.stop_hook:main"
 mcp-seat = "magic_cards_model_api.seat_cli:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/magic_cards_model_api", "src/mtg_agent"]
+packages = ["src/magic_cards_model_api"]
 
 [tool.ruff]
 line-length = 100
@@ -63,8 +60,5 @@ markers = [
     # this - see `tests/test_mutation_needs_a_credential.py`.
     "no_harness_credential: send mutating game requests exactly as written, with no credential added",
 ]
-# Repo root on sys.path so tests/wrapper/* can import shared helpers as
-# `tests.wrapper.test_session`. A second conftest.py under tests/wrapper/
-# cannot do this job: it collides with the top-level `conftest` module that
-# ~40 existing tests import by bare name.
+# Repo root on sys.path so the tests can import `scripts`.
 pythonpath = ["."]

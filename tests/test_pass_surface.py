@@ -23,9 +23,8 @@ untap and cleanup steps, which a game never rests in for a live seat -
 `engine_api.settle_priorityless_steps` crosses them) - see the README.
 
 A seat told about a verb that does not exist is the defect this file stands
-against: `mcp.py`'s docstrings, `seat_cli`'s help, `src/mtg_agent/driver/
-prompt.py` and `docs/ai_seat_brief.md` are the only instructions an agent seat
-ever reads.
+against: `mcp.py`'s docstrings, `seat_cli`'s help, the server instructions
+and the session briefs are the only instructions an agent seat ever reads.
 """
 
 from __future__ import annotations
@@ -35,11 +34,11 @@ import inspect
 from pathlib import Path
 from typing import Any
 
-from magic_cards_model_api import ai_seat, seat_cli
 from magic_cards_model_api import mcp as mcp_module
+from magic_cards_model_api import seat_cli
 from magic_cards_model_api.mcp import build_server
+from magic_cards_model_api.mcp_descriptions import SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS
 from magic_cards_model_api.seatkit import Seats
-from mtg_agent.driver import prompt as prompt_module
 
 #: The two verbs a seat has, and the only two.
 PASS_VERBS = ("pass", "pass_until")
@@ -92,15 +91,16 @@ def agent_facing_texts() -> dict[str, str]:
     """Every word an agent seat is given about what it may do, by source.
 
     The MCP module docstring and each tool's own docstring are what an MCP
-    client's `tools/list` shows the model; `prompt.py` is the driver's system
-    prompt; `ai_seat_brief.md` is what a `claude --print` seat is handed.
+    client's `tools/list` shows the model; `SERVER_INSTRUCTIONS` rides every
+    session's system prompt; a session brief is what the session starts with.
     """
     texts = {
         "mcp.py module docstring": mcp_module.__doc__ or "",
         "seat_cli.py module docstring": seat_cli.__doc__ or "",
-        "src/mtg_agent/driver/prompt.py": Path(prompt_module.__file__).read_text(),
-        "docs/ai_seat_brief.md": ai_seat.load_brief(),
+        "SERVER_INSTRUCTIONS": SERVER_INSTRUCTIONS,
     }
+    for brief in sorted((Path(seat_cli.__file__).parent / "docs").glob("*.md")):
+        texts[f"docs/{brief.name}"] = brief.read_text()
     for name, fn in tool_functions().items():
         texts[f"the {name} tool docstring"] = inspect.getdoc(fn) or ""
     sub = subparsers()
@@ -135,10 +135,8 @@ def test_the_plain_pass_takes_no_run_arguments() -> None:
     framework-injected `ctx: Context` parameter now (the MCP protocol-version
     fix, so its answer can be shaped for whichever revision the caller
     actually negotiated), which the framework itself excludes from what a
-    caller can see or pass, same as it always excluded `self`. `baton` is
-    left out the same way: it is the seat-pair access token every acting tool
-    takes (`baton.py`), not an argument about the run."""
-    parameters = set(tool_registry()["pass"].parameters.get("properties", {})) - {"baton"}
+    caller can see or pass, same as it always excluded `self`."""
+    parameters = set(tool_registry()["pass"].parameters.get("properties", {}))
     assert parameters == {"player_uid", "reasoning"}, sorted(parameters)
 
     flags = {
@@ -165,11 +163,11 @@ def test_no_seat_facing_text_names_a_verb_that_no_longer_exists() -> None:
                 )
 
 
-#: What each brief has to teach, in that brief's own spelling: the MCP driver
-#: reads tool names, the `claude --print` seat reads CLI subcommands.
+#: What each text has to teach, in its own spelling.
 TAUGHT: dict[str, tuple[str, ...]] = {
-    "src/mtg_agent/driver/prompt.py": ("`pass`", "pass_until", "stop_on_stack"),
-    "docs/ai_seat_brief.md": ("`pass`", "pass-until", "no-stop-on-stack"),
+    "docs/seat_session_brief.md": ("`pass`", "pass_until"),
+    "SERVER_INSTRUCTIONS": ("`pass`", "pass_until"),
+    "the pass_until tool docstring": ("stop_on_stack",),
 }
 
 
@@ -191,16 +189,11 @@ def test_repeated_single_passes_are_taught_as_the_wrong_default() -> None:
     destination - each manual pass is a round trip and a whole agent turn, so
     this is slow, expensive, and produces exactly the log noise the owner
     complained about. `pass_until` has to read as the default way to cross a
-    stretch of windows the seat cannot act in; reaching for repeated single
-    passes has to read as the wrong move, everywhere a seat is taught the two
-    verbs."""
-    texts = agent_facing_texts()
-    for source in ("src/mtg_agent/driver/prompt.py", "docs/ai_seat_brief.md"):
-        flat = " ".join(texts[source].split())
-        assert "one priority at a time" in flat, (
-            f"{source} never warns against passing one priority at a time"
-        )
-        assert "wrong move" in flat, f"{source} never says repeated single passes are wrong"
+    stretch of windows the seat cannot act in, and the `pass` tool has to say
+    what repeated single passes cost."""
+    pass_doc = " ".join(agent_facing_texts()["the pass tool docstring"].split())
+    assert "wrong move" in pass_doc
+    assert "repeated single passes cost a round trip" in TOOL_DESCRIPTIONS["pass"]
 
 
 def test_the_pass_tools_pointer_to_pass_until_is_not_a_trailing_sentence() -> None:

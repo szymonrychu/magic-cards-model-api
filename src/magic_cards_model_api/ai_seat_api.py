@@ -1,13 +1,12 @@
-"""Endpoints the UI uses to start/watch/stop the AI-seat subprocess.
+"""Endpoints the UI uses to start/watch/stop an AI seat's session.
 
-Thin: every actual game action the AI seat takes goes through the ordinary
-seat API (`seat_cli`, talking to `app.py` like any other seat) - this module
-only starts that subprocess and reports on it. See `ai_seat.py`'s docstring
-for the mechanism and its fallback.
+Thin: every actual game action the AI seat takes goes through the seat tools
+(`seat_mcp`, talking to `app.py` like any other seat) - this module only starts
+the session and reports on it. See `ai_seat.py`'s docstring.
 
 **These are also the buddy's restart and stop** (B5). A buddy is an advisor
-(`repository.Advisor`) with a runner behind it, and the runner is the same
-`ai_seat.registry` an AI seat's is - so it needs no routes of its own, only
+(`repository.Advisor`) with a session behind it, started through the same
+`ai_seat.registry` as an AI seat's - so it needs no routes of its own, only
 these two taught to resolve the other kind of credential. The one thing that
 could not be shared is which *field* names the target: see `StartAiSeat`.
 """
@@ -131,7 +130,6 @@ def start_ai_seat(game_id: str, req: StartAiSeat) -> dict[str, Any]:
         uid=uid,
         game_id=game_id,
         player=player,
-        api_base=ai_seat.api_service_url(),
         agent=agent,
         role=role,
     )

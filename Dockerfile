@@ -1,4 +1,4 @@
-# The game server and the driver. Build context is the PARENT directory, so
+# The game server. Build context is the PARENT directory, so
 # the engine at ../magic-cards-model (a path dependency) is in scope.
 FROM --platform=$BUILDPLATFORM node:24.21.0-slim AS web
 WORKDIR /build/web

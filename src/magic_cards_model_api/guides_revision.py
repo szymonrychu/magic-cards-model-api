@@ -1,27 +1,16 @@
-"""Which revision of the deck-guides corpus this container is playing against.
+"""Which revision of the deck-guides corpus this process is playing against.
 
-The guides are a third repository (`github.com/szymonrychu/mtg-decks`) and
-they reach a container two ways, which have to answer the same question the
-same way:
-
-- **kubernetes** (`deploy/seat-job.yaml`): the `guides` initContainer fetches
-  `GUIDES_REF` (default `main`) into an emptyDir and stamps the sha it
-  checked out into `GUIDES_REVISION_FILE` inside that volume, which the
-  driver mounts at `GUIDES_ROOT`.
-- **compose** (`docker-compose.yml`): `${MTG_DECKS}` is bind-mounted at
-  `/guides`, so there is no stamp - but the operator's own checkout comes
-  with a real `.git`, and the revision is read straight out of it.
+The guides are a third repository (`github.com/szymonrychu/mtg-decks`). A copy
+of it says which revision it is in one of two ways: a `GUIDES_REVISION_FILE`
+stamp beside the files, or a real `.git`.
 
 The `.git` half is read by hand rather than by shelling out to `git`: the
-driver image carries no git binary, and the bind-mounted checkout belongs to
-another uid, so `git rev-parse` there refuses on `safe.directory` before it
-prints anything. Reading `HEAD` (and `packed-refs`, and the `gitdir:` file a
-linked worktree has instead of a directory) is the whole of what `rev-parse
-HEAD` does for this case anyway.
+checkout may belong to another uid, so `git rev-parse` there refuses on
+`safe.directory` before it prints anything. Reading `HEAD` (and `packed-refs`,
+and the `gitdir:` file a linked worktree has instead of a directory) is the
+whole of what `rev-parse HEAD` does for this case anyway.
 
-This is a stamp, not a pin: `main` stays the default because play wants
-current guides. Only an evaluation harness, which needs two runs to have read
-the same corpus, sets `GUIDES_REF` to something fixed.
+This is a stamp, not a pin.
 """
 
 from __future__ import annotations
@@ -29,9 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-#: Where the kubernetes `guides` initContainer records what it checked out,
-#: relative to the guides root. Named here and asserted against the committed
-#: Job template by `tests/test_k8s_seats.py`, so the two ends cannot drift.
+#: The stamp of the checked-out revision, relative to the guides root.
 GUIDES_REVISION_FILE = ".guides-revision"
 
 #: What the briefing and the plan-file header say when neither mechanism left

@@ -11,7 +11,7 @@ bugs similarity had, and that these tests exist to keep closed:
 2. The sideboard was folded into the maindeck before scoring, so fifteen cards
    nobody has cast yet could carry an archetype claim.
 
-`tests/driver/fixtures/mtg-decks/<slug>/` holds a verbatim copy of every
+`tests/fixtures/mtg-decks/<slug>/` holds a verbatim copy of every
 `archetype.json` and `decklist.txt` in the guides corpus
 (github.com/szymonrychu/mtg-decks) at the commit named by `MTG_DECKS_SHA`
 below - thirteen of each, not a hand-written approximation. The pin is what
@@ -50,8 +50,8 @@ CORPUS = Path(__file__).resolve().parent / "fixtures" / "mtg-decks"
 #: This repo's own bundled decklists (`decks/*.txt`, real Scryfall-backed
 #: lists the lobby offers in its deck picker) - the same `DECKS_DIR`
 #: `api_decks.py` reads.
-BUNDLED_DECKS_DIR = Path(__file__).resolve().parents[2] / "decks"
-FIXTURE_DECKS_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "decklists"
+BUNDLED_DECKS_DIR = Path(__file__).resolve().parents[1] / "decks"
+FIXTURE_DECKS_DIR = Path(__file__).resolve().parent / "fixtures" / "decklists"
 
 #: Every slug in the vendored corpus, and the `archetype` name each file
 #: declares. The names are NOT the slugs - `prison-tron` calls itself

@@ -305,27 +305,26 @@ def test_the_old_ui_prefixed_lobby_game_routes_are_gone(client: TestClient) -> N
     assert client.delete("/api/ui/games/no-such-game").status_code == 405
 
 
-def test_a_finished_row_reports_post_game_work_while_the_ai_is_finishing(
+def test_a_finished_row_reports_post_game_work_while_a_review_is_pending(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A3 -> U1 contract: `LobbyGameSummary.post_game_work: bool`. True on a
-    finished row while any seat or advisor runner of that game is still
-    finishing its post-game work (the lobby shows "recording plays..." and
-    hides Forget), false once it has released itself, and false on every
-    row that is not over - the runner poll behind it is paid for over-rows
+    finished row while an after-game Session of that game is still to run (the
+    lobby shows "recording plays..." and hides Forget), false once it has, and
+    false on every row that is not over - the question is asked for over-rows
     only."""
-    runners: dict[str, bool] = {}
+    pending: dict[str, bool] = {}
     polled: list[str] = []
 
-    def finishing(uid: str) -> bool:
-        polled.append(uid)
-        return runners.get(uid, False)
+    def after_game_pending(game_id: str) -> bool:
+        polled.append(game_id)
+        return pending.get(game_id, False)
 
-    monkeypatch.setattr(ai_seat.registry, "finishing", finishing)
+    monkeypatch.setattr(ai_seat.registry, "after_game_pending", after_game_pending)
     over = create(client)
     live = create(client)
     try:
-        runners[over["seat_uids"]["bot"]] = True
+        pending[over["game_id"]] = True
         conceded = client.post(
             f"/api/games/{over['game_id']}/actions/concede", json={"player": "you"}
         )
@@ -335,9 +334,9 @@ def test_a_finished_row_reports_post_game_work_while_the_ai_is_finishing(
         rows = {g["game_id"]: g for g in client.get("/api/lobby/games").json()["games"]}
         assert rows[over["game_id"]]["post_game_work"] is True
         assert rows[live["game_id"]]["post_game_work"] is False
-        assert not set(polled) & set(live["seat_uids"].values()), polled
+        assert live["game_id"] not in polled, polled
 
-        runners[over["seat_uids"]["bot"]] = False
+        pending[over["game_id"]] = False
         rows = {g["game_id"]: g for g in client.get("/api/lobby/games").json()["games"]}
         assert rows[over["game_id"]]["post_game_work"] is False
     finally:

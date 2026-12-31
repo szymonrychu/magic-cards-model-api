@@ -541,11 +541,24 @@ class _Answer:
                 self.add(part)
 
 
+def _json_of(answer: str) -> dict[str, Any] | None:
+    """The JSON object a tool answer carries - a bare JSON answer, or an
+    `HTTP <status>` line followed by one - or `None`."""
+    text = answer
+    if text.startswith("HTTP ") and "\n" in text:
+        text = text.split("\n", 1)[1]
+    if not text.startswith("{"):
+        return None
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def render(name: str, uid: str, text: str) -> str:
     """The answer of tool `name` for the seat `uid` as short text; `text` that is not a JSON
     object (with or without an `HTTP <status>` first line) comes back as it is."""
-    from .mcp import _json_of
-
     parsed = _json_of(text)
     if parsed is None:
         return text
