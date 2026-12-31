@@ -1,10 +1,10 @@
 """The seat tools over HTTP, mounted at `/seat` (endpoint `/seat/mcp`) for session seats and
-buddies, and the post-game review's own two tools at `/seat/review/mcp` (`session_review`).
+buddies, and the post-game session's own tools at `/seat/review/mcp` (`session_review`).
 
 While the lobby's seats are Sessions (`AI_SEAT_MODE=session`) the seats also get the play
-script tools, `post_reflection` and, for a match, `post_sideboarding`; the script writer's tools
-are served at `/seat/scripts/mcp` (`session_scripts`), and `GET /seat/scripts/export` answers
-without a bearer: the public route denies `/seat`.
+script tools, `post_reflection` and, for a match, `post_sideboarding`, and
+`GET /seat/scripts/export` (`session_scripts`) answers without a bearer: the public route denies
+`/seat`.
 
 The same tools as `mcp.py`, behind their own bearer token (`SEAT_MCP_TOKEN`). Only the MCP
 gateway of the session operator holds it, and names the calling Session in
@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import logging
 import os
 import re
 import threading
@@ -29,11 +30,13 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 from starlette.responses import JSONResponse
 
-from . import session_review, session_seats
+from . import compact_answer, session_review, session_seats
 from .mcp import build_server
-from .seatkit import Seats
+from .seatkit import MAX_WAIT_SECONDS, Seats
 from .sim.server import SimAuth
 from .visibility import SIM_OWNER
+
+logger = logging.getLogger(__name__)
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
 #: Tools no session has: the seat pair and the play scripts.
@@ -47,6 +50,8 @@ REMOVED_TOOLS = (
 )
 #: The play script tools a lobby seat Session has on top.
 SCRIPT_TOOLS = ("run_script", "list_scripts", "prepare")
+#: A session seat's waits keep waiting when the call leaves `max_seconds` out.
+WAIT_TOOLS = ("wait_for_priority", "pass_until")
 GUIDES_REFRESH_SECONDS = 3600.0
 #: How often a long wait tells the client it is alive; the gateway and Claude Code both end a
 #: call that sends nothing for long.
@@ -138,6 +143,41 @@ async def _session_guard(
     return lambda: manager.call_ended(uid)
 
 
+def _compact(name: str, uid: str, result: Any) -> Any:
+    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes.
+    The call's action has landed by now, so a failure here gives back the answer as it was."""
+    if not isinstance(result, CallToolResult):
+        return result
+    try:
+        content = [
+            TextContent(type="text", text=compact_answer.render(name, uid, c.text))
+            if isinstance(c, TextContent)
+            else c
+            for c in result.content
+        ]
+    except Exception as exc:
+        # The type only: a message or traceback could carry the uid or the answer.
+        logger.error("compact answer failed name=%s error=%s", name, type(exc).__name__)
+        return result
+    return result.model_copy(update={"content": content})
+
+
+def _log_answer(name: str, uid: str, result: Any) -> None:
+    """The size of what the model gets back; never the whole uid. The call's action has
+    landed by now, so this never fails it."""
+    from .app import find_seat
+
+    try:
+        game_id = find_seat(uid)["game_id"]
+        content = getattr(result, "content", ())  # an `input_required` answer has none
+        chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
+        logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
+    except KeyError:
+        return
+    except Exception as exc:
+        logger.error("answer log failed name=%s error=%s", name, type(exc).__name__)
+
+
 def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
     """A session seat's one look back at its finished game."""
     from fastapi import HTTPException
@@ -210,7 +250,15 @@ def build_seat_server(
         server.remove_tool(name)
     if extra is not None:
         extra(server)
-    seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    tools = server._tool_manager.list_tools()
+    for tool in tools:
+        # A str answer would otherwise come a second time, wrapped as structured content.
+        tool.fn_metadata.output_schema = None
+        # No session holds a baton (`pass_baton` is removed above).
+        tool.parameters["properties"].pop("baton", None)
+        if tool.name in WAIT_TOOLS:
+            tool.parameters["properties"]["max_seconds"]["default"] = MAX_WAIT_SECONDS
+    seat_tools = {tool.name for tool in tools}
     call = server.call_tool
 
     async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
@@ -226,7 +274,12 @@ def build_seat_server(
             if name in SCRIPT_TOOLS and await asyncio.to_thread(_is_advisor, uid):
                 return _refused("refused: play scripts are for seats, not buddies")
             arguments = await asyncio.to_thread(_spell_players, uid, arguments)
-            return await call(name, {**arguments, "player_uid": uid}, context)
+            if name in WAIT_TOOLS:
+                arguments = {"max_seconds": MAX_WAIT_SECONDS, **arguments}
+            result = await call(name, {**arguments, "player_uid": uid}, context)
+            result = await asyncio.to_thread(_compact, name, uid, result)
+            await asyncio.to_thread(_log_answer, name, uid, result)
+            return result
         finally:
             beat.cancel()
             admitted()
@@ -254,7 +307,7 @@ def _ticketed(server: MCPServer, known: Callable[[str], bool]) -> MCPServer:
 
 
 def wait_seconds() -> float:
-    return float(os.environ.get("SEAT_WAIT_SECONDS") or 600)
+    return float(os.environ.get("SEAT_WAIT_SECONDS") or 270)
 
 
 def seats_client() -> Seats:
@@ -359,15 +412,7 @@ class SeatMount(ToolMount):
         review = _ticketed(
             session_review.build_server(), lambda t: session_review.game_of(t) is not None
         )
-        servers = {**super()._servers(), "/review/mcp": review}
-        if _lobby_sessions():
-            from . import seat_brief, session_scripts
-
-            servers["/scripts/mcp"] = _ticketed(
-                session_scripts.build_server(seat_brief.decks_root()),
-                lambda t: session_scripts.game_of(t) is not None,
-            )
-        return servers
+        return {**super()._servers(), "/review/mcp": review}
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         path = scope.get("path", "").removeprefix(scope.get("root_path", ""))

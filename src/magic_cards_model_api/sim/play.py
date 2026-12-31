@@ -14,6 +14,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from magic_cards_model_api import seat_mcp
+from magic_cards_model_api.mcp import SERVER_INSTRUCTIONS
 from magic_cards_model_api.seatkit import Seats
 from magic_cards_model_api.sim import server as sim_server
 from magic_cards_model_api.sim.claude import ClaudeMatchManager
@@ -34,7 +35,8 @@ STARTING = "the match is still starting: wait a few seconds and make the same ca
 
 def play_guide_text(wait_s: float) -> str:
     """The playing rules of the session seat brief, without its opening (uids, opponent), the
-    plan gate (AI seats only) and what only a session seat lacks."""
+    plan gate (AI seats only) and what only a session seat lacks, then the rules every seat tool
+    server states in its instructions."""
     brief = (
         importlib.resources.files("magic_cards_model_api")
         .joinpath("docs", "seat_session_brief.md")
@@ -52,7 +54,9 @@ def play_guide_text(wait_s: float) -> str:
         " passing any further, call `wait_for_priority`, not `pass_until`. Your opponent sees"
         " none of your reasoning, plans or reports before the match ends.\n\n"
         + rules.strip()
-        + "\n"
+        + "\n\n## The tools\n\n"
+        # The server's own instructions are replaced by `INSTRUCTIONS`, so they are said here.
+        + SERVER_INSTRUCTIONS
     )
 
 

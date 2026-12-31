@@ -3776,3 +3776,11 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-29 (seen cards) `hand_known_to_opponents` is for the page only: `seatkit._trim_images` drops it from every AI read. The page draws their known hand cards as name tiles (`layout.knownStrip`); the panel marker and dialog are for library cards only.
 - 2026-12-29 agent passing: `pass_until(until=...)` ends by `seat_rules.stop_reason` with the player's destinations; stops are `set_stops` over `/api/games/{id}/stops` (`/passing` stays 422 for an AI seat). A run to a `step` keeps the older rule (combat stops opt-in, a skipped step waits for its next occurrence).
 - 2026-12-31 Engine af836cf0: `legal_actions` rows are already charged and judged with modifiers (CR 601.2f). `action_rows.with_charged_cost` only adds `printed_cost`/`x_costs` and restates X costs; never apply modifiers to a row's cost again.
+- 2026-12-31 seat tool answers are rendered to text only at `seat_mcp.guarded`
+  (`compact_answer`); `mcp._close_flight`, `_landed`, `_answer_seq` read JSON before it. The
+  battlefield digest has no byte cap any more. What a seat was already told (log position,
+  card text hashes) lives in process in `compact_answer`, dropped on `SessionSeats.bind`/`stop`.
+- 2026-12-31 S-839: one session after a game (pool `play-magic-review`, server `mtg-review`, key `review/<game>`) writes the play scripts when `session_scripts.due`, then files the reviews (until `submit_scripts`, `game_record` has no zone lines and `post_review` is refused, so no script sees hidden cards); the lobby row waits for the reviews only. No `scripts/<game>` writer, `/seat/scripts/mcp` or `play-magic-scripts` pool any more (replaces the writer of the 2026-12-27 S-252 E line); `GET /seat/scripts/export` stays.
+- 2026-12-31 S-839: session Agents compact at `autoCompactWindow: 200000`; a seat or buddy
+  `PreCompact` hook's stdout is the summary instructions (hooks docs). `seat_mcp` defaults a
+  wait's `max_seconds` to 25 and hides `baton`; the briefs do not repeat `SERVER_INSTRUCTIONS`.

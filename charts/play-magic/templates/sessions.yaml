@@ -15,10 +15,8 @@
 {{- $pools = concat $pools (list
       (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats"
             "server" (dict "name" "mtg-seat") "idle" "15m" "turn" "4h")
-      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews"
-            "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")
-      (dict "name" "play-magic-scripts" "seat" .scripts "what" "Play script writers"
-            "server" (dict "name" "mtg-scripts") "idle" "5m" "turn" "30m")) }}
+      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews and play scripts"
+            "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")) }}
 {{- $tokens := list }}
 {{- range $pool := $pools }}
 {{- $tokens = append $tokens (printf "%s-token" $pool.name) }}
@@ -43,6 +41,7 @@ spec:
   claudeSettings:
     model: {{ $pool.seat.model }}
     effortLevel: {{ $pool.seat.effort }}
+    autoCompactWindow: 200000
     # The operator refuses a deny rule for Bash, Read or Edit, so a hook refuses every tool
     # that is not of an MCP server.
     hooks:
@@ -54,6 +53,18 @@ spec:
               command: >-
                 test "$(jq -r '.tool_name | strings | test("^(mcp__|(ToolSearch|WaitForMcpServers)$)")')" = true ||
                 { echo 'Only the MCP tools are allowed here.' >&2; exit 2; }
+      {{- if ne $pool.name "play-magic-review" }}
+      # its stdout becomes instructions for the compaction summary
+      PreCompact:
+        - hooks:
+            - type: command
+              timeout: 10
+              command: >-
+                echo 'Keep in the summary, exactly: your player_uid and the game id, your plan,
+                the opponent deck type, the cards seen, and the open question. After the
+                summary call battlefield_state first: it resends the card texts and the log,
+                which are otherwise sent once.'
+      {{- end }}
   envs:
     - {name: MAX_MCP_OUTPUT_TOKENS, value: "60000"}
     - {name: CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH, value: "4096"}
@@ -61,6 +72,7 @@ spec:
     - {name: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, value: "0"}
     # A second lock behind the tool hook: at most one subagent at a time.
     - {name: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, value: "1"}
+    - {name: CLAUDE_CODE_PROMPT_CACHE_TTL, value: "5m"}
   mcpServerRefs:
     {{- toYaml (concat (list $pool.server) ($pool.documents | default list)) | nindent 4 }}
   selfCompaction:

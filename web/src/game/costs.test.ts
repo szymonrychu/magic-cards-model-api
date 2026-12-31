@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createController } from "./controller";
 import { alternativesFor } from "./costs";
 import { localRules } from "./rules";
+import { menus } from "../logic/menus";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 afterEach(() => vi.unstubAllGlobals());
@@ -154,4 +155,37 @@ test.each([
 ])("an alternative cost is listed: %s", (_, cast_options, alternative, listed) => {
   const found = alternativesFor({ cast_options } as never, { alternative_costs: [alternative] } as never);
   expect(found).toHaveLength(listed ? 1 : 0);
+});
+
+test("cycling with a sacrifice cost asks which permanent, and Cancel sends nothing", async () => {
+  const card = {
+    ...spell("Cycling - Sacrifice a land"),
+    special_actions: {
+      cycling: [{ index: 0, keyword: "Cycling", cost: "Sacrifice a land", sacrifice: { count: 1, candidates: [{ id: "bear", name: "bear" }] } }],
+    },
+  };
+  const g = game(card, {});
+  const cycle = async () => {
+    void g.controller.tapCard("s", { direct: true });
+    await g.settle();
+    void g.controller.choose("cycle");
+    await g.settle();
+  };
+  await cycle();
+  expect(g.controller.main()!.disabled).toBe(true);
+  g.controller.cancel();
+  await g.settle();
+  expect(g.sent()).toHaveLength(0);
+  await cycle();
+  void g.controller.tapCard("bear");
+  await g.settle();
+  void g.controller.pressMain();
+  await g.settle();
+  expect(g.sent()).toEqual([expect.objectContaining({ card_id: "s", ability_index: 0, sacrificing: ["bear"] })]);
+});
+
+test("two cycling abilities are told apart by their keywords", () => {
+  const offers = ["Islandcycling", "Swampcycling"].map((keyword, index) => ({ index, keyword, cost: "{2}" }));
+  const items = menus.handMenuItems({ kind: "menu", isLand: true, cycling: offers }, spell("") as never, null);
+  expect(items.map((i) => i.label)).toEqual(["Play", "Islandcycling", "Swampcycling"]);
 });

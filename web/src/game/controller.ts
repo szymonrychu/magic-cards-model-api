@@ -60,6 +60,8 @@ const unreadLimit = (ability: { restriction?: { understood: boolean } | null }) 
 const refused = (res: Outcome) => res.allowed === false || res.accepted === false;
 const generationOf = (question: Question | null | undefined) => question?.generation ?? null;
 
+type Cycler = { index: number; cost: string; sacrifice?: { count: number; candidates: { id: string; name: string }[] } | null };
+
 export function createController(options: ControllerOptions) {
   const { gameId, uid, aiUid = null, finger = () => false } = options;
   const rules = options.rules ?? localRules(null);
@@ -472,7 +474,7 @@ export function createController(options: ControllerOptions) {
         if (key === "cast") return beginCast(card, { plain: menus.listsEveryAlternative(card) });
         if (key.startsWith("alt:")) return beginCast(card, { altName: key.slice("alt:".length) });
         if (key.startsWith("cast:")) return beginCast(card, { spellFace: key.slice("cast:".length) });
-        if (key === "cycle") return cycle(card.id!);
+        if (key === "cycle" || key.startsWith("cycle:")) return cycle(card, Number(key.split(":")[1] ?? 0));
         if (key.startsWith("special:")) return special(card.id!, key.slice("special:".length));
       },
       { ...how, enrich: true },
@@ -652,6 +654,11 @@ export function createController(options: ControllerOptions) {
   async function readAffordance() {
     const action = state().action;
     if (!action || action.kind === "special") return;
+    // what a cycling cost can sacrifice rides the card, not the affordances
+    if (action.kind === "cycle") {
+      set({ action: costs.prune({ ...action, affordance: cyclingCosts(action.cardId, action.abilityIndex!) }) });
+      return previewAndMaybeFire();
+    }
     if (action.kind === "cast" && !actions.modesReady(action)) return;
     const asked = actions.affordanceQuery(action);
     const query = new URLSearchParams({ player: control.actionPlayer(state().board!, action.card) });
@@ -867,8 +874,40 @@ export function createController(options: ControllerOptions) {
     return act("actions/play-land", { player: you(), card_id: cardId });
   }
 
-  function cycle(cardId: string) {
-    return keepingPriority(() => act("actions/cycle", { player: you(), card_id: cardId }));
+  function cyclingOffer(card: Card | undefined, index: number): Cycler | undefined {
+    const offers = (card?.special_actions as { cycling?: Cycler[] | null } | null | undefined)?.cycling;
+    return offers?.find((offer) => offer.index === index);
+  }
+
+  /** A cycling cost's sacrifice, in the shape every other mandatory cost has. */
+  function cyclingCosts(cardId: string, index: number): Affordance {
+    const offer = cyclingOffer(findCard(cardId)?.card, index);
+    const count = offer?.sacrifice?.count ?? 1;
+    return {
+      targets_anything: false,
+      understood: true,
+      requirements: [],
+      candidates: [],
+      mandatory_costs: [
+        {
+          kind: "sacrifice",
+          key: "sacrificing",
+          description: offer?.cost ?? "sacrifice",
+          minimum: count,
+          maximum: count,
+          count_is_x: false,
+          candidates: offer?.sacrifice?.candidates ?? [],
+        },
+      ],
+    } as unknown as Affordance;
+  }
+
+  function cycle(card: Card, index: number) {
+    if (!cyclingOffer(card, index)?.sacrifice) {
+      return keepingPriority(() => act("actions/cycle", { player: you(), card_id: card.id, ability_index: index }));
+    }
+    begin("cycle", card, { abilityIndex: index });
+    return readAffordance();
   }
 
   /** Foretell, plot, suspend. An X (suspend) is asked for first. */
@@ -1217,7 +1256,6 @@ export function createController(options: ControllerOptions) {
     cancel,
     cast,
     playLand,
-    cycle,
     special,
     attack,
     block,

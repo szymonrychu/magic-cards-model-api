@@ -42,6 +42,7 @@ const VERBS: Record<Action["kind"], string> = {
   crew: "Crew",
   station: "Station",
   special: "Do it",
+  cycle: "Cycle",
 };
 
 export const actionVerb = (action: Action) => (action.kind === "special" ? (action.keyword ?? VERBS.special) : VERBS[action.kind]);

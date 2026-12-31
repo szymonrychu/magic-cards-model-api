@@ -1,5 +1,5 @@
-"""The lobby in session mode: play scripts and the note for a seat, the script writer after a
-game, the guides clone, and what a simulator caller never sees."""
+"""The lobby in session mode: play scripts and the note for a seat, the post-game session's
+scripts, the guides clone, and what a simulator caller never sees."""
 
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ from test_session_seats import (  # noqa: F401 - fixture
 )
 from test_sim_match_caller import GREEN, RED, _mcp, operator, url  # noqa: F401 - fixtures
 
-from magic_cards_model_api import audit, seat_brief, session_scripts
+from magic_cards_model_api import audit, seat_brief, session_review, session_scripts
 from magic_cards_model_api.sim import server as sim_server
 from magic_cards_model_api.store import store
 
 GUIDES = Path(__file__).parent / "fixtures" / "guides"
-SCRIPTS = {"path": "/seat/scripts/mcp"}
+REVIEW = {"path": "/seat/review/mcp"}
 
 
 @pytest.fixture()
@@ -128,24 +128,23 @@ def test_a_simulator_opponent_is_briefed_to_prepare_but_files_no_note(
 
 
 @pytest.mark.usefixtures("own_games_only")
-def test_the_writer_tools_open_one_game_and_the_export_needs_no_bearer(
+def test_the_script_tools_open_one_game_and_the_export_needs_no_bearer(
     session_mode: None,
     server: str,  # noqa: F811
 ) -> None:
     (first, first_uids), (second, second_uids) = _scripted_game(server), _scripted_game(server)
     for game_id, uids in ((first, first_uids), (second, second_uids)):
         _concede_you(server, game_id, uids)
-    ticket, other = session_scripts.ticket_for(first), session_scripts.ticket_for(second)
-    assert ticket and other
+    ticket, other = session_review.ticket(first), session_review.ticket(second)
 
-    assert httpx.post(f"{server}/seat/scripts/mcp", json={}).status_code == 401
-    record = _call(server, "s-writer", "game_record", {"ticket": ticket}, **SCRIPTS)
+    assert httpx.post(f"{server}/seat/review/mcp", json={}).status_code == 401
+    record = _call(server, "s-writer", "game_record", {"ticket": ticket}, **REVIEW)
     assert not record.is_error and "result:" in record.content[0].text
 
     submit = {"deck": "dimir-frog", "scripts": [], "reasons": "nothing to add"}
     forged = ticket.replace(first, second)
     for session, held in (("s-writer", other), ("s-x", forged)):
-        refused = _call(server, session, "submit_scripts", {**submit, "ticket": held}, **SCRIPTS)
+        refused = _call(server, session, "submit_scripts", {**submit, "ticket": held}, **REVIEW)
         assert refused.is_error
     assert not session_scripts.reported(second)
 
@@ -199,40 +198,39 @@ def test_a_finished_seat_is_stopped_once_its_note_is_in_or_after_three_minutes(
     assert name in operator_.stopped
 
 
-def test_only_a_played_human_against_ai_game_gets_a_script_writer(
+def test_a_finished_game_gets_one_session_and_the_row_reviews_only_after_its_scripts(
     client: TestClient,
     lobby_sessions: tuple,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     operator_, seats, now = lobby_sessions
+    monkeypatch.setenv("GUIDES_ROOT", str(GUIDES))
 
-    def writers() -> list[str]:
-        return [p["key"] for p in operator_.posts if p["key"].startswith("scripts/")]
-
-    ai_only = _lobby_game(client, ai=True)
-    game_id = ai_only["game_id"]
-    audit.record(game_id, "play_land", player="bot")
-    client.post(
-        f"/api/games/{game_id}/actions/concede",
-        json={"player": "you", "reasoning": "r"},
-        params={"uid": ai_only["seat_uids"]["you"]},
-    ).raise_for_status()
-    _wait_until(lambda: any(p["key"] == f"review/{game_id}" for p in operator_.posts))
-    assert not writers()
+    def sessions(game_id: str) -> list[dict[str, Any]]:
+        return [p for p in operator_.posts if p["key"].endswith(f"/{game_id}")]
 
     booted = _lobby_game(client)
     game_id = booted["game_id"]
+    decklist = (GUIDES / "decks" / "dimir-frog" / "decklist.txt").read_text()
+    store.register_decklists(game_id, {"bot": decklist})
     audit.record(game_id, "play_land", player="bot")
     _concede(client, booted)
-    _wait_until(lambda: writers() == [f"scripts/{game_id}"])
-    post = next(p for p in operator_.posts if p["key"] == f"scripts/{game_id}")
-    assert post["pool"] == "play-magic-scripts"
-    assert session_scripts.ticket_for(game_id) in post["text"]
+    _wait_until(lambda: sessions(game_id))
+    [post] = sessions(game_id)
+    assert post["key"] == f"review/{game_id}" and post["pool"] == "play-magic-review"
+    assert "## First write play scripts" in post["text"]
+
+    for player in ("you", "bot"):
+        assert session_review.post(game_id, player, "fine", {}).startswith("refused")
+    assert not session_review.done(game_id)
 
     next(s for s in operator_.sessions if s["key"] == post["key"])["phase"] = "Failed"
     seats.tick()
     assert [r["reasons"] for r in _rows(game_id, "plays_outcome")] == [
         "no scripts: its session ended without filing it"
     ]
+    assert len(_rows(game_id, "ai_review_failed")) == 2
+    store.delete(game_id)
 
 
 def test_a_failed_guides_update_keeps_the_old_copy_and_logs_no_token(

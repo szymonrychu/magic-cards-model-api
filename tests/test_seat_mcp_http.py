@@ -4,7 +4,7 @@ to the first agent Session that uses it."""
 from __future__ import annotations
 
 import asyncio
-import json
+import logging
 import socket
 import threading
 import time
@@ -85,7 +85,15 @@ def _call(
     return asyncio.run(drive())
 
 
-def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: str) -> None:
+def test_a_seats_wait_lasts_270_seconds_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEAT_WAIT_SECONDS", raising=False)
+    assert seat_mcp.wait_seconds() == 270
+
+
+def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(
+    server: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=seat_mcp.__name__)
     created = httpx.post(
         f"{server}/api/games", json={"players": [{"username": "alice"}, {"username": "bob"}]}
     ).json()
@@ -96,10 +104,19 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: s
     tools = {t.name: t for t in _call(server, "s-alice", "tools/list", {})}
     assert tools["wait_for_priority"].meta["anthropic/alwaysLoad"] is True
     assert not set(seat_mcp.REMOVED_TOOLS) & set(tools)
+    assert not [name for name, tool in tools.items() if tool.output_schema is not None]
 
     first = _call(server, "s-alice", "battlefield_state", {"player_uid": uids["alice"]})
     assert not first.is_error and "alice" in first.content[0].text
     assert session_seats.manager().last_call(uids["alice"]) is not None
+    assert first.structured_content is None
+    assert (
+        f"answer name=battlefield_state game={created['game_id']} seat={uids['alice'][:8]} "
+        f"chars={len(first.content[0].text)}"
+    ) in caplog.messages
+    assert uids["alice"] not in "".join(
+        r.getMessage() for r in caplog.records if r.name == seat_mcp.__name__
+    )
 
     foreign = _call(server, "s-bob", "battlefield_state", {"player_uid": uids["alice"]})
     assert foreign.is_error and "does not belong" in foreign.content[0].text
@@ -116,7 +133,7 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(server: s
         for name in ("alice", "bob")
         if _call(server, f"s-{name}", "battlefield_state", {"player_uid": uids[name]})
         .content[0]
-        .text.find(f'"priority_holder": "{name}"')
+        .text.find(f" priority {name}")
         < 0
     )
     _call(
@@ -147,9 +164,8 @@ def test_a_buddy_reads_only_its_players_side_and_cannot_act(server: str) -> None
     assert "stage_advice" in {t.name for t in _call(server, "s-buddy", "tools/list", {})}
 
     seen = _call(server, "s-buddy", "battlefield_state", {"player_uid": buddy})
-    board = json.loads(seen.content[0].text)
-    hands = board["hands"]
-    assert hands["alice"] and not hands.get("bob")
+    lines = seen.content[0].text.splitlines()
+    assert "hand alice:" in lines and "hand bob:" not in lines
     for theirs in created["seat_uids"].values():
         assert _call(server, "s-buddy", "battlefield_state", {"player_uid": theirs}).is_error
 
@@ -177,7 +193,14 @@ def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
     review = {"path": "/seat/review/mcp"}
 
     tools = {t.name for t in _call(server, "s-review", "tools/list", {}, **review)}
-    assert tools == {"game_record", "post_review"}
+    assert tools == {
+        "game_record",
+        "post_review",
+        "script_candidates",
+        "script_format",
+        "check_scripts",
+        "submit_scripts",
+    }
     record = _call(server, "s-review", "game_record", {"ticket": ticket}, **review)
     text = record.content[0].text
     assert text.startswith("part 1 of 1") and "alice wins" in text and "concede" in text
@@ -216,7 +239,8 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
     def wait() -> str:
         arguments = {"player_uid": buddy, "max_seconds": 1}
         answer = _call(server, "s-buddy", "wait_for_priority", arguments)
-        return json.loads(answer.content[0].text)["wake_reason"]
+        lines = answer.content[0].text.splitlines()
+        return next(x for x in lines if x.startswith("wake_reason: ")).split(": ", 1)[1]
 
     assert "mulligan" in wait()
     _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
@@ -227,3 +251,11 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
         assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
     assert "mulligan" in wait()
     store.delete(created["game_id"])
+
+
+def test_a_seats_waits_default_to_25_seconds_and_no_tool_takes_a_baton() -> None:
+    server = seat_mcp.build_seat_server(seat_mcp.seats_client(), wait_seconds=1)
+    schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.list_tools())}
+    for name in seat_mcp.WAIT_TOOLS:
+        assert schemas[name]["properties"]["max_seconds"]["default"] == 25.0
+    assert not [name for name, schema in schemas.items() if "baton" in schema["properties"]]

@@ -27,6 +27,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any
 
+from . import compact_answer
 from .agent_operator import OperatorClient, pool_reader, secret_token_reader
 from .agent_settings import AgentSettings
 from .seat_thoughts import keep as keep_thoughts
@@ -45,7 +46,6 @@ _QUEUE_NOTE_SECONDS = 60.0
 _ENDED = ("Finished", "Failed")
 #: How long a finished lobby game's seat has to file its note before it is stopped.
 NOTE_SECONDS = 180.0
-SCRIPTS_POOL = "play-magic-scripts"
 #: Ledger rows a seat writes that do not move the game.
 _NO_PROGRESS = frozenset(
     {
@@ -136,9 +136,9 @@ class AfterGame:
     followup: str
     done: Callable[[str], bool]
     fail: Callable[[str, str, bool], None]
+    #: What of its work the lobby row waits for is stored.
+    row_done: Callable[[str], bool]
     seconds: float = 1800.0
-    #: Whether the lobby row waits for it.
-    shown: bool = True
 
 
 @dataclass
@@ -233,6 +233,7 @@ class SessionSeats:
             if session_uid in self._bound.values():
                 return False
             self._bound[uid] = session_uid
+            compact_answer.forget(uid)  # a new Session has read nothing
             return True
 
     def is_bound(self, uid: str, session_uid: str) -> bool:
@@ -357,6 +358,7 @@ class SessionSeats:
             seat = self._seats.pop(uid, None)
             self._calls.pop(uid, None)
             self._bound.pop(uid, None)
+            compact_answer.forget(uid)
             if seat is None:
                 return False
             if seat.role == "seat":
@@ -657,9 +659,9 @@ class SessionSeats:
             self._end_job(after, game_id, reason, False)
 
     def after_pending(self, game_id: str) -> bool:
-        for after in (a for a in self._after if a.shown):
+        for after in self._after:
             job = self._jobs.get((after.kind, game_id))
-            if job and self._wall() - job.started < after.seconds and not after.done(game_id):
+            if job and self._wall() - job.started < after.seconds and not after.row_done(game_id):
                 return True
         return False
 
@@ -839,26 +841,6 @@ def ran_as_session(game_id: str) -> bool:
     return bool(started & moved)
 
 
-def _script_writer(pool: str) -> AfterGame:
-    from . import session_scripts
-
-    def brief(game_id: str) -> str | None:
-        return session_scripts.brief(game_id) if ran_as_session(game_id) else None
-
-    def fail(game_id: str, reason: str, _invoked: bool) -> None:
-        session_scripts.record_outcome(game_id, reasons=f"no scripts: {reason}")
-
-    return AfterGame(
-        "scripts",
-        pool,
-        brief=brief,
-        followup="Call submit_scripts once, with a reason if there are no scripts, then stop.",
-        done=session_scripts.reported,
-        fail=fail,
-        shown=False,
-    )
-
-
 # -- the process's one instance -------------------------------------------------------
 
 _manager: SessionSeats | None = None
@@ -873,10 +855,7 @@ def from_env(env: Mapping[str, str]) -> SessionSeats:
     if not url:
         raise ValueError("SESSION_OPERATOR_URL is not set")
     namespace = (env.get("SESSION_NAMESPACE") or "ai").strip()
-    lobby = (env.get("AI_SEAT_MODE") or "").strip().lower() == MECHANISM
     after = [session_review.after_game(env.get("SEAT_REVIEW_POOL") or session_review.POOL)]
-    if lobby:
-        after.append(_script_writer(env.get("SEAT_SCRIPTS_POOL") or SCRIPTS_POOL))
     return SessionSeats(
         OperatorClient(url, namespace, secret_token_reader(namespace)),
         pools_from_env(env),

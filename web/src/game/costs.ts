@@ -61,7 +61,7 @@ export const paid = (action: Action) => groups(action).every((g) => paidGroup(ac
 
 /** Whether everything is there to send it. */
 export function ready(action: Action): boolean {
-  if (printsCost(action.card, action.abilityIndex) && !action.affordance) return false;
+  if (action.kind !== "cycle" && printsCost(action.card, action.abilityIndex) && !action.affordance) return false;
   return actions.readyToFire(action) && paid(action);
 }
 

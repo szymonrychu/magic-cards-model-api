@@ -26,10 +26,11 @@ from magic_cards_model_api.agent_operator import OperatorClient
 from magic_cards_model_api.agent_settings import AgentSettings
 from magic_cards_model_api.decks_api import boot_decklist_game
 from magic_cards_model_api.main import app
-from magic_cards_model_api.mcp import build_server
+from magic_cards_model_api.mcp import SERVER_INSTRUCTIONS, build_server
 from magic_cards_model_api.seatkit import Seats
 from magic_cards_model_api.sim import claude
 from magic_cards_model_api.sim import server as sim_server
+from magic_cards_model_api.sim.play import play_guide_text
 from magic_cards_model_api.store import store
 
 TOKEN = "sim-test-token"
@@ -346,3 +347,7 @@ def test_in_kubernetes_mode_the_opponent_is_a_session_and_a_lobby_seat_a_job(
         assert jobs.stopped == [uids["a"]] and operator.stopped == ["session-1"]
     finally:
         store.delete(game_id)
+
+
+def test_the_play_guide_states_the_seat_servers_rules() -> None:
+    assert SERVER_INSTRUCTIONS in play_guide_text(10)
