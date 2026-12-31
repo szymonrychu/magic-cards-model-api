@@ -1,19 +1,13 @@
-"""The script writer: one agent session that reads a finished interactive game and submits play
-scripts, which a workflow of the guides repo later fetches from `export_sets`.
+"""Play scripts from a finished interactive game, which a workflow of the guides repo later fetches
+from `export_sets`.
 
-The writer reads text typed by players, so these tools are all it has. Its four tools are served
-at `/seat/scripts/mcp`. Each takes a ticket signed with `SEAT_MCP_TOKEN` for one game, so it
-opens that game only and survives an API restart.
+The post-game session (`session_review`, which serves the tools) writes them after its reviews.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import importlib.resources
 import json
 import logging
-import os
 import re
 import shutil
 import tempfile
@@ -23,17 +17,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
-
 from . import audit
 from .guides import DeckGuide
 from .playscripts import lint, report
 from .playscripts.inputs import load_inputs, newest_matchup_keys
 from .playscripts.schema import json_schema
 from .seat_scripts import deck_guide
-from .sim import gamelog
-from .sim.claude import SIM_OWNER, ClaudeMatchManager
+from .session_seats import ran_as_session
 from .store import store
+from .visibility import SIM_OWNER
 
 logger = logging.getLogger(__name__)
 
@@ -48,13 +40,9 @@ EXPORT_DAYS = 30
 MAX_EXPORT_BYTES = 4_000_000
 #: The writer's row is among the last of a finished game's ledger.
 _EXPORT_ROWS = 50
-#: What one `game_record` answer holds; a longer game has more parts.
-RECORD_PART_CHARS = 120_000
 #: `detail["role"]` of the writer's `plays_outcome` row.
 ROLE = "writer"
-_PREFIX = "scripts"
 _NAME = re.compile(r"(?=.{1,80}$)[a-z0-9]+(-[a-z0-9]+)*")
-_REFUSED = "refused: unknown ticket, or its game cannot be read"
 #: Fields the checker holds to ids and keys that exist, so they cannot carry a player name.
 _CLOSED_FIELDS = ("id", "next", "opposing_archetypes")
 _record_lock = threading.Lock()
@@ -67,54 +55,6 @@ def interactive(game_id: str) -> bool:
     seats = set(store.seat_uids(game_id).values())
     ai = store.ai_players(game_id)
     return bool(seats & ai) and bool(seats - ai)
-
-
-def _signature(game_id: str) -> str:
-    key = (os.environ.get("SEAT_MCP_TOKEN") or "").encode()
-    return hmac.new(key, f"{_PREFIX}/{game_id}".encode(), hashlib.sha256).hexdigest()[:32]
-
-
-def ticket_for(game_id: str) -> str | None:
-    """The writer's credential for `game_id`; none unless the game is interactive."""
-    if not os.environ.get("SEAT_MCP_TOKEN") or not interactive(game_id):
-        return None
-    return f"{_PREFIX}:{game_id}:{_signature(game_id)}"
-
-
-def game_of(ticket: str) -> str | None:
-    """The game a ticket was signed for, or `None` for anything this server did not sign."""
-    prefix, _, rest = ticket.partition(":")
-    game_id, _, signature = rest.rpartition(":")
-    if prefix != _PREFIX or not game_id or not os.environ.get("SEAT_MCP_TOKEN"):
-        return None
-    same = hmac.compare_digest(signature.encode(), _signature(game_id).encode())
-    return game_id if same else None
-
-
-def _finished(game_id: str) -> bool:
-    archived = store.archived(game_id)
-    return archived is not None and archived.game is not None and archived.game.is_over
-
-
-def _readable(ticket: str) -> str | None:
-    """The ticket's game while it may be read: finished, and not yet ended from the lobby."""
-    game_id = game_of(ticket)
-    if game_id is None or not interactive(game_id) or not _finished(game_id):
-        return None
-    return game_id
-
-
-def brief(game_id: str) -> str | None:
-    """The writer's prompt, or `None` when this game gets no writer."""
-    ticket = ticket_for(game_id)
-    if ticket is None:
-        return None
-    text = (
-        importlib.resources.files("magic_cards_model_api")
-        .joinpath("docs", "scripts_session_brief.md")
-        .read_text()
-    )
-    return text.format(ticket=ticket, game_id=game_id, max_scripts=MAX_SCRIPTS)
 
 
 def _scrub(game_id: str, text: str) -> str:
@@ -147,34 +87,24 @@ def _decks(root: Path, game_id: str) -> dict[str, DeckGuide | None]:
     }
 
 
-def record_text(game_id: str, part: int = 1) -> str:
-    ledger = ClaudeMatchManager._read_ledger(game_id)
-    if ledger is None:
-        return "The game record cannot be read."
-    rows, _, names = ledger
-    flt = gamelog.LogFilter(kinds="all", board="changes")
-    body = "\n".join(line.text for line in gamelog.project(rows, names, flt))
-    ending = next(
-        (
-            r["payload"]
-            for r in reversed(rows)
-            if r["payload"].get("action") == audit.GAME_OVER_ACTION
-        ),
-        None,
-    )
-    head = [
-        f"players: {', '.join(sorted(store.seat_uids(game_id).values()))}",
-        f"AI seats: {', '.join(sorted(store.ai_players(game_id)))}",
-        f"result: {ending['detail'].get('note') if ending else 'not recorded'}",
-    ]
-    for player, decklist in store.decklists(game_id).items():
-        head.append(f"\ndecklist of {player}:\n{decklist.strip()}")
-    text = _scrub(game_id, "\n".join(head) + "\n\n" + body)
-    parts = range(0, len(text), RECORD_PART_CHARS)
-    if not 1 <= part <= len(parts):
-        return f"refused: this record has {len(parts)} part(s)"
-    start = parts[part - 1]
-    return f"part {part} of {len(parts)}\n{text[start : start + RECORD_PART_CHARS]}"
+def due(game_id: str) -> bool:
+    """Whether the post-game session writes scripts too: an interactive game, played by a
+    Session, with a deck folder. Without a folder that is stored here, so no model is asked."""
+    if not (interactive(game_id) and ran_as_session(game_id)):
+        return False
+    from . import seat_brief
+
+    try:
+        root = seat_brief.decks_root()
+        # Guides not cloned (yet) say nothing about a deck's folder.
+        if not (root / "decks").is_dir() or any(_decks(root, game_id).values()):
+            return True
+    except Exception as exc:  # noqa: BLE001 - the session finds out, and says so
+        logger.warning("deck folders of game %s unread (%s)", game_id, type(exc).__name__)
+        return True
+    if not reported(game_id):
+        record_outcome(game_id, reasons="no scripts: no deck folder")
+    return False
 
 
 def _written_and_ran(rows: list[dict[str, Any]], player: str) -> list[dict[str, Any]]:
@@ -415,41 +345,3 @@ def export_sets() -> list[dict[str, Any]]:
             break
         sets.append(entry)
     return sets
-
-
-def build_server(root: Path) -> MCPServer:
-    """The writer's tools over the guides at `root` (`decks/` and `meta/`)."""
-    server = MCPServer(name="mtg-scripts")
-    always = {"anthropic/alwaysLoad": True, "anthropic/maxResultSizeChars": 500_000}
-
-    @server.tool(meta=always)
-    def game_record(ticket: str, part: int = 1) -> str:
-        """The finished game: result, decklists and every action with its reason. The first
-        line says how many parts there are."""
-        game_id = _readable(ticket)
-        return record_text(game_id, part) if game_id else _REFUSED
-
-    @server.tool(meta=always)
-    def script_candidates(ticket: str) -> str:
-        """Both decks' present scripts, the offers an AI seat passed over, the lines it played
-        by hand again and again, and the JSON Schema of a script."""
-        game_id = _readable(ticket)
-        return candidates(root, game_id) if game_id else _REFUSED
-
-    @server.tool(meta=always)
-    def check_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]]) -> str:
-        """Check drafts beside the deck's present set; nothing is stored. `scripts` is a list of
-        {"name": "<play id>", "content": "<the script's JSON>"}."""
-        game_id = _readable(ticket)
-        return check(root, game_id, deck, scripts) if game_id else _REFUSED
-
-    @server.tool(meta=always)
-    def submit_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]], reasons: str) -> str:
-        """Once, at the end: the same check again, then the scripts are stored; one refusal
-        stores none. `reasons` says why, in plain lines; with an empty `scripts` it is required."""
-        game_id = game_of(ticket)
-        if game_id is None or not _finished(game_id):
-            return _REFUSED
-        return submit(root, game_id, deck, scripts, reasons)
-
-    return server

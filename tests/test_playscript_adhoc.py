@@ -20,7 +20,7 @@ import pytest
 from conftest import add_card
 from fastapi.testclient import TestClient
 
-from magic_cards_model_api import audit, records, review, session_scripts, visibility
+from magic_cards_model_api import audit, records, review, session_review, visibility
 from magic_cards_model_api.playscripts import report, runtime, script_tools
 from magic_cards_model_api.store import store
 
@@ -217,8 +217,11 @@ def test_a_script_staged_row_is_only_its_own_seats(client, game):
     for entry in staged_entries(game):
         assert visibility.redact_log_entry(entry, "bob") is None
         assert visibility.redact_blind_log_entry(entry, "bob") is None
-    # The after-game script writer reads the unredacted record.
-    assert session_scripts.record_text(game).count("script_staged") == 2
+    # The post-game session reads the unredacted record, once the game is over.
+    client.post(
+        f"/api/games/{game}/actions/concede", params={"uid": uid}, json={"player": "alice"}
+    ).raise_for_status()
+    assert session_review.record_text(game).count("script_staged") == 2
 
 
 # -- review.adhoc_scripts_by_seat / playscripts.report -----------------------

@@ -26,11 +26,10 @@ buddies, play scripts and reviews) unless `sessionSeats.lobby=true`, which repla
 `AI_SEAT_MODE` with `session` and the default model and effort with those of the first seat.
 
 It also renders, into `sessionSeats.poolNamespace` (`ai`), an Agent and SessionPool per entry of
-`seats` plus `play-magic-buddy`, `-review` and `-scripts`, and the Role that lets `mtg-api` read
+`seats` plus `play-magic-buddy` and `-review` (reviews and play scripts), and the Role that lets `mtg-api` read
 their token Secrets. The deploying account needs write access to that namespace. Needed there
 beforehand, not part of this chart: the AgentAuth of `agent.authRef`, the Secrets of
-`agent.imagePullSecrets` and `mtg-seat`, the AgentMcpServers `mtg-seat`, `mtg-review` and
-`mtg-scripts`, and the network rule that lets `mtg-stack` call the operator API. Idle pools hold
+`agent.imagePullSecrets` and `mtg-seat`, the AgentMcpServers `mtg-seat` and `mtg-review`, and the network rule that lets `mtg-stack` call the operator API. Idle pools hold
 no pods; a started session requests `agent.resources`.
 
 `sessionSeats.documents.enabled=true` lets the AI seats, and no other pool, call `search` and
