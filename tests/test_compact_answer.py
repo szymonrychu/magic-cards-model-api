@@ -223,7 +223,8 @@ def test_the_compact_answer_keeps_what_the_seat_acts_on(table: Table, scenario: 
     for entry in (payload.get("scripts") or {}).get("applicable", []):
         assert f"call: {entry['call']}" in lines
 
-    ratio = len(short) / len(raw)
+    # Card texts are on top: an action's JSON never had them.
+    ratio = len("\n".join(x for x in lines if not x.startswith("card_text "))) / len(raw)
     print(f"RATIO {scenario} {len(raw)} -> {len(short)} = {ratio:.0%}")
     assert ratio <= ABOVE_TARGET.get(scenario, 0.35 if "board" in payload else 0.20), ratio
     assert set(UUID.findall(short)) <= set(UUID.findall(raw))
@@ -272,3 +273,42 @@ def test_the_seat_server_sends_the_compact_form_and_passes_a_decision(
     assert f"chars={len(board)}" in caplog.text
     assert isinstance(asked, InputRequiredResult)
     assert json.loads(asked.request_state)["pending_decision"]["answer_with"]
+
+
+def test_a_log_entry_and_a_card_text_are_said_once(table: Table) -> None:
+    _skirmish(table)
+    table.at(Step.PRECOMBAT_MAIN)
+
+    def told(tool: str, player: str = "alice", **arguments: Any) -> str:
+        return compact_answer.render(*table.call(tool, player, **arguments))
+
+    first = told("play_land", card="Mountain", reasoning="x")
+    again = told("wait_for_priority")
+    everything = told("battlefield_state")
+
+    bolt = "Lightning Bolt deals 3 damage"
+    assert first.count(bolt) == 1 and "#" in first
+    assert bolt not in again and "\n#" not in again
+    assert everything.count(bolt) == 1 and "\n#" in everything
+    assert "Counter target spell" not in first + again + everything  # bob's hand
+    assert "Counter target spell" in told("wait_for_priority", "bob")  # seats do not share
+    compact_answer.forget(table.uids["alice"])
+    assert bolt in told("wait_for_priority")
+
+
+def test_a_gap_in_the_log_is_named_and_a_changed_text_is_said_again() -> None:
+    def told(seqs: range, omitted: int, text: str) -> str:
+        entries = [{"seq": n, "action": "pass"} for n in seqs]
+        answer = {
+            "step": "upkeep",
+            "exile": [{"id": "c", "name": "Card", "oracle_text": text}],
+            "recent_log": {"entries": entries, "omitted": omitted, "last_seq": seqs[-1]},
+        }
+        return compact_answer.render("pass", "gap", json.dumps(answer))
+
+    assert "| Draw." in told(range(1, 4), 0, "Draw.")
+    later = told(range(10, 25), 9, "Draw two.")
+    assert "6 earlier: game_log since=3" in later and "| Draw two." in later
+    overlap = told(range(11, 26), 10, "Draw two.")
+    assert "#25 " in overlap and "#24 " not in overlap
+    assert "earlier" not in overlap and "Draw" not in overlap

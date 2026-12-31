@@ -35,6 +35,9 @@ what you were just handed; use them only for graveyards, exile, a card's text, o
 marked `truncated`. Give `game_log` a small `limit` (about 5): you cannot read a longer answer
 that was saved to a file.
 
+A log entry and a card's rules text are said once. After a context summary, call
+`battlefield_state` for the last log entries and every visible card's text again.
+
 - A `pending_decision`: send its `answer_with` template as it is, filling the placeholder.
 - Leave `mana_sources` empty: the engine taps only what the cost needs.
 - `then_pass=true` when your next call would be a plain pass anyway.

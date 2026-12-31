@@ -27,6 +27,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any
 
+from . import compact_answer
 from .agent_operator import OperatorClient, pool_reader, secret_token_reader
 from .agent_settings import AgentSettings
 from .seat_thoughts import keep as keep_thoughts
@@ -233,6 +234,7 @@ class SessionSeats:
             if session_uid in self._bound.values():
                 return False
             self._bound[uid] = session_uid
+            compact_answer.forget(uid)  # a new Session has read nothing
             return True
 
     def is_bound(self, uid: str, session_uid: str) -> bool:
@@ -357,6 +359,7 @@ class SessionSeats:
             seat = self._seats.pop(uid, None)
             self._calls.pop(uid, None)
             self._bound.pop(uid, None)
+            compact_answer.forget(uid)
             if seat is None:
                 return False
             if seat.role == "seat":

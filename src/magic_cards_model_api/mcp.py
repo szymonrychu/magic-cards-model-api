@@ -133,7 +133,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp_types import InputRequiredResult
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from . import seatkit
+from . import compact_answer, seatkit
 from .background_autopass import BackgroundRuns
 from .baton import (
     ADVISOR_REFUSAL,
@@ -1299,6 +1299,7 @@ def build_server(
             _attach_draft(payload, seat, payload)
             pending = payload.get("pending_decision")
             sort_keys = True
+        compact_answer.offer(seat.uid, state_view)
         _CALL.auto_answered = _count_auto_answered(answer)
         reason = answer.get("wake_reason") or answer.get("stopped_because")
         if reason:

@@ -35,9 +35,8 @@ One call, one action: every action tool performs the action, waits for your next
 gave up priority, and returns in one answer: the outcome, `state` (the board it left behind), \
 `available_actions` (the engine's own legal list; its `not_now` lists casts blocked only by \
 timing or a prohibition, `castable_now: "no"` with the reason - never legal now), `recent_log` \
-(tail of what happened, both seats, allowed and refused; `omitted` counts what it dropped, \
-`game_log` has the rest) and `wake_reason`. Answers are short text lines. You do not need \
-battlefield_state or game_log after an action.
+(new since your last answer) and `wake_reason`. Answers are short text lines; log entries and card \
+texts come once, `battlefield_state` repeats them. Do not call it or game_log after an action.
 
 So act on the answer you hold. Call wait_for_priority or pass_until only when `wake_reason` says \
 "nothing new yet", or to skip ahead; they and run_script wait up to `max_seconds` (max 25, \

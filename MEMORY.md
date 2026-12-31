@@ -3778,4 +3778,5 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-31 Engine af836cf0: `legal_actions` rows are already charged and judged with modifiers (CR 601.2f). `action_rows.with_charged_cost` only adds `printed_cost`/`x_costs` and restates X costs; never apply modifiers to a row's cost again.
 - 2026-12-31 seat tool answers are rendered to text only at `seat_mcp.guarded`
   (`compact_answer`); `mcp._close_flight`, `_landed`, `_answer_seq` read JSON before it. The
-  battlefield digest has no byte cap any more.
+  battlefield digest has no byte cap any more. What a seat was already told (log position,
+  card text hashes) lives in process in `compact_answer`, dropped on `SessionSeats.bind`/`stop`.
