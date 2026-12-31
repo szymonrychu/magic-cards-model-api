@@ -1756,6 +1756,25 @@ def _keyword_action_request(
     if isinstance(chosen, ScriptExit):
         return chosen
     card = chosen[0]
+    if action == "cycle" and move.get("sacrifice") is not None:
+        ids = _cost_object_pick(
+            move["sacrifice"],
+            state,
+            me,
+            "battlefield",
+            "the sacrifice cost",
+            hypo=hypo,
+            mana=mana,
+            but=card["id"],
+        )
+        if isinstance(ids, ScriptExit):
+            return ids
+        return route, {
+            "player": me,
+            "card_id": card["id"],
+            "sacrificing": ids,
+            "reasoning": reasoning,
+        }
     if action in ("suspend", "plot", "foretell", "cycle", "turn_face_up", "level_up"):
         return route, {"player": me, "card_id": card["id"], "reasoning": reasoning}
     if action == "unlock_door":

@@ -1492,6 +1492,8 @@ class KeywordActionMove(_Strict):
     cost, `station_with` the one creature a `station` action (CR 702.184a)
     taps, and `door` names the locked half `unlock_door` pays for (the
     half's own printed name) - meaningful only for that one action.
+    `sacrifice` picks the permanents a `cycle` cost sacrifices ("Cycling—
+    Sacrifice a land"), one unless `count` says otherwise.
     `level_up` (CR 702.87a) names only its leveler; `reconfigure` (CR
     702.151a) attaches its Equipment to the `target` creature, or, with no
     `target`, is the unattach ability instead."""
@@ -1503,7 +1505,16 @@ class KeywordActionMove(_Strict):
     crew_with: Pick = None
     station_with: Pick = None
     door: str | None = None
+    sacrifice: Pick = None
     answers: list[Answer] = Field(default_factory=list, max_length=MAX_ANSWERS)
+
+    @model_validator(mode="after")
+    def _only_cycle_sacrifices(self) -> KeywordActionMove:
+        if self.sacrifice is not None and self.action != "cycle":
+            raise PydanticCustomError(
+                "sacrifice_without_cycle", "sacrifice is meaningful only for the cycle action"
+            )
+        return self
 
 
 class MulliganMove(_Strict):

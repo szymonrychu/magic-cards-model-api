@@ -1476,6 +1476,9 @@ class CycleRequest(BoardRead):
     ability_index: int = 0
     """Which of the card's cycling abilities (printed order) - almost always
     0; only a card with more than one line ending "cycling" needs another."""
+    sacrificing: list[UUID] | None = None
+    """What a "Cycling—Sacrifice a land" cost sacrifices (CR 601.2b), from the
+    card's `special_actions.cycling[].sacrifice.candidates`."""
     mana_sources: list[UUID | ManaSource] | None = None
     dry_run: bool = False
     reasoning: str | None = None
@@ -2408,6 +2411,21 @@ class SpecialActionEntry(BaseModel):
     `SpecialActionRequest.x_value`."""
 
 
+class CostObjectView(BaseModel):
+    """One permanent that could be named to pay a cost."""
+
+    id: str
+    name: str
+
+
+class CyclingSacrificeView(BaseModel):
+    """A cycling cost that sacrifices permanents: how many, and which of the
+    player's own can pay it right now."""
+
+    count: int
+    candidates: list[CostObjectView]
+
+
 class CyclingEntry(BaseModel):
     """One cycling ability this hand card can activate right now
     (`serialize._special_actions`'s `cycling` list)."""
@@ -2415,6 +2433,7 @@ class CyclingEntry(BaseModel):
     index: int
     keyword: str
     cost: str
+    sacrifice: CyclingSacrificeView | None = None
 
 
 class SpecialActionsView(BaseModel):
@@ -4240,7 +4259,7 @@ class ObjectCostCandidateView(BaseModel):
     """One object offered against a cost that is paid with objects rather
     than mana - convoke/delve/crew (`affordances.object_costs`'s `eligible()`)
     or an alternative cost's own `choosing`
-    (`affordances._alternative_cost_candidates`). `CandidateView`'s shape
+    (`affordances.cost_candidates`). `CandidateView`'s shape
     minus `requirements` (this is a payment offer, not a targeting slot) plus
     an optional `power`, present only for a battlefield candidate, and an
     optional `pays`, present only on an alternative cost's candidates."""

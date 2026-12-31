@@ -17,7 +17,7 @@ from magic_cards_model.machines.casting import (
     marker_cast_options,
 )
 from magic_cards_model.machines.combat import Keyword
-from magic_cards_model.machines.cost import cost_announces_x
+from magic_cards_model.machines.cost import ComponentKind, TotalCost, cost_announces_x
 from magic_cards_model.machines.effects.modal import modal_trigger_profile
 from magic_cards_model.machines.face_down_keywords import MERGED_PERMANENT_EFFECT
 from magic_cards_model.machines.keywords import cycling_abilities, cycling_activation
@@ -35,7 +35,7 @@ from magic_cards_model.models.mana import ManaPool
 from magic_cards_model.models.token import is_token
 
 from . import assets, commands, player_control, scryfall, undo
-from .affordances import cast_hints
+from .affordances import cast_hints, cost_candidates
 from .alternative_cost_names import canonical_value
 from .board_scope import on_one_board, read_on_one_board
 from .decisions import PendingDecision
@@ -411,7 +411,19 @@ def _special_actions(game: Game, state: CardState) -> dict[str, Any]:
             activation = cycling_activation(game, state, controller, index)
         except ValueError:
             continue
-        cyclers.append({"index": index, "keyword": ability.canonical, "cost": str(activation.cost)})
+        entry = {"index": index, "keyword": ability.canonical, "cost": str(activation.cost)}
+        sacrifices = [
+            part for part in activation.cost.components if part.kind is ComponentKind.SACRIFICE
+        ]
+        if sacrifices:
+            entry["sacrifice"] = {
+                "count": sum(part.required for part in sacrifices),
+                "candidates": [
+                    {"id": found["id"], "name": found["name"]}
+                    for found in cost_candidates(game, TotalCost(components=sacrifices), controller)
+                ],
+            }
+        cyclers.append(entry)
     if cyclers:
         actions["cycling"] = cyclers
     return actions

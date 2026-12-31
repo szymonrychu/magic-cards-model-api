@@ -528,6 +528,16 @@ _NOT_CONSUMED_ON_PURPOSE: dict[tuple[str, str], _Reason] = {
         "the printed phrase for a mana row the board resolved differently; the browser's "
         "mana menu shows the ability text and the resolved amount",
     ),
+    ("CyclingEntry", "sacrifice"): _Reason(
+        "known-gap",
+        "the permanents a cycling cost sacrifices and which may pay it; the page sends "
+        "cycle with no `sacrificing`, so such a cycle cannot name its choice there",
+    ),
+    ("CyclingSacrificeView", "candidates"): _Reason(
+        "known-gap",
+        "the permanents that can pay a cycling sacrifice; held behind "
+        "`CyclingEntry.sacrifice`, which the page does not read yet",
+    ),
     ("ActionRow", "x_costs"): _Reason(
         "known-gap",
         "what an X row is charged at each X its `cost` string cannot describe once a floor "

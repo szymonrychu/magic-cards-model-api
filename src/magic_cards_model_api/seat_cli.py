@@ -868,6 +868,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     cycle.add_argument(
+        "--sacrificing",
+        default="",
+        help=(
+            "comma-separated land ids, for a 'Cycling—Sacrifice a land' cost - "
+            "the card's special_actions.cycling[].sacrifice.candidates"
+        ),
+    )
+    cycle.add_argument(
         "--dry-run", action="store_true", help="ask 'could I?' without changing anything"
     )
     priority_flag(cycle)
@@ -2218,6 +2226,8 @@ def run(argv: list[str] | None = None) -> int:
             sources = sources_or_all(args.sources)
             if sources:
                 body["mana_sources"] = sources
+            if args.sacrificing:
+                body["sacrificing"] = _parse_ids(args.sacrificing)
             if args.reasoning:
                 body["reasoning"] = args.reasoning
             with locked():

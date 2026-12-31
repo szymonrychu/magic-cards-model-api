@@ -352,6 +352,40 @@ def test_cycling_angelsong_discards_and_draws_through_the_stack(client, game):
     assert final["stack"] == []
 
 
+def test_cycling_that_sacrifices_a_land_offers_and_takes_one(client, game):
+    """Edge of Autumn's "Cycling—Sacrifice a land": the listing names the lands
+    that can pay it, and the request's `sacrificing` pays it."""
+    add_card(client, game, "Edge of Autumn", "alice", "hand")
+    add_card(client, game, "Forest", "alice", "battlefield")
+    add_card(client, game, "Island", "bob", "battlefield")
+    add_card(client, game, "Mountain", "alice", "library")
+    forest = find(state(client, game)["battlefield"], "Forest")
+
+    (edge,) = state(client, game)["hands"]["alice"]
+    (cycling,) = edge["special_actions"]["cycling"]
+    assert cycling["sacrifice"] == {
+        "count": 1,
+        "candidates": [{"id": forest["id"], "name": "Forest"}],
+    }
+
+    body = {"player": "alice", "card": "Edge of Autumn"}
+    for dry_run in (True, False):
+        refused = client.post(
+            f"/api/games/{game}/actions/cycle", json={**body, "dry_run": dry_run}
+        ).json()
+        assert refused["allowed"] is False, refused
+
+    cycled = client.post(
+        f"/api/games/{game}/actions/cycle", json={**body, "sacrificing": [forest["id"]]}
+    ).json()
+    assert cycled["allowed"] is True, cycled
+    client.post(f"/api/games/{game}/resolve-top")
+
+    final = state(client, game)
+    assert [c["name"] for c in final["hands"]["alice"]] == ["Mountain"]
+    assert sorted(c["name"] for c in final["graveyards"]["alice"]) == ["Edge of Autumn", "Forest"]
+
+
 def test_special_action_refused_for_a_card_without_the_ability(client, game):
     add_card(client, game, "Grizzly Bears", "alice", "hand")
 

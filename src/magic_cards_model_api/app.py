@@ -3049,6 +3049,7 @@ def action_cycle(game_id: str, req: CycleRequest, uid: str | None = None) -> dic
         card=req.card or str(req.card_id),
         ability_index=req.ability_index,
         mana_sources=[str(source) for source in req.mana_sources or []],
+        sacrificing=[str(card_id) for card_id in req.sacrificing or []],
         reasoning=req.reasoning,
         legal_actions_before=legal_before,
         seq_hint=seq,

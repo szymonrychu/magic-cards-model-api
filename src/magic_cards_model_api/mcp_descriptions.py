@@ -230,16 +230,16 @@ it from exile for its foretell cost: `cast(card=..., keyword="Foretell")`.
     + _SPECIAL_HOLD,
     "cycle": """\
 Cycle a card from your hand (CR 702.29a): pay its cycling cost, discard it, draw a card \
-(typecycling: search for the named type). `card`: name or id in your hand. `ability_index`: \
-which cycling ability, for a card printing more than one - almost always 0.
+(typecycling: search for that type). `card`: name or id. `ability_index`: which cycling \
+ability, almost always 0. `sacrificing`: land ids for a sacrifice cycling cost, from the card's \
+`special_actions.cycling[].sacrifice`.
 
 Only for an actual cycling ability: a card discarding itself as another ability's cost (Waker of \
-Waves, Boseiju's Channel) is `activate` - a refusal "has no cycling ability number N" means \
-check there. Cycling uses the stack; it does not resolve in this call.
+Waves, Boseiju's Channel) is `activate`, as is a "has no cycling ability number N" refusal. \
+Cycling uses the stack.
 
-HOLDS PRIORITY BY DEFAULT - but cycling is not a special action: it is an ordinary activated \
-ability, and CR 117.3c keeps priority with you after activating it. Pass `hold_priority=false` \
-to release (the draw only resolves once priority is released).""",
+HOLDS PRIORITY BY DEFAULT: not a special action but an activated ability, and CR 117.3c keeps \
+priority with you. Pass `hold_priority=false` to release; the draw resolves only then.""",
     "play_land": """\
 Play a land from your hand (your one per turn, unless an effect allows more). `card`: name or id.
 

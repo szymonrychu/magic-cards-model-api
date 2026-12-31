@@ -463,6 +463,35 @@ def test_cycle_discards_the_card_and_draws(
     assert "card_id" in body
 
 
+def test_cycle_sacrifices_the_land_the_move_picks(
+    client: TestClient, board: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice = seat_uid(board, "alice")
+    script = one_move_script(
+        "cycle",
+        keyword_action_move(
+            "cycle",
+            {"types_all": ["Sorcery"]},
+            zone="hand",
+            sacrifice={"select": {"types_all": ["Land"]}},
+        ),
+    )
+    register(client, board, alice, script)
+    add_card(client, board, "Edge of Autumn", "alice", "hand")
+    add_card(client, board, "Forest", "alice", "battlefield")
+    seats = wired(monkeypatch, board)
+    seat, hook = hooked_seat(seats, alice)
+
+    with opponent_passes(board):
+        result = run_script(
+            seat, script_id="cycle", reasoning=REASONING, corpora=seats.script_corpora
+        )
+
+    assert result.script_exit.exit is Exit.CHAIN_COMPLETE, result.to_dict()
+    [body] = hook.posts("/actions/cycle")
+    assert len(body["sacrificing"]) == 1
+
+
 # -- keyword_action: plot and foretell --------------------------------------------------
 
 

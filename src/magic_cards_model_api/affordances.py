@@ -847,7 +847,7 @@ def _alternative_costs_on(probe: Game, state: CardState, caster: str) -> list[di
             "alternative_cost": canonical_value(option),
             "cost": str(option.cost) if option.cost is not None else None,
             "requires": option.requires,
-            "candidates": _alternative_cost_candidates(probe, option, caster),
+            "candidates": cost_candidates(probe, option.cost, caster),
             "available": option.available,
             "unavailable": option.unavailable,
         }
@@ -855,9 +855,10 @@ def _alternative_costs_on(probe: Game, state: CardState, caster: str) -> list[di
     ]
 
 
-def _alternative_cost_candidates(game: Game, option: Any, caster: str) -> list[dict[str, Any]]:
-    """Which of `caster`'s cards could actually be named in `choosing` for
-    this option, per component of its cost, in the engine's own words.
+def cost_candidates(game: Game, cost: Any, caster: str) -> list[dict[str, Any]]:
+    """Which of `caster`'s cards could actually be named for each component of
+    `cost` (an alternative cost's `choosing`, a cycling cost's `sacrificing`),
+    in the engine's own words.
 
     `requires` on its own says *how many* and nothing about *which*, and the
     difference is a whole round trip: Solitude's evoke cost is "Exile a white
@@ -876,11 +877,11 @@ def _alternative_cost_candidates(game: Game, option: Any, caster: str) -> list[d
     """
     from magic_cards_model.machines.cost import ComponentKind
 
-    if option.cost is None:
+    if cost is None:
         return []
     found: list[dict[str, Any]] = []
     seen: set[UUID] = set()
-    for component in option.cost.components:
+    for component in cost.components:
         if not component.required:
             continue
         for card in _cards_in_reach(game, component, caster):
@@ -897,7 +898,7 @@ def _alternative_cost_candidates(game: Game, option: Any, caster: str) -> list[d
 
 def _cards_in_reach(game: Game, component: Any, caster: str) -> list[CardState]:
     """The cards a cost component of this kind could possibly name, before
-    legality is asked - the pool `_alternative_cost_candidates` filters.
+    legality is asked - the pool `cost_candidates` filters.
 
     The zone follows the kind, the way the engine's own `why_not` checks do:
     tapping, sacrificing and returning to hand all look at the battlefield
@@ -909,7 +910,7 @@ def _cards_in_reach(game: Game, component: Any, caster: str) -> list[CardState]:
     Negation exiles from hand and Abhorrent Oculus from a graveyard.
 
     `RETURN_TO_HAND`'s own reach is every battlefield permanent the caster
-    controls, exactly like `TAP`/`SACRIFICE` - `_alternative_cost_candidates`
+    controls, exactly like `TAP`/`SACRIFICE` - `cost_candidates`
     below is what actually narrows that down to the ones currently unblocked
     (CR 509.1h), by asking each one's own `why_not` the same way every other
     kind here is filtered. Before this, Sneak's `requires` read 1 correctly

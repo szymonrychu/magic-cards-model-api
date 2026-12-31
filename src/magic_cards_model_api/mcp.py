@@ -2286,6 +2286,7 @@ def build_server(
         reasoning: str = "",
         ctx: Context | None = None,
         baton: str = "",
+        sacrificing: str = "",
     ) -> str | InputRequiredResult:
         """CR 702.29a: discard a card with cycling from your hand, paying its
         cycling cost, to draw a card (or search your library for a card of the
@@ -2294,6 +2295,10 @@ def build_server(
         rare card printing more than one line ending "cycling" - almost
         always 0. `mana_sources` is comma-separated source ids; leave it
         empty to offer all your untapped mana sources.
+
+        `sacrificing` (comma-separated ids) pays a "Cycling - Sacrifice a
+        land" cost: name lands from the card's `special_actions.cycling`
+        entry, under `sacrifice.candidates`.
 
         This is ONLY for a card whose state view names an actual cycling
         ability. A card that discards itself as an activated ability's cost
@@ -2335,6 +2340,8 @@ def build_server(
         sources = seat.sources_or_all(mana_sources, state)
         if sources:
             body["mana_sources"] = sources
+        if sacrificing:
+            body["sacrificing"] = _parse_ids(sacrificing)
         if reasoning:
             body["reasoning"] = reasoning
         if dry_run:
