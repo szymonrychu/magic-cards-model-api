@@ -21,7 +21,6 @@ from . import audit
 from .guides import DeckGuide
 from .playscripts import lint, report
 from .playscripts.inputs import load_inputs, newest_matchup_keys
-from .playscripts.schema import json_schema
 from .seat_scripts import deck_guide
 from .session_seats import ran_as_session
 from .store import store
@@ -139,7 +138,7 @@ def candidates(root: Path, game_id: str) -> str:
             entry.update(declined_or_passed_over=missed.plays, played_by_hand=missed.lines)
             entry["written_plays_that_ran"] = _written_and_ran(rows, player)
         players.append(entry)
-    return _scrub(game_id, json.dumps({"players": players, "format": json_schema()}))
+    return _scrub(game_id, json.dumps({"players": players}))
 
 
 def _lint(root: Path, deck: str) -> tuple[set[tuple[str, str, str]], list[lint.PlaysWarning]]:

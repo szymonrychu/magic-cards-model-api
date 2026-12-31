@@ -247,13 +247,21 @@ def build_server() -> MCPServer:
     @server.tool(meta=always)
     def script_candidates(ticket: str) -> str:
         """Both decks' present scripts, the offers an AI seat passed over, the lines it played
-        by hand again and again, and the JSON Schema of a script."""
+        by hand again and again."""
         from . import seat_brief, session_scripts
 
         game_id = _scriptable(ticket)
         if game_id is None:
             return _REFUSED
         return session_scripts.candidates(seat_brief.decks_root(), game_id)
+
+    @server.tool(meta=always)
+    def script_format(ticket: str, part: str = "") -> str:
+        """How a script is written. Without `part`: a short index with an example, naming the
+        parts. With `part`: that part of the JSON Schema."""
+        from .playscripts import format_parts
+
+        return format_parts.script_format(part) if _scriptable(ticket) else _REFUSED
 
     @server.tool(meta=always)
     def check_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]]) -> str:

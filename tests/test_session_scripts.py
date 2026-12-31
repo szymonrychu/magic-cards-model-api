@@ -13,6 +13,8 @@ from mcp.client import Client
 from test_game_agent_settings import create
 
 from magic_cards_model_api import audit, session_review, session_scripts
+from magic_cards_model_api.playscripts import format_parts
+from magic_cards_model_api.playscripts.schema import json_schema
 from magic_cards_model_api.sim.claude import SIM_OWNER
 from magic_cards_model_api.store import store
 
@@ -349,3 +351,24 @@ def test_a_submit_with_a_nul_character_is_refused(client: TestClient) -> None:
         )
         assert answer.startswith("refused") and "NUL" in answer
     assert not session_scripts.reported(game_id)
+
+
+def test_the_format_parts_hold_every_definition_once() -> None:
+    held = [name for names in format_parts.PARTS.values() for name in names.split()]
+    assert sorted(held) == sorted(json_schema()["$defs"])
+
+
+def test_script_format_gives_an_index_then_parts(client: TestClient) -> None:
+    ticket = session_review.ticket(_game(client)["game_id"])
+
+    index = _call("script_format", ticket=ticket)
+    assert len(index) < 2500 and index.isascii()
+    example = format_parts.EXAMPLE
+    assert _check(ticket, **{example["id"]: example})[example["id"]]["ok"]
+    for part in format_parts.PARTS:
+        assert part in index
+        assert '"properties"' in _call("script_format", ticket=ticket, part=part)
+    assert _call("script_format", ticket=ticket, part="nope") == (
+        "refused: part is one of: " + ", ".join(format_parts.PARTS)
+    )
+    assert _call("script_format", ticket="nope").startswith("refused")

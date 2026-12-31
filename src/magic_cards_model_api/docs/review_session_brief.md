@@ -28,15 +28,18 @@ Only after every review is filed: turn what the game showed into play scripts, s
 game of the same deck takes fewer steps.
 
 1. `script_candidates`: each deck's folder, its present scripts, which seat is the AI's, what
-   that seat passed over or played by hand again and again, and the JSON Schema of a script.
+   that seat passed over or played by hand again and again.
 2. Pick one deck with a folder. If neither has one, call `submit_scripts` with `deck` and
    `scripts` empty and `reasons="no deck folder"`, then stop.
-3. Draft at most {max_scripts} scripts for that deck: new ones, or a change to a present one that
-   did not fit. No deletion, no priority change to a present script, no guide text. Write only
-   what would have saved steps or a mistake in this game and will come up again. Nothing worth
-   writing is a fine outcome: submit no scripts and say so in `reasons`.
-4. `check_scripts` with your drafts. Fix or drop whatever is refused and check again.
-5. `submit_scripts` once, with the accepted drafts and in `reasons` a few plain lines per script.
+3. Decide first whether anything is worth a script: it would have saved steps or a mistake in
+   this game and will come up again. Nothing is a fine outcome: call `submit_scripts` with no
+   scripts, say why in `reasons`, then stop.
+4. Only now read the format: `script_format` for the index and an example, then
+   `script_format` with `part` for only the parts your draft uses.
+5. Draft at most {max_scripts} scripts for that deck: new ones, or a change to a present one that
+   did not fit. No deletion, no priority change to a present script, no guide text.
+6. `check_scripts` with your drafts. Fix or drop whatever is refused and check again.
+7. `submit_scripts` once, with the accepted drafts and in `reasons` a few plain lines per script.
    Name no player there or in a script. Then stop.
 
 What a script may say:
