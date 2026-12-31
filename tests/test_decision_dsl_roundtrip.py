@@ -64,7 +64,7 @@ from test_playscript_runtime import (
     wired,
 )
 
-from magic_cards_model_api.playscripts import runtime, schema
+from magic_cards_model_api.playscripts import decision_dsl, runtime, schema
 from magic_cards_model_api.playscripts.lint import check_report
 from magic_cards_model_api.playscripts.runtime import Exit, run_script
 from magic_cards_model_api.store import store
@@ -2006,3 +2006,19 @@ def test_a_converted_assign_combat_damage_executes_once_fd3_lands(
         assert result.script_exit.exit is Exit.CHAIN_COMPLETE, result.to_dict()
     finally:
         client.delete(f"/api/games/{game2}")
+
+
+def test_a_cycle_row_keeps_the_land_it_sacrificed():
+    """A "Cycling—Sacrifice a land" row: the move picks a permanent like the one the
+    ledger row names."""
+    board = {
+        "hands": {"alice": [{"id": "edge", "type_line": "Sorcery"}]},
+        "battlefield": [{"id": "land", "type_line": "Basic Land - Forest", "controller": "alice"}],
+    }
+
+    move, label = decision_dsl._keyword_action(
+        "cycle", {"card_id": "edge", "sacrificing": ["land"]}, "alice", board, None
+    )
+
+    assert label is None
+    assert move["sacrifice"]["count"] == 1

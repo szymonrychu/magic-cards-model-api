@@ -231,7 +231,8 @@ it from exile for its foretell cost: `cast(card=..., keyword="Foretell")`.
     "cycle": """\
 Cycle a card from your hand (CR 702.29a): pay its cycling cost, discard it, draw a card \
 (typecycling: search for the named type). `card`: name or id in your hand. `ability_index`: \
-which cycling ability, for a card printing more than one - almost always 0.
+which cycling ability, for a card printing more than one - almost always 0. `sacrificing`: ids \
+for a "Cycling—Sacrifice a land" cost, from the card's `special_actions.cycling[].sacrifice`.
 
 Only for an actual cycling ability: a card discarding itself as another ability's cost (Waker of \
 Waves, Boseiju's Channel) is `activate` - a refusal "has no cycling ability number N" means \

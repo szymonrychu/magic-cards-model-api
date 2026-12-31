@@ -1066,6 +1066,10 @@ def _keyword_action(
         "action": action,
         "card": {"zone": zone if zone in COUNT_ZONES else "hand", "select": _card_selector(card)},
     }
+    if action == "cycle":
+        pick = _pick_from_ids(detail.get("sacrificing"), state_view)
+        if pick is not None:
+            move["sacrifice"] = pick
     if action == "equip" or (action == "reconfigure" and detail.get("target") is not None):
         # CR 702.6a's target creature, or CR 702.151a's attach; a reconfigure
         # row with no target is the unattach and names nothing more.

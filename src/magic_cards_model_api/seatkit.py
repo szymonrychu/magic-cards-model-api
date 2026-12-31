@@ -194,7 +194,10 @@ def scripts_enabled_here(env: Mapping[str, str] | None = None) -> bool:
 #: 2026-09-08). `tests/test_protocol_boundary.py` pins the two together.
 #:
 #: Bump this alongside any change to a tool's request/response shape.
-PROTOCOL_VERSION = "seatkit-29"
+PROTOCOL_VERSION = "seatkit-30"
+#: `seatkit-30`: `cycle` takes `sacrificing`, for a cycling cost that sacrifices
+#: a land.
+#:
 #: `seatkit-29`: `pass_until` takes the player's destinations (`until`), with
 #: `step` now optional, and a `set_stops` tool over `/api/games/{id}/stops`.
 #: An older process neither sends nor reads either.

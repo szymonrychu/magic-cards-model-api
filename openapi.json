@@ -5926,6 +5926,25 @@
         "title": "CopyDeck",
         "type": "object"
       },
+      "CostObjectView": {
+        "description": "One permanent that could be named to pay a cost.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CostObjectView",
+        "type": "object"
+      },
       "CrewCostView": {
         "properties": {
           "candidates": {
@@ -6094,6 +6113,21 @@
               }
             ],
             "title": "Reasoning"
+          },
+          "sacrificing": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sacrificing"
           }
         },
         "required": [
@@ -6116,6 +6150,16 @@
           "keyword": {
             "title": "Keyword",
             "type": "string"
+          },
+          "sacrifice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CyclingSacrificeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6124,6 +6168,28 @@
           "cost"
         ],
         "title": "CyclingEntry",
+        "type": "object"
+      },
+      "CyclingSacrificeView": {
+        "description": "A cycling cost that sacrifices permanents: how many, and which of the\nplayer's own can pay it right now.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CostObjectView"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "candidates"
+        ],
+        "title": "CyclingSacrificeView",
         "type": "object"
       },
       "DamageAssignmentRequest": {
@@ -10907,7 +10973,7 @@
         "type": "object"
       },
       "ObjectCostCandidateView": {
-        "description": "One object offered against a cost that is paid with objects rather\nthan mana - convoke/delve/crew (`affordances.object_costs`'s `eligible()`)\nor an alternative cost's own `choosing`\n(`affordances._alternative_cost_candidates`). `CandidateView`'s shape\nminus `requirements` (this is a payment offer, not a targeting slot) plus\nan optional `power`, present only for a battlefield candidate, and an\noptional `pays`, present only on an alternative cost's candidates.",
+        "description": "One object offered against a cost that is paid with objects rather\nthan mana - convoke/delve/crew (`affordances.object_costs`'s `eligible()`)\nor an alternative cost's own `choosing`\n(`affordances.cost_candidates`). `CandidateView`'s shape\nminus `requirements` (this is a payment offer, not a targeting slot) plus\nan optional `power`, present only for a battlefield candidate, and an\noptional `pays`, present only on an alternative cost's candidates.",
         "properties": {
           "controller": {
             "anyOf": [

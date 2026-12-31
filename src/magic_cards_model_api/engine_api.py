@@ -1899,7 +1899,13 @@ def cycle_card(game: Game, req: CycleRequest) -> Outcome:
 
     try:
         card = locate_hand_card(game, req.player, req.card_id, req.card)
-        activation = cycling_activation(game, card, req.player, req.ability_index)
+        activation = cycling_activation(
+            game,
+            card,
+            req.player,
+            req.ability_index,
+            sacrificing=[find_card(game, card_id) for card_id in req.sacrificing or []],
+        )
     except (KeyError, ValueError) as exc:
         return refused(exc)
 

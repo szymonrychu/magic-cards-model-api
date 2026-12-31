@@ -431,6 +431,11 @@ export type ConvokeCostView = {
   "rule": string;
 };
 
+export type CostObjectView = {
+  "id": string;
+  "name": string;
+};
+
 export type CrewCostView = {
   "candidates": Array<ObjectCostCandidateView>;
   "number": number;
@@ -441,6 +446,12 @@ export type CyclingEntry = {
   "cost": string;
   "index": number;
   "keyword": string;
+  "sacrifice"?: CyclingSacrificeView | null;
+};
+
+export type CyclingSacrificeView = {
+  "candidates": Array<CostObjectView>;
+  "count": number;
 };
 
 export type DecideForcedResponse = {
