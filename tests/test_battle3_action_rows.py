@@ -587,3 +587,36 @@ def test_a_modal_row_with_every_mode_readable_carries_no_warning(client, game):
     assert row["kind"] == "cast", row
     assert len(row["modes"]) == 4, row
     assert not row.get("unreadable_modes"), row
+
+
+# -- a cast for no mana, or for life, under a tax --------------------------------
+
+
+def test_an_omniscience_row_is_taxed(client, game):
+    """Omniscience's "without paying their mana costs" is a cost of nothing
+    (CR 118.9), which Sphere of Resistance still adds {1} to (CR 118.9d)."""
+    add_card(client, game, "Omniscience", "alice", "battlefield")
+    add_card(client, game, "Grizzly Bears", "alice", "hand")
+    add_card(client, game, "Sphere of Resistance", "bob", "battlefield")
+    bears = find(state(client, game)["hands"]["alice"], "Grizzly Bears")["id"]
+
+    rows = rows_for(legal_actions(client, game, "alice"), bears)
+    (free,) = [row for row in rows if row["alternative_cost"] == "Omniscience"]
+    assert free["cost"] == "{1}", free
+    assert free["printed_cost"] == "{0}", free
+
+
+def test_a_life_paid_row_under_a_tax_prints_the_life_alone(client, game):
+    """Bolas's Citadel: life equal to the mana value rather than the mana
+    cost (CR 118.9), taxed by Sphere of Resistance (CR 118.9d)."""
+    add_card(client, game, "Bolas's Citadel", "alice", "battlefield")
+    add_card(client, game, "Grizzly Bears", "alice", "library")
+    add_card(client, game, "Sphere of Resistance", "bob", "battlefield")
+    top = state(client, game)["libraries"]["alice"]
+    bears = find(top, "Grizzly Bears")["id"]
+
+    (row,) = rows_for(legal_actions(client, game, "alice"), bears)
+    assert row["mana_cost"] == "{1}", row
+    assert row["cost"].startswith("{1}, "), row
+    assert row["printed_cost"] == row["cost"].removeprefix("{1}, "), row
+    assert row["printed_cost"] == "pay life equal to its mana value", row

@@ -249,3 +249,14 @@ def test_the_json_schema_names_amount_player_targets_and_the_sacrifice_choice():
     assert "'amount'" in text and "'player'" in text and "'max'" in text
     defs = json_schema()["$defs"]
     assert "PlayerTarget" in defs and "SacrificeChoice" in defs
+
+
+def test_a_sacrifice_on_a_keyword_action_that_is_not_cycle_is_refused():
+    move = {
+        "kind": "keyword_action",
+        "action": "plot",
+        "card": {"zone": "hand", "select": {"types_all": ["Creature"]}},
+        "sacrifice": {"select": {"types_all": ["Land"]}},
+    }
+    assert codes(play(moves=[move])) == ["malformed-play"]
+    assert play_errors(play(moves=[{**move, "action": "cycle"}])) == []

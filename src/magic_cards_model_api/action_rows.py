@@ -73,6 +73,7 @@ from magic_cards_model.machines.cost import (
     additional_cost_phrases,
     apply_modifications,
     mana_candidate_scan,
+    pay_life_cost,
     plan_mana_payment,
     total_cost_for_phrase,
 )
@@ -552,18 +553,31 @@ class _Rows:
         front = front_face_cost(card)
         if front is not None and action.spell_face is None:
             base.append(TotalCost.of(front))
-        others: list[TotalCost] = [
-            option.cost
-            for option in keyword_cast_options(card.card) + marker_cast_options(card)
-            if option.cost is not None
-        ]
+        # CR 107.3b: a cost of nothing (a free grant) is `TotalCost()`, as
+        # `legal_actions._cast_actions` prices it.
+        others: list[TotalCost] = []
+        for option in [
+            *keyword_cast_options(card.card),
+            *marker_cast_options(card),
+            *(
+                granted.option
+                for granted in granted_cast_options(self.game, card, self.player, card.zone)
+            ),
+        ]:
+            if option.pays_mana_cost:
+                continue
+            total = option.cost or TotalCost()
+            if option.pays_life_for_mana_value:
+                life = pay_life_cost(
+                    int(card.mana_value or 0),
+                    payer=self.player,
+                    description="pay life equal to its mana value",
+                )
+                total = TotalCost(mana=total.mana, components=[*total.components, life])
+            others.append(total)
         others.extend(
-            granted.option.cost
-            for granted in granted_cast_options(self.game, card, self.player, card.zone)
-            if granted.option.cost is not None
-        )
-        others.extend(
-            alternative.cost for alternative in self.game.alternative_costs_for(card, self.player)
+            alternative.cost or TotalCost()
+            for alternative in self.game.alternative_costs_for(card, self.player)
         )
         hand = list(base)
         for permission in play_permissions_on(self.game, card):

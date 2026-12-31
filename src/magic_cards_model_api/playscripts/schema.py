@@ -1508,6 +1508,14 @@ class KeywordActionMove(_Strict):
     sacrifice: Pick = None
     answers: list[Answer] = Field(default_factory=list, max_length=MAX_ANSWERS)
 
+    @model_validator(mode="after")
+    def _only_cycle_sacrifices(self) -> KeywordActionMove:
+        if self.sacrifice is not None and self.action != "cycle":
+            raise PydanticCustomError(
+                "sacrifice_without_cycle", "sacrifice is meaningful only for the cycle action"
+            )
+        return self
+
 
 class MulliganMove(_Strict):
     """FD2: CR 103.5's declaration - `keep` false takes a mulligan, true

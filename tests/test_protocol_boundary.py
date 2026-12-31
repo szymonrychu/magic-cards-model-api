@@ -356,7 +356,7 @@ def test_seatkit_21_names_the_pre_bump_behaviour() -> None:
         assert term in paragraph, f"the seatkit-21 paragraph does not name {term}"
 
 
-def test_seatkit_29_is_the_current_version() -> None:
+def test_seatkit_30_is_the_current_version() -> None:
     """`pass_until` destinations and the `set_stops` tool."""
     assert protocol.PROTOCOL_VERSION == "seatkit-30"
     assert seatkit.PROTOCOL_VERSION == "seatkit-30"
