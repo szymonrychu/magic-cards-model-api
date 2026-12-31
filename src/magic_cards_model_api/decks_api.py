@@ -324,10 +324,9 @@ def start_lobby_game(
         if player.buddy and player.ai:
             # A buddy advises a human. An AI seat acts through its own seat
             # uid and never reads the advice ledger, so an advisor minted
-            # here would propose into a stream with no reader - and in
-            # kubernetes mode it would cost a second full Job (agent plus
-            # driver) to do it. `docs/ai_buddy_brief.md` opens by telling the
-            # advisor it sits beside a human; this is what makes that true.
+            # here would propose into a stream with no reader, at the cost of a
+            # second session. A buddy's brief tells it that it sits beside a
+            # human; this is what makes that true.
             raise ValueError(
                 f"{player.username}: a buddy advises a human seat - an ai seat plays "
                 "through its own uid and never reads the advice its buddy would write"
@@ -430,21 +429,14 @@ def _boot_and_start(
     ai_players = [player.username for player in req.players if player.ai]
     # The bot seats' pregame backstop. CR 103.5 needs every seat's declaration
     # and CR 103.6 hands the window to one seat at a time, so a bot seat that
-    # goes quiet - and the headless `claude` subprocess demonstrably does,
-    # exiting once it decides the pregame is "nothing to act on" - strands the
-    # human at a panel no button of theirs can move. See `ai_pregame.py`.
+    # goes quiet strands the human at a panel no button of theirs can move.
+    # See `ai_pregame.py`.
     ai_pregame.start(game_id, ai_players)
     # Start each AI seat right away rather than making a human click a second
     # "start" button for a seat they already flagged `ai: true` - the
     # separate `POST .../ai-seat/start` route stays, both for a seat that
     # failed to auto-start and for a lobby rejoining an already-live game.
-    # Guarded by `claude_available()` in subprocess mode (the same check
-    # `AiSeatRegistry.start` makes internally) so a test posting here with
-    # `ai: true` never spawns a real `claude` process just because one
-    # happens to be on this machine's PATH.
-    mode = ai_seat.ai_seat_mode()
-    api_base = ai_seat.api_service_url()
-    if mode != "subprocess" or ai_seat.claude_available():
+    if ai_seat.ai_seat_mode() == session_seats.MECHANISM:
         for player in req.players:
             if not player.ai:
                 continue
@@ -452,21 +444,18 @@ def _boot_and_start(
                 uid=seat_uids[player.username],
                 game_id=game_id,
                 player=player.username,
-                api_base=api_base,
                 agent=agents[player.username],
             )
         # The buddies, beside them and through the same registry - the same
-        # three mechanisms, the same idempotent start, the same never-raises
-        # stance (`AiSeatRegistry.start`). A buddy that cannot start comes
-        # back a `fallback`, pollable on `game_seats` for the UI to render;
-        # it never fails this request, because the game is fully playable
-        # without one.
+        # idempotent start, the same never-raises stance
+        # (`AiSeatRegistry.start`). A buddy that cannot start comes back a
+        # `fallback`, pollable on `game_seats` for the UI to render; it never
+        # fails this request, because the game is fully playable without one.
         for uid, advisor in advisors.items():
             ai_seat.registry.start(
                 uid=uid,
                 game_id=game_id,
                 player=advisor.player,
-                api_base=api_base,
                 agent=advisor.agent or AgentSettings.advisor_default(os.environ),
                 role=ai_seat.ROLE_ADVISOR,
             )
@@ -536,16 +525,13 @@ class LobbyGameSummary(BaseModel):
     review will read (`review.py`). `None` means no ending is recorded."""
     post_game_work: bool = False
     """True while this finished game's AI is still doing its post-game work
-    - the reflection turn, the Opus review, the handover, and F1's follow-up
-    DSL-development Job when the handover ended unfinished - on a seat or
-    advisor uid of this game (`lobby.post_game_work`). The lobby renders such
-    a row "recording plays..." with no Forget, Open or End; once every runner
-    has released itself (or the bounded backstop released it) this goes
-    false and the row offers Show thinking and Forget.
+    - an after-game Session of this game is still to run
+    (`lobby.post_game_work`). The lobby renders such
+    a row "recording plays..." with no Forget, Open or End; once the
+    after-game Sessions are done this goes false and the row offers Show
+    thinking and Forget.
 
-    **Computed only for an `is_over` row**, and `False` on every other one:
-    asking means polling each runner (a driver's `/status`, a pod's phase),
-    which a game still being played never needs."""
+    **Computed only for an `is_over` row**, and `False` on every other one."""
 
 
 class LobbyGamesResponse(BaseModel):
@@ -752,10 +738,8 @@ class GameSeatsResponse(BaseModel):
 
 #: Status keys that spell an advisor's uid out in full, dropped whole from an
 #: advisor's row rather than redacted: `prompt` is the brief with the uid
-#: substituted into it (`ai_seat.build_prompt`) and `command` is the argv that
-#: prompt is joined into (`ai_seat.command_for`), both handed back by a
-#: `mechanism: "fallback"` start so a human holding the uid can run the session
-#: by hand. Without the uid they are a wall of text nobody can act on, and the
+#: substituted into it and `command` is the argv that prompt is joined into.
+#: Without the uid they are a wall of text nobody can act on, and the
 #: human who *can* act on them reads them where the uid is already known:
 #: `GET .../ai-seat/status?uid=<the advisor uid>`, which is unchanged.
 _UID_BEARING_KEYS = ("uid", "prompt", "command")
@@ -787,33 +771,17 @@ def _advisor_row_status(status: dict[str, Any], uid: str) -> dict[str, Any]:
     at all (`SeatDetail.uid`), and a status dict names it in more places than
     the obvious one. Two passes, because the leaks are two different shapes:
 
-    - **`_UID_BEARING_KEYS` are dropped.** Every producer names the uid it is
-      about (`AiSeatRunner.status`, `K8sSeats.status`'s base, both fallback
-      shapes), and a fallback also hands back the `prompt` and the `command`
-      it was built from, each with the uid inside it.
+    - **`_UID_BEARING_KEYS` are dropped.** A status names the uid it is about,
+      and a fallback may hand back text with the uid inside it.
     - **Whatever is left is scrubbed of the uid as a substring.** A value this
-      module does not compose can still quote the credential: a kubernetes
-      `reason` is `could not read pod status: {exc}`, and the exception is
-      raised against a label selector of `mtg/seat-uid=<the full uid>`
-      (`K8sSeats._pod`), so the uid rides out in the API error's own text. A
-      subprocess runner's `stdout_tail` is the agent's own output, which
-      quotes its credential freely. Neither key can be enumerated ahead of
-      time, so the uid is removed by value rather than by name, which also
-      covers the mechanism nobody has written yet.
+      module does not compose can still quote the credential - a `reason` that
+      carries an exception's text, say. The uid is removed by value rather
+      than by name, which also covers a status shape nobody has written yet.
 
     Doing it here, on the way out, rather than asking each producer not to say
     it, is what makes the guarantee hold for a status shape this module does
     not own: there is exactly one place a uid can reach an advisor row from,
-    and this is it.
-
-    `job` survives on a kubernetes status, uid prefix and all
-    (`k8s_seats.job_name` truncates both ids to eight characters, so the
-    scrub - which matches the whole uid - leaves it alone): it is what an
-    operator greps for, the remaining 96 bits of the uid are not in it, and
-    this same route already hands out every *seat* uid in full - so an
-    attacker after a credential has a strictly better one to take, and
-    dropping the Job name would cost the human the pod name without closing
-    anything."""
+    and this is it."""
     kept = {key: value for key, value in status.items() if key not in _UID_BEARING_KEYS}
     if not uid:
         # No credential to scrub for, and `str.replace("")` would splice the
@@ -900,9 +868,8 @@ def game_seats(game_id: str, uid: str | None = None) -> dict[str, Any]:
     # deck it advises on - the human whose view its advisor uid opens. An
     # advisor sees exactly what its human sees (`visibility.resolve_viewer`,
     # and `game_access.py` lets every GET through for that reason), and its
-    # human's own decklist is part of that; without it the buddy's driver
-    # cannot identify the deck it is advising on at all
-    # (`mtg_agent.driver.app`'s `seat_decklist`). `None` for a caller that
+    # human's own decklist is part of that; without it a buddy cannot
+    # identify the deck it is advising on at all. `None` for a caller that
     # presented nothing, or a uid this game does not know.
     own_block = (
         None
@@ -969,7 +936,7 @@ def game_seats(game_id: str, uid: str | None = None) -> dict[str, Any]:
     # The buddies, after the seats and WITHOUT their uids - see
     # `SeatDetail.uid`. `role` is what tells the two kinds of row apart, and
     # appending them last also keeps the first row for any given player the
-    # seat row, which is what `mtg_agent.driver.app`'s `seat_decklist` reads.
+    # seat row.
     for advisor_uid, advisor in store.advisor_uids(game_id).items():
         status = ai_seat.registry.status(advisor_uid)
         seats.append(
@@ -998,11 +965,8 @@ class EndGameResponse(BaseModel):
     read that way by everything that already displays it."""
     watcher_stopped: bool
     ai_seats_released: list[dict[str, Any]]
-    """Per-uid release detail from `ai_seat.registry.release` - shape varies
-    by mechanism (`subprocess`/`wrapper`/`kubernetes`), and `lobby.py` (out
-    of this task's file list) is what would need to change to make it a
-    named component; left as the same honest `dict[str, Any]` T1 allowed for
-    a genuinely dynamically-keyed field rather than forcing a wrong shape."""
+    """Per-uid release detail from `ai_seat.registry.release`, with the
+    player and, for a buddy, the role."""
     deleted: bool
 
 

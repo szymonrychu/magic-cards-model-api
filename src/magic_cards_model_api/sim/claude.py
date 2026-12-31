@@ -1304,8 +1304,7 @@ class ClaudeMatchManager:
 
         After a restart the in-memory registry and match table are gone, so nothing would
         ever stop those seats or delete the game. The registry forgot the seats too, so
-        stopping is best effort; deleting the game takes it out of the live set, and
-        `K8sSeats.reconcile` then deletes its seat Jobs.
+        stopping is best effort; deleting the game takes it out of the live set.
         """
         from magic_cards_model_api.store import store
 
@@ -1419,8 +1418,8 @@ def _seat_state(uid: str) -> str:
 
 
 def _stop_and_delete(game_id: str, uids: list[str]) -> None:
-    """Stop the pregame backstop and each seat (its Job and any F1 follow-up Job), then delete
-    the game. Never raises."""
+    """Stop the pregame backstop and each seat, then delete the
+    game. Never raises."""
     from magic_cards_model_api import ai_pregame
     from magic_cards_model_api.store import store
 

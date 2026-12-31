@@ -135,7 +135,7 @@ def build_review(
     exact_frames)` call (never one `store.record_state` per `seq` - see that
     method's own docstring for why a batch exists at all) - and `corpora` is
     `seat -> store.scripts(game_id, uid)["scripts"] or None`, that seat's
-    own registered play id -> play doc mapping (never the wrapper `scripts()`
+    own registered play id -> play doc mapping (never the outer object `scripts()`
     itself returns - `deck_slug`/`guides_revision`/`registered_at` play no
     part in `play_stats`). Both default to `{}`/`None` (every review
     built before DR2 has neither), in which case every seat's `decisions`
@@ -287,19 +287,17 @@ def _board_by_perspective(
 
 #: The keys of `game_play_stats`' own answer that mean something under
 #: `play_stats[seat]["reviewer"]` (FD7 gap 4): what the reviewer's own
-#: `plays_outcome` rows admitted, classified exactly as `admit._landing`
-#: classifies any handover's. `offered`/`used`/`denied`/`passed_over` and
+#: `plays_outcome` rows admitted, classified the same way as
+#: any other such row's. `offered`/`used`/`denied`/`passed_over` and
 #: `plays_total`/`plays_move_bearing`/`plays_advice` are dropped from that
 #: sub-object - they are the seat's own script-offer and corpus counts, not
 #: something a reviewer's own admits have a second, competing version of.
 _REVIEWER_STATS_FIELDS = ("added", "updated", "reprioritized", "added_ids", "updated_ids")
 
 #: FD7 gap 4: the role a `plays_outcome` row's own `detail["role"]` carries
-#: when it was filed by the post-game reviewer's own driver rather than by
-#: the seat (`"seat"`) or its advisor (`"advisor"`) - `gitwork.REVIEWER_ROLE`
-#: restated here rather than imported, since this module owns no dependency
-#: on `playscripts.gitwork` otherwise and the string is part of the ledger's
-#: own vocabulary (`PlaysOutcomeIn.role`), not that module's internal detail.
+#: when it was filed by the post-game reviewer rather than by
+#: the seat (`"seat"`) or its advisor (`"advisor"`). The string is part of the
+#: ledger's own vocabulary (`PlaysOutcomeIn.role`).
 REVIEWER_ROLE = "reviewer"
 
 
@@ -334,9 +332,9 @@ def _decisions_and_play_stats(
     built, not a value carried over from an earlier one.
 
     **Review fix.** That is refreshed on every call, but `corpora` itself
-    (`app._review_corpora` -> `store.scripts`) is registered once, at
-    dispatch, and never again (`mtg_agent.driver.app`'s own docstring) - so
-    a play THIS game's own handover admitted new is not in it, and calling
+    (`app._review_corpora` -> `store.scripts`) is registered once, when the
+    seat starts, and never again - so
+    a play admitted new after THIS game is not in it, and calling
     that "refreshed from the corpus at review time" was wrong: the corpus
     this module is HANDED is stale, only the reading of it is fresh.
     `plays_total` alone is corrected for this below, by adding every play
@@ -344,8 +342,7 @@ def _decisions_and_play_stats(
     have - the one fact provable without the play's own content, which this
     module has no way to read. `plays_move_bearing`/`plays_advice` still
     come from `corpus` alone: splitting a brand-new play on whether it
-    carries a move needs its actual document, which only `admit.py`'s own
-    checkout has."""
+    carries a move needs its actual document, which this module does not have."""
     if not players:
         return {}, {}
     entries_with_state = _entries_with_frame_views(entries, frame_views)
@@ -379,11 +376,9 @@ def _decisions_and_play_stats(
         corpus = corpora.get(seat) or {}
         seat_stats = stats.game_play_stats(entries, game_id, seat, corpus, admitted)
         # Review fix (gap 4): `corpus` is `app._review_corpora`'s read of
-        # `store.scripts` - registered once, at dispatch
-        # (`mtg_agent.driver.app`'s own docstring: "once, at dispatch.
-        # Nothing registers mid-game"), so a play THIS game's own handover
-        # admitted new never entered it and `plays_total` undercounts by
-        # exactly that many. `admit._landing`'s own `added` classification
+        # `store.scripts` - registered once, when the seat starts, so a play
+        # admitted new after this game never entered it and `plays_total` undercounts by
+        # exactly that many. The row's own `added` classification
         # (a brand-new play file, whatever content it carries) is read
         # straight off the one ledger row that fact was ever recorded in,
         # never reimplemented - the same discipline `stats.py`'s own

@@ -139,7 +139,7 @@ def other_moves(client: TestClient, game: str, move: str, player: str = "bob") -
         post(move)
 
 
-def act(client, game, monkeypatch, *, move="", tool="cast", player="alice", baton=False, **extra):
+def act(client, game, monkeypatch, *, move="", tool="cast", player="alice", **extra):
     """One MCP action by `player`, the other seat making `move` once the
     wait's first look came back idle: the answer's text, and those looks."""
     monkeypatch.setattr(seatkit, "MAX_WAIT_SECONDS", 0.2)
@@ -164,8 +164,6 @@ def act(client, game, monkeypatch, *, move="", tool="cast", player="alice", bato
             add_card(client, game, "Lightning Bolt", who, "hand")
         add_card(client, game, "Grizzly Bears", "bob", "hand")
         arguments |= {"card": "Lightning Bolt", "targets": "bob"}
-    if baton:
-        arguments["baton"] = seats.baton.issue(uids[player])
     server = mcp.build_server(seats, idle_reissue_seconds=10.0)
     return call_tool(server, tool, arguments).content[0].text, looks
 
@@ -202,13 +200,8 @@ def test_a_cancelled_call_stops_waiting(client, game, monkeypatch):
     assert looks == [WAIT_INTERRUPTED]
 
 
-@pytest.mark.parametrize(
-    "case",
-    [{"hold_priority": True}, {"baton": True}],
-    ids=["hold_priority", "baton"],
-)
-def test_the_tool_does_not_wait(client, game, monkeypatch, case):
-    text, looks = act(client, game, monkeypatch, **case)
+def test_the_tool_does_not_wait_when_it_holds_priority(client, game, monkeypatch):
+    text, looks = act(client, game, monkeypatch, hold_priority=True)
     assert json.loads(text)["outcome"]["allowed"] is True
     assert looks == []
 

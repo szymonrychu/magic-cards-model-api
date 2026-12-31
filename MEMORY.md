@@ -1,11 +1,7 @@
 # Project memory
 
 Standing conventions and corrections, recorded as they came up - one dated
-entry per decision or dead-end, per this workbench's convention. This repo
-also has a gitignored `memory/` directory, but that is the continuous AI
-seat's own runtime learning (mounted at `/workspace/memory` in the agent
-container) - a different thing from this file, which is project memory for
-whoever works on the repo itself.
+entry per decision or dead-end, per this workbench's convention.
 
 - 2026-12-30 a paused command's `pending.seq` is `len(tape)`, not the engine's: the engine also
   counts scripted answers (`ActivateRequest.modes`), and those are never on the tape.
@@ -3786,3 +3782,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   wait's `max_seconds` to 25 and hides `baton`; the briefs do not repeat `SERVER_INSTRUCTIONS`.
 - 2026-12-31: `low` is the seat default (first of `sessionSeats.seats`) after the replay; haiku failed it (legal 93.3%, agreement 71% against 90%).
 - 2026-12-31 An undecodable game with a `game_over` ledger row is finished: `is_over` True in the lobby list, no `MAX_LIVE_GAMES` slot (`recorded_ending`, cached until the row fails to decode at a new version). Without one it still counts and offers End.
+- 2026-12-31 AI seats run only as Sessions: `AI_SEAT_MODE` is `session` or off (unset and every other value). Entries above about seat Jobs, the driver/wrapper, compose AIvAI, the subprocess seat and the seat-pair baton are history; that code is removed.

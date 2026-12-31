@@ -1,11 +1,7 @@
 image:
   repository: harbor.szymonrichert.pl/containers/magic-cards-model-api
-  tag: ""  # defaults to appVersion; also the tag of the AI seat image
+  tag: ""  # defaults to appVersion
   pullPolicy: IfNotPresent
-
-# image of the AI seat Jobs the API creates
-agentImage:
-  repository: harbor.szymonrichert.pl/containers/magic-cards-model-agent
 
 imagePullSecrets:
   - name: regcred
@@ -25,8 +21,8 @@ database:
 
 # Seats as Sessions of the session operator. Off by default. Enabled, it renders the Agents,
 # SessionPools and token Role below into `poolNamespace` and adds the variables that turn
-# simulator matches on; `lobby` also moves the lobby's AI seats (AI_SEAT_MODE=session, default
-# model and effort of the first seat). No override of the `env` list is needed.
+# simulator matches on; `lobby` also turns the lobby's AI seats on (AI_SEAT_MODE=session, default
+# model and effort of the first seat), which are off otherwise. No override of the `env` list is needed.
 sessionSeats:
   enabled: false
   lobby: false
@@ -88,34 +84,16 @@ playerDocuments:
 
 # tpl is applied, so values may use chart templates
 env:
-  - name: AI_SEAT_MODE
-    value: kubernetes
   - name: AGENT_DEFAULT_MODEL
     value: claude-opus-5-5
   - name: ADVISOR_MODEL
     value: sonnet
-  - name: SEAT_AGENT_CHANNEL
-    value: "off"
-  - name: SEAT_SUBAGENT_MODEL
-    value: claude-opus-5
-  - name: SEAT_SUBAGENT_EFFORT
-    value: ""
   - name: AGENT_DEFAULT_EFFORT
     value: low
   - name: ADVISOR_EFFORT
     value: high
-  - name: AGENT_NAMESPACE
-    value: mtg-engine
-  - name: MTG_STACK_INSTANCE_ID
-    value: mtg-engine.mtg-stack
-  - name: AGENT_IMAGE
-    value: '{{ .Values.agentImage.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
-  - name: API_IMAGE
-    value: '{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}'
   - name: API_SERVICE_URL
     value: http://mtg-stack.mtg-engine.svc.cluster.local:8000
-  - name: GUIDES_REF
-    value: main
   - name: SCRIPTS_ENABLED
     value: "true"
   - name: OPS_TOKEN
@@ -189,10 +167,6 @@ decksRefresh:
   schedule: "0 10 * * 1"
   timeZone: Europe/Warsaw
   spellslingerUrl: http://spellslinger-mcp-http.spellslinger-development.svc.cluster.local:8080/mcp
-
-# NetworkPolicy of the AI seat pods
-networkPolicy:
-  enabled: true
 
 httpRoute:
   enabled: false

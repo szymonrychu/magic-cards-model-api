@@ -395,7 +395,10 @@ def _ledger() -> list[Any]:
 
 
 def test_eval_report_lists_plays_outcomes_and_never_as_unclassified() -> None:
-    from scripts.eval_report import build_report, render
+    from scripts.eval_report import NOT_PLAY, build_report, render
+
+    # Older ledgers still carry it; it names a player, so unclassified it would read as a move.
+    assert audit.PLAYS_OUTCOME_FOLLOWUP_ACTION in NOT_PLAY
 
     report = build_report(_ledger())
     assert "plays_outcome" not in report["unclassified_actions"]

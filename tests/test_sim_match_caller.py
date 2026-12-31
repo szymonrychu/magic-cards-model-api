@@ -21,10 +21,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from sim_claude_kit import GREEN, RED, Clock, _manager, _start
 
-from magic_cards_model_api import ai_seat, k8s_seats, lobby, seat_mcp, session_seats
+from magic_cards_model_api import seat_mcp, session_seats
 from magic_cards_model_api.agent_operator import OperatorClient
-from magic_cards_model_api.agent_settings import AgentSettings
-from magic_cards_model_api.decks_api import boot_decklist_game
 from magic_cards_model_api.main import app
 from magic_cards_model_api.mcp import SERVER_INSTRUCTIONS, build_server
 from magic_cards_model_api.seatkit import Seats
@@ -299,54 +297,6 @@ def test_a_caller_that_makes_no_move_fails_the_match(operator: Operator) -> None
     assert operator.stopped == ["session-1"]
     again = _start(manager, RED, GREEN, seed=2)  # the slot is free
     manager.cancel(again["match_id"])
-
-
-class Jobs:
-    """`k8s_seats.get()`: the lobby's seats in kubernetes mode."""
-
-    def __init__(self) -> None:
-        self.started: list[str] = []
-        self.stopped: list[str] = []
-
-    def start(self, *, uid: str, **_kw: Any) -> dict[str, Any]:
-        self.started.append(uid)
-        return {"uid": uid, "mechanism": "kubernetes", "state": "pending", "job": "seat"}
-
-    def status(self, uid: str) -> dict[str, Any]:
-        return {"uid": uid, "mechanism": "kubernetes", "state": "thinking"}
-
-    def stop(self, uid: str) -> bool:
-        self.stopped.append(uid)
-        return True
-
-
-def test_in_kubernetes_mode_the_opponent_is_a_session_and_a_lobby_seat_a_job(
-    operator: Operator, monkeypatch
-) -> None:
-    jobs = Jobs()
-    monkeypatch.setattr(k8s_seats, "get", lambda: jobs)
-    manager = _manager()
-    match_id = _start(manager, RED, GREEN, seed=1)["match_id"]
-    assert len(operator.posts) == 1 and jobs.started == []
-    assert lobby._start_human_seat_reviews(manager._matches[match_id].game_id) == []
-
-    game_id, uids, _ = boot_decklist_game([("a", RED, True), ("b", GREEN, False)], 1, None)
-    agent = AgentSettings(model="claude-opus-5-5", effort="low")
-    try:
-        started = ai_seat.registry.start(
-            uid=uids["a"], game_id=game_id, player="a", api_base="http://api", agent=agent
-        )
-        assert started["mechanism"] == "kubernetes"
-        assert jobs.started == [uids["a"]] and len(operator.posts) == 1
-        session_seats.manager().tick()
-        assert operator.stopped == [] and jobs.stopped == []
-
-        manager.cancel(match_id)
-        assert operator.stopped == ["session-1"] and jobs.stopped == []
-        assert ai_seat.registry.stop(uids["a"]) is True
-        assert jobs.stopped == [uids["a"]] and operator.stopped == ["session-1"]
-    finally:
-        store.delete(game_id)
 
 
 def test_the_play_guide_states_the_seat_servers_rules() -> None:

@@ -107,8 +107,7 @@ Run one server, not per player (`--transport {stdio,http}`, default `http`):
 `http` (the default) serves the MCP SDK's stateless streamable-HTTP ASGI app
 and, with no --game, resolves each call's game from its own seat uid (`GET
 /api/seats/{uid}`) - one process can answer for several live games. `stdio`
-is the historical per-game-subprocess shape (`deploy/mcp.base.json`'s
-docker-compose config uses this explicitly); with no --game it resolves each
+is the per-game-subprocess shape; with no --game it resolves each
 call's game from its seat uid exactly as http does (`seats_from_args`) -
 never "the first of `/api/games`", which is the wrong game whenever two are
 live. Every tool returns the API's JSON answer verbatim, engine refusal
@@ -121,7 +120,6 @@ import argparse
 import functools
 import json
 import logging
-import os
 import sys
 import threading
 import time
@@ -135,23 +133,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from . import compact_answer, seatkit
 from .background_autopass import BackgroundRuns
-from .baton import (
-    ADVISOR_REFUSAL,
-    BATON_ADVISOR,
-    BATON_BUSY,
-    BATON_EXEMPT_TOOLS,
-    BATON_OK,
-    BATON_REVOKED,
-    BATON_SPENT,
-    MAX_AWAIT_SECONDS,
-    NON_COMMITTING_TOOLS,
-    REVOKED_ANSWER,
-    WINDOW_CLOSED,
-    BatonStore,
-    Flight,
-    refusal,
-)
-from .mcp_descriptions import BATON_DESCRIPTION, SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS
+from .mcp_descriptions import SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS
 from .playscripts import arming, prepared, runtime, script_tools
 from .seatkit import (
     DEFAULT_API,
@@ -220,9 +202,13 @@ MAX_RESULT_SIZE_CHARS = 200_000
 #: (`background_autopass`) keeps going while the seat calls them - above all
 #: `declare_plan`, which is what the seat writes while the run passes for it.
 #: Every other tool stops the run before it does anything.
-BACKGROUND_SAFE_TOOLS = (
-    frozenset({"declare_plan", "list_scripts", "set_stops"}) | BATON_EXEMPT_TOOLS
+BACKGROUND_SAFE_TOOLS = frozenset(
+    {"battlefield_state", "declare_plan", "game_log", "list_scripts", "report_problem", "set_stops"}
 )
+
+#: Tools that only read, so they run beside the uid's acting call. Every other one takes its
+#: acting lock (`Seats.begin_acting`).
+READ_ONLY_TOOLS = frozenset({"battlefield_state", "game_log", "list_scripts", "report_problem"})
 
 #: Per-call scratch shared by `_guarded` and `_tool_result` on the worker
 #: thread a sync tool runs on: the background run the call stopped (to be
@@ -255,12 +241,9 @@ def _guarded(seats: Seats):
     propagating out of the tool and taking the process down. Either problem
     is returned as a plain string - a normal tool answer - never raised.
 
-    The baton (`baton.py`) lives here too. An acting tool first checks its
-    token and takes the uid's acting lock in one step (`BatonStore.begin`);
-    a refused call - wrong token, or another acting call in flight
-    (`BATON_BUSY`) - touches nothing, not even the background run. When the
-    call returns, `_close_flight` releases the lock and, if the call gave
-    priority away, rotates the baton under the same store lock.
+    One acting call per seat uid at a time: a tool outside `READ_ONLY_TOOLS`
+    takes the uid's acting lock, and a second one is refused (`BATON_BUSY`)
+    having touched nothing, not even the background run.
     """
 
     def decorate(fn):
@@ -270,37 +253,28 @@ def _guarded(seats: Seats):
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             started = time.monotonic()
             uid = str(kwargs.get("player_uid") or "").strip()
-            baton = str(kwargs.get("baton") or "")
             _CALL.background = None
             _CALL.auto_answered = 0
             _CALL.woke = "-"
             _CALL.started = started
             _CALL.waited = 0.0
-            _CALL.flight = None
-            _CALL.seat = None
-            _CALL.closes_pregame = False
-            _CALL.deferred = False
-            _CALL.holder = seats.baton.holder(uid, baton)
             try:
                 trouble = seatkit.api_trouble(seats.http, seats.api)
                 if trouble:
                     return trouble
-                flight: Flight | None = None
-                if name not in BATON_EXEMPT_TOOLS:
+                acting = name not in READ_ONLY_TOOLS
+                if acting:
                     # Before anything that acts - above all before stopping
                     # the seat's background run: a refused call touches nothing.
-                    verdict, flight = seats.baton.begin(uid, name, baton)
-                    if verdict != BATON_OK:
-                        _log_baton_refusal(verdict, name, uid)
-                        return refusal(verdict, _refusal_detail(seats, verdict, uid, baton, flight))
-                    _CALL.flight = flight
-                answer: Any = None
+                    busy = seats.begin_acting(uid, name)
+                    if busy is not None:
+                        logger.info("baton_refusal code=BATON_BUSY tool=%s uid=%s", name, uid[:8])
+                        return f"BATON_BUSY: {busy} in flight"
                 try:
-                    answer = _run_guarded(seats, fn, name, uid, args, kwargs)
+                    return _run_guarded(seats, fn, name, uid, args, kwargs)
                 finally:
-                    if flight is not None:
-                        answer = _close_flight(seats, flight, name, kwargs, answer)
-                return answer
+                    if acting:
+                        seats.end_acting(uid)
             finally:
                 _log_timing(seats, name, uid, started)
 
@@ -314,7 +288,7 @@ def _run_guarded(
 ) -> Any:
     ctx = kwargs.get("ctx")
     echoed = ctx.request_state if isinstance(ctx, Context) else None
-    _CALL.stop = _stop_probe(ctx)
+    _CALL.stop = cancel_probe(ctx)
     try:
         if echoed is not None:
             return _resume_input_required(seats, uid, echoed)
@@ -326,176 +300,16 @@ def _run_guarded(
         return f"the game server at {seats.api} became unreachable mid-call: {exc}"
 
 
-def _refusal_detail(
-    seats: Seats, verdict: str, uid: str, baton: str, flight: Flight | None
-) -> dict[str, Any]:
-    if verdict == BATON_BUSY and flight is not None:
-        return {"tool": flight.tool}
-    if verdict == BATON_SPENT:
-        return seats.baton.spent_detail(uid, baton)
-    return {}
-
-
-def _json_of(answer: Any) -> dict[str, Any] | None:
-    """The JSON object a tool answer carries - a bare JSON answer, or an
-    `HTTP <status>` line followed by one - or `None`."""
-    if not isinstance(answer, str):
-        return None
-    text = answer
-    if text.startswith("HTTP ") and "\n" in text:
-        text = text.split("\n", 1)[1]
-    if not text.startswith("{"):
-        return None
-    try:
-        parsed = json.loads(text)
-    except ValueError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _landed(answer: Any) -> bool:
-    """Whether an acting call's answer says it committed something - not a
-    refusal, an HTTP error or a plain-text problem."""
-    if isinstance(answer, InputRequiredResult):
-        return True
-    if not isinstance(answer, str):
-        return False
-    if answer.startswith("HTTP "):
-        return answer.startswith("HTTP 2")
-    parsed = _json_of(answer)
-    if parsed is None:
-        return False
-    outcome = parsed.get("outcome")
-    return not (isinstance(outcome, dict) and outcome.get("allowed") is False)
-
-
-def _answer_seq(answer: Any) -> int | None:
-    parsed = _json_of(answer)
-    if parsed is None:
-        return None
-    recent = parsed.get("recent_log")
-    if isinstance(recent, dict) and isinstance(recent.get("last_seq"), int):
-        return recent["last_seq"]
-    outcome = parsed.get("outcome")
-    if isinstance(outcome, dict) and isinstance(outcome.get("log_seq"), int):
-        return outcome["log_seq"]
-    return None
-
-
-def _close_flight(
-    seats: Seats, flight: Flight, name: str, kwargs: dict[str, Any], answer: Any
-) -> Any:
-    """Release the acting lock `flight` holds and close the priority window
-    when this call gave priority away: a pass the server accepted, or the
-    call that completed the seat's pregame. A wait a revoke interrupted
-    answers `BATON_REVOKED` instead of what it saw."""
-    closes = flight.passed or bool(getattr(_CALL, "closes_pregame", False))
-    seq = flight.pass_seq if flight.passed else None
-    if seq is None and closes:
-        seq = _answer_seq(answer)
-        seat = getattr(_CALL, "seat", None)
-        if seq is None and seat is not None:
-            try:
-                last = seat.recent_log(limit=1).get("last_seq")
-                seq = last if isinstance(last, int) else None
-            except Exception:  # noqa: BLE001 - the seq is a label, never worth a failed answer
-                seq = None
-    rotated = seats.baton.finish(
-        flight,
-        committed=closes or (name not in NON_COMMITTING_TOOLS and _landed(answer)),
-        closes_window=closes,
-        reasoning=str(kwargs.get("reasoning") or ""),
-        seq=seq,
-        defer_to_background=bool(getattr(_CALL, "deferred", False)),
-    )
-    if flight.interrupt.is_set():
-        return REVOKED_ANSWER
-    if rotated:
-        _log_baton_rotated(seats, flight.uid)
-        return _mark_rotated(answer)
-    return answer
-
-
-def _background_passed(seats: Seats, uid: str, outcome: Any) -> bool:
-    """`BatonStore.background_passed`, logging the rotation it may cause."""
-    rotated = seats.baton.background_passed(uid, outcome)
-    if rotated:
-        _log_baton_rotated(seats, uid)
-    return rotated
-
-
-def _log_baton_refusal(code: str, tool: str, uid: str) -> None:
-    """One structured line per refused acting call, for
-    `scripts/match_time_budget.py`."""
-    logger.info("baton_refusal code=%s tool=%s uid=%s", code, tool, uid[:8])
-
-
-def _log_baton_rotated(seats: Seats, uid: str) -> None:
-    """One structured line per rotation: the window that just closed, and how
-    many actions it committed."""
-    last = seats.baton.last_commit(uid) or {}
-    logger.info(
-        "baton_rotated uid=%s window_actions=%d", uid[:8], len(last.get("window_actions") or [])
-    )
-
-
-def _mark_rotated(answer: Any) -> Any:
-    """The answer of the call that closed the window: `baton_rotated: true`
-    and the `WINDOW_CLOSED` line. An `input_required` answer comes back as
-    plain text: its client retry would carry the now-spent baton."""
-    if isinstance(answer, InputRequiredResult):
-        try:
-            payload = json.loads(answer.request_state or "")
-        except ValueError:
-            payload = None
-        if not isinstance(payload, dict):
-            return answer
-        payload.pop(INPUT_REQUIRED_ROUND_KEY, None)
-        answer = _dump(payload)
-    if isinstance(answer, str) and answer.startswith("{"):
-        try:
-            payload = json.loads(answer)
-        except ValueError:
-            payload = None
-        if isinstance(payload, dict):
-            return _dump({**payload, "baton_rotated": True, "baton_note": WINDOW_CLOSED})
-    return f"{answer}\nbaton_rotated: true\n{WINDOW_CLOSED}"
-
-
-def _stop_probe(ctx: Any) -> Callable[[], bool]:
-    """`cancel_probe`, plus a revoke interrupting this call's wait."""
-    cancelled = cancel_probe(ctx)
-    flight = getattr(_CALL, "flight", None)
-    if flight is None:
-        return cancelled
-    return lambda: cancelled() or flight.interrupt.is_set()
-
-
-def _pregame_complete(seat: Seat) -> bool:
-    """Whether `seat` owes nothing more in the pregame: kept, bottomed, and
-    past its own CR 103.6 opening-hand turn (or the game has begun)."""
-    pregame = seat.fetch_state().get("pregame")
-    if not isinstance(pregame, dict):
-        return True
-    me = seat.player
-    if me in (pregame.get("awaiting_mulligan") or []):
-        return False
-    if (pregame.get("cards_to_bottom") or {}).get(me):
-        return False
-    if pregame.get("step") == "mulligan":
-        return False
-    actor = pregame.get("opening_hand_actor")
-    if actor is None:
-        return True
-    order = list(pregame.get("hand_kept") or {})
-    return me in order and actor in order and order.index(me) < order.index(actor)
-
-
 def _background(seats: Seats) -> BackgroundRuns:
     """The process's one registry of background `pass_until` runs."""
     if seats.background is None:
         seats.background = BackgroundRuns()
     return seats.background
+
+
+def _log_prepare(uid: str, armed: int, written: int, refused: int) -> None:
+    """One line per `prepare` call: counts only, never a play or a card."""
+    logger.info("prepare seat=%s armed=%d written=%d refused=%d", uid[:8], armed, written, refused)
 
 
 def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
@@ -509,14 +323,12 @@ def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
     gap = "-" if previous is None else str(round((started - previous) * 1000))
     returned[uid] = now
     logger.info(
-        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d holder=%s woke=%s"
-        " waited_ms=%d",
+        "tool name=%s seat=%s server_ms=%d gap_ms=%s auto_answered=%d woke=%s waited_ms=%d",
         name,
         uid[:8],
         round((now - started) * 1000),
         gap,
         getattr(_CALL, "auto_answered", 0),
-        getattr(_CALL, "holder", "-"),
         getattr(_CALL, "woke", "-"),
         round(getattr(_CALL, "waited", 0.0) * 1000),
     )
@@ -835,26 +647,6 @@ def _battlefield_digest(state: dict[str, Any]) -> dict[str, list[str]] | None:
     return digest
 
 
-def _compact_board(state: dict[str, Any], me: str) -> dict[str, Any]:
-    """`await_baton`'s board: where the game is, life totals, the stack,
-    your hand and a one-line-per-permanent battlefield (`_battlefield_digest`)
-    - enough to revalidate a plan; battlefield_state has the full views."""
-    players = [p for p in state.get("players") or [] if isinstance(p, dict)]
-    hand = (state.get("hands") or {}).get(me) or []
-    return {
-        "turn": state.get("turn_number"),
-        "step": state.get("step"),
-        "active_player": state.get("active_player"),
-        "priority_holder": state.get("priority_holder"),
-        "life": {p.get("username"): p.get("life") for p in players},
-        "stack": [
-            entry.get("name") for entry in state.get("stack") or [] if isinstance(entry, dict)
-        ],
-        "hand": [card.get("name") for card in hand if isinstance(card, dict)],
-        "battlefield": _battlefield_digest(state),
-    }
-
-
 def _without_empty(entry: dict[str, Any]) -> dict[str, Any]:
     """`entry` without the keys carrying nothing to act on.
 
@@ -1141,23 +933,8 @@ def build_server(
     server = MCPServer(name="mtg", instructions=SERVER_INSTRUCTIONS)
 
     def resolve(player_uid: str) -> Seat | None:
-        """The seat `player_uid` opens; inside an acting call, every pass it
-        makes is reported to that call's baton flight (`Seat.on_pass`)."""
-        seat = seats.seat_for(player_uid)
-        flight = getattr(_CALL, "flight", None)
-        if seat is not None and flight is not None:
-            seat.on_pass = flight.mark_passed
-            _CALL.seat = seat
-        return seat
-
-    def background_seat(player_uid: str) -> Seat | None:
-        """The seat a background `pass_until` run passes for: its passes
-        close a window a `pass_until` left open (`BatonStore.background_passed`)."""
-        seat = seats.seat_for(player_uid)
-        if seat is not None:
-            uid = seat.uid
-            seat.on_pass = lambda outcome: _background_passed(seats, uid, outcome)
-        return seat
+        """The seat `player_uid` opens."""
+        return seats.seat_for(player_uid)
 
     def _attach_script_hint(answer: dict[str, Any], seat: Seat, state: dict[str, Any]) -> None:
         """S1: bolt `scripts: {"applicable": [...]}` onto `answer` when at
@@ -1345,7 +1122,7 @@ def build_server(
                 **_armed(seat, state),
             }
             resume = seatkit.resume_autopass(None, state, "upkeep", "mine")
-            _background(seats).start(seat.uid, lambda: background_seat(player_uid), kwargs, resume)
+            _background(seats).start(seat.uid, lambda: seats.seat_for(player_uid), kwargs, resume)
         return True
 
     def _judge_armed(seat: Seat, result: dict[str, Any]) -> None:
@@ -1388,7 +1165,6 @@ def build_server(
             state = result.get("state")
             if (
                 isinstance(state, dict)
-                and not seats.baton.enforced(seat.uid)
                 and not seatkit._refused(result.get("outcome"))
                 and not seatkit._refused(result.get("pass_outcome"))
                 and _wake_to_prepare(seat, seat.uid, state)
@@ -1402,10 +1178,7 @@ def build_server(
     def _wait_on(seat: Seat, result: dict[str, Any]) -> dict[str, Any]:
         """Act and wait in one call (`seatkit.wait_after_action`), within what
         this call has left of `idle_reissue_seconds`: the client's limit covers
-        the action and the wait together. Never under a baton, which rotates
-        only when the call returns."""
-        if seats.baton.enforced(seat.uid):
-            return result
+        the action and the wait together."""
         began = time.monotonic()
         result = seatkit.wait_after_action(
             seat,
@@ -1493,7 +1266,6 @@ def build_server(
         inputs: dict[str, Any] | None = None,
         wake_to_draft: bool = False,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Check whether it is your moment to act, then hand you the board.
 
@@ -1635,7 +1407,7 @@ def build_server(
             seat,
             before=None,
             max_seconds=max_seconds,
-            should_stop=_stop_probe(ctx),
+            should_stop=cancel_probe(ctx),
             corpora=seats.script_corpora,
             **(
                 kept
@@ -1831,7 +1603,6 @@ def build_server(
         reasoning: str = "",
         then_pass: bool = False,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Cast a spell. Most casts are from your hand, and need nothing
                 else; `card` is the card's name or id. `targets` is comma-separated
@@ -2160,7 +1931,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
         x_value: int | None = None,
     ) -> str | InputRequiredResult:
         """CR 116.2f/702.62a: exile a card with suspend from your hand, paying
@@ -2198,7 +1968,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """CR 116.2k/702.170b: exile a card with plot from your hand, paying
         its plot cost. `card` is the card's name or id in your hand.
@@ -2231,7 +2000,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """CR 116.2h/702.143b: pay {2} and exile a card with foretell from
         your hand, face down (opponents see only that a face-down card is
@@ -2266,7 +2034,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
         sacrificing: str = "",
     ) -> str | InputRequiredResult:
         """CR 702.29a: discard a card with cycling from your hand, paying its
@@ -2348,7 +2115,6 @@ def build_server(
         reasoning: str = "",
         then_pass: bool = False,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Play a land from your hand (your one-per-turn allowance, unless an
         effect says otherwise). `card` is the card's name or id.
@@ -2401,7 +2167,6 @@ def build_server(
         reasoning: str = "",
         then_pass: bool = False,
         ctx: Context | None = None,
-        baton: str = "",
         modes: str = "",
     ) -> str | InputRequiredResult:
         """Activate one ability of a card you control - a permanent's ability
@@ -2537,7 +2302,6 @@ def build_server(
         hold_priority: bool = False,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Equip: attach an Equipment you control to a creature you control,
         paying its equip cost. CR 702.6a: "Equip [cost]" means "[Cost]: Attach
@@ -2633,7 +2397,6 @@ def build_server(
         hold_priority: bool = False,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Level up: put a level counter on a leveler you control, paying its
         level up cost. CR 702.87a: "Level up [cost]" means "[Cost]: Put a
@@ -2674,7 +2437,6 @@ def build_server(
         hold_priority: bool = False,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Reconfigure: CR 702.151a's two abilities of an Equipment with
         reconfigure. With `target`, "[Cost]: Attach this permanent to another
@@ -2722,7 +2484,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """FD5 (5)/FD1: CR 702.37e/701.40b-d - turn a face-down permanent you
         control (a morph, megamorph, disguise, or manifested permanent) face
@@ -2773,7 +2534,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """FD5 (5)/FD1: CR 116.2g - pay {3} to put your chosen companion from
         outside the game into your hand, once per game, any time you have
@@ -2821,7 +2581,6 @@ def build_server(
         hold_priority: bool = True,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """CR 709.5e - a Room's own unlock cost: pay the mana cost of a
         locked half ("door") of a Room permanent you control to give it that
@@ -2872,7 +2631,6 @@ def build_server(
         hold_priority: bool = False,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Declare attackers during your declare attackers step. `attackers`
         is a JSON list: [{"card": "<attacker id>", "defender": "<player
@@ -2916,7 +2674,6 @@ def build_server(
         hold_priority: bool = False,
         reasoning: str = "",
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Declare blockers during the declare blockers step. `blocks` is a
         JSON list: [{"blocker": "<your creature id>", "blocked": "<attacker
@@ -2973,7 +2730,6 @@ def build_server(
         reasoning: str = "",
         then_pass: bool = False,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Answer your pending decision (CR 608.2d) - `battlefield_state`'s
         `pending_decision` field says what is being asked, by `kind`.
@@ -3379,7 +3135,7 @@ def build_server(
     @server.tool(name="pass")
     @_guarded(seats)
     def pass_once(
-        player_uid: str, reasoning: str = "", ctx: Context | None = None, baton: str = ""
+        player_uid: str, reasoning: str = "", ctx: Context | None = None
     ) -> str | InputRequiredResult:
         """Pass priority once - "I am done for now". The whole of what a player
         does with priority besides acting.
@@ -3461,7 +3217,6 @@ def build_server(
         opposing_archetype: str = "*",
         inputs: dict[str, Any] | None = None,
         ctx: Context | None = None,
-        baton: str = "",
         until: str = "",
     ) -> str | InputRequiredResult:
         """Keep passing priority - one `pass` after another, automatically -
@@ -3721,7 +3476,7 @@ def build_server(
             seat,
             resume=resumed,
             max_seconds=max_seconds,
-            should_stop=_stop_probe(ctx),
+            should_stop=cancel_probe(ctx),
             reissue_seconds=idle_reissue_seconds,
             report_idle=True,
             wake_if=lambda state: _prepare_due(seat, state),
@@ -3746,16 +3501,14 @@ def build_server(
             # Only waiting on the opponent, on their turn: keep passing what
             # this very run would pass while the seat plans its next turn.
             background.start(
-                seat.uid, lambda: background_seat(player_uid), run_kwargs, result["resume"]
+                seat.uid, lambda: seats.seat_for(player_uid), run_kwargs, result["resume"]
             )
             _CALL.background = {**(_CALL.background or {}), "now_running": True}
-            # Passed nothing yet: the window closes at the run's first pass.
-            _CALL.deferred = True
         return _tool_result(seat, result, ctx.protocol_version if ctx is not None else None)
 
     @server.tool()
     @_guarded(seats)
-    def set_stops(player_uid: str, stops: dict[str, str] | None = None, baton: str = "") -> str:
+    def set_stops(player_uid: str, stops: dict[str, str] | None = None) -> str:
         """Read this seat's stops, or replace them."""
         seat = resolve(player_uid)
         if seat is None:
@@ -3776,7 +3529,6 @@ def build_server(
         inputs: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Run one of your registered play scripts: its moves, in order, and
         the one `next` script that applies after them.
@@ -3851,7 +3603,7 @@ def build_server(
             wait=wait,
             max_seconds=max_seconds,
             inputs=inputs,
-            should_stop=_stop_probe(ctx),
+            should_stop=cancel_probe(ctx),
             invoked_via="mcp",
         )
         if isinstance(answer, str):
@@ -3862,9 +3614,7 @@ def build_server(
 
     @server.tool()
     @_guarded(seats)
-    def stage_script(
-        player_uid: str, body: dict[str, Any], *, reasoning: str, baton: str = ""
-    ) -> str:
+    def stage_script(player_uid: str, body: dict[str, Any], *, reasoning: str) -> str:
         """Stage an inline play document as one of your own ad-hoc scripts for
         this game, without running it and without waiting for the post-game
         admit - for a multi-step or repetitive sequence you are facing right
@@ -3904,7 +3654,6 @@ def build_server(
         opposing_archetype: str = "*",
         inputs: dict[str, Any] | None = None,
         ctx: Context | None = None,
-        baton: str = "",
     ) -> str | InputRequiredResult:
         """Prepare ahead in one call, then wait for your next decision. Send it when an answer
         says `prepare`.
@@ -3923,12 +3672,14 @@ def build_server(
             return NO_SUCH_SEAT
         ids, written = _parse_ids(arm), list(plays or [])
         if len(ids) + len(written) > prepared.MAX_PREPARED:
+            _log_prepare(seat.uid, 0, 0, len(ids) + len(written))
             return f"refused: `arm` and `plays` hold at most {prepared.MAX_PREPARED} together"
         if ids or written:
             problem = arming.validate_arm_request(
                 ids or ["new"], reasoning, opposing_archetype, inputs
             )
             if problem is not None:
+                _log_prepare(seat.uid, 0, 0, len(ids) + len(written))
                 return problem
         state = seat.fetch_state()
         report: dict[str, Any] = {}
@@ -3961,13 +3712,14 @@ def build_server(
             }
         if errors:
             report["errors"] = errors
+        _log_prepare(seat.uid, len(ids), len(written) - len(errors), len(errors))
         if errors or report.get("plan", {}).get("allowed") is False:
             return _dump(report)
         result = seatkit.wait_after_action(
             seat,
             {"state": seat.fetch_state()},
             reissue_seconds=idle_reissue_seconds,
-            should_stop=_stop_probe(ctx),
+            should_stop=cancel_probe(ctx),
         )
         _judge_armed(seat, result)
         board = result["state"]
@@ -4021,9 +3773,7 @@ def build_server(
 
     @server.tool()
     @_guarded(seats)
-    def mulligan(
-        player_uid: str, take: bool, bottom: str = "", reasoning: str = "", baton: str = ""
-    ) -> str:
+    def mulligan(player_uid: str, take: bool, bottom: str = "", reasoning: str = "") -> str:
         """Declare whether you take a mulligan (CR 103.5), before the game starts.
 
         A game dealt from decklists rests in the mulligan step until every seat
@@ -4050,15 +3800,11 @@ def build_server(
             body["bottom"] = ids
         if reasoning:
             body["reasoning"] = reasoning
-        answer = seat.call("POST", f"/api/games/{seat.game_id()}/pregame/mulligan", body)
-        _CALL.closes_pregame = answer.startswith("HTTP 2") and _pregame_complete(seat)
-        return answer
+        return seat.call("POST", f"/api/games/{seat.game_id()}/pregame/mulligan", body)
 
     @server.tool()
     @_guarded(seats)
-    def opening_hand_action(
-        player_uid: str, card: str = "", reasoning: str = "", baton: str = ""
-    ) -> str:
+    def opening_hand_action(player_uid: str, card: str = "", reasoning: str = "") -> str:
         """Take a card's opening-hand action, or finish (CR 103.6).
 
         Some cards let you act with them from your opening hand - Leyline of
@@ -4084,9 +3830,7 @@ def build_server(
             body["card_id"] = card.strip()
         if reasoning:
             body["reasoning"] = reasoning
-        answer = seat.call("POST", f"{base}/{'action' if card.strip() else 'finish'}", body)
-        _CALL.closes_pregame = answer.startswith("HTTP 2") and _pregame_complete(seat)
-        return answer
+        return seat.call("POST", f"{base}/{'action' if card.strip() else 'finish'}", body)
 
     @server.tool()
     @_guarded(seats)
@@ -4101,7 +3845,6 @@ def build_server(
         for_turn: str = "current",
         reuse_previous: bool = False,
         still_because: str = "",
-        baton: str = "",
     ) -> str:
         """Declare, before you act, how you read the turn you are about to
         take (`POST .../plan`). Call this once at the top of every one of
@@ -4170,7 +3913,7 @@ def build_server(
 
     @server.tool()
     @_guarded(seats)
-    def stage_advice(player_uid: str, step: str, whose_turn: str = "mine", baton: str = "") -> str:
+    def stage_advice(player_uid: str, step: str, whose_turn: str = "mine") -> str:
         """S2 A6: arm your *next* committing action call to be captured as a
         draft for the window `(step, whose_turn)`, instead of posted as a
         proposal right away - so you can think and act now, while your human
@@ -4274,66 +4017,6 @@ def build_server(
         except ValueError:
             return answer.text
 
-    @server.tool()
-    @_guarded(seats)
-    def pass_baton(player_uid: str, revoke: bool = False) -> str:
-        """The orchestrator's tool: mint a baton for seat `player_uid`. It is
-        live at once when the seat has none; otherwise it queues as `next`
-        (replacing an unpromoted next) and goes live the moment the current
-        holder's priority window closes - never revoking, never blocking.
-        `revoke` (recovery only) makes it live in place of the current one:
-        an in-flight wait or background run is interrupted (`BATON_REVOKED`),
-        a non-wait acting call is not - the revoke applies when it returns.
-        It never acts in the game. Refused for an advisor uid
-        (`ADVISOR_REFUSAL`)."""
-        seat = resolve(player_uid)
-        if seat is None:
-            return NO_SUCH_SEAT
-        if seat.advise:
-            _log_baton_refusal(BATON_ADVISOR, "pass_baton", seat.uid)
-            return ADVISOR_REFUSAL
-        uid = seat.uid
-        stopped = None
-        if revoke:
-            stopped = _background(seats).stop(uid)
-            seats.baton.revoke_background(uid)
-        answer = seats.baton.pass_baton(uid, revoke=revoke)
-        if stopped is not None:
-            answer["background"] = {**stopped, "stopped_because": BATON_REVOKED}
-        answer["description"] = BATON_DESCRIPTION
-        return _dump(answer)
-
-    @server.tool()
-    @_guarded(seats)
-    def await_baton(
-        player_uid: str,
-        baton: str,
-        max_seconds: float = MAX_AWAIT_SECONDS,
-        ctx: Context | None = None,
-    ) -> str:
-        """The future agent's wait: block until `baton` is this seat's live
-        token - the current holder's priority window closed - and answer
-        `{live: true, last_commit, pending_decision, board}` (`board` a
-        compact battlefield_state), or `{live: false, state}`: `next` once
-        `max_seconds` (at most 600) ran out, `spent`/`stale` at once for a
-        token that can never go live. Never acts in the game."""
-        seat = resolve(player_uid)
-        if seat is None:
-            return NO_SUCH_SEAT
-        wait = max(0.0, min(float(max_seconds), MAX_AWAIT_SECONDS))
-        found = seats.baton.await_live(seat.uid, baton, wait, cancel_probe(ctx))
-        if found != "live":
-            return _dump({"live": False, "state": found})
-        board = seat.fetch_state()
-        return _dump(
-            {
-                "live": True,
-                "last_commit": seats.baton.last_commit(seat.uid),
-                "pending_decision": board.get("pending_decision"),
-                "board": _compact_board(board, seat.player),
-            }
-        )
-
     # What the model reads is `TOOL_DESCRIPTIONS` (`mcp_descriptions`), not
     # the docstrings above: Claude Code cuts every MCP tool description at
     # 2,048 chars by default, and the docstrings are developer documentation
@@ -4345,11 +4028,10 @@ def build_server(
     return server
 
 
-#: 2b T11: the default. A CLI-spawned per-game subprocess (`deploy/mcp.base.json`,
-#: today's docker-compose flow) needs `--transport stdio` explicitly; a
-#: caller that says nothing gets the network-facing shape this project is
-#: moving toward - one long-running server any game's agent can reach,
-#: rather than one process per game.
+#: 2b T11: the default. A CLI-spawned per-game subprocess needs `--transport
+#: stdio` explicitly; a caller that says nothing gets the network-facing shape -
+#: one long-running server any game's agent can reach, rather than one process
+#: per game.
 DEFAULT_PORT = 8100
 
 
@@ -4373,15 +4055,6 @@ def _build_parser() -> argparse.ArgumentParser:
             "stdio: a per-game subprocess, spoken over this process's own "
             "stdin/stdout (the historical shape). http (default): serve the "
             "MCP SDK's stateless streamable-HTTP ASGI app on --host/--port."
-        ),
-    )
-    parser.add_argument(
-        "--require-baton",
-        action="store_true",
-        default=os.environ.get("MTG_REQUIRE_BATON", "") == "1",
-        help=(
-            "enforce the baton on every seat uid from the start, not only once "
-            "pass_baton issued one (env MTG_REQUIRE_BATON=1)"
         ),
     )
     parser.add_argument("--host", default="127.0.0.1", help="http transport bind host")
@@ -4414,9 +4087,7 @@ def seats_from_args(args: argparse.Namespace) -> Seats:
     "the first of `/api/games`" is the wrong game whenever more than one is
     live, and an stdio seat process cannot tell which one it was handed."""
     resolve_by_uid = args.game is None
-    seats = Seats(args.api, args.game, resolve_by_uid=resolve_by_uid)
-    seats.baton = BatonStore(require_all=args.require_baton)
-    return seats
+    return Seats(args.api, args.game, resolve_by_uid=resolve_by_uid)
 
 
 def main() -> None:

@@ -39,10 +39,8 @@ from .visibility import SIM_OWNER
 logger = logging.getLogger(__name__)
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
-#: Tools no session has: the seat pair and the play scripts.
+#: Tools no session has: the play scripts.
 REMOVED_TOOLS = (
-    "pass_baton",
-    "await_baton",
     "stage_script",
     "run_script",
     "list_scripts",
@@ -254,8 +252,6 @@ def build_seat_server(
     for tool in tools:
         # A str answer would otherwise come a second time, wrapped as structured content.
         tool.fn_metadata.output_schema = None
-        # No session holds a baton (`pass_baton` is removed above).
-        tool.parameters["properties"].pop("baton", None)
         if tool.name in WAIT_TOOLS:
             tool.parameters["properties"]["max_seconds"]["default"] = MAX_WAIT_SECONDS
     seat_tools = {tool.name for tool in tools}
