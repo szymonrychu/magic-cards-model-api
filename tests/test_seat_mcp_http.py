@@ -199,6 +199,7 @@ def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
         "game_record",
         "post_review",
         "script_candidates",
+        "script_format",
         "check_scripts",
         "submit_scripts",
     }

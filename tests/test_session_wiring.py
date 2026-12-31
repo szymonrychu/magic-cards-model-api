@@ -198,7 +198,7 @@ def test_a_finished_seat_is_stopped_once_its_note_is_in_or_after_three_minutes(
     assert name in operator_.stopped
 
 
-def test_a_finished_game_gets_one_session_and_the_row_waits_for_its_reviews_only(
+def test_a_finished_game_gets_one_session_and_the_row_reviews_only_after_its_scripts(
     client: TestClient,
     lobby_sessions: tuple,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -218,18 +218,18 @@ def test_a_finished_game_gets_one_session_and_the_row_waits_for_its_reviews_only
     _wait_until(lambda: sessions(game_id))
     [post] = sessions(game_id)
     assert post["key"] == f"review/{game_id}" and post["pool"] == "play-magic-review"
-    assert "## Then write play scripts" in post["text"]
+    assert "## First write play scripts" in post["text"]
 
     for player in ("you", "bot"):
-        session_review.post(game_id, player, "fine", {})
-    assert not seats.after_pending(game_id) and not session_review.done(game_id)
+        assert session_review.post(game_id, player, "fine", {}).startswith("refused")
+    assert not session_review.done(game_id)
 
     next(s for s in operator_.sessions if s["key"] == post["key"])["phase"] = "Failed"
     seats.tick()
     assert [r["reasons"] for r in _rows(game_id, "plays_outcome")] == [
         "no scripts: its session ended without filing it"
     ]
-    assert not _rows(game_id, "ai_review_failed")
+    assert len(_rows(game_id, "ai_review_failed")) == 2
     store.delete(game_id)
 
 

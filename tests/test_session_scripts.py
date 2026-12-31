@@ -13,6 +13,8 @@ from mcp.client import Client
 from test_game_agent_settings import create
 
 from magic_cards_model_api import audit, session_review, session_scripts
+from magic_cards_model_api.playscripts import format_parts
+from magic_cards_model_api.playscripts.schema import json_schema
 from magic_cards_model_api.sim.claude import SIM_OWNER
 from magic_cards_model_api.store import store
 
@@ -87,7 +89,7 @@ def test_scripts_are_due_for_a_game_a_session_played_with_a_deck_folder(
     _ran(game_id)
 
     assert session_scripts.due(game_id) and not session_scripts.due(unplayed)
-    assert "## Then write play scripts" in session_review.brief(game_id)
+    assert "## First write play scripts" in session_review.brief(game_id)
     plain = session_review.brief(unplayed)
     assert "post_review" in plain and "script_candidates" not in plain
     assert not session_scripts.reported(unplayed)
@@ -121,39 +123,19 @@ def test_a_simulator_game_gets_no_scripts(
     assert answer.startswith("refused")
 
 
-@pytest.mark.parametrize("filed", ["reviews", "scripts"])
-def test_a_session_that_ends_half_done_keeps_what_it_filed(client: TestClient, filed: str) -> None:
+def test_a_session_that_ends_after_the_scripts_keeps_them(client: TestClient) -> None:
     game_id = _game(client)["game_id"]
     _ran(game_id)
-    if filed == "reviews":
-        for player in ("you", "bot"):
-            assert session_review.post(game_id, player, "fine", {}) == "filed"
-    else:
-        session_scripts.record_outcome(game_id, reasons="nothing worth writing")
+    session_scripts.record_outcome(game_id, reasons="nothing worth writing")
     assert not session_review.done(game_id)
 
     session_review.failed(game_id, "it ran out of time", True)
 
-    details = {
-        action: [
-            row["payload"]["detail"]
-            for row in store.records(game_id)
-            if row["payload"]["action"] == action
-        ]
-        for action in (
-            audit.AI_REVIEW_ACTION,
-            audit.AI_REVIEW_FAILED_ACTION,
-            audit.PLAYS_OUTCOME_ACTION,
-        )
-    }
-    reasons = [d["reasons"] for d in details[audit.PLAYS_OUTCOME_ACTION]]
-    if filed == "reviews":
-        assert len(details[audit.AI_REVIEW_ACTION]) == 2
-        assert not details[audit.AI_REVIEW_FAILED_ACTION]
-        assert reasons == ["no scripts: it ran out of time"]
-    else:
-        assert len(details[audit.AI_REVIEW_FAILED_ACTION]) == 2
-        assert reasons == ["nothing worth writing"]
+    rows = [row["payload"] for row in store.records(game_id)]
+    assert sum(r["action"] == audit.AI_REVIEW_FAILED_ACTION for r in rows) == 2
+    assert [r["detail"]["reasons"] for r in rows if r["action"] == audit.PLAYS_OUTCOME_ACTION] == [
+        "nothing worth writing"
+    ]
     assert session_review.done(game_id)
 
 
@@ -229,7 +211,9 @@ def _hand_holds(subtype: str) -> dict[str, Any]:
 
 
 def test_a_submit_that_fails_the_check_stores_nothing(client: TestClient) -> None:
-    ticket = session_review.ticket(_game(client)["game_id"])
+    game_id = _game(client)["game_id"]
+    _ran(game_id)
+    ticket = session_review.ticket(game_id)
     named = {**FINE, "id": "named", "true": [_hand_holds("Psychic Frog")]}
 
     answer = _call(
@@ -247,6 +231,7 @@ def test_a_submit_that_fails_the_check_stores_nothing(client: TestClient) -> Non
 def test_the_export_holds_one_set_without_uids_or_player_names(client: TestClient) -> None:
     created = _game(client)
     game_id = created["game_id"]
+    _ran(game_id)
     ticket = session_review.ticket(game_id)
     uid = created["seat_uids"]["bot"]
     submitted = {
@@ -340,6 +325,7 @@ def test_two_submits_at_once_record_once(
 
 def test_a_submit_with_a_nul_character_is_refused(client: TestClient) -> None:
     game_id = _game(client)["game_id"]
+    _ran(game_id)
     ticket = session_review.ticket(game_id)
     escaped = [{"name": "a", "content": '{"note": "a\\u0000b"}'}]
 
@@ -349,3 +335,55 @@ def test_a_submit_with_a_nul_character_is_refused(client: TestClient) -> None:
         )
         assert answer.startswith("refused") and "NUL" in answer
     assert not session_scripts.reported(game_id)
+
+
+def test_the_format_parts_hold_every_definition_once() -> None:
+    held = [name for names in format_parts.PARTS.values() for name in names.split()]
+    assert sorted(held) == sorted(json_schema()["$defs"])
+
+
+def test_script_format_gives_an_index_then_parts(client: TestClient) -> None:
+    ticket = session_review.ticket(_game(client)["game_id"])
+
+    index = _call("script_format", ticket=ticket)
+    assert len(index) < 2500 and index.isascii()
+    example = format_parts.EXAMPLE
+    assert _check(ticket, **{example["id"]: example})[example["id"]]["ok"]
+    for part in format_parts.PARTS:
+        assert part in index
+        assert '"properties"' in _call("script_format", ticket=ticket, part=part)
+    assert _call("script_format", ticket=ticket, part="nope") == (
+        "refused: part is one of: " + ", ".join(format_parts.PARTS)
+    )
+    assert _call("script_format", ticket="nope").startswith("refused")
+
+
+def test_the_hidden_cards_are_read_only_after_the_scripts(client: TestClient) -> None:
+    game_id = _game(client)["game_id"]
+    _ran(game_id)
+    ticket = session_review.ticket(game_id)
+    review = {"ticket": ticket, "player": "you", "text": "fine"}
+
+    before = _call("game_record", ticket=ticket)
+    assert " sees: " not in before and "public: " not in before
+    assert "after submit_scripts" in before
+    assert _call("post_review", **review).startswith("refused")
+
+    empty = {"ticket": ticket, "deck": "", "scripts": [], "reasons": "nothing worth writing"}
+    assert _call("submit_scripts", **empty) == "recorded"
+    assert " sees: " in _call("game_record", ticket=ticket)
+    scripts = _scripts(**{"hold-up": FINE})
+    second = _call(
+        "submit_scripts", ticket=ticket, deck="dimir-frog", scripts=scripts, reasons="late"
+    )
+    assert second == "refused: this game's outcome is already recorded"
+    assert _call("post_review", **review) == "filed"
+
+
+def test_without_scripts_due_the_full_record_is_there_at_once(client: TestClient) -> None:
+    ticket = session_review.ticket(_game(client)["game_id"])
+
+    assert " sees: " in _call("game_record", ticket=ticket)
+    scripts = _scripts(**{"hold-up": FINE})
+    late = _call("submit_scripts", ticket=ticket, deck="dimir-frog", scripts=scripts, reasons="x")
+    assert late == "refused: no play scripts are due for this game"
