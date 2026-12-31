@@ -66,11 +66,10 @@ sessionSeats:
   # AgentMcpServers play-magic-player-rag-mtg and -lessons must exist in poolNamespace, with a login that only reads.
   documents:
     enabled: false
-  # Agent and pool `play-magic-buddy`, `-review` and `-scripts`. Their sessions read text typed
-  # by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
+  # Agent and pool `play-magic-buddy` and `-review`, which also writes the play scripts. Their
+  # sessions read text typed by players: they get no egress rule. Theirs and the seats' get only MCP tools and their loaders.
   buddy: {model: sonnet, effort: high, max: 2}
-  review: {model: opus, effort: high, max: 2}
-  scripts: {model: opus, effort: high, max: 1}
+  review: {model: sonnet, effort: high, max: 2}
 
 # Upload of the AI players' game documents and deck notes to any-rag; needs `sessionSeats`.
 # The server deletes a game document again after 90 days.

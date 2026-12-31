@@ -1,10 +1,10 @@
 """The seat tools over HTTP, mounted at `/seat` (endpoint `/seat/mcp`) for session seats and
-buddies, and the post-game review's own two tools at `/seat/review/mcp` (`session_review`).
+buddies, and the post-game session's own tools at `/seat/review/mcp` (`session_review`).
 
 While the lobby's seats are Sessions (`AI_SEAT_MODE=session`) the seats also get the play
-script tools, `post_reflection` and, for a match, `post_sideboarding`; the script writer's tools
-are served at `/seat/scripts/mcp` (`session_scripts`), and `GET /seat/scripts/export` answers
-without a bearer: the public route denies `/seat`.
+script tools, `post_reflection` and, for a match, `post_sideboarding`, and
+`GET /seat/scripts/export` (`session_scripts`) answers without a bearer: the public route denies
+`/seat`.
 
 The same tools as `mcp.py`, behind their own bearer token (`SEAT_MCP_TOKEN`). Only the MCP
 gateway of the session operator holds it, and names the calling Session in
@@ -404,15 +404,7 @@ class SeatMount(ToolMount):
         review = _ticketed(
             session_review.build_server(), lambda t: session_review.game_of(t) is not None
         )
-        servers = {**super()._servers(), "/review/mcp": review}
-        if _lobby_sessions():
-            from . import seat_brief, session_scripts
-
-            servers["/scripts/mcp"] = _ticketed(
-                session_scripts.build_server(seat_brief.decks_root()),
-                lambda t: session_scripts.game_of(t) is not None,
-            )
-        return servers
+        return {**super()._servers(), "/review/mcp": review}
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         path = scope.get("path", "").removeprefix(scope.get("root_path", ""))

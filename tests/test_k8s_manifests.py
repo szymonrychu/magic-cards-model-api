@@ -27,7 +27,7 @@ def test_every_session_agent_caches_its_prompt_for_five_minutes() -> None:
     rendered = subprocess.run(command, check=True, capture_output=True, text=True).stdout
     agents = [d for d in yaml.safe_load_all(rendered) if d and d["kind"] == "Agent"]
     seats = yaml.safe_load((CHART / "values.yaml").read_text())["sessionSeats"]["seats"]
-    assert len(agents) == len(seats) + 3
+    assert len(agents) == len(seats) + 2
     for agent in agents:
         env = {e["name"]: e["value"] for e in agent["spec"]["envs"]}
         assert env["CLAUDE_CODE_PROMPT_CACHE_TTL"] == "5m"

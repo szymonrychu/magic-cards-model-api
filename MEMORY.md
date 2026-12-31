@@ -3780,3 +3780,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   (`compact_answer`); `mcp._close_flight`, `_landed`, `_answer_seq` read JSON before it. The
   battlefield digest has no byte cap any more. What a seat was already told (log position,
   card text hashes) lives in process in `compact_answer`, dropped on `SessionSeats.bind`/`stop`.
+- 2026-12-31 S-839: one session after a game (pool `play-magic-review`, server `mtg-review`, key `review/<game>`) writes the play scripts when `session_scripts.due`, then files the reviews (until `submit_scripts`, `game_record` has no zone lines and `post_review` is refused, so no script sees hidden cards); the lobby row waits for the reviews only. No `scripts/<game>` writer, `/seat/scripts/mcp` or `play-magic-scripts` pool any more (replaces the writer of the 2026-12-27 S-252 E line); `GET /seat/scripts/export` stays.
