@@ -287,7 +287,7 @@ function ownHandMenuItems(plan, card) {
     );
   }
   for (const offer of plan.cycling || []) {
-    items.push(item("cycle", "Cycle", offer.cost, match("activate_off_zone", offer.index)));
+    items.push(item(`cycle:${offer.index}`, "Cycle", offer.cost, match("activate_off_zone", offer.index)));
   }
   return items;
 }

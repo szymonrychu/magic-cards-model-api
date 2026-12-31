@@ -155,3 +155,30 @@ test.each([
   const found = alternativesFor({ cast_options } as never, { alternative_costs: [alternative] } as never);
   expect(found).toHaveLength(listed ? 1 : 0);
 });
+
+test("cycling with a sacrifice cost asks which permanent, and Cancel sends nothing", async () => {
+  const card = {
+    ...spell("Cycling - Sacrifice a land"),
+    special_actions: {
+      cycling: [{ index: 0, keyword: "Cycling", cost: "Sacrifice a land", sacrifice: { count: 1, candidates: [{ id: "bear", name: "bear" }] } }],
+    },
+  };
+  const g = game(card, {});
+  const cycle = async () => {
+    void g.controller.tapCard("s", { direct: true });
+    await g.settle();
+    void g.controller.choose("cycle:0");
+    await g.settle();
+  };
+  await cycle();
+  expect(g.controller.main()!.disabled).toBe(true);
+  g.controller.cancel();
+  await g.settle();
+  expect(g.sent()).toHaveLength(0);
+  await cycle();
+  void g.controller.tapCard("bear");
+  await g.settle();
+  void g.controller.pressMain();
+  await g.settle();
+  expect(g.sent()).toEqual([expect.objectContaining({ card_id: "s", ability_index: 0, sacrificing: ["bear"] })]);
+});

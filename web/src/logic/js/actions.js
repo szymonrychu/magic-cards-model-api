@@ -521,6 +521,7 @@ export function faceBeingCast(action) {
  * cost's X (Toxic Deluge's "pay X life") as well as an `{X}` in the mana
  * cost. Nothing here reads a cost string of its own. */
 export function needsX(action) {
+  if (action.kind === "cycle") return false;
   const ability = abilityOf(action.card, action.abilityIndex);
   if (ability) return Boolean(ability.needs_x);
   const face = chosenFace(action);
@@ -621,7 +622,7 @@ export function readyToFire(action) {
   // face down without choosing anything about the spell it will become -
   // that happens later, when it's cast from exile - so the underlying
   // card's own cast.targeting (which may well target) never applies here.
-  if (action.kind === "special") return true;
+  if (action.kind === "special" || action.kind === "cycle") return true;
   if (!modesReady(action)) return false;
   if (needsX(action) && action.xValue === null) return false;
   // A chosen alternative cost that still needs objects pitched/exiled/
@@ -651,6 +652,7 @@ export function endpointFor(action) {
   if (action.kind === "activate") return "actions/activate";
   if (action.kind === "crew") return "actions/crew";
   if (action.kind === "station") return "actions/station";
+  if (action.kind === "cycle") return "actions/cycle";
   if (action.kind === "special") return `actions/${action.keyword.toLowerCase()}`;
   return "actions/cast";
 }
@@ -667,6 +669,7 @@ export function bodyFor(action, you, untapped) {
   const body = { player: you, card_id: action.cardId };
   if (action.kind === "crew") return { ...body, crewing: action.crewing };
   if (action.kind === "station") return { ...body, tapping: action.tapping };
+  if (action.kind === "cycle") return { ...body, ability_index: action.abilityIndex };
   if (action.kind === "activate") {
     body.ability_index = action.abilityIndex;
     // "U,R,R" is the split of an "any combination" ability: `colors`.

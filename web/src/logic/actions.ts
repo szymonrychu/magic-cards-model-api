@@ -11,7 +11,7 @@ export type Slot = {
   targets: string[];
 };
 export type Pin = { card_id: string; color: string | null; ability_index: number | null };
-export type ActionKind = "cast" | "activate" | "crew" | "station" | "special";
+export type ActionKind = "cast" | "activate" | "crew" | "station" | "special" | "cycle";
 export type Action = {
   kind: ActionKind;
   cardId: string;

@@ -227,7 +227,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   const affordance = action.affordance;
   const names = namer(board, affordance);
   const rows = state.actionRows?.cardId === action.cardId ? state.actionRows.rows : [];
-  const ability = action.abilityIndex === null ? null : (card.abilities ?? [])[action.abilityIndex];
+  const ability = action.kind === "activate" ? (card.abilities ?? [])[action.abilityIndex!] : null;
   const face = actions.faceBeingCast(action);
   const faces = action.kind === "cast" ? (card.cast?.spell_faces ?? []) : [];
   const modes = action.kind === "cast" ? card.cast?.modes : null;
@@ -242,7 +242,7 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
   const tapped = state.preview?.tapped as Array<{ card_id: string; name?: string }> | undefined;
   const short = compact && !open;
   // a mana ability is not kept priority over: it uses no stack
-  const keeps = action.kind === "cast" || (ability && !ability.is_mana_ability);
+  const keeps = action.kind === "cast" || action.kind === "cycle" || (ability && !ability.is_mana_ability);
 
   return (
     <section className={`strip${short ? " is-compact" : ""}`} data-testid="casting-strip" aria-label={`${actionVerb(action)} ${card.name}`}>
@@ -251,7 +251,9 @@ export function CastStrip({ controller, board, state, compact, open, onOpen, fol
           <strong>
             {actionVerb(action)}: {face?.name ?? card.name}
           </strong>
-          <span className="strip-cost">{ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}</span>
+          <span className="strip-cost">
+            {action.kind === "cycle" ? costsOf(action)[0]?.description : ability ? ability.text : (face?.mana_cost ?? card.mana_cost)}
+          </span>
         </span>
         <span className="strip-actions">
           {!short && keeps && (
