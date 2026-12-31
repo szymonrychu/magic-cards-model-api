@@ -4,13 +4,19 @@ Only the seat server calls this (`seat_mcp`), after every reader of the JSON has
 A key with no rule here is printed as JSON, so nothing is dropped by being unknown. What is
 left out on purpose: empty values, image links, rule numbers, fixed explanation texts and
 what a printed line already says.
+
+A seat is told a log entry and a card text once: what it was told is remembered here, in
+process, until `forget`. `battlefield_state` says everything again, which is how a model
+that lost its context gets it back.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .seatkit import held_by_sickness
 from .store import store
 
 #: Keys that say nothing a player acts on, wherever they stand.
@@ -75,11 +81,54 @@ def _visible_names(uid: str) -> tuple[str | None, dict[str, str]]:
     return me, names
 
 
+def _words(text: str | None, faces: list[Any] | None) -> str:
+    """A card's rules text, its faces' included, as printed."""
+    parts = ["| " + _flat(text)] if text else []
+    for face in faces or []:
+        f = dict(face)
+        face_text = f.pop("oracle_text", None)
+        if face_text == text:
+            face_text = None
+        parts.append("| face: " + " ".join(_rest(f) + [_flat(face_text or "")]))
+    return " ".join(parts)
+
+
+def _texts(value: Any) -> list[tuple[str, str]]:
+    """(name, rules text) of every card anywhere in `value`."""
+    if isinstance(value, dict):
+        name = value.get("name") or value.get("card_name")
+        if name and (words := _words(value.get("oracle_text"), value.get("faces"))):
+            return [(name, words)]
+        value = list(value.values())
+    return [t for v in value for t in _texts(v)] if isinstance(value, list) else []
+
+
+@dataclass
+class _Seen:
+    """What one seat has been told."""
+
+    texts: set[int] = field(default_factory=set)  # hashes of (name, rules text)
+    seq: int = 0  # the last log entry printed
+    total: int = 0  # how long the log was then
+    offered: list[tuple[str, str]] = field(default_factory=list)  # for the next answer
+
+
+_SEEN: dict[str, _Seen] = {}
+
+
+def offer(uid: str, state: dict[str, Any]) -> None:
+    """The cards `uid` sees, before the answer is cut down; `state` is that seat's view."""
+    _SEEN.setdefault(uid, _Seen()).offered = _texts(state)
+
+
+def forget(uid: str) -> None:
+    _SEEN.pop(uid, None)
+
+
 class _Answer:
-    def __init__(self, me: str | None, names: dict[str, str]) -> None:
-        self.me, self.names = me, names
+    def __init__(self, me: str | None, names: dict[str, str], seen: _Seen) -> None:
+        self.me, self.names, self.seen = me, names, seen
         self.shown: set[str] = set()  # ids that have their own line with a name
-        self.texts: set[tuple[str, str]] = set()  # (name, rules text) already printed
         self.out: list[str] = []
 
     def add(self, *parts: Any) -> None:
@@ -87,12 +136,25 @@ class _Answer:
 
     # cards
 
+    def unseen(self, name: str, words: str) -> bool:
+        """Whether `words` are still to be said, once for all copies of a card."""
+        key = hash((name, words))
+        new = bool(words) and key not in self.seen.texts
+        self.seen.texts.add(key)
+        return new
+
+    def card_texts(self, texts: list[tuple[str, str]]) -> None:
+        for name, words in texts:
+            if self.unseen(name, words):
+                self.add("card_text", name, words)
+
     def card(self, view: dict[str, Any], side: str = "", note: str = "") -> None:
         v = dict(view)
         cid, name, printed, cost, type_line, text = _take(
             v, "id", "name", "card_name", "mana_cost", "type_line", "oracle_text"
         )
-        power, toughness, tapped, sick, counters, damage = _take(
+        sick = view.get("zone") == "battlefield" and held_by_sickness(view)
+        power, toughness, tapped, _, counters, damage = _take(
             v, "power", "toughness", "tapped", "summoning_sick", "counters", "damage"
         )
         owner, controller, face_up, host, colors, keywords = _take(
@@ -105,14 +167,12 @@ class _Answer:
             parts.append(f"(card {printed})")
         if power is not None or toughness is not None:
             parts.append(f"{power}/{toughness}")
-        parts += ["tapped" if tapped else "", "sick" if sick and power is not None else ""]
+        parts += ["tapped" if tapped else "", "sick" if sick else ""]
         parts += [f"{kind}x{n}" for kind, n in (counters or {}).items()]
         parts.append(f"damage {damage}" if damage else "")
         parts.append("face-down" if face_up is False else "")
         parts += [
-            f"{k} {p}"
-            for k, p in (("owner", owner), ("controller", controller))
-            if p and side and p != side
+            f"{k} {p}" for k, p in (("owner", owner), ("controller", controller)) if p and p != side
         ]
         if host:
             parts.append(f"on {host.get('id')} {host.get('name')}")
@@ -149,19 +209,17 @@ class _Answer:
                 c, "mana_cost", "needs_x", "spell_faces", "targeting"
             )
             parts.append("needs X" if x else "")
-            parts += [f"face {f.get('spell_face')} {f.get('mana_cost')}" for f in spell_faces or []]
+            parts += [
+                f"face {f['spell_face']} {f.get('mana_cost')}"
+                for f in spell_faces or []
+                if f.get("spell_face")  # the unnamed one is the plain cast
+            ]
             if targeting and targeting.get("division"):
                 parts.append("division=" + _json(targeting["division"]))
             parts += _rest(c)
-        if text and (name, text) not in self.texts:  # once for all copies of a card
-            self.texts.add((name, text))
-            parts.append("| " + _flat(text))
-        for face in faces or []:
-            f = dict(face)
-            face_text = f.pop("oracle_text", None)
-            if face_text and face_text == text:
-                face_text = None
-            parts.append("| face: " + " ".join(_rest(f) + [_flat(face_text or "")]))
+        words = _words(text, faces)
+        if self.unseen(name or printed, words):
+            parts.append(words)
         self.add(*parts)
 
     def cards(self, title: str, views: list[Any], side: str = "") -> None:
@@ -229,7 +287,8 @@ class _Answer:
             aim = "-> " + ", ".join(aimed) if aimed else ""
             if e.get("kind") == "spell":
                 e.pop("kind")
-                self.card(e, note=f"by {e.get('controller')} {aim}".strip())
+                by = e.get("controller")
+                self.card(e, side=by, note=f"by {by} {aim}".strip())
             else:
                 self.shown.add(e.get("id"))
                 cid, name, text, _, kind = _take(e, "id", "name", "text", "zone", "kind")
@@ -366,7 +425,14 @@ class _Answer:
     def decision(self, pending: dict[str, Any]) -> None:
         p = dict(pending)
         answer_with, _ = _take(p, "answer_with", "answer_field")
+        texts = []  # rules texts are said once, like any other card's
+        if details := p.get("card_details"):
+            texts = _texts(details)
+            p["card_details"] = [
+                {k: v for k, v in d.items() if k not in ("oracle_text", "faces")} for d in details
+            ]
         self.add("pending_decision:", *_rest(p))
+        self.card_texts(texts)
         if answer_with:
             self.add(f"answer_with: {answer_with}")
 
@@ -400,9 +466,20 @@ class _Answer:
     def log(self, log: dict[str, Any]) -> None:
         g = dict(log)
         entries = g.pop("entries", None) or []
-        self.add("recent_log:", *_rest(g))
+        omitted, _ = _take(g, "omitted", "last_seq")
+        seen = self.seen
+        new = [e for e in entries if e.get("seq", 0) > seen.seq]
+        earlier = (omitted or 0) + len(entries) - seen.total - len(new)
+        if new or g:
+            self.add("recent_log:", *_rest(g))
+        if new and earlier > 0:
+            # `limit` keeps the newest, so it must reach back over the printed ones too
+            self.add(f"{earlier} earlier: game_log since={seen.seq} limit={earlier + len(new)}")
+        if entries:
+            seen.total = (omitted or 0) + len(entries)
+            seen.seq = max(seen.seq, entries[-1].get("seq", 0))
         said = None
-        for entry in entries:
+        for entry in new:
             e = dict(entry)
             seq, turn, step, action, detail = _take(e, "seq", "turn", "step", "action", "detail")
             if (turn, step) != said:
@@ -472,8 +549,19 @@ def render(name: str, uid: str, text: str) -> str:
     parsed = _json_of(text)
     if parsed is None:
         return text
-    answer = _Answer(*_visible_names(uid))
+    # A copy, kept only once the answer is built: what a failed render marked was never sent.
+    old = _SEEN.get(uid) or _Seen()
+    seen = replace(old, texts=set(old.texts))
+    if name == "battlefield_state":  # everything again
+        seen.texts.clear()
+        if parsed.get("recent_log"):
+            seen.seq = seen.total = 0
+    answer = _Answer(*_visible_names(uid), seen)
     if text.startswith("HTTP "):
         answer.add(text.split("\n", 1)[0])
     answer.render(parsed)
-    return "\n".join(line for line in answer.out if line)
+    offered, seen.offered = seen.offered, []
+    answer.card_texts(offered)
+    short = "\n".join(line for line in answer.out if line)
+    _SEEN[uid] = seen
+    return short

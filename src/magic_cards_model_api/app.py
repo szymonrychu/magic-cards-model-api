@@ -2041,7 +2041,7 @@ def _review_access(
         raise HTTPException(status_code=409, detail=matches.CLOSED)
     ledger = entries if entries is not None else audit.entries(game_id)
     ledger = [entry for entry in ledger if not visibility.hides_script_run(entry, viewer)]
-    from . import session_scripts  # lazy: it brings the sim and MCP servers
+    from . import session_scripts  # lazy: it brings the play script checker
 
     # Both seats read both seats' words here, and an old row may spell a seat's uid
     # in them (`adhoc-<n>-<uid>` in a script move's `reasoning`).

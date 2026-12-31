@@ -193,7 +193,14 @@ def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
     review = {"path": "/seat/review/mcp"}
 
     tools = {t.name for t in _call(server, "s-review", "tools/list", {}, **review)}
-    assert tools == {"game_record", "post_review"}
+    assert tools == {
+        "game_record",
+        "post_review",
+        "script_candidates",
+        "script_format",
+        "check_scripts",
+        "submit_scripts",
+    }
     record = _call(server, "s-review", "game_record", {"ticket": ticket}, **review)
     text = record.content[0].text
     assert text.startswith("part 1 of 1") and "alice wins" in text and "concede" in text
@@ -244,3 +251,11 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
         assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
     assert "mulligan" in wait()
     store.delete(created["game_id"])
+
+
+def test_a_seats_waits_default_to_25_seconds_and_no_tool_takes_a_baton() -> None:
+    server = seat_mcp.build_seat_server(seat_mcp.seats_client(), wait_seconds=1)
+    schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.list_tools())}
+    for name in seat_mcp.WAIT_TOOLS:
+        assert schemas[name]["properties"]["max_seconds"]["default"] == 25.0
+    assert not [name for name, schema in schemas.items() if "baton" in schema["properties"]]

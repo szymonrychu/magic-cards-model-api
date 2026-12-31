@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 from collections.abc import Callable
@@ -11,7 +12,7 @@ import pytest
 from conftest import add_card, force_turn_position, state
 from fastapi.testclient import TestClient
 from magic_cards_model.machines import Step
-from mcp_types import InputRequiredResult
+from mcp_types import CallToolResult, InputRequiredResult, TextContent
 from test_action_answer_size import busy_board, stage_card
 from test_cast_cost_choices import text_of
 from test_mcp_input_required import call_tool, wired
@@ -64,7 +65,7 @@ def _skirmish(table: Table) -> None:
     table.put("alice", "battlefield", "Grizzly Bears", "Karn, the Great Creator")
     table.put("alice", "battlefield", "Goblin Bombardment")
     table.put("bob", "battlefield", "Grizzly Bears", "Elder Gargaroth", "Plains", "Island")
-    table.put("alice", "hand", "Lightning Bolt", "Shock", "Solitude", "Fire // Ice", "Mountain")
+    table.put("alice", "hand", "Lightning Bolt", "Shock", "Solitude", "Fire", "Mountain")
     table.put("bob", "hand", "Counterspell", "Snapcaster Mage")
     table.put("alice", "graveyard", "Preordain", "Abrade")
 
@@ -223,7 +224,8 @@ def test_the_compact_answer_keeps_what_the_seat_acts_on(table: Table, scenario: 
     for entry in (payload.get("scripts") or {}).get("applicable", []):
         assert f"call: {entry['call']}" in lines
 
-    ratio = len(short) / len(raw)
+    # Card texts are on top: an action's JSON never had them.
+    ratio = len("\n".join(x for x in lines if not x.startswith("card_text "))) / len(raw)
     print(f"RATIO {scenario} {len(raw)} -> {len(short)} = {ratio:.0%}")
     assert ratio <= ABOVE_TARGET.get(scenario, 0.35 if "board" in payload else 0.20), ratio
     assert set(UUID.findall(short)) <= set(UUID.findall(raw))
@@ -272,3 +274,118 @@ def test_the_seat_server_sends_the_compact_form_and_passes_a_decision(
     assert f"chars={len(board)}" in caplog.text
     assert isinstance(asked, InputRequiredResult)
     assert json.loads(asked.request_state)["pending_decision"]["answer_with"]
+
+
+def test_a_log_entry_and_a_card_text_are_said_once(table: Table) -> None:
+    _skirmish(table)
+    table.at(Step.PRECOMBAT_MAIN)
+
+    def told(tool: str, player: str = "alice", **arguments: Any) -> str:
+        return compact_answer.render(*table.call(tool, player, **arguments))
+
+    first = told("play_land", card="Mountain", reasoning="x")
+    again = told("wait_for_priority")
+    everything = told("battlefield_state")
+
+    bolt = "Lightning Bolt deals 3 damage"
+    assert first.count(bolt) == 1 and "#" in first
+    assert bolt not in again and "\n#" not in again
+    assert everything.count(bolt) == 1 and "\n#" in everything
+    assert "Counter target spell" not in first + again + everything  # bob's hand
+    assert "Counter target spell" in told("wait_for_priority", "bob")  # seats do not share
+    compact_answer.forget(table.uids["alice"])
+    assert bolt in told("wait_for_priority")
+
+
+def test_a_gap_in_the_log_is_named_and_a_changed_text_is_said_again() -> None:
+    def told(seqs: range, omitted: int, text: str) -> str:
+        entries = [{"seq": n, "action": "pass"} for n in seqs]
+        answer = {
+            "step": "upkeep",
+            "exile": [{"id": "c", "name": "Card", "oracle_text": text}],
+            "recent_log": {"entries": entries, "omitted": omitted, "last_seq": seqs[-1]},
+        }
+        return compact_answer.render("pass", "gap", json.dumps(answer))
+
+    assert "| Draw." in told(range(1, 4), 0, "Draw.")
+    later = told(range(10, 25), 9, "Draw two.")
+    assert "6 earlier: game_log since=3 limit=21" in later and "| Draw two." in later
+    overlap = told(range(11, 26), 10, "Draw two.")
+    assert "#25 " in overlap and "#24 " not in overlap
+    assert "earlier" not in overlap and "Draw" not in overlap
+
+
+def test_owner_sick_and_split_faces_are_printed_where_they_hold() -> None:
+    sick = {"summoning_sick": True, "power": 2, "toughness": 2}
+    cast = {"spell_faces": [{"spell_face": None}, {"spell_face": "Ice", "mana_cost": "{1}{U}"}]}
+    answer = {
+        "step": "upkeep",
+        "exile": [{"id": "x", "zone": "exile", "owner": "bob"}],
+        "hands": {"alice": [{"id": "h", "zone": "hand", "owner": "alice", "cast": cast, **sick}]},
+        "battlefield": [
+            {"id": "slow", "zone": "battlefield", "controller": "alice", **sick},
+            {"id": "fast", "zone": "battlefield", "controller": "alice", "keywords": ["haste"]}
+            | sick,
+        ],
+    }
+    short = compact_answer.render("pass", "nobody", json.dumps(answer))
+    lines = {line.split()[0]: line for line in short.splitlines()}
+    assert "owner bob" in lines["x"] and "owner" not in lines["h"]
+    assert "sick" in lines["slow"].split()
+    assert "sick" not in lines["fast"].split() + lines["h"].split()
+    assert "face Ice {1}{U}" in lines["h"] and "face None" not in short
+
+
+def test_a_failing_renderer_keeps_the_landed_answer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr(compact_answer, "_visible_names", fail)
+    result = CallToolResult(content=[TextContent(type="text", text='{"step":"upkeep"}')])
+
+    assert seat_mcp._compact("pass", "secret-uid", result) is result
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
+
+
+def test_a_failing_size_log_does_not_fail_the_call(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr(importlib.import_module("magic_cards_model_api.app"), "find_seat", fail)
+    seat_mcp._log_answer("pass", "secret-uid", CallToolResult(content=[]))
+
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
+
+
+def test_a_pending_decisions_card_texts_are_said_once() -> None:
+    card = {"id": "c", "name": "Card", "oracle_text": "Draw.", "mana_cost": "{U}"}
+    pending = {"kind": "choose_cards", "card_details": [card]}
+    answer = json.dumps({"step": "upkeep", "pending_decision": pending})
+
+    first, again = (compact_answer.render("decide", "asked", answer) for _ in range(2))
+
+    assert first.count("Draw.") == 1 and "card_text Card | Draw." in first
+    assert "Draw." not in again and "{U}" in again
+
+
+def test_a_failed_render_marks_nothing_as_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = {
+        "step": "upkeep",
+        "exile": [{"id": "c", "name": "Card", "oracle_text": "Draw."}],
+        "recent_log": {"entries": [{"seq": 1, "action": "pass"}]},
+    }
+
+    def fail(*_: Any) -> None:
+        raise RuntimeError("late")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(compact_answer._Answer, "card_texts", fail)
+        with pytest.raises(RuntimeError):
+            compact_answer.render("pass", "failed", json.dumps(answer))
+    short = compact_answer.render("pass", "failed", json.dumps(answer))
+
+    assert "| Draw." in short and "#1 pass" in short
