@@ -39,5 +39,7 @@ no pods; a started session requests `agent.resources`.
 `decksRefresh.enabled=true` adds a weekly CronJob (`scripts/decks_publish.py`) that writes the
 refreshed lists to ConfigMap `mtg-decks-live`, mounted as `DECKS_DIR`. A list is replaced only by a
 legal one the engine can play; a list that became illegal gets a `# NOT LEGAL` line and an entry in
-`report.json`. The spellslinger NetworkPolicy must admit pods `app.kubernetes.io/name:
+`report.json`, which also carries `new_cards` (cards the last refresh brought that the lists did not
+have) and `blocked_cards` (cards the engine does not handle, with their status and decks). The
+spellslinger NetworkPolicy must admit pods `app.kubernetes.io/name:
 mtg-decks-refresh`, which also need the Kubernetes API and api.scryfall.com.

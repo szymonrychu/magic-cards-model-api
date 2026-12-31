@@ -23,7 +23,7 @@ from pathlib import Path
 from kubernetes import client, config
 
 from magic_cards_model_api import scryfall
-from magic_cards_model_api.decks import parse_decklist
+from magic_cards_model_api.decks import card_name, parse_decklist
 
 BUNDLED = Path(__file__).resolve().parents[1] / "decks"
 REPORT = "report.json"
@@ -66,14 +66,22 @@ def merge(old: dict[str, str], bundled: dict[str, str], fetched: dict[str, str])
 
 
 def publish(
-    old: dict[str, str], bundled: dict[str, str], fetched: dict[str, str], markdown: str | None
+    old: dict[str, str],
+    bundled: dict[str, str],
+    fetched: dict[str, str],
+    markdown: str | None,
+    blocked: dict[str, dict] | None = None,
 ) -> dict[str, str]:
-    """The new ConfigMap data. `markdown` is the refresh report, None when seeding."""
+    """The new ConfigMap data. `markdown` and `blocked` come from the refresh, None when seeding."""
     report = json.loads(old.get(REPORT, "{}"))
     data = merge(old, bundled, fetched)
     if markdown is not None:
         data, report["illegal"] = marked(data)
         report |= {"date": date.today().isoformat(), "report": markdown}
+        had = set().union(*(card_names(text) for name, text in old.items() if name != REPORT))
+        brought = set().union(*map(card_names, fetched.values()))
+        new = set(map(card_name, brought)) - set(map(card_name, had))
+        report |= {"new_cards": sorted(new), "blocked_cards": blocked or {}}
     report["refreshed"] = sorted(set(report.get("refreshed", [])) | set(fetched))
     return data | {REPORT: json.dumps(report, indent=1)}
 
@@ -82,21 +90,22 @@ def lists(directory: Path) -> dict[str, str]:
     return {p.name: p.read_text() for p in sorted(directory.glob("*.txt"))}
 
 
-def refresh() -> tuple[dict[str, str], str]:
+def refresh() -> tuple[dict[str, str], str, dict[str, dict]]:
     with tempfile.TemporaryDirectory() as out:
         script = Path(__file__).with_name("decks_refresh.py")
         subprocess.run([sys.executable, str(script), "--playable-only", "--out", out], check=True)
         markdown = "".join(p.read_text() for p in Path(out).glob("*.md"))
-        return lists(Path(out) / "lists"), markdown
+        blocked = json.loads((Path(out) / "blocked_cards.json").read_text())
+        return lists(Path(out) / "lists"), markdown, blocked
 
 
 def run(seed: bool) -> None:
     name, namespace = os.environ["DECKS_CONFIGMAP"], os.environ["DECKS_NAMESPACE"]
-    fetched, markdown = ({}, None) if seed else refresh()
+    fetched, markdown, blocked = ({}, None, None) if seed else refresh()
     config.load_incluster_config()
     api = client.CoreV1Api()
     old = api.read_namespaced_config_map(name, namespace).data or {}
-    data = publish(old, lists(BUNDLED), fetched, markdown)
+    data = publish(old, lists(BUNDLED), fetched, markdown, blocked)
     api.patch_namespaced_config_map(name, namespace, {"data": data})
     print(data[REPORT])
 
