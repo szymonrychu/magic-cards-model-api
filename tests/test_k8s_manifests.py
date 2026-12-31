@@ -31,6 +31,10 @@ def test_every_session_agent_caches_its_prompt_for_five_minutes() -> None:
     for agent in agents:
         env = {e["name"]: e["value"] for e in agent["spec"]["envs"]}
         assert env["CLAUDE_CODE_PROMPT_CACHE_TTL"] == "5m"
+        settings = agent["spec"]["claudeSettings"]
+        assert settings["autoCompactWindow"] == 200000
+        hooked = agent["metadata"]["name"] != "play-magic-review"
+        assert set(settings["hooks"]) == {"PreToolUse"} | ({"PreCompact"} if hooked else set())
 
 
 def test_the_chart_sets_every_variable_the_uploads_need() -> None:
