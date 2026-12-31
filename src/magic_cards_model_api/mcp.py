@@ -2296,7 +2296,7 @@ def build_server(
         always 0. `mana_sources` is comma-separated source ids; leave it
         empty to offer all your untapped mana sources.
 
-        `sacrificing` (comma-separated ids) pays a "Cycling—Sacrifice a
+        `sacrificing` (comma-separated ids) pays a "Cycling - Sacrifice a
         land" cost: name lands from the card's `special_actions.cycling`
         entry, under `sacrifice.candidates`.
 
