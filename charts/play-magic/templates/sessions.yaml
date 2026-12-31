@@ -61,6 +61,7 @@ spec:
     - {name: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, value: "0"}
     # A second lock behind the tool hook: at most one subagent at a time.
     - {name: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, value: "1"}
+    - {name: CLAUDE_CODE_PROMPT_CACHE_TTL, value: "5m"}
   mcpServerRefs:
     {{- toYaml (concat (list $pool.server) ($pool.documents | default list)) | nindent 4 }}
   selfCompaction:

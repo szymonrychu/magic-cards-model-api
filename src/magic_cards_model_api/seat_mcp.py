@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import logging
 import os
 import re
 import threading
@@ -34,6 +35,8 @@ from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
 from .visibility import SIM_OWNER
+
+logger = logging.getLogger(__name__)
 
 SESSION_UID_HEADER = "x-aaso-session-uid"
 #: Tools no session has: the seat pair and the play scripts.
@@ -138,6 +141,18 @@ async def _session_guard(
     return lambda: manager.call_ended(uid)
 
 
+def _log_answer(name: str, uid: str, result: Any) -> None:
+    """The size of what the model gets back; never the whole uid."""
+    from .app import find_seat
+
+    try:
+        game_id = find_seat(uid)["game_id"]
+    except KeyError:
+        return
+    chars = sum(len(c.text) for c in result.content if isinstance(c, TextContent))
+    logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
+
+
 def post_reflection_note(uid: str, answers: dict[str, str]) -> str:
     """A session seat's one look back at its finished game."""
     from fastapi import HTTPException
@@ -210,7 +225,11 @@ def build_seat_server(
         server.remove_tool(name)
     if extra is not None:
         extra(server)
-    seat_tools = {tool.name for tool in server._tool_manager.list_tools()}
+    tools = server._tool_manager.list_tools()
+    for tool in tools:
+        # A str answer would otherwise come a second time, wrapped as structured content.
+        tool.fn_metadata.output_schema = None
+    seat_tools = {tool.name for tool in tools}
     call = server.call_tool
 
     async def guarded(name: str, arguments: dict[str, Any], context: Any = None) -> Any:
@@ -226,7 +245,9 @@ def build_seat_server(
             if name in SCRIPT_TOOLS and await asyncio.to_thread(_is_advisor, uid):
                 return _refused("refused: play scripts are for seats, not buddies")
             arguments = await asyncio.to_thread(_spell_players, uid, arguments)
-            return await call(name, {**arguments, "player_uid": uid}, context)
+            result = await call(name, {**arguments, "player_uid": uid}, context)
+            await asyncio.to_thread(_log_answer, name, uid, result)
+            return result
         finally:
             beat.cancel()
             admitted()
@@ -254,7 +275,7 @@ def _ticketed(server: MCPServer, known: Callable[[str], bool]) -> MCPServer:
 
 
 def wait_seconds() -> float:
-    return float(os.environ.get("SEAT_WAIT_SECONDS") or 600)
+    return float(os.environ.get("SEAT_WAIT_SECONDS") or 270)
 
 
 def seats_client() -> Seats:
