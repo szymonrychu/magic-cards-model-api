@@ -161,16 +161,19 @@ def _compact(name: str, uid: str, result: Any) -> Any:
 
 
 def _log_answer(name: str, uid: str, result: Any) -> None:
-    """The size of what the model gets back; never the whole uid."""
+    """The size of what the model gets back; never the whole uid. The call's action has
+    landed by now, so this never fails it."""
     from .app import find_seat
 
     try:
         game_id = find_seat(uid)["game_id"]
+        content = getattr(result, "content", ())  # an `input_required` answer has none
+        chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
+        logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
     except KeyError:
         return
-    content = getattr(result, "content", ())  # an `input_required` answer has none
-    chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
-    logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
+    except Exception as exc:
+        logger.error("answer log failed name=%s error=%s", name, type(exc).__name__)
 
 
 def post_reflection_note(uid: str, answers: dict[str, str]) -> str:

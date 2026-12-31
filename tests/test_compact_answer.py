@@ -306,3 +306,15 @@ def test_a_failing_renderer_keeps_the_landed_answer(
 
     assert seat_mcp._compact("pass", "secret-uid", result) is result
     assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
+
+
+def test_a_failing_size_log_does_not_fail_the_call(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(uid: str) -> None:
+        raise RuntimeError(f"no store for {uid}")
+
+    monkeypatch.setattr("magic_cards_model_api.app.find_seat", fail)
+    seat_mcp._log_answer("pass", "secret-uid", CallToolResult(content=[]))
+
+    assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
