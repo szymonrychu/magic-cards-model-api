@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 from collections.abc import Callable
@@ -314,7 +315,7 @@ def test_a_failing_size_log_does_not_fail_the_call(
     def fail(uid: str) -> None:
         raise RuntimeError(f"no store for {uid}")
 
-    monkeypatch.setattr("magic_cards_model_api.app.find_seat", fail)
+    monkeypatch.setattr(importlib.import_module("magic_cards_model_api.app"), "find_seat", fail)
     seat_mcp._log_answer("pass", "secret-uid", CallToolResult(content=[]))
 
     assert "error=RuntimeError" in caplog.text and "secret-uid" not in caplog.text
