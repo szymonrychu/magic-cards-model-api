@@ -82,13 +82,13 @@ test("a best of three starts as a match, and its AI seat is found on the games l
   expect(JSON.parse(kept.getItem("mcm.matches.v1")!)).toEqual({ abc: "m1" });
 });
 
-test("only Sonnet pairs can be pressed or are chosen, at high first", () => {
+test("only Sonnet pairs can be pressed or are chosen, at low first", () => {
   const pairs = [
     { model: "claude-opus-5", effort: "high" },
-    { model: "claude-sonnet-5", effort: "low" },
     { model: "claude-sonnet-5", effort: "high" },
+    { model: "claude-sonnet-5", effort: "low" },
   ];
-  expect(listedPair(pairs, "high")).toBe(pairs[2]);
+  expect(listedPair(pairs, "high")).toBe(pairs[1]);
   expect(listedPair(pairs, "medium")).toBeUndefined();
   expect(chosenPair(pairs)).toBe(pairs[2]);
   expect(chosenPair(pairs, pairs[1])).toBe(pairs[1]);

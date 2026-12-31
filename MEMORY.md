@@ -3784,3 +3784,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-31 S-839: session Agents compact at `autoCompactWindow: 200000`; a seat or buddy
   `PreCompact` hook's stdout is the summary instructions (hooks docs). `seat_mcp` defaults a
   wait's `max_seconds` to 25 and hides `baton`; the briefs do not repeat `SERVER_INSTRUCTIONS`.
+- 2026-12-31: `low` is the seat default (first of `sessionSeats.seats`) after the replay; haiku failed it (legal 93.3%, agreement 71% against 90%).

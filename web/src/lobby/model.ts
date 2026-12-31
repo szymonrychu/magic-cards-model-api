@@ -258,10 +258,10 @@ export const CHOICES = [
 /** The listed pair a choice stands for. */
 export const listedPair = (pairs: Pair[], effort: string) => pairs.find((p) => p.model.includes("sonnet") && p.effort === effort);
 
-/** Among the pairs that have a choice: the last one, else at high, else the first. */
+/** Among the pairs that have a choice: the last one, else at low, else the first. */
 export const chosenPair = (pairs: Pair[], last?: Pair): Pair | undefined => {
   const shown = CHOICES.flatMap(({ effort }) => listedPair(pairs, effort) ?? []);
-  return shown.find((p) => p.model === last?.model && p.effort === last?.effort) ?? listedPair(pairs, "high") ?? pairs.find((p) => shown.includes(p));
+  return shown.find((p) => p.model === last?.model && p.effort === last?.effort) ?? listedPair(pairs, "low") ?? pairs.find((p) => shown.includes(p));
 };
 
 /** A running game's opponent in the picker's words. */

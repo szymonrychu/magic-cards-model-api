@@ -15,10 +15,10 @@ def _api_env() -> dict[str, dict]:
     return {e["name"]: e for e in values["env"]}
 
 
-def test_the_default_opponent_and_the_buddy_run_sonnet_high() -> None:
+def test_the_default_opponent_runs_sonnet_low_and_the_buddy_high() -> None:
     seats = yaml.safe_load((CHART / "values.yaml").read_text())["sessionSeats"]
     first, buddy = seats["seats"][0], seats["buddy"]
-    assert (first["model"], first["effort"]) == ("sonnet", "high")
+    assert (first["model"], first["effort"]) == ("sonnet", "low")
     assert (buddy["model"], buddy["effort"]) == ("sonnet", "high")
 
 
