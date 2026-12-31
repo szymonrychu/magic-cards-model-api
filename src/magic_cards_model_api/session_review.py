@@ -1,8 +1,9 @@
-"""The post-game review, written by one agent session that reads the finished game record.
+"""The post-game session: one agent session that reads the finished game record, reviews each
+player and then, when due, writes play scripts (`session_scripts`).
 
-The session's only tools are `game_record` and `post_review`, at `/seat/review/mcp`. Both take a
-ticket signed with `SEAT_MCP_TOKEN` for one game, so it opens that game only, once it is over,
-and survives an API restart.
+The session's only tools are served at `/seat/review/mcp`. Each takes a ticket signed with
+`SEAT_MCP_TOKEN` for one game, so it opens that game only, once it is over, and survives an API
+restart.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ def _players_with(game_id: str, *actions: str) -> set[str]:
     }
 
 
-def done(game_id: str) -> bool:
+def reviewed(game_id: str) -> bool:
     """Every player has a review or a failure row."""
     archived = store.archived(game_id)
     if archived is None:
@@ -75,8 +76,20 @@ def done(game_id: str) -> bool:
     return set(archived.seat_uids.values()) <= answered
 
 
+def done(game_id: str) -> bool:
+    """The reviews are filed, and the scripts are reported or not due."""
+    from . import session_scripts  # lazy, here and below: it brings the play script checker
+
+    return reviewed(game_id) and (
+        session_scripts.reported(game_id) or not session_scripts.due(game_id)
+    )
+
+
 def failed(game_id: str, reason: str, invoked: bool) -> None:
-    """A failure row, which the replay shows, for each player left without a review."""
+    """A row for each half left missing: a failure row, which the replay shows, per player
+    without a review, and why there are no scripts."""
+    from . import session_scripts
+
     archived = store.archived(game_id)
     if archived is None:
         return
@@ -90,15 +103,25 @@ def failed(game_id: str, reason: str, invoked: bool) -> None:
             reason=reason,
             invoked=invoked,
         )
+    if session_scripts.due(game_id):  # one row per game: refused once the session reported
+        session_scripts.record_outcome(game_id, reasons=f"no scripts: {reason}")
 
 
 def brief(game_id: str) -> str:
+    """The session's prompt, with the part on play scripts only while they are due."""
+    from . import session_scripts
+
     text = (
         importlib.resources.files("magic_cards_model_api")
         .joinpath("docs", "review_session_brief.md")
         .read_text()
     )
-    return text.format(ticket=ticket(game_id), game_id=game_id)
+    reviews, heading, scripts = text.partition("\n## Then write play scripts\n")
+    if session_scripts.due(game_id) and not session_scripts.reported(game_id):
+        reviews += heading + scripts
+    return reviews.format(
+        ticket=ticket(game_id), game_id=game_id, max_scripts=session_scripts.MAX_SCRIPTS
+    )
 
 
 _ZONES: OrderedDict[str, dict[int, review_zones.Zones]] = OrderedDict()
@@ -180,10 +203,22 @@ def after_game(pool: str = POOL) -> AfterGame:
         KIND,
         pool,
         brief=brief,
-        followup="File each missing review with post_review, then stop.",
+        followup="File each missing review with post_review. If your task has a part on play "
+        "scripts, call submit_scripts once, with a reason if there are none. Then stop.",
         done=done,
         fail=failed,
+        row_done=reviewed,
     )
+
+
+def _scriptable(value: str) -> str | None:
+    """The ticket's game while scripts may be read from it: not yet ended from the lobby."""
+    from . import session_scripts
+
+    game_id = game_of(value)
+    if game_id is None or not _finished(game_id) or not session_scripts.interactive(game_id):
+        return None
+    return game_id
 
 
 def build_server() -> MCPServer:
@@ -208,5 +243,39 @@ def build_server() -> MCPServer:
         `{<player>: [{"turn": 3, "action": "...", "why": "..."}]}`."""
         game_id = game_of(ticket)
         return post(game_id, player, text, turning_points or {}) if game_id else _REFUSED
+
+    @server.tool(meta=always)
+    def script_candidates(ticket: str) -> str:
+        """Both decks' present scripts, the offers an AI seat passed over, the lines it played
+        by hand again and again, and the JSON Schema of a script."""
+        from . import seat_brief, session_scripts
+
+        game_id = _scriptable(ticket)
+        if game_id is None:
+            return _REFUSED
+        return session_scripts.candidates(seat_brief.decks_root(), game_id)
+
+    @server.tool(meta=always)
+    def check_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]]) -> str:
+        """Check drafts beside the deck's present set; nothing is stored. `scripts` is a list of
+        {"name": "<play id>", "content": "<the script's JSON>"}."""
+        from . import seat_brief, session_scripts
+
+        game_id = _scriptable(ticket)
+        if game_id is None:
+            return _REFUSED
+        return session_scripts.check(seat_brief.decks_root(), game_id, deck, scripts)
+
+    @server.tool(meta=always)
+    def submit_scripts(ticket: str, deck: str, scripts: list[dict[str, Any]], reasons: str) -> str:
+        """Once, at the end: the same check again, then the scripts are stored; one refusal
+        stores none. `reasons` says why, in plain lines; with an empty `scripts` it is required."""
+        from . import seat_brief, session_scripts
+
+        game_id = game_of(ticket)
+        if game_id is None or not _finished(game_id):
+            return _REFUSED
+        root = seat_brief.decks_root()
+        return session_scripts.submit(root, game_id, deck, scripts, reasons)
 
     return server

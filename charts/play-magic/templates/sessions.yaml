@@ -15,10 +15,8 @@
 {{- $pools = concat $pools (list
       (dict "name" "play-magic-buddy" "seat" .buddy "what" "Buddies of human seats"
             "server" (dict "name" "mtg-seat") "idle" "15m" "turn" "4h")
-      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews"
-            "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")
-      (dict "name" "play-magic-scripts" "seat" .scripts "what" "Play script writers"
-            "server" (dict "name" "mtg-scripts") "idle" "5m" "turn" "30m")) }}
+      (dict "name" "play-magic-review" "seat" .review "what" "Post-game reviews and play scripts"
+            "server" (dict "name" "mtg-review") "idle" "5m" "turn" "30m")) }}
 {{- $tokens := list }}
 {{- range $pool := $pools }}
 {{- $tokens = append $tokens (printf "%s-token" $pool.name) }}

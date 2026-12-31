@@ -195,7 +195,13 @@ def test_a_review_ticket_opens_only_its_own_finished_game(server: str) -> None:
     review = {"path": "/seat/review/mcp"}
 
     tools = {t.name for t in _call(server, "s-review", "tools/list", {}, **review)}
-    assert tools == {"game_record", "post_review"}
+    assert tools == {
+        "game_record",
+        "post_review",
+        "script_candidates",
+        "check_scripts",
+        "submit_scripts",
+    }
     record = _call(server, "s-review", "game_record", {"ticket": ticket}, **review)
     text = record.content[0].text
     assert text.startswith("part 1 of 1") and "alice wins" in text and "concede" in text
