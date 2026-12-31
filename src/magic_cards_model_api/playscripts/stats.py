@@ -15,7 +15,7 @@ of the ledger:
   module). `used` is `report.TAKEN`, `denied` is `report.DECLINED`,
   `passed_over` is `report.PASSED_OVER`; `offered` is every offer counted at
   all, whichever of the four outcomes (`report.OFFERED` included) it
-  resolved to - `evidence_record`'s own reading of the same field name.
+  resolved to - `report`'s own reading of the same field name.
 - **the admitted entries** (`admitted`) - one entry per successful
   `playscripts.admit.admit()` run of this game's own handover, each shaped
   exactly like that call's own `"admitted"` result (`admit._landing`):

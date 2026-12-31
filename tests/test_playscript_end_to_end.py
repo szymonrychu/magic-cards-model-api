@@ -647,7 +647,7 @@ def test_an_offered_move_bearing_and_advice_only_play_both_reach_the_ledger_and_
 ) -> None:
     """API-10: the whole path, end to end, rather than any one piece of it
     mocked out - every piece here (the hint, the offer post, the log's own
-    seat filtering, the run itself, `offer_table`) already has its own unit
+    seat filtering, the run itself, `_offer_outcomes`) already has its own unit
     tests; this is the seam none of them individually prove.
 
     The advice-only sibling is the real `fetch-untapped-shock` play itself,
@@ -719,16 +719,13 @@ def test_an_offered_move_bearing_and_advice_only_play_both_reach_the_ledger_and_
     assert out["exit"] != "already_ran", out
     assert out["exit"] == "chain_complete", out
 
-    # `offer_table` over the resulting ledger: the move-bearing play taken,
+    # `_offer_outcomes` over the resulting ledger: the move-bearing play taken,
     # the advice-only sibling passed over (its own offer set's only other
     # member was the one actually taken) rather than declined.
-    table = report.offer_table(audit.entries_since(game, 0), game, ME)
-    move_line = next(line for line in table.splitlines() if line.startswith(f"{move_play['id']} |"))
-    advice_line = next(
-        line for line in table.splitlines() if line.startswith(f"{advice_play_doc['id']} |")
-    )
-    assert move_line.split(" | ")[5] == "taken", table
-    assert advice_line.split(" | ")[5] == "passed over", table
+    paired = report._offer_outcomes(audit.entries_since(game, 0), game, ME)
+    outcomes = {str(offer.detail["script_id"]): outcome for offer, outcome, _, _ in paired}
+    assert outcomes[move_play["id"]] == "taken", paired
+    assert outcomes[advice_play_doc["id"]] == "passed over", paired
 
 
 # -- fetch-surveil ------------------------------------------------------------------------

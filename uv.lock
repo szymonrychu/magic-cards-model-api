@@ -763,6 +763,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-randomly" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "websocket-client" },
 ]
@@ -788,6 +789,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-randomly", specifier = ">=5.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "websocket-client", specifier = ">=1.9" },
 ]

@@ -44,8 +44,8 @@ below: load a bundled decklist from `decks/` or paste/upload your own,
 validate it (`Deck.check_legality`, CR 100.2a/100.4a), and start a game where
 you click one seat and an AI plays the other. An AI seat is a Session of the
 session operator (see "AI seats" below). A server without one, a plain
-`mise run` included, has no AI seats: that seat answers "AI seats are off on
-this server", and `MCM_PRACTICE_OPPONENT=1` gives the scripted practice
+`mise run` included, has no AI seats: the AI seat stays `not_started` and
+nothing plays it, and `MCM_PRACTICE_OPPONENT=1` gives the scripted practice
 opponent instead.
 
 `DECKS_DIR` in the environment serves the bundled lists from another directory,

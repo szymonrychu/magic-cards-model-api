@@ -1,6 +1,6 @@
 """What an AI seat runs as: the Claude Code model and effort, and an optional
-thinking budget. Chosen per game in the lobby, carried into whichever runner
-plays the seat (subprocess argv, wrapper dispatch, or a Job's env).
+thinking budget. Chosen per game in the lobby, carried into the Session
+that plays the seat.
 
 Names follow Claude Code's own: `--model`, `--effort` (low, medium, high,
 xhigh, max) and the `MAX_THINKING_TOKENS` environment variable.
@@ -51,23 +51,13 @@ still overrides it per deployment - one server-side config, not a per-game
 choice. The wire contract carries no default: `model` is required there, so
 this only ever travels as a value.
 
-**The post-game AI review is a separate, fixed model choice: Opus, always.**
-`review_default()` returns `model="claude-opus-5", effort="high"` and never
-reads `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT` - those name what a seat
-*plays* with, and the review is deliberately the stronger, slower model
-precisely because it runs once per game after the seat has already retired,
-not on every turn's clock. See `mtg_agent.driver.review` for how the handoff
-(the seat's own post-game reflection) and the game record reach it.
-
 This crossed four repos in three spellings (T13, phase 2b): a snake_case
 pydantic model, the `MODEL`/`EFFORT`/`MAX_THINKING_TOKENS` environment
 variables, a bare `model_dump()` dict, and a camelCase `maxThinkingTokens`
 read on the far end. The wire is now one spelling, camelCase, published as
 `contract/agent-settings.schema.json` and produced only by `to_wire()` -
-every seat-assignment write site (`k8s_seats.build_job`,
-`ai_seat._dispatch_to_driver`) uses it, and the wrapper's/driver's own reads
-of that payload expect it. `model`/`effort` are single words, so this is only
-ever visible on `max_thinking_tokens`/`maxThinkingTokens`.
+the repositories store a seat's settings in that shape. `model`/`effort` are
+single words, so this is only ever visible on `max_thinking_tokens`/`maxThinkingTokens`.
 
 The env-var path (`env()`) is untouched: the claude CLI reads
 `MODEL`/`EFFORT`/`MAX_THINKING_TOKENS` as environment variables, a wire this
@@ -183,14 +173,6 @@ class AgentSettings(BaseModel):
         except ValidationError as exc:
             raise ValueError(f"{ADVISOR_EFFORT_ENV} is invalid: {effort!r}") from exc
 
-    @classmethod
-    def review_default(cls) -> AgentSettings:
-        """The post-game AI review's fixed settings - see the module
-        docstring's last section. Takes no `env`, deliberately: unlike
-        `default()` this is never a deployment override, only ever Opus at
-        high effort."""
-        return cls(model=REVIEW_MODEL, effort=REVIEW_EFFORT)
-
     def env(self) -> dict[str, str]:
         out = {"MODEL": self.model, "EFFORT": self.effort}
         if self.max_thinking_tokens is not None:
@@ -202,11 +184,8 @@ class AgentSettings(BaseModel):
 
     def to_wire(self) -> dict[str, Any]:
         """The one JSON shape for a seat assignment - camelCase, matching
-        `contract/agent-settings.schema.json`. Every cross-service hop that
-        carries `AgentSettings` (the dispatch payload posted to the driver,
-        directly or via `DRIVER_ASSIGNMENT_JSON`, and the driver's own push
-        to the wrapper's `POST /v1/session`) goes through this, never a bare
-        `model_dump()`.
+        `contract/agent-settings.schema.json`. The repositories store a seat's
+        settings in this shape, never a bare `model_dump()`.
 
         The field carries no serialization alias (see the module docstring),
         so `by_alias=True` would not rename anything here - the one field

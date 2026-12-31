@@ -107,54 +107,36 @@ PLAN_ACTION = "plan_declared"
 GAME_OVER_ACTION = "game_over"
 
 #: A seat's own post-game write-up (`POST /api/games/{id}/reflection`),
-#: filed once the result is already known - `mtg_agent.driver.app`'s
-#: `turn_done` posts the driver's reflection turn here the moment it
-#: completes. Named `"game_reflection"` to match `web/src/logic/js/review_model.js`'s
+#: filed once the result is already known. Named `"game_reflection"` to match
+#: `web/src/logic/js/review_model.js`'s
 #: `REFLECTION_ACTIONS`, the shape the post-game review's `reflectionOf`
 #: already scans the ledger for - it is matched there ahead of this action
 #: ever being written, so the review section appears the day this constant
 #: starts reaching the ledger rather than needing the page changed again.
 REFLECTION_ACTION = "game_reflection"
 
-#: The post-game AI review (`POST /api/games/{id}/ai-review`), filed once
-#: per game by whichever seat's driver generates it first
-#: (`mtg_agent.driver.review`) - a separate, Opus-generated critique built
-#: from the seat's own reflection (the "handoff") plus the game's own
-#: review record (`review.build_review`'s declarations/advice), never a
-#: seat's own account of what it did (that is `REFLECTION_ACTION`). Gated
-#: post-game exactly like a reflection (`app.declare_ai_review` mirrors
-#: `app.declare_reflection`'s gate). Not deduplicated server-side: in an
-#: AIvAI game both seats' drivers could in principle reach `turn_done`'s
-#: reflection branch and each generate one - deliberately accepted (see
-#: `mtg_agent.driver.review`'s own docstring), the same way multiple
-#: `REFLECTION_ACTION` rows already are, and for the same reason: the UI
-#: reads the last one, and a second review is not a defect, only a rare
-#: extra API call.
+#: The post-game AI review (`POST /api/games/{id}/ai-review`): a critique of
+#: a seat's play, built from its reflection and the game's review record
+#: (`review.build_review`), never a seat's own account of what it did (that
+#: is `REFLECTION_ACTION`). Gated post-game exactly like a reflection
+#: (`app.declare_ai_review` mirrors `app.declare_reflection`'s gate). Not
+#: deduplicated server-side: the UI reads the last one.
 AI_REVIEW_ACTION = "ai_review"
 
 #: The AI review that could NOT be produced
-#: (`POST /api/games/{id}/ai-review-failure`), filed by the same driver that
-#: would have filed the review itself. Every failure inside
-#: `mtg_agent.driver.app`'s `post_ai_review` used to be swallowed to a
-#: `log.warning` in a pod whose logs roll, so "the reviewer failed" and "the
-#: reviewer was never invoked" were the same observable: no
-#: `AI_REVIEW_ACTION` row and nothing else either. This row is the durable
-#: difference. `detail` carries `stage` (which of the four calls failed, a
-#: closed vocabulary - `schemas.AiReviewFailureIn`), `reason` (what it said)
-#: and `invoked` (whether the reviewer was ever actually asked), which is
-#: the distinction the pod logs could not make.
+#: (`POST /api/games/{id}/ai-review-failure`): the durable difference between
+#: "the reviewer failed" and "the reviewer was never invoked". `detail`
+#: carries `stage` (which call failed, a closed vocabulary -
+#: `schemas.AiReviewFailureIn`), `reason` and `invoked`.
 #:
-#: Deliberately NOT in `LOUD_ACTIONS`, and the judgement is made here rather
-#: than inherited: a loud banner names a SEAT as the actor ("PROBLEM
-#: REPORTED by bob"), and this is a driver-side infrastructure failure that
-#: no seat did. It is already durable in the ledger and surfaced by
-#: `review.build_review`'s own `ai_review_failures`, and the driver still
-#: logs its own distinct warning line for each stage.
+#: Deliberately NOT in `LOUD_ACTIONS`: a loud banner names a SEAT as the
+#: actor, and this is an infrastructure failure that no seat did. It is
+#: surfaced by `review.build_review`'s own `ai_review_failures`.
 AI_REVIEW_FAILED_ACTION = "ai_review_failed"
 
 #: What one handover did to the DSL (`POST /api/games/{id}/plays-outcome`,
-#: `schemas.PlaysOutcomeIn`), filed by the seat's or the advisor's own driver
-#: once per finished game from the guides clone's results journal: the
+#: `schemas.PlaysOutcomeIn`), filed for the seat or its advisor once per
+#: finished game: the
 #: admits that landed and whether each was a DSL change, the proposals, each
 #: `plays no-change` with its reason, and whether the handover finished
 #: (`state: complete`) or not (`unfinished`, with its reasons). The ledger's
@@ -828,8 +810,8 @@ def _console_line(entry: dict[str, Any]) -> str:
             line += f" -> paused: waiting on {who_decides}'s {kind} decision"
 
     if detail.get("note"):
-        # A free-form note for events that are not card actions - a seat being
-        # handed to the driver, say - so the console line says something more
+        # A free-form note for events that are not card actions - a seat's
+        # Session being started, say - so the console line says something more
         # than the action's bare name.
         line += f" | {detail['note']}"
 

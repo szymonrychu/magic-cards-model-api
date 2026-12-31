@@ -94,8 +94,6 @@ env:
     value: high
   - name: API_SERVICE_URL
     value: http://mtg-stack.mtg-engine.svc.cluster.local:8000
-  - name: GUIDES_REF
-    value: main
   - name: SCRIPTS_ENABLED
     value: "true"
   - name: OPS_TOKEN

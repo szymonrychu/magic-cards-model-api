@@ -1,40 +1,11 @@
-"""What a seat's scripts have done so far in one game, compact enough to hand
-over.
+"""What a seat's ledger rows say about its play scripts in one game.
 
-`script_run_table` reads the `script_run` rows `POST .../script-runs` writes
-(`records.record_script_run_finish`) and prints one line per script: how
-often it ran, how each run ended, how many runs ended with the script still
-applying, and who started each run - `invoked_via`, `"mcp"`, `"cli"` or (S2)
-`"armed"` (`playscripts.arming.arm`, firing a script on its own between this
-seat's own moves). A handover prompt carries it whole, so it is bounded at
-`TABLE_LIMIT_BYTES`; past that the lowest-priority rows are cut and a
-`TRUNCATION_MARKER` line says how many.
-
-A `"cli"` count in the `invoked_via` column is flagged `(not started by
-you)`: a seat's own runs are always `"mcp"` (`mcp.run_script`) or `"armed"`
-(fired for this seat, between its own moves), so any `cli` count on its row
-is a run the ledger recorded that this seat did not make itself - an
-operator staging one from `mcp-seat script run` during development, most
-often. `"armed"` never gets the flag: it is this seat's own arming, not an
-operator's.
-
-`offer_table` (API-8) reads the `script_run_offered` rows `phase: offer`
-writes and prints one line per play a runner offered this seat, whether or
-not the seat ever took it. This is the accept/reject signal a reviewer
-reads, never a count of runs: it is what tells a human, or API-13's own
-review prompt, whether a seat is actually listening to what its scripts
-propose. Every bar the review prompt draws from this table counts
-`declined` rows only - an offer taken, passed over for a sibling, or never
-followed up on at all is never held against a seat the way a genuine
-decline is.
-
-D2b adds what the mandatory post-game development step reads:
-`hand_played_summary` (the seat's own casts, activations and land plays no
-script made), `development_candidates` (every declined or passed-over play
-plus every line played by hand twice), `evidence_record` (this game's
-per-play offer counts, the file `plays admit` commits to
-`decks/<deck>/plays/evidence/<game>.json`) and `evidence_table` (those files
-aggregated across games, so a "two distinct games" bar can be met).
+`_offer_outcomes` pairs each play a runner offered a seat (the
+`script_run_offered` rows) with what the seat did next. `stats` and
+`development_candidates` (the declined or passed-over plays, and the lines
+played by hand `HAND_PLAYED_REPEAT` or more times) read that pairing.
+`assess` and `adhoc_script_candidates` read which expressible decisions no
+play covers yet.
 """
 
 from __future__ import annotations
@@ -42,8 +13,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
 from ..audit import (
@@ -56,99 +26,12 @@ from ..audit import (
 from ..records import SCRIPT_STAGED_ACTION
 from . import decision_dsl
 
-#: The most a table may take, in UTF-8 bytes.
-TABLE_LIMIT_BYTES = 4096
-
-#: The start of the last line of a table that was cut.
-TRUNCATION_MARKER = "... table cut at 4 KB:"
-
-#: What the runner posts as `reapplicable_after` when the re-check still applies.
-REAPPLICABLE = "true"
-
-HEADER = "script | priority | runs | exits | reapplicable_after | invoked_via"
-
-#: `invoked_via` value a row with no runs reporting one falls back to - a
-#: ledger row from before S1, when nothing recorded who started a run.
-_UNKNOWN_INVOKER = "unknown"
-
-
-@dataclass
-class _ScriptRow:
-    label: str
-    priority: int | None = None
-    runs: int = 0
-    exits: dict[str, int] = field(default_factory=dict)
-    reapplicable: int = 0
-    invoked_via: dict[str, int] = field(default_factory=dict)
-
-    def line(self) -> str:
-        exits = " ".join(f"{name}={count}" for name, count in sorted(self.exits.items()))
-        priority = "-" if self.priority is None else str(self.priority)
-        invoker = " ".join(f"{name}={count}" for name, count in sorted(self.invoked_via.items()))
-        if self.invoked_via.get("cli"):
-            invoker = f"{invoker} (not started by you)"
-        return (
-            f"{self.label} | {priority} | {self.runs} | {exits} | {self.reapplicable} | {invoker}"
-        )
-
 
 def _payload(record: Mapping[str, Any]) -> Mapping[str, Any]:
     """A row as `store.records` returns it wraps the entry in `payload`; one
     from `audit.entries` is the entry itself."""
     payload = record.get("payload")
     return payload if isinstance(payload, Mapping) else record
-
-
-def _play_label(script_id: str, advise: bool) -> str:
-    """A script/play's own printed name: `(advise)` marks a proposal to a
-    human rather than something taken, on both tables."""
-    return f"{script_id} (advise)" if advise else script_id
-
-
-def script_run_table(records: Iterable[Mapping[str, Any]], game_id: str, seat: str) -> str:
-    """One line per script `seat` ran in `game_id`, highest priority first.
-
-    Advise runs - moves proposed to a human rather than taken - get a row of
-    their own, labelled `(advise)`, so a proposal nobody accepted never reads
-    as the seat's own play. `priority` is the latest one a run reported.
-
-    `reapplicable_after` is the runner's one condition re-check at the end of
-    a run that resolved a play: `"true"` when the script would apply again,
-    `"false"` when not, absent when no play was found. The column counts the
-    `"true"` runs, the loss data a future loop decision reads.
-    """
-    rows: dict[tuple[str, bool], _ScriptRow] = {}
-    for record in records:
-        payload = _payload(record)
-        if payload.get("action") != SCRIPT_RUN_ACTION:
-            continue
-        detail = payload.get("detail") or {}
-        if detail.get("seat") != seat or detail.get("game_id") != game_id:
-            continue
-        script_id = str(detail.get("script_id"))
-        advise = bool(detail.get("advise"))
-        row = rows.setdefault((script_id, advise), _ScriptRow(_play_label(script_id, advise)))
-        row.runs += 1
-        exit_name = str(detail.get("exit") or "unknown")
-        row.exits[exit_name] = row.exits.get(exit_name, 0) + 1
-        if detail.get("priority") is not None:
-            row.priority = int(detail["priority"])
-        if detail.get("reapplicable_after") == REAPPLICABLE:
-            row.reapplicable += 1
-        invoker = str(detail.get("invoked_via") or _UNKNOWN_INVOKER)
-        row.invoked_via[invoker] = row.invoked_via.get(invoker, 0) + 1
-
-    if not rows:
-        return f"no script runs recorded for {seat} in {game_id}"
-
-    ordered = [
-        row.line()
-        for _, row in sorted(
-            rows.items(),
-            key=lambda item: (item[1].priority is None, -(item[1].priority or 0), item[0]),
-        )
-    ]
-    return _bounded_table(HEADER, ordered, "script row(s)")
 
 
 #: One offer resolved to: the seat's next committing row started exactly the
@@ -170,8 +53,6 @@ DECLINED = "declined"
 #: window cut) - counted as an offer and nothing else, never a decline.
 OFFERED = "offered"
 
-OFFER_HEADER = "play | run_id | priority | turn | step | outcome | action | reasoning"
-
 #: Shown in the `reasoning` column of a decline that carries none - a pass
 #: declining an offer (`records.require_reasoning`'s `pass_shaped`
 #: exemption), or any other committing row that reached here with no
@@ -189,18 +70,6 @@ class _Offer:
     turn: Any
     step: Any
     detail: Mapping[str, Any]
-
-
-def _offer_line(offer: _Offer, outcome: str, action: str | None, reasoning: str | None) -> str:
-    priority = offer.detail.get("priority")
-    priority_display = "-" if priority is None else str(priority)
-    label = _play_label(str(offer.detail.get("script_id")), bool(offer.detail.get("advise")))
-    action_display = "-" if action is None else action
-    reasoning_display = "-" if reasoning is None else reasoning
-    return (
-        f"{label} | {offer.run_id} | {priority_display} | {offer.turn} | {offer.step} | "
-        f"{outcome} | {action_display} | {reasoning_display}"
-    )
 
 
 def _committing_row(
@@ -227,67 +96,6 @@ def _committing_row(
     return None
 
 
-def offer_table(records: Iterable[Mapping[str, Any]], game_id: str, seat: str) -> str:
-    """One line per play offered to `seat` in `game_id` - offered, taken,
-    passed over, or declined - highest priority first.
-
-    This is the accept/reject signal a reviewer reads off a seat's script
-    offers, never a run count: `script_run_table` already covers how often
-    something ran. Every offer gets exactly one row, whether or not the seat
-    ever answered it.
-
-    **Outcome, per offer.** `_committing_row` finds the seat's next
-    commitment after the offer (see its own docstring for the precise scan).
-    From there:
-
-    - **Taken**: that commitment is a `script_run_started` row naming this
-      offer's own `run_id`.
-    - **Passed over** (F3): that commitment is a `script_run_started` row
-      naming a *different* `run_id`, but one offered in the same **offer
-      set** - offer rows sharing this seat, `turn`, `step`, and an adjacent
-      ledger position (each one's own `seq` immediately following the
-      last's; anything recorded in between, by anyone, starts a new set).
-      Several plays can ride one answer when a conflict hint offers every
-      candidate at once and withholds every `call`, leaving the seat to pick
-      exactly one - taking a sibling is not declining the others.
-    - **Declined**: the commitment is anything else - a different action
-      entirely, a pass, or a `script_run_started` row for a play outside
-      this offer set. The table names the action actually taken
-      (`payload["action"]`) and its `reasoning`. Reasoning is already
-      mandatory on every committing agent action but a pass
-      (`records.require_reasoning`), so for everything but a pass the
-      rejection rationale is already in the ledger; a pass declining an
-      offer carries its action name and no reasoning at all, and the
-      `reasoning` column says so (`_NO_REASONING`) rather than reading
-      ambiguously blank.
-    - **Offered**: no commitment followed at all - the game ended, or the
-      log window handed to this function was cut. Counted as an offer and
-      nothing else, never a decline: nobody knows what the seat would have
-      done.
-
-    An advisor's play (`advise: true` on the offer) is offered and declined
-    exactly like any other; it can simply never be *taken*, since only the
-    seat itself ever posts `script_run_started` - an advisor's own
-    commitment is an `advice` row, which is not a committing row at all.
-    """
-    lines = _offer_outcomes(records, game_id, seat)
-    if not lines:
-        return f"no script offers recorded for {seat} in {game_id}"
-
-    ordered = [
-        _offer_line(offer, outcome, action, reasoning)
-        for offer, outcome, action, reasoning in sorted(
-            lines,
-            key=lambda item: (
-                item[0].detail.get("priority") is None,
-                -(item[0].detail.get("priority") or 0),
-                item[0].seq,
-            ),
-        )
-    ]
-    return _bounded_table(OFFER_HEADER, ordered, "offer row(s)")
-
-
 #: One offer, paired: the offer itself, its outcome (`TAKEN`, `PASSED_OVER`,
 #: `DECLINED` or `OFFERED`), and for a decline the action taken instead and
 #: its reasoning.
@@ -296,8 +104,8 @@ _Paired = tuple[_Offer, str, str | None, str | None]
 
 def _offer_outcomes(records: Iterable[Mapping[str, Any]], game_id: str, seat: str) -> list[_Paired]:
     """Every offer to `seat` in `game_id`, in ledger order, paired with its
-    outcome - the one pairing `offer_table`, `evidence_record` and
-    `development_candidates` all read, so the three can never disagree about
+    outcome - the one pairing `stats` and
+    `development_candidates` read, so the two can never disagree about
     what a seat declined."""
     all_records = list(records)
     offers: list[_Offer] = []
@@ -588,8 +396,6 @@ HAND_PLAYED_KINDS = {"cast": "cast", "activate": "activate", "play_land": "play 
 #: development candidate: a line played twice is a line a script could play.
 HAND_PLAYED_REPEAT = 2
 
-HAND_PLAYED_HEADER = "line | times | candidate"
-
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
@@ -681,27 +487,6 @@ def _hand_played_counts(
     return counts
 
 
-def hand_played_summary(records: Iterable[Mapping[str, Any]], game_id: str, seat: str) -> str:
-    """One line per line `seat` played by hand in `game_id` - its own casts,
-    activations and land plays that were allowed and that no script run of
-    its own made - grouped by kind and card, most repeated first.
-
-    A line repeated `HAND_PLAYED_REPEAT` or more times is flagged
-    `candidate`: a line the seat keeps playing by hand is a line a play
-    could make for it, and the handover must either write that play or say
-    why not (`mcp-seat plays no-change --line`). The `line` column is the
-    exact text that command takes. Bounded like every table here
-    (`_bounded_table`)."""
-    counts = _hand_played_counts(records, game_id, seat)
-    if not counts:
-        return f"no hand-played casts, activations or land plays recorded for {seat} in {game_id}"
-    ordered = [
-        f"{line} | {times} | {'candidate' if times >= HAND_PLAYED_REPEAT else '-'}"
-        for line, times in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    ]
-    return _bounded_table(HAND_PLAYED_HEADER, ordered, "hand-played line(s)")
-
-
 @dataclass(frozen=True)
 class DevelopmentCandidates:
     """What a handover must answer, one way or the other: every play this
@@ -721,8 +506,8 @@ def development_candidates(
     records: Iterable[Mapping[str, Any]], game_id: str, seat: str
 ) -> DevelopmentCandidates:
     """`DevelopmentCandidates` for `seat` in `game_id`: the declined or
-    passed-over plays in the offer pairing `offer_table` prints, in ledger
-    order, and the `candidate` lines of `hand_played_summary`, most repeated
+    passed-over plays in the offer pairing `_offer_outcomes` makes, in ledger
+    order, and the `candidate` lines of `_hand_played_counts`, most repeated
     first."""
     all_records = list(records)
     plays: list[str] = []
@@ -737,158 +522,3 @@ def development_candidates(
         if times >= HAND_PLAYED_REPEAT
     ]
     return DevelopmentCandidates(plays=tuple(plays), lines=tuple(lines))
-
-
-#: The four counts one play carries in an evidence file, in print order.
-EVIDENCE_COUNTS = ("offered", "taken", "passed_over", "declined")
-
-_OUTCOME_COUNT = {TAKEN: "taken", PASSED_OVER: "passed_over", DECLINED: "declined"}
-
-
-def evidence_record(
-    records: Iterable[Mapping[str, Any]],
-    game_id: str,
-    seat: str,
-    deck: str,
-    opponent_archetype: str | None,
-) -> dict[str, Any]:
-    """This game's evidence file for `deck`: `{game_id, deck,
-    opponent_archetype, plays: {<play_id>: {offered, taken, passed_over,
-    declined}}}` - the schema `plays admit` commits to
-    `decks/<deck>/plays/evidence/<game_id>.json`.
-
-    Counted off the same offer pairing `offer_table` prints
-    (`_offer_outcomes`). `offered` is every offer of the play, whatever came
-    of it; `taken`, `passed_over` and `declined` count the offers that came
-    to each - so an offer nobody answered is counted as offered and nothing
-    else, exactly as the table treats it. Ad-hoc scripts are left out: their
-    ids name a play only within one seat of one game."""
-    from .stats import _is_adhoc_script_id
-
-    plays: dict[str, dict[str, int]] = {}
-    for offer, outcome, _, _ in _offer_outcomes(records, game_id, seat):
-        script_id = str(offer.detail.get("script_id"))
-        if _is_adhoc_script_id(script_id):
-            continue
-        play = plays.setdefault(script_id, dict.fromkeys(EVIDENCE_COUNTS, 0))
-        play["offered"] += 1
-        if outcome in _OUTCOME_COUNT:
-            play[_OUTCOME_COUNT[outcome]] += 1
-    return {
-        "game_id": game_id,
-        "deck": deck,
-        "opponent_archetype": opponent_archetype,
-        "plays": plays,
-    }
-
-
-#: How many of the newest evidence files `evidence_table` reads by default.
-EVIDENCE_GAMES = 20
-
-EVIDENCE_HEADER = "play | games | offered | taken | passed_over | declined | declined_games"
-
-
-def evidence_dir(root: Path | str, deck: str) -> Path:
-    """Where `plays admit` commits `deck`'s per-game evidence files."""
-    return Path(root) / "decks" / deck / "plays" / "evidence"
-
-
-def evidence_table(root: Path | str, deck: str, games: int = EVIDENCE_GAMES) -> str:
-    """One line per play across the newest `games` evidence files of `deck`
-    under `root` (a guides checkout): the games it was offered in, its
-    summed counts, and `declined_games` - how many distinct games declined
-    it at least once, which is what `WRITE_BARS`' "1 decline in each of 2
-    distinct games" bar reads. Most declined first.
-
-    Newest is by file modification time, then name: the schema carries no
-    timestamp, and a file is written once, when its game is admitted. A file
-    that does not parse, or is not the schema's shape, is skipped and the
-    table says how many were. Ad-hoc ids are left out, as in
-    `evidence_record`. Bounded like every table here."""
-    from .stats import _is_adhoc_script_id
-
-    folder = evidence_dir(root, deck)
-    try:
-        files = [path for path in folder.glob("*.json") if path.is_file()]
-    except OSError:
-        files = []
-    files.sort(key=lambda path: (_mtime(path), path.name), reverse=True)
-    totals: dict[str, dict[str, int]] = {}
-    skipped = 0
-    read = 0
-    for path in files[: max(0, games)]:
-        try:
-            plays = json.loads(path.read_text()).get("plays")
-        except (OSError, ValueError, AttributeError):
-            skipped += 1
-            continue
-        if not isinstance(plays, Mapping):
-            skipped += 1
-            continue
-        read += 1
-        for play_id, counts in plays.items():
-            if not isinstance(counts, Mapping) or _is_adhoc_script_id(play_id):
-                continue
-            row = totals.setdefault(
-                str(play_id), {"games": 0, **dict.fromkeys(EVIDENCE_COUNTS, 0), "declined_games": 0}
-            )
-            row["games"] += 1
-            for name in EVIDENCE_COUNTS:
-                value = counts.get(name)
-                row[name] += value if isinstance(value, int) and value > 0 else 0
-            declined = counts.get("declined")
-            if isinstance(declined, int) and declined > 0:
-                row["declined_games"] += 1
-    note = f"{skipped} unreadable evidence file(s) skipped" if skipped else None
-    if not totals:
-        absence = (
-            f"no cross-game evidence recorded for {deck} yet "
-            f"(decks/{deck}/plays/evidence/ holds no game)"
-        )
-        return f"{absence}; {note}" if note else absence
-    ordered = [
-        " | ".join(
-            [
-                play_id,
-                str(row["games"]),
-                *(str(row[name]) for name in EVIDENCE_COUNTS),
-                str(row["declined_games"]),
-            ]
-        )
-        for play_id, row in sorted(totals.items(), key=lambda item: (-item[1]["declined"], item[0]))
-    ]
-    header = EVIDENCE_HEADER if note is None else f"{note}\n{EVIDENCE_HEADER}"
-    return _bounded_table(header, ordered, "play row(s)")
-
-
-def _mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return 0.0
-
-
-def _bounded_table(header: str, lines: list[str], noun: str) -> str:
-    """`lines`, prefixed with `header`, cut to `TABLE_LIMIT_BYTES` from the
-    bottom - every caller sorts highest priority first, so the lowest-
-    priority rows are the ones dropped - with a `TRUNCATION_MARKER` line
-    naming how many of `noun` were left out."""
-    table = "\n".join([header, *lines])
-    if _size(table) <= TABLE_LIMIT_BYTES:
-        return table
-
-    kept = [header]
-    for shown, line in enumerate(lines):
-        marker = _marker(len(lines) - shown - 1, noun)
-        if _size("\n".join([*kept, line, marker])) > TABLE_LIMIT_BYTES:
-            return "\n".join([*kept, _marker(len(lines) - shown, noun)])
-        kept.append(line)
-    raise AssertionError("a table over the limit always cuts at least one row")
-
-
-def _marker(omitted: int, noun: str) -> str:
-    return f"{TRUNCATION_MARKER} {omitted} more {noun} not shown"
-
-
-def _size(text: str) -> int:
-    return len(text.encode("utf-8"))

@@ -37,17 +37,6 @@ def test_default_effort_env_override() -> None:
     assert AgentSettings.default({"AGENT_DEFAULT_EFFORT": "  "}).effort == "high"
 
 
-def test_review_default_is_fixed_opus_high() -> None:
-    """The post-game AI review always runs on Opus at high effort - a fixed
-    server-side choice, never a per-request one and never overridden by
-    `AGENT_DEFAULT_MODEL`/`AGENT_DEFAULT_EFFORT` (those name the PLAY
-    default only)."""
-    review = AgentSettings.review_default()
-    assert review.model == "claude-opus-5"
-    assert review.effort == "high"
-    assert review.max_thinking_tokens is None
-
-
 def test_effort_is_validated() -> None:
     with pytest.raises(ValidationError):
         AgentSettings(model="sonnet", effort="turbo")
