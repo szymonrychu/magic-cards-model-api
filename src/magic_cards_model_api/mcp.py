@@ -498,6 +498,11 @@ def _background(seats: Seats) -> BackgroundRuns:
     return seats.background
 
 
+def _log_prepare(uid: str, armed: int, written: int, refused: int) -> None:
+    """One line per `prepare` call: counts only, never a play or a card."""
+    logger.info("prepare seat=%s armed=%d written=%d refused=%d", uid[:8], armed, written, refused)
+
+
 def _log_timing(seats: Seats, name: str, uid: str, started: float) -> None:
     """One line per tool call: its server time, and the gap since this seat's
     previous call returned - the model's own step between the two, as seen
@@ -3923,12 +3928,14 @@ def build_server(
             return NO_SUCH_SEAT
         ids, written = _parse_ids(arm), list(plays or [])
         if len(ids) + len(written) > prepared.MAX_PREPARED:
+            _log_prepare(seat.uid, 0, 0, len(ids) + len(written))
             return f"refused: `arm` and `plays` hold at most {prepared.MAX_PREPARED} together"
         if ids or written:
             problem = arming.validate_arm_request(
                 ids or ["new"], reasoning, opposing_archetype, inputs
             )
             if problem is not None:
+                _log_prepare(seat.uid, 0, 0, len(ids) + len(written))
                 return problem
         state = seat.fetch_state()
         report: dict[str, Any] = {}
@@ -3961,6 +3968,7 @@ def build_server(
             }
         if errors:
             report["errors"] = errors
+        _log_prepare(seat.uid, len(ids), len(written) - len(errors), len(errors))
         if errors or report.get("plan", {}).get("allowed") is False:
             return _dump(report)
         result = seatkit.wait_after_action(

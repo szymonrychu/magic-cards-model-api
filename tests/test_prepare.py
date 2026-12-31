@@ -23,7 +23,7 @@ from magic_cards_model_api.store import store
 
 
 def test_the_wait_wakes_once_to_prepare_and_the_prepared_play_stays_armed(
-    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, game: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     force_turn_position(game, Step.PRECOMBAT_MAIN, "bob")
     seats, _ = wired(client, monkeypatch, game)
@@ -37,6 +37,7 @@ def test_the_wait_wakes_once_to_prepare_and_the_prepared_play_stays_armed(
     assert woken["wake_reason"] == prepared.WAKE_REASON
     assert again["wake_reason"] != prepared.WAKE_REASON
     seats.background.stop(alice)
+    caplog.set_level("INFO", logger="mcm.mcp")
 
     arguments = {
         "player_uid": alice,
@@ -56,6 +57,10 @@ def test_the_wait_wakes_once_to_prepare_and_the_prepared_play_stays_armed(
     assert seats.armed_plays[alice]["arm"] == ["land", "adhoc-1"]
     too_many = call_tool(server, "prepare", {**arguments, "arm": "a,b"})
     assert "at most 3" in too_many.content[0].text
+    assert [line for line in caplog.messages if line.startswith("prepare ")] == [
+        f"prepare seat={alice[:8]} armed=2 written=1 refused=1",
+        f"prepare seat={alice[:8]} armed=0 written=0 refused=4",
+    ]
 
 
 @pytest.mark.parametrize(
