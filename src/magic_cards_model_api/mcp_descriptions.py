@@ -36,7 +36,7 @@ gave up priority, and returns in one answer: the outcome, `state` (the board it 
 `available_actions` (the engine's own legal list; its `not_now` lists casts blocked only by \
 timing or a prohibition, `castable_now: "no"` with the reason - never legal now), `recent_log` \
 (tail of what happened, both seats, allowed and refused; `omitted` counts what it dropped, \
-`game_log` has the rest) and `wake_reason`. Answers are compact JSON. You do not need \
+`game_log` has the rest) and `wake_reason`. Answers are short text lines. You do not need \
 battlefield_state or game_log after an action.
 
 So act on the answer you hold. Call wait_for_priority or pass_until only when `wake_reason` says \
@@ -140,8 +140,7 @@ hidden (sizes only). Your uid alone gets all of it - normally what you want.
 `pregame`, `pending_decision`, `recent_log`, `known_cards`, `library_contents`, \
 `sideboard_contents`. Empty (default) = all but the last two, which come only when named. \
 Unknown names are refused with the list. Turn, step, priority and result are always kept; \
-`focus.omitted_sections` lists what you left out - an absent section is your narrowing, not an \
-empty zone.
+an `only:` line says what you kept - an absent section is your narrowing, not an empty zone.
 
 `side`: `both` (default), `mine` or `opponent`, resolved from your uid; `focus` (`you`, \
 `opponents`) names the usernames - rely on it in a mirror. It narrows every per-owner section, \

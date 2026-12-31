@@ -30,7 +30,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 from starlette.responses import JSONResponse
 
-from . import session_review, session_seats
+from . import compact_answer, session_review, session_seats
 from .mcp import build_server
 from .seatkit import Seats
 from .sim.server import SimAuth
@@ -141,6 +141,19 @@ async def _session_guard(
     return lambda: manager.call_ended(uid)
 
 
+def _compact(name: str, uid: str, result: Any) -> Any:
+    """The answer's JSON as short text. An `InputRequiredResult` has no content and passes."""
+    if not isinstance(result, CallToolResult):
+        return result
+    content = [
+        TextContent(type="text", text=compact_answer.render(name, uid, c.text))
+        if isinstance(c, TextContent)
+        else c
+        for c in result.content
+    ]
+    return result.model_copy(update={"content": content})
+
+
 def _log_answer(name: str, uid: str, result: Any) -> None:
     """The size of what the model gets back; never the whole uid."""
     from .app import find_seat
@@ -149,7 +162,8 @@ def _log_answer(name: str, uid: str, result: Any) -> None:
         game_id = find_seat(uid)["game_id"]
     except KeyError:
         return
-    chars = sum(len(c.text) for c in result.content if isinstance(c, TextContent))
+    content = getattr(result, "content", ())  # an `input_required` answer has none
+    chars = sum(len(c.text) for c in content if isinstance(c, TextContent))
     logger.info("answer name=%s game=%s seat=%s chars=%d", name, game_id, uid[:8], chars)
 
 
@@ -246,6 +260,7 @@ def build_seat_server(
                 return _refused("refused: play scripts are for seats, not buddies")
             arguments = await asyncio.to_thread(_spell_players, uid, arguments)
             result = await call(name, {**arguments, "player_uid": uid}, context)
+            result = await asyncio.to_thread(_compact, name, uid, result)
             await asyncio.to_thread(_log_answer, name, uid, result)
             return result
         finally:

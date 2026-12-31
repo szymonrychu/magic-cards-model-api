@@ -29,7 +29,7 @@ One committing call after another, and nothing in between:
    with `pass_until`: `wait_for_priority` or `pass_until`, always with `max_seconds=25`. The
    server holds the call while nothing happens.
 
-Every answer already carries the board (`battlefield_digest`), your legal actions with costs
+Every answer already carries the board (one line per permanent), your legal actions with costs
 and target candidates, and `recent_log`. Do not call `battlefield_state` or `game_log` for
 what you were just handed; use them only for graveyards, exile, a card's text, or a list
 marked `truncated`. Give `game_log` a small `limit` (about 5): you cannot read a longer answer

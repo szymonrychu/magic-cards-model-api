@@ -121,7 +121,7 @@ def test_the_instructions_carry_the_shared_rules() -> None:
         "`auto_answered`",
         "auto-answered by the seat harness",
         "`then_pass`",
-        "compact JSON",
+        "short text lines",
     ):
         assert phrase in text, f"SERVER_INSTRUCTIONS never says {phrase!r}"
 
@@ -311,7 +311,7 @@ def test_battlefield_state_names_every_section() -> None:
     for section in SECTIONS:
         assert f"`{section}`" in text, section
     assert "exile_pile" in text
-    assert "omitted_sections" in text
+    assert "`only:`" in text
 
 
 def test_battlefield_state_tells_a_seat_the_label_and_search_fields_are_there() -> None:
