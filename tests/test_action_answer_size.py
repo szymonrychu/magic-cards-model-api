@@ -84,8 +84,8 @@ GRAVE = [
 #: get", not a constraint anything actually needed. It is now spent on the
 #: two things that let a seat act out of one answer instead of three -
 #: `targets` candidates (`mcp.MAX_CANDIDATE_BYTES`, 12,000) and the
-#: battlefield digest (`mcp.MAX_DIGEST_BYTES`, 8,000). Those two caps plus
-#: the measured base of an already-busy board is ~33.5 KB, which
+#: battlefield digest (no size limit). That cap plus the measured base of an
+#: already-busy board stays well under it, which
 #: `test_the_worst_case_an_answer_can_reach_still_fits` proves from the real
 #: numbers rather than from this comment. A round trip saved is a whole
 #: inference cycle saved; 25,000 bytes of headroom that no client was ever
@@ -338,34 +338,30 @@ def test_every_action_tool_shares_the_same_narrowed_answer(client, game, monkeyp
 
 # -- the caps, and the worst case they add up to ----------------------------
 #
-# Four numbers bound one answer, and each is a deliberate choice rather than a
+# Three numbers bound one answer, and each is a deliberate choice rather than a
 # round number. They are pinned here, together, because they only make sense
-# read against one another: the three inner caps have to leave the outer one
+# read against one another: the two inner caps have to leave the outer one
 # room on a board busier than any of them was measured on.
 
 
-def test_the_four_caps_are_where_the_reasoning_says_they_are():
+def test_the_three_caps_are_where_the_reasoning_says_they_are():
     """A cap moved without its comment moving is the failure this catches -
     each of these carries the measurement that chose it at its definition."""
     assert MAX_ANSWER_BYTES == 45_000
     assert mcp_module.MAX_CANDIDATE_BYTES == 12_000
-    assert mcp_module.MAX_DIGEST_BYTES == 8_000
     assert affordances.CANDIDATE_SLOT_CAP == 30
 
 
 def test_the_worst_case_an_answer_can_reach_still_fits(client, game, monkeypatch):
-    """Not a guess: the base is measured off this very board with both new
-    blocks emptied, and the two caps are then added at full value. An answer
-    physically cannot exceed that sum, because neither block can pass its own
-    cap - so if this holds, `MAX_ANSWER_BYTES` holds for every board."""
+    """Not a guess: the base is measured off this very board with the
+    candidates emptied, and their cap is then added at full value."""
     seats, uids = wired(client, monkeypatch, game)
     server = build_server(seats)
     busy_board(client, game)
     stage_card(game, "Solitude", "alice", "hand")
     stage_card(game, "Savannah Lions", "alice", "hand")
 
-    caps = mcp_module.MAX_DIGEST_BYTES + mcp_module.MAX_CANDIDATE_BYTES
-    monkeypatch.setattr(mcp_module, "MAX_DIGEST_BYTES", 0)
+    caps = mcp_module.MAX_CANDIDATE_BYTES
     monkeypatch.setattr(mcp_module, "MAX_CANDIDATE_BYTES", 0)
     base = len(text_of(cast_solitude(server, uids["alice"], reasoning="evoking")))
 
@@ -666,11 +662,6 @@ def test_the_worst_case_run_script_answer_still_fits(client, game, monkeypatch):
     assert set(payload) == {"script_exit", "board"}, list(payload)
     assert payload["board"]["battlefield_digest"]
     assert len(text) < MAX_ANSWER_BYTES, f"{len(text)} bytes"
-
-    cap = mcp_module.MAX_DIGEST_BYTES
-    monkeypatch.setattr(mcp_module, "MAX_DIGEST_BYTES", 0)
-    base = len(advisor_runs_the_worst_case_script(client, game, monkeypatch, "worst-case-2"))
-    assert base + cap < MAX_ANSWER_BYTES, f"base {base} + digest cap {cap}"
 
 
 def test_an_action_answer_keeps_its_list_and_log_keys_when_the_payload_lacks_them():

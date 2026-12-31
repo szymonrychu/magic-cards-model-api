@@ -133,7 +133,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp_types import InputRequiredResult
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from . import seatkit
+from . import compact_answer, seatkit
 from .background_autopass import BackgroundRuns
 from .baton import (
     ADVISOR_REFUSAL,
@@ -752,26 +752,6 @@ _READ_THE_BOARD_WITH = (
 
 logger = logging.getLogger("mcm.mcp")
 
-#: How many bytes the battlefield digest may take before the WHOLE thing is
-#: replaced by a pointer at `battlefield_state`. At the measured ~62 bytes a
-#: permanent that is about 128 permanents - so it never fires on a real board,
-#: which is the point: this is a bound against a pathological state, not a
-#: routine trim. 28 permanents (`test_action_answer_size.py`'s already-busy
-#: board) cost 1,726 bytes, a fifth of it.
-MAX_DIGEST_BYTES = 8_000
-
-#: What replaces the digest when it will not fit. Wholesale, never partial,
-#: and this is the one rule of this block worth stating twice: a seat that
-#: misses a blocker because the digest ran out of room is the exact failure
-#: this must not have. `omitted_sections` already makes the same promise for
-#: the sections it names - say what is missing, never quietly hand over less
-#: than was asked for and let it read as all there was.
-_DIGEST_TOO_BIG = (
-    "battlefield_state - this board has more permanents than one answer can summarise, "
-    "so NONE of them are listed here rather than some of them. Ask there for the whole "
-    "battlefield; nothing about it is missing from the game, only from this answer."
-)
-
 
 def _digest_line(card: dict[str, Any], attacking: str | None) -> str:
     """One permanent, in one line.
@@ -799,6 +779,8 @@ def _digest_line(card: dict[str, Any], attacking: str | None) -> str:
     counters = card.get("counters")
     if isinstance(counters, dict):
         parts.extend(f"{kind}x{count}" for kind, count in counters.items() if count)
+    if card.get("damage"):
+        parts.append(f"damage {card['damage']}")
     attached = card.get("attached_to")
     if isinstance(attached, dict) and attached.get("name"):
         parts.append(f"on {attached['name']}")
@@ -807,9 +789,9 @@ def _digest_line(card: dict[str, Any], attacking: str | None) -> str:
     return " ".join(parts)
 
 
-def _battlefield_digest(state: dict[str, Any]) -> dict[str, list[str]] | str | None:
+def _battlefield_digest(state: dict[str, Any]) -> dict[str, list[str]] | None:
     """The battlefield the answer left out, one line per permanent, keyed by
-    who controls it - or `_DIGEST_TOO_BIG` when that will not fit.
+    who controls it, every one of them (no size limit).
 
     Built from the `state` `_action_answer` already receives and currently
     throws away whole, so this costs no fetch and no engine call: it is a
@@ -850,8 +832,6 @@ def _battlefield_digest(state: dict[str, Any]) -> dict[str, list[str]] | str | N
         digest.setdefault(controller, []).append(
             _digest_line(card, defender_of.get(card.get("id")))
         )
-    if len(json.dumps(digest, indent=1)) > MAX_DIGEST_BYTES:
-        return _DIGEST_TOO_BIG
     return digest
 
 
@@ -1319,6 +1299,7 @@ def build_server(
             _attach_draft(payload, seat, payload)
             pending = payload.get("pending_decision")
             sort_keys = True
+        compact_answer.offer(seat.uid, state_view)
         _CALL.auto_answered = _count_auto_answered(answer)
         reason = answer.get("wake_reason") or answer.get("stopped_because")
         if reason:

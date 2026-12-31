@@ -34,10 +34,9 @@ agent seat (a missing one is refused with a 422 naming the field).
 One call, one action: every action tool performs the action, waits for your next decision if it \
 gave up priority, and returns in one answer: the outcome, `state` (the board it left behind), \
 `available_actions` (the engine's own legal list; its `not_now` lists casts blocked only by \
-timing or a prohibition, `castable_now: "no"` with the reason - never legal now), `recent_log` \
-(tail of what happened, both seats, allowed and refused; `omitted` counts what it dropped, \
-`game_log` has the rest) and `wake_reason`. Answers are compact JSON. You do not need \
-battlefield_state or game_log after an action.
+timing or a prohibition, each with the reason - never legal now), `recent_log` \
+(new since your last answer) and `wake_reason`. Answers are short text lines; log entries and card \
+texts come once, `battlefield_state` repeats them. Do not call it or game_log after an action.
 
 So act on the answer you hold. Call wait_for_priority or pass_until only when `wake_reason` says \
 "nothing new yet", or to skip ahead; they and run_script wait up to `max_seconds` (max 25, \
@@ -69,8 +68,8 @@ you still hold priority and nothing is pending for you, it passes priority once 
 `pass` would and returns the pass's answer, with the action's outcome under `first`. Use it when \
 your next call would have been a bare pass (letting your own spell or trigger resolve).
 
-`baton`: the token pass_baton gave you; acting tools without it are refused (BATON_*). \
-Reads need none.
+`baton` (only where a tool lists it): the token pass_baton gave you; acting tools without it \
+are refused (BATON_*). Reads need none.
 
 Common parameters: ids are comma-separated strings. `mana_sources`: source ids to tap; empty \
 lets the engine's automatic payment tap only what the cost needs from your untapped sources. \
@@ -115,7 +114,8 @@ CR 723 control it wakes you for the controlled player too.
 
 Action tools already wait; use this when you have done nothing yet, or after `nothing new yet`.
 
-`max_seconds`: use this instead of Bash sleep. 0.0 (default) checks once. Positive (max 25): \
+`max_seconds` (default in the schema): use this instead of Bash sleep. 0 checks once. \
+Positive (max 25): \
 keeps checking that long, re-issued by the server while nothing is new for about two minutes; \
 then `wake_reason` says `nothing new yet - call again to check` - a quiet stretch, not a \
 failure: call again the same way. `the game is gone: ...`: stop calling tools for it. `the wait \
@@ -131,79 +131,52 @@ human has priority and no draft is staged - the cue to stage_advice. A staged dr
 every answer as `draft`: `{"status": "held"}`, `{"status": "posted", "log_seq": ...}`, or \
 `{"status": "stale", "failed": "window"|"board"|"legality"}` (dropped; draft another).""",
     "battlefield_state": """\
-The game as you may see it: your hand, both sides' public board (battlefield, stack, graveyards, \
-exile), life, mana pools, turn/step, priority, combat. The opponent's hand and libraries are \
-hidden (sizes only). Your uid alone gets all of it - normally what you want.
+The game as you may see it: your hand, both public boards, life, mana, turn, priority, combat; \
+the opponent's hand and libraries are sizes only. Resends every visible card text and the last \
+log entries.
 
-`sections`: comma-separated top-level keys to keep: `battlefield`, `hands`, `graveyards`, \
-`exile` (brings `exile_pile`), `command`, `stack`, `combat`, `players`, `play_permissions`, \
-`pregame`, `pending_decision`, `recent_log`, `known_cards`, `library_contents`, \
-`sideboard_contents`. Empty (default) = all but the last two, which come only when named. \
-Unknown names are refused with the list. Turn, step, priority and result are always kept; \
-`focus.omitted_sections` lists what you left out - an absent section is your narrowing, not an \
-empty zone.
+`sections`: comma-separated keys to keep: `battlefield`, `hands`, `graveyards`, `exile` (with \
+`exile_pile`), `command`, `stack`, `combat`, `players`, `play_permissions`, `pregame`, \
+`pending_decision`, \
+`recent_log`, `known_cards`, `library_contents`, `sideboard_contents`. Empty = all but the last \
+two, which are yours only, sorted by name, never in order. `known_cards`: hidden cards you \
+have been shown. An `only:` line marks a narrowed answer: an absent section is not an empty zone.
 
-`side`: `both` (default), `mine` or `opponent`, resolved from your uid; `focus` (`you`, \
-`opponents`) names the usernames - rely on it in a mirror. It narrows every per-owner section, \
-NOT `combat`, `pregame`, `pending_decision` or `recent_log`.
+`side`: `both` (default), `mine` or `opponent`; yours is marked `(you)` (`focus.you` in a JSON \
+answer). It does not narrow `combat`, `pregame`, `pending_decision` or `recent_log`.
 
-`known_cards`: hidden cards you know: `hand` (revealed or looked-at cards still in another \
-hand), `library` (`index_from_top`; a shuffle ends it), `sideboard` (revealed to you). \
-`library_contents`/`sideboard_contents`: your own, as `{card, count}` sorted by name - never \
-order, never the opponent's.
-
-`pending_decision` is the question for `decide` (see decide, per `kind`). On a look-then-split, \
-`moved_label`/`kept_label` say where each half goes and are authoritative when non-empty - the \
-`scry` kind is not (Devourer of Destiny). On a `choose_cards` (discard, library search): `exact` \
-says whether you must name exactly `amount` cards (CR 701.23d) or 0 to `amount` (CR 701.23b; \
-nothing is a real answer); `card_labels` names each `cards` entry positionally (your library is \
-stripped from state); `default_cards` is what silence takes.
-
-`recent_log`: the tail of the log; `game_log` has it all.""",
+`pending_decision`: the question for `decide`. `moved_label`/`kept_label` are authoritative; on \
+`choose_cards`, `exact` says whether it is exactly `amount` (CR 701.23d) or up to (CR 701.23b); \
+`card_labels` names each card, `default_cards` is what silence takes.""",
     "cast": """\
-Cast a spell. `card`: name or id. `targets`: comma-separated card ids, player names, or stack \
-ability ids - the spell's own targets (CR 601.2c), never cost payments ("too many targets"). \
-`modes`: comma-separated chosen modes. `x_value`: X.
+Cast a spell. `card`: name or id. `targets`: comma-separated card ids, player names or stack \
+ability ids - the spell's targets (CR 601.2c), never cost payments. `modes`: comma-separated. \
+`x_value`: X. `spell_face`: a split or adventurer card (CR 715) has one `cast` row per face in \
+`available_actions`; send that row's string (empty = front half). An Adventure goes to exile, \
+castable from there later.
 
-`spell_face`: a split card (Wear // Tear) or an adventurer (CR 715) is offered as separate \
-`cast` rows in `available_actions`, each with its own `spell_face` and cost; send that row's \
-string exactly (`spell_face="Tear"`, `spell_face="Swift End"`). Empty = front half. An Adventure \
-resolves into exile (CR 715.3d), from where you may cast the creature later.
+`keyword`: the permission or alternative cost (CR 118.9) you cast by; read it from the card's \
+`cast_options` in battlefield_state, never guess. E.g. "Flashback", "Plot" or "Foretell" (on a \
+later turn), "Evoke", \
+"Dash", "Warp", "Sneak" (your declare blockers step only; name the attacker to return in \
+`choosing`). A permission in `play_permissions` needs none. A cascade or suspend free cast is \
+accepted through `decide`, never cast later.
 
-`keyword`: the permission or alternative cost (CR 118.9) you cast by. Read the card's \
-`cast_options` in battlefield_state (keywords offered, cost, `usable_now`/`why_not`); never \
-guess. Graveyard: "Flashback", "Mayhem" (discarded this turn). Exile: "Plot", "Foretell" \
-(earlier turn), "Madness" (its own madness trigger, this turn), "Airbend" ({2}). Hand, paying \
-the keyword's cost instead of the mana cost: "Evoke", "Dash", "Morph", "Megamorph", "Disguise", \
-"Bestow", "Warp"; "Sneak" (CR 702.190a: only in your own declare blockers step, also returning \
-an unblocked attacker you control, named in `choosing`; a permanent enters tapped and attacking \
-what it attacked). A granted keyword is still named by the keyword. A card under a live \
-permission in `play_permissions` (Past in Flames, a "this turn" exile) needs no keyword. Cascade \
-hits and a suspended card's free cast: accepting the "you may cast it" in `decide` casts it at \
-once - answer its follow-up questions one `pending_decision` at a time; no later cast.
+Costs that name objects (comma-separated ids):
+- `choosing`: what an alternative cost needs (Solitude's evoke, "Exile a white card from your \
+hand": that card).
+- `alternative_cost`: a keywordless one - send the option's `alternative_cost` string; \
+`choosing` feeds it. Only one alternative cost.
+- `sacrificing`, `discarding`, `exiling`, `tapping`: for a printed additional cost, paid on \
+top of mana.
+- `optional_costs`: as the cast row's `optional_costs` spells them: "Kicker", "Kicker:{W}", \
+"Multikicker:2", "Gift:<opponent>", "Bargain:<id>" (likewise Blight, Reveal, Escalate), \
+"Entwine" (list every mode in `modes`), "Harmonize:<creature id>" (with keyword="Harmonize"), \
+"Collect evidence", "Pay life". `understood: false` cannot be paid.
+- `delve`: graveyard ids, one per generic mana. `convoke`: untapped creatures; a bare id pays \
+generic, `<id>:W` a coloured symbol. `improvise`: untapped artifacts, one generic each.
 
-Costs that name objects (comma-separated ids; too few is refused with the engine's count):
-- `choosing`: what an ALTERNATIVE cost needs. Solitude's evoke is "Exile a white card from your \
-hand" - `choosing` is that card; likewise Grief's black card, Force of Negation's blue card, \
-Fireblast's Mountains, Sneak's attacker. Announce and name in one call: `cast(card="Solitude", \
-keyword="Evoke", choosing="<white card id>")`.
-- `alternative_cost`: an alternative cost with no keyword - send the option's `alternative_cost` \
-string (Force of Negation: "exile a blue card from your hand"); `choosing` feeds it. Only one \
-alternative cost (CR 118.9a).
-- `sacrificing`, `discarding`, `exiling`, `tapping`: objects a printed ADDITIONAL cost asks for \
-(CR 118.8a; the mana cost is still paid): Fling's creature, Cathartic Reunion's two cards.
-- `optional_costs`: keywords from the cast row's `optional_costs`: "Kicker", "Kicker:{W}" (which \
-of two), "Multikicker:2", "Gift:<opponent>", "Blight:<id>", "Bargain:<id>", "Reveal:<id>", \
-"Collect evidence", "Entwine" (list every mode in `modes`), "Escalate:<id>" (a non-mana escalate \
-discard), "Harmonize:<creature id>" (with keyword="Harmonize"), "Pay life" (the life half of \
-"pay N life or {M}"). Entries marked `understood: false` cannot be paid - plan without them. \
-Empty = none.
-- `delve`: graveyard ids exiled, one per generic mana.
-- `convoke`: untapped creatures; a bare id pays generic, `<id>:W` pays a coloured symbol.
-- `improvise`: untapped artifacts, one generic each (the cast row lists them).
-
-Then it releases priority and waits, unless `hold_priority=true` (cast again, or respond \
-to your own spell, first). """
+Releases priority and waits unless `hold_priority=true`. """
     + _THEN_PASS,
     "suspend": """\
 Suspend a card from your hand (CR 116.2f, CR 702.62a): pay its suspend cost and exile it with \
@@ -318,57 +291,45 @@ Declare all your blocks at once, in the declare blockers step. `blocks`: JSON li
 "<your creature id>", "blocked": "<attacker id>"}]`. Releases priority and waits, unless \
 `hold_priority=true`.""",
     "decide": """\
-Answer your pending decision (CR 608.2d). Read `pending_decision.answer_with` and paste it: the \
-ready call with this question's `generation` and the answer parameter (`answer_field`); fill the \
-<placeholder>, keep the rest. What to choose, by `kind`:
+Answer your pending decision. Send `pending_decision.answer_with` (it carries `generation`), \
+filling the <placeholder> (parameter `answer_field`). By `kind`:
 
-- `choose_cards` (discards, reveal-and-choose, every library search): `card_ids` from `cards`. \
-The count is `exact`, never the kind: true = exactly `amount` ids; false = 0 to `amount` (CR \
-107.1c) and the empty answer is a real answer (the decline). A search is one choice over the \
-whole zone, not a walk (CR 701.23a): `cards` holds every legal candidate at once - name the one \
-you want. CR 701.23b (a stated quality) is exact false, finding nothing allowed; CR 701.23d (a \
-quantity) is exact true - choose which, never whether. `pending_decision.source` names the card \
-asking, so what you may find: Wooded Foothills finds Breeding Pool ("Land - Forest Island") - \
-pick the best, not the first. Read `card_labels` (one name per `cards` entry, same order) and \
-`card_details` (oracle text): the library is not a public zone (CR 400.2) and is stripped from \
-state. `default_cards`, if set, is what silence costs.
-- `choose_targets` (CR 603.3d): `targets`, up to `target_maximum` from \
-`pending_decision.targets`; empty = no target.
-- `may`, `pay_life`, `pay_energy`, `pay_mana`: `accept` true/false. `pay_mana` asks the targeted \
-spell's controller (`pending_decision.player`); with accept=true it takes `mana_sources` (a \
-subset of `pending_decision.mana_sources`). `affirmative_is_legal` false = yes is refused. A \
-`may`'s `default_may` is what silence costs.
-- `pay_energy_amount`: `energy_amount`; `pay_life_amount`: `life_amount`; `choose_an_amount` \
-(nothing paid): `amount`. Each 0 to `pending_decision.amount`; 0 declines.
+- `choose_cards` (discard, reveal, every library search): `card_ids` from `cards`. `exact` \
+true = exactly `amount` ids (CR 701.23d); false = 0 to `amount` (CR 701.23b, CR 107.1c), the \
+empty answer is a real answer. A search is one pick, not a walk (CR 701.23a): `cards` holds \
+every legal candidate. `source` names the card asking, so what you may find (Wooded Foothills \
+finds Breeding Pool): choose the best by `card_labels` (same order as `cards`) and \
+`card_details`; your library is stripped from state (CR 400.2). `default_cards` is what silence \
+takes.
+- `choose_targets`: `targets` from `pending_decision.targets`, up to `target_maximum`; empty = \
+none.
+- `may`, `pay_life`, `pay_energy`, `pay_mana`: `accept`; `affirmative_is_legal` false = yes is \
+refused. `pay_mana` with accept takes `mana_sources` from the decision's. `default_may` is what \
+silence costs.
+- `pay_energy_amount`: `energy_amount`; `pay_life_amount`: `life_amount`; `choose_an_amount`: \
+`amount`. 0 to `pending_decision.amount`; 0 declines.
 - `choose_a_quality`: `choice` = a color letter from `options` (empty `options`: a card name or \
-creature type). `choose_a_mode`: `choice` = the mode's exact text from `options`.
-- `scry` and `surveil` (any look-then-split): `moved` = the `cards` you opt into; the rest form \
-the other half, ordered by `top_order` (ids, topmost first) if it goes on top. Empty `moved` \
-declines. `pending_decision.exact` true = exactly `pending_decision.amount` ids; false = 0 to \
-`pending_decision.amount` (Devourer of Destiny: at most one). Destinations: `moved_label` (your \
-cards) and `kept_label` (the rest), in the card's words - authoritative; read and quote them. \
-The kind is not the destination: Devourer of Destiny arrives as `scry`, keeps `moved` on top, \
-and the rest are exiled. Only when both labels are absent or empty assume the keyword pair: scry \
-sends chosen cards to the bottom, rest on top (CR 701.22a); surveil sends them to the graveyard, \
-rest on top (CR 701.25a).
-- `opening_hand_action` (CR 103.6): `accept`; no is always legal.
-- `put_on_top_or_bottom`: `top` (asked of the spell's owner). `put_into_hand_or_graveyard`: \
-`to_hand`. `choose_pile` (CR 700.3): `pile_one`; `cards` is pile one.
-- `choose_players` (proliferate): `usernames` from `players`; empty declines; also answer its \
-twin `choose_cards`.
-- `order_triggers` (CR 603.3b): `order` = every id in `cards` once, bottom of the stack first \
-(the last listed resolves first); read each in `card_details`.
-- `assign_combat_damage`: `damage` = JSON list of {"target", "amount"}: blockers from \
-`cards[1:]` (`cards[0]` is the attacker) or, with `trample`, the player/planeswalker in \
-`targets`; sum exactly `amount`; trample over only once every blocker has its `lethal_damage` \
-(CR 702.19b).
+creature type). `choose_a_mode`: `choice` = the exact mode text.
+- `scry` and `surveil` (any look-then-split): `moved` = the `cards` you opt into; `top_order` \
+(ids, topmost first) orders what goes on top. `pending_decision.exact` true = exactly \
+`pending_decision.amount`, false = 0 to `pending_decision.amount`. `moved_label` (chosen) and \
+`kept_label` (rest) are authoritative on where each half goes; the kind is not (Devourer of \
+Destiny arrives as `scry`; the rest are exiled). Only when both labels are absent or empty: \
+scry puts chosen on the bottom (CR 701.22a), surveil in the graveyard (CR 701.25a), the rest on \
+top.
+- `opening_hand_action`: `accept`. `put_on_top_or_bottom`: `top`. \
+`put_into_hand_or_graveyard`: `to_hand`. `choose_pile`: `pile_one` (`cards` is pile one).
+- `choose_players`: `usernames` from `players`, empty declines; answer its twin `choose_cards` \
+too.
+- `order_triggers`: `order` = every id in `cards` once, bottom of the stack first (last listed \
+resolves first).
+- `assign_combat_damage`: `damage` = JSON list of {"target", "amount"} summing to `amount`: \
+blockers `cards[1:]` (`cards[0]` attacks), with trample also a player or planeswalker in \
+`targets`, once every blocker has `lethal_damage`.
 - `mulligan`, `declare_attackers`, `declare_blockers`: answerable here too.
 
-`generation` guards against a replaced question (a fetch, then the shockland's pay 2 life); on a \
-mismatch, re-read.
-
-DECIDE NEVER PASSES PRIORITY unless `then_pass=true`. `held_priority` true = your move \
-(respond, or pass yourself); while someone else has priority it waits for your next decision.""",
+A replaced question refuses `generation`: re-read. DECIDE NEVER PASSES PRIORITY unless \
+`then_pass=true`; `held_priority` true = your move.""",
     "pass": """\
 Pass priority once: "I am done for now" (CR 117.3d). Use it only when you hold priority once \
 with your next action already decided - e.g. in response to something. For any stretch of \
@@ -380,85 +341,61 @@ round again), "end_step" (both passed on an empty stack: the step ended and the 
 `settled_through` lists steps crossed that give no priority), or "passed" (the other seat \
 decides now). No `hold_priority`; a refusal returns at once.""",
     "pass_until": """\
-Keep passing priority until something worth looking at happens - for any stretch you will not \
-act in (DSL-first: see `arm`).
+Keep passing priority until something worth a look (DSL-first: see `arm`).
 
-Where to, one of:
-- `until="something"`: your default for "nothing to do". Ends at a ticked stop (`set_stops`), a \
-new stack object, attack or decision; a new turn of yours with no stop ticked, at its start.
-- `until="my_turn"`: your next turn, ticked stops ignored. `"end_of_turn"`: this turn's end \
-step. `"stack_empty"`: the stack has resolved. The other stops of "something" apply to all three.
-- `step` alone: that step (NEXT occurrence if you are in it) - upkeep, draw, precombat_main, \
-beginning_of_combat, declare_attackers, declare_blockers, first_strike_damage (first of two \
-damage steps, `state.first_strike_damage_step`), combat_damage, end_of_combat, \
-postcombat_main, end_step. `whose_turn`: "mine" (default; not a turn you control, CR 723), \
-"opponent", "any".
+Give one of:
+- `until="something"` (default for nothing to do): a stop (`set_stops`), a new stack object, \
+attack or decision; a new turn of yours with no stop ticked. `"my_turn"` (ignores stops), \
+`"end_of_turn"`, `"stack_empty"` also end on those others.
+- `step`: upkeep, draw, precombat_main, beginning_of_combat, declare_attackers, \
+declare_blockers, first_strike_damage, combat_damage, end_of_combat, postcombat_main, end_step \
+(NEXT occurrence if you are in it). `whose_turn`: "mine" (default), "opponent", "any".
 
-`finished: true`: a stop, named in `stopped_because`. `finished: false`: the opponent holds \
-priority or must answer; pass `resume` back verbatim (with `max_seconds`): the run goes on, \
-switches kept. Without it a fresh run starts where you stand, and no stop fires in the step a \
-run starts in.
+`finished: true`: a stop, named in `stopped_because`. \
+`finished: false`: the opponent holds priority or must answer; send `resume` back verbatim to \
+go on (a fresh run fires no stop in its starting step). The run then continues in the \
+background through their turn, halting before any pass on yours and \
+before the pass that would end theirs, so `declare_plan(for_turn="next")` meanwhile; \
+`background` says what it did. Other acting tools stop it; battlefield_state, game_log, \
+set_stops, list_scripts and report_problem (and declare_plan) do not.
 
-Background: after `finished: false` the server keeps that run going through the opponent's turn, \
-so you can `declare_plan(for_turn="next")` meanwhile. It halts before any pass on your turn and \
-before the pass that would end theirs. Call again with the same `resume`; the `background` \
-field says what it did. Other acting tools stop it; declare_plan, set_stops, battlefield_state, \
-game_log, list_scripts and report_problem do not.
+`max_seconds` (default in the schema): how long to keep retrying (max 25; 0 returns at once).
 
-`max_seconds`: 0.0 (default) returns at once; positive (max 25) keeps retrying that long.
+`stop_on_stack` (default true) stops for an opponent's spell or trigger you can respond to; the \
+rest is in `auto_passed`, read it. `stop_on_stack=false` only when you will respond to nothing. \
+In a `step` run, both off by default: without `stop_when_attacked=true` you block nothing and take \
+the whole attack (CR 509.1); without `stop_when_you_can_attack=true` you attack with nothing \
+that turn (CR 508.1): "I am not attacking this turn".
 
-`stop_on_stack` (default true) hands back an opponent's spell or trigger while you can still \
-respond (CR 117.4). Objects you cannot respond to are passed over and listed in `auto_passed` - \
-read it first. `stop_on_stack=false` only when you will respond to nothing.
-
-For a `step` run only, both off by default: `stop_when_attacked=true` stops at your \
-declare-blockers step, else you block nothing and take the whole attack (CR 509.1, no stack). \
-`stop_when_you_can_attack=true` stops at your declare-attackers step, else you attack with \
-nothing that turn (CR 508.1); off says "I am not attacking this turn".
-
-Passing by hand is still a play: holding priority with mana up represents a trick, so pass by \
-hand where the pass is part of the game.
-
-`reasoning` is said once, threaded onto every pass.
-
-`arm`: script ids, priority order, judged whenever you hold priority on the run, BEFORE it \
-passes. One applying stops the run, first in `scripts.applicable` with `armed: true` and its \
-`call` ready - you send it. Two = `armed_conflict`. `arm_reasoning` required with `arm`; \
-`opposing_archetype`/`inputs` as for run_script.""",
+Holding mana up represents a trick: pass by hand where that matters. `reasoning` is said once, \
+for every pass. `arm`: script ids \
+by priority, judged before each pass; one that applies stops the run with its `call` for you to \
+send (two = `armed_conflict`). Needs `arm_reasoning`; `opposing_archetype`/`inputs` as for \
+run_script.""",
     "set_stops": """\
 Your stops: the steps `pass_until(until="something")` ends at, kept for the whole game. `stops` \
 maps a step (as for `pass_until`'s `step`) to "mine", "theirs" or "both" and replaces the whole \
 set (keep your main phases); a step left out is off, {} is none. Leave `stops` out to read them. \
 A run already going follows the change from its next window.""",
     "run_script": """\
-Run one of your play scripts: its moves in order, then the one `next` script that applies. \
-DSL-first: write and run a play-script for any multi-step or repetitive sequence (a mana loop: a \
-`repeat` move, run to a target or threshold) instead of chaining manual calls; keep manual calls \
-for one-off decisions.
+Run a play script: its moves in order, then the one `next` script that applies. DSL-first: \
+script a multi-step or repetitive sequence (a mana loop: a `repeat` move) instead of chaining \
+manual calls.
 
-Give exactly one of `script` (a registered id, or one from stage_script) or `body` (an inline \
-play document, staged as stage_script does and run in this call; a schema or lint refusal \
-returns `{"errors": [...]}` and nothing runs).
+Give one of `script` (id) or `body` (inline play document, staged and run; `errors` = nothing \
+ran). It waits for the script's `when`, checks conditions, makes each move as played by hand, \
+answers decisions from its `answers` and passes only over its own objects until they resolve - \
+never beyond its last move unless that move is `pass`.
 
-The runner waits for the script's `when` (passing with every stop on), checks its conditions, \
-makes each move as a hand-played move (refusals are the engine's), answers decisions from the \
-move's `answers`, and passes only over its own objects until they resolve - never beyond its \
-last move unless that move is `pass`.
+`reasoning` required. `opposing_archetype` (`*` if unknown) and `inputs` (facts the board \
+cannot show, by name) decide which scripts apply. `wait=false`: do not wait for `when`. \
+`max_seconds` caps the call (max 25).
 
-`reasoning` is required (sent with every move). `opposing_archetype`: the opponent's archetype \
-as you read it, `*` (default) if unknown; a script listing only other archetypes does not apply. \
-`inputs`: facts the board cannot show, by name (`{"prefer_tempo": true}`); may carry \
-`opposing_archetype`, but naming two different archetypes is refused. `wait=false`: do not wait \
-for `when`; an off-step script is not applicable. `max_seconds` caps this call (max 25).
-
-Answer: `script_exit` beside a narrowed `board`. `script_exit.exit`: `chain_complete`, \
-`not_applicable` (`failing_condition`: `list`, `index`, `seen`), `needs_input` (named), \
-`invalid_input` (`name`, `value`, `reason`), `unforeseen` (`stop_reason`), `interrupted` \
-(someone else acted), `ambiguous` (two cards or next scripts tie), `refused` (`refusal`), \
-`stale`, `unknown_outcome`, `needs_plan` (call declare_plan first), `already_ran` (this turn and \
-step) or `advised` (advisor: move 1 proposed, the rest `unvalidated`). \
-`moves_done`/`moves_total`. `exit` null = the time cap came first: pass `script_exit.resume` \
-back verbatim as `resume`.""",
+Answer: `script_exit` and a narrowed `board`. `exit`: `chain_complete`, `not_applicable` \
+(`failing_condition`), `needs_input`, `invalid_input`, `unforeseen`, `interrupted`, \
+`ambiguous`, `refused`, `stale`, `unknown_outcome`, `needs_plan` (declare_plan first), \
+`already_ran` or `advised`; `moves_done`/`moves_total`. `exit` null = time ran out: send \
+`script_exit.resume` back as `resume`.""",
     "stage_script": """\
 Stage an inline play document as an ad-hoc script for this game, without running it - for a \
 multi-step or repetitive sequence you face now (a mana loop: a `repeat` move). DSL-first: script \
@@ -539,8 +476,8 @@ Anything else is refused.""",
     "game_log": """\
 The full action log: everything both players did or tried, allowed and refused, newest last, \
 each with its board snapshot (your view). Usually unnecessary: every board-carrying answer has a \
-`recent_log` tail. Use it when that tail's `omitted` is above zero, to go further back, or for \
-an entry's full snapshot. `limit`: keep the last N (default 40). `since`: a `seq` you have \
-(typically `recent_log`'s `last_seq`) - returns only newer entries; the answer's `last_seq` is \
-where to resume.""",
+`recent_log`. Use it for a line `N earlier: game_log since=X limit=M` there (that call answers \
+the entries you were not shown, then those you were; in a JSON answer: `omitted` above zero), \
+to go further back, or for an entry's full snapshot. `limit`: keep the last N (default 40). \
+`since`: a `seq` you have (the number after `#`, or `last_seq`) - returns only newer entries.""",
 }

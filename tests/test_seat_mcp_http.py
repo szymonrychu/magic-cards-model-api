@@ -4,7 +4,6 @@ to the first agent Session that uses it."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import socket
 import threading
@@ -134,7 +133,7 @@ def test_seat_tools_answer_over_http_and_only_for_the_uids_own_session(
         for name in ("alice", "bob")
         if _call(server, f"s-{name}", "battlefield_state", {"player_uid": uids[name]})
         .content[0]
-        .text.find(f'"priority_holder": "{name}"')
+        .text.find(f" priority {name}")
         < 0
     )
     _call(
@@ -165,9 +164,8 @@ def test_a_buddy_reads_only_its_players_side_and_cannot_act(server: str) -> None
     assert "stage_advice" in {t.name for t in _call(server, "s-buddy", "tools/list", {})}
 
     seen = _call(server, "s-buddy", "battlefield_state", {"player_uid": buddy})
-    board = json.loads(seen.content[0].text)
-    hands = board["hands"]
-    assert hands["alice"] and not hands.get("bob")
+    lines = seen.content[0].text.splitlines()
+    assert "hand alice:" in lines and "hand bob:" not in lines
     for theirs in created["seat_uids"].values():
         assert _call(server, "s-buddy", "battlefield_state", {"player_uid": theirs}).is_error
 
@@ -241,7 +239,8 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
     def wait() -> str:
         arguments = {"player_uid": buddy, "max_seconds": 1}
         answer = _call(server, "s-buddy", "wait_for_priority", arguments)
-        return json.loads(answer.content[0].text)["wake_reason"]
+        lines = answer.content[0].text.splitlines()
+        return next(x for x in lines if x.startswith("wake_reason: ")).split(": ", 1)[1]
 
     assert "mulligan" in wait()
     _call(server, "s-buddy", "mulligan", {"player_uid": buddy, "take": False})
@@ -252,3 +251,11 @@ def test_a_buddy_is_woken_once_per_decision(server: str) -> None:
         assert not _call(server, f"s-{name}", "mulligan", arguments).is_error
     assert "mulligan" in wait()
     store.delete(created["game_id"])
+
+
+def test_a_seats_waits_default_to_25_seconds_and_no_tool_takes_a_baton() -> None:
+    server = seat_mcp.build_seat_server(seat_mcp.seats_client(), wait_seconds=1)
+    schemas = {tool.name: tool.input_schema for tool in asyncio.run(server.list_tools())}
+    for name in seat_mcp.WAIT_TOOLS:
+        assert schemas[name]["properties"]["max_seconds"]["default"] == 25.0
+    assert not [name for name, schema in schemas.items() if "baton" in schema["properties"]]

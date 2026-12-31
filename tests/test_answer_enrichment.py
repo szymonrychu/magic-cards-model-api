@@ -35,7 +35,6 @@ from test_action_answer_size import busy_board
 from test_autopass import stage_an_attack_on_bob, stock_libraries
 from test_cast_cost_choices import answer
 from test_mcp_input_required import call_tool, wired
-from test_pays_with import _tap_a_mana_source
 
 from magic_cards_model_api import affordances, seatkit
 from magic_cards_model_api import mcp as mcp_module
@@ -416,66 +415,6 @@ def test_the_digest_is_not_the_battlefield_section_and_does_not_claim_to_be(
     assert len(board["battlefield_digest"]["alice"]) == 14
 
 
-def test_a_digest_that_will_not_fit_is_replaced_whole_and_never_half_emitted(
-    client, game, monkeypatch
-):
-    """The failure this must not have: a seat forming a WRONG BELIEF about
-    the board - missing a blocker because it read a partial digest and took
-    it for the whole battlefield. So the cap does not trim the digest's own
-    list - it throws the whole thing away and says where the board actually
-    is, the same promise `omitted_sections` already makes for the sections
-    it names.
-
-    That is a narrower claim than "no permanent's name may appear anywhere
-    in the answer", which is the assertion this test used to make and which
-    `pays_with` (`Action.pays_with`'s tap plan), `unaffordable_reason` (the
-    engine's own refusal prose) and a targeting action's own candidate
-    lines (`"<uuid> <name> (<zone>, <controller>)"`, deliberately added by
-    `_attach_target_candidates` - the whole point of that enrichment) all
-    violate the moment the board has more than a handful of permanents on
-    it. None of those three is the hazard this test guards against: each
-    names a card in service of one stated, scoped fact about one action -
-    "this is what the Bolt would tap", "this is why the Cryptic Command is
-    unaffordable", "this is what the Bolt may legally hit" - never as a
-    claim to have surveyed the whole battlefield the way the digest does.
-    A seat reading one cannot mistake it for a board summary, so none of the
-    three can produce the specific wrong belief ("I have seen every
-    permanent") this test is pinning against - and scrubbing them would gut
-    the enrichment work that put them there on purpose. `pays_with` gets its
-    own separate byte budget below regardless (`MAX_PAYS_WITH_BYTES`) - a
-    real but distinct concern from this test's own, about an answer's total
-    size rather than about a false belief in its completeness.
-
-    So the leak check here is scoped to `board` itself - the digest's own
-    home - rather than the whole answer text."""
-    seats, uids = wired(client, monkeypatch, game)
-    server = build_server(seats)
-    monkeypatch.setattr(mcp_module, "MAX_DIGEST_BYTES", 400)
-    busy_board(client, game)
-    permanents = state(client, game)["battlefield"]
-
-    result = call_tool(server, "pass", {"player_uid": uids["alice"], "reasoning": "look around"})
-    payload = answer(result)
-    board = json.dumps(payload["board"])
-    digest = payload["board"]["battlefield_digest"]
-
-    assert isinstance(digest, str), digest
-    assert "battlefield_state" in digest
-    # A digest line is `"<id> <name> ..."` (`mcp._digest_line`), so that
-    # prefix is what a half-emitted digest would leave behind - scanned
-    # across the whole board block, which is where the digest lives and
-    # the only place a board summary may come from. Deliberately NOT
-    # scanned across the whole answer: a card's bare name is not the
-    # digest's to own, and the action enumeration alongside it names cards
-    # for reasons of its own that this cap says nothing about - a target
-    # candidate line, and `Action.pays_with` naming the land an affordable
-    # cast would tap. Those have their own budget
-    # (`MAX_CANDIDATE_BYTES`, below) and their own contract.
-    for card in permanents:
-        line = f"{card['id']} {card['name']}"
-        assert line not in board, f"{card['name']} leaked out of a digest that did not fit"
-
-
 def test_the_digest_survives_a_board_with_nothing_on_it(client, game, monkeypatch):
     """An empty battlefield is a real board state, and an empty list per
     player says so - it is the digest being *absent* that would be ambiguous."""
@@ -591,26 +530,3 @@ def test_pays_with_keeps_names_while_its_own_budget_lasts_and_drops_them_once_sp
         entry = action["pays_with"][0]
         assert entry["card_id"], entry
         assert entry["adds"], entry
-
-
-def test_pays_with_is_unaffected_by_the_digest_being_withheld(client, game, monkeypatch):
-    """`MAX_DIGEST_BYTES` and `MAX_PAYS_WITH_BYTES` are independent budgets
-    on purpose: a board too big for its own one-line-per-permanent digest
-    does not also blank out a still-legal cast's own tap plan, because the
-    two say different things. The digest claims to summarise the whole
-    battlefield truthfully and must never do that half-way; `pays_with`
-    never claims that at all - it is one fact about one action - so there is
-    nothing dishonest about it surviving a digest that did not fit."""
-    seats, uids = wired(client, monkeypatch, game)
-    server = build_server(seats)
-    monkeypatch.setattr(mcp_module, "MAX_DIGEST_BYTES", 1)
-    add_card(client, game, "Mountain", "alice", "battlefield")
-    add_card(client, game, "Forest", "alice", "battlefield")
-    add_card(client, game, "Lightning Bolt", "alice", "hand")
-
-    payload = _tap_a_mana_source(server, uids, client, game, "Forest")
-    assert payload["board"]["battlefield_digest"] == mcp_module._DIGEST_TOO_BIG
-
-    casts = [a for a in payload["available_actions"]["actions"] if a.get("kind") == "cast"]
-    (cast_action,) = casts
-    assert cast_action["pays_with"][0]["name"] == "Mountain"
