@@ -1392,9 +1392,9 @@ def unloadable_game_summary(game_id: str, reason: str, *, seat_count: int) -> di
     `is_over` is `False`, not `None`: `schemas.GameSummaryScalars` types it
     as a plain `bool`, and false is the honest value - CR 104.1 cannot be
     judged on a board nobody can read, and the whole point of the engine's
-    refusal is that an unreadable state must not be guessed at. It is also
-    what `_live_ui_game_ids` counts, so the lobby list and the
-    `MAX_LIVE_GAMES` accounting say the same thing about the same game.
+    refusal is that an unreadable state must not be guessed at. The lobby
+    list and `MAX_LIVE_GAMES` go further and count such a game as finished
+    when the ledger records its ending (`recorded_ending`).
     """
     return {
         "game_id": game_id,

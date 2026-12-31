@@ -3781,4 +3781,5 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
   `PreCompact` hook's stdout is the summary instructions (hooks docs). `seat_mcp` defaults a
   wait's `max_seconds` to 25 and hides `baton`; the briefs do not repeat `SERVER_INSTRUCTIONS`.
 - 2026-12-31: `low` is the seat default (first of `sessionSeats.seats`) after the replay; haiku failed it (legal 93.3%, agreement 71% against 90%).
+- 2026-12-31 An undecodable game with a `game_over` ledger row is finished: `is_over` True in the lobby list, no `MAX_LIVE_GAMES` slot (`recorded_ending`, cached until the row fails to decode at a new version). Without one it still counts and offers End.
 - 2026-12-31 AI seats run only as Sessions: `AI_SEAT_MODE` is `session` or off (unset and every other value). Entries above about seat Jobs, the driver/wrapper, compose AIvAI, the subprocess seat and the seat-pair baton are history; that code is removed.

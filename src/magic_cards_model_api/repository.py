@@ -74,6 +74,7 @@ from magic_cards_model.machines.decisions import Answer, PendingDecision
 from magic_cards_model.models import Game
 
 from .agent_settings import AgentSettings
+from .audit import GAME_OVER_ACTION
 from .commands import Command
 from .events import Recorder
 from .play_records import (
@@ -345,6 +346,14 @@ def decode_record_state(game_id: str, blob: bytes) -> Game:
 
 def _when(stamp: str | None) -> datetime | None:
     return datetime.fromisoformat(stamp) if stamp else None
+
+
+def ledger_ending(window: Sequence[Mapping[str, Any]]) -> int | None:
+    """The `seq` of the newest `game_over` row in a game's recent records."""
+    for row in reversed(window):
+        if row["payload"].get("action") == GAME_OVER_ACTION:
+            return int(row["seq"])
+    return None
 
 
 @runtime_checkable
@@ -896,8 +905,14 @@ class GameRepository(Protocol):
         ...
 
     def live_ui_games(self) -> list[str]:
-        """The lobby-booted games that have not ended yet, oldest first.
+        """The lobby-booted games that have not ended yet, oldest first. One
+        that will not decode has ended when `recorded_ending` says so.
         Lobby-owned."""
+        ...
+
+    def recorded_ending(self, game_id: str) -> int | None:
+        """The `seq` of this game's `game_over` row, or `None`. Asked only of
+        a game that will not decode, so an implementation may cache it."""
         ...
 
     def finished_ai_turns(self, limit: int) -> list[int]:
@@ -1321,9 +1336,24 @@ class InMemoryRepository(Recorder):
             self._locks[game_id] = threading.Lock()
         return game_id
 
+    def recorded_ending(self, game_id: str) -> int | None:
+        return ledger_ending(self.recent_records(game_id, RECENT_RECORDS_WINDOW))
+
+    def _unreadable_ended(self) -> set[str]:
+        """Takes `self._lock` itself, through `get`, so call it unlocked."""
+        ended = set()
+        for game_id in self.ui_games():
+            try:
+                self.get(game_id)
+            except GameUnloadable:
+                if self.recorded_ending(game_id) is not None:
+                    ended.add(game_id)
+        return ended
+
     def reserve_slot(self, cap: int) -> str | None:
+        ended = self._unreadable_ended()
         with self._lock:
-            live = self._live_ui_count_locked()
+            live = self._live_ui_count_locked(ended)
             return self._reservations.reserve(
                 live_count=live, cap=cap, ttl_seconds=self.RESERVATION_TTL_SECONDS
             )
@@ -1347,11 +1377,13 @@ class InMemoryRepository(Recorder):
         if game_id not in self._ui_games:
             self._ui_games.append(game_id)
 
-    def _live_ui_count_locked(self) -> int:
+    def _live_ui_count_locked(self, ended: set[str]) -> int:
         """`len(live_ui_games())`, computed without re-taking `self._lock` -
         for `_create_locked`'s cap check, which already holds it."""
         return sum(
-            1 for gid in self._ui_games if gid in self._games and not self._games[gid].is_over
+            1
+            for gid in self._ui_games
+            if gid in self._games and gid not in ended and not self._games[gid].is_over
         )
 
     def created_at(self, game_id: str) -> str | None:
@@ -1383,11 +1415,14 @@ class InMemoryRepository(Recorder):
         from the lobby yet - this is what `MAX_LIVE_GAMES` counts against, so
         a finished game does not itself block a new one.
         """
+        ended = self._unreadable_ended()
         with self._lock:
             return [
                 game_id
                 for game_id in self._ui_games
-                if game_id in self._games and not self._games[game_id].is_over
+                if game_id in self._games
+                and game_id not in ended
+                and not self._games[game_id].is_over
             ]
 
     def finished_ai_turns(self, limit: int) -> list[int]:

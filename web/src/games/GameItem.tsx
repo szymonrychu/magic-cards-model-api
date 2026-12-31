@@ -30,11 +30,13 @@ export function GameItem({ row, facts, children, testId }: { row: GameRow; facts
       <div className="gm-grow">
         <div>{gameTitle(row)}</div>
         <div className="gm-facts gm-small gm-mute">
-          {(gameWhere(row) || !row.over) && <span>{gameWhere(row) || "not started"}</span>}
+          {(gameWhere(row) || (!row.over && !row.unloadable)) && <span>{gameWhere(row) || "not started"}</span>}
           {row.match && <span>{matchText(row.match)}</span>}
           {facts}
         </div>
-        {row.unloadable && <div className="gm-small gm-problem">{row.unloadable}</div>}
+        {row.unloadable && !row.over && (
+          <div className="gm-small gm-problem">This game was played on an older version of the rules and can not be continued.</div>
+        )}
       </div>
       <div className="gm-actions">{children}</div>
     </article>

@@ -55,7 +55,7 @@ from .agent_settings import AgentSettings, Effort
 from .api_client import ApiClient, InProcessApiClient
 from .decks import deck_support_warnings, load_deck_into_game, parse_decklist
 from .play_records import SeatDeck, UserDeck
-from .repository import RECENT_RECORDS_WINDOW, Advisor, GameUnloadable
+from .repository import Advisor, GameUnloadable
 from .schemas import DeckSupportWarning, DeckText, RequestModel, Username
 from .sim.config import SimLimits
 from .store import known_players, new_seat_uids, player_for_advisor_uid, store
@@ -510,27 +510,19 @@ class LobbyGameSummary(BaseModel):
     `seats`, `agents` and `created_at` all come from columns that need no
     decoding, so the row still reads as the game the human remembers
     playing. Only `turn_number` and `phase`, which could have come from
-    nowhere but the board, are `None`, and `is_over` is `False` (see
-    `serialize.unloadable_game_summary` for why that is the honest value and
-    why it matches what `MAX_LIVE_GAMES` counts). The lobby renders it
-    unopenable and offers End game, which is what actually clears it."""
+    nowhere but the board, are `None`. `is_over` is `True` when the ledger
+    records an ending (`recorded_ending`), and the lobby shows a finished
+    game it can not open; otherwise it is `False`, the game counts against
+    `MAX_LIVE_GAMES` and the lobby offers End game."""
     recorded_ending: int | None = None
     """The `seq` of this game's `game_over` row (`audit.GAME_OVER_ACTION`),
     when the ledger holds one.
 
-    **Computed only for an `unloadable` row**, and `None` on every other one.
-    It is not a second opinion on `is_over`: for a row that decodes,
-    `is_over` already answers this off the board, and paying a ledger read
-    per game per 1.2s poll to answer it twice is exactly the N+1 the summary
-    seam was cut to remove. For a row that does not decode there is no board
-    to ask, and this is the only surviving record that the game reached CR
-    104.1 - which is what lets the lobby offer that game's review knowing the
-    review will actually read (`review.py` rebuilds it from the same ledger),
-    instead of either hiding a reachable review or offering a button that
-    409s. `None` here means "no ending is recorded", never "the game is still
-    going": nothing about an undecodable board is knowable, which is why
-    `is_over` stays `False` and the row still counts against
-    `MAX_LIVE_GAMES`."""
+    **Computed only for an `unloadable` row**, and `None` on every other one,
+    where `is_over` answers this off the board without a ledger read. With
+    no board it is the only record that the game reached CR 104.1: it makes
+    the row finished (`is_over`), takes it off `MAX_LIVE_GAMES` and says its
+    review will read (`review.py`). `None` means no ending is recorded."""
     post_game_work: bool = False
     """True while this finished game's AI is still doing its post-game work
     - an after-game Session of this game is still to run
@@ -544,24 +536,6 @@ class LobbyGameSummary(BaseModel):
 
 class LobbyGamesResponse(BaseModel):
     games: list[LobbyGameSummary]
-
-
-def _recorded_ending(game_id: str) -> int | None:
-    """The `seq` of this game's newest `game_over` row, or `None` if the
-    ledger holds none - see `LobbyGameSummary.recorded_ending`.
-
-    The bounded read (`recent_records`), never the whole ledger: this is on a
-    listing route the browser polls, and a `game_over` row is written at the
-    end of a game with very little after it - an undecodable game refuses
-    every further action, so the only rows that can follow are the End that
-    clears it.
-    """
-    window = store.recent_records(game_id, RECENT_RECORDS_WINDOW)
-    for row in reversed(window):
-        if row["payload"].get("action") == audit.GAME_OVER_ACTION:
-            seq = row["seq"]
-            return int(seq)
-    return None
 
 
 @router.get("/games", response_model=LobbyGamesResponse, response_model_exclude_unset=True)
@@ -662,7 +636,8 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
             }
         elif owner is not None and not seats:
             continue
-        is_over = bool(summary["is_over"]) if summary else False
+        ending = None if unloadable is None else store.recorded_ending(game_id)
+        is_over = ending is not None or bool(summary and summary["is_over"])
         if (withheld := matches.withheld_seat(game_id)) is not None:
             seats = {n: u for n, u in seats.items() if n != withheld or u in mine}
         games.append(
@@ -690,7 +665,7 @@ async def list_lobby_games(request: Request, uids: str | None = None) -> dict[st
                 # Only for the row that cannot be decoded - see
                 # `LobbyGameSummary.recorded_ending` for why this is not
                 # asked of every row.
-                "recorded_ending": (None if unloadable is None else _recorded_ending(game_id)),
+                "recorded_ending": ending,
                 # Only for a finished row - see `LobbyGameSummary.post_game_work`.
                 "post_game_work": is_over and lobby.post_game_work(game_id),
             }
@@ -1005,8 +980,9 @@ def end_lobby_game(game_id: str, uid: str | None = None, key: str | None = None)
 
     **A game this build cannot decode can still be ended, and that is not
     incidental.** `_live_ui_game_ids` counts an undecodable live row against
-    `MAX_LIVE_GAMES` (see its own note on why), so this route is the one
-    thing standing between that decision and a lobby wedged forever. Nothing
+    `MAX_LIVE_GAMES` unless its ending is recorded (then it counts as
+    finished), so this route is the one thing standing between such a row and
+    a lobby wedged forever. Nothing
     below it needs the board: the credential check reads the seats and
     admin-key columns, and `lobby.reset_game`'s delete is an `UPDATE`. So
     the existence check refuses to be the thing that fails - a row that is

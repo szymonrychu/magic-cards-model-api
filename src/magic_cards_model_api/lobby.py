@@ -277,8 +277,8 @@ def reset_game(
     Returns what was covered, for the audit entry and for the caller. Safe for
     a game that is already gone - it simply reports nothing covered - and
     safe for one this build cannot decode (`repository.GameUnloadable`),
-    which is the case that matters most: an undecodable live row counts
-    against `MAX_LIVE_GAMES` (`_live_ui_game_ids`), so a reset that refused
+    which is the case that matters most: an undecodable row with no
+    recorded ending counts against `MAX_LIVE_GAMES` (`_live_ui_game_ids`), so a reset that refused
     to run on one would leave the lobby with a slot nobody could ever free.
     Everything this function does is readable without the board - the seats
     and the watcher are held beside the game, not in it - and the players it

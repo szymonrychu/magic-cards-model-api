@@ -103,7 +103,7 @@ export function GamesList({ games }: { games: Games }) {
               </>
             }
           >
-            {(state === "pending" || state === "playing" || state === "over") && row.myUid && (
+            {(state === "pending" || state === "playing" || state === "over") && row.myUid && !row.unloadable && (
               <button type="button" onClick={() => openGame(row)}>
                 Open
               </button>
