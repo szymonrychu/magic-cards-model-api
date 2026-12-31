@@ -167,7 +167,7 @@ test("cycling with a sacrifice cost asks which permanent, and Cancel sends nothi
   const cycle = async () => {
     void g.controller.tapCard("s", { direct: true });
     await g.settle();
-    void g.controller.choose("cycle:0");
+    void g.controller.choose("cycle");
     await g.settle();
   };
   await cycle();

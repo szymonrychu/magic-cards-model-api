@@ -474,7 +474,7 @@ export function createController(options: ControllerOptions) {
         if (key === "cast") return beginCast(card, { plain: menus.listsEveryAlternative(card) });
         if (key.startsWith("alt:")) return beginCast(card, { altName: key.slice("alt:".length) });
         if (key.startsWith("cast:")) return beginCast(card, { spellFace: key.slice("cast:".length) });
-        if (key.startsWith("cycle:")) return cycle(card, Number(key.slice("cycle:".length)));
+        if (key === "cycle" || key.startsWith("cycle:")) return cycle(card, Number(key.split(":")[1] ?? 0));
         if (key.startsWith("special:")) return special(card.id!, key.slice("special:".length));
       },
       { ...how, enrich: true },
@@ -896,7 +896,7 @@ export function createController(options: ControllerOptions) {
           minimum: count,
           maximum: count,
           count_is_x: false,
-          candidates: (offer?.sacrifice?.candidates ?? []).map((c) => ({ ...c, pays: "sacrifice" })),
+          candidates: offer?.sacrifice?.candidates ?? [],
         },
       ],
     } as unknown as Affordance;
