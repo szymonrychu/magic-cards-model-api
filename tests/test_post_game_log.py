@@ -1,7 +1,6 @@
 """A seat still reads its own script runs off `GET /log` once its game is over.
 
-The driver's handover builds its script-run table (`playscripts.report.
-script_run_table`) from `GET /api/games/{id}/log?uid=<seat uid>`, read the
+The old handover read its script runs from `GET /api/games/{id}/log?uid=<seat uid>`, read the
 moment the handover starts. Game 23868a95 posted nine `POST /script-runs`
 and its handover table still said "no script runs recorded". Reproduced here
 (A3 clause 0), in both the memory and the postgres suites, the two

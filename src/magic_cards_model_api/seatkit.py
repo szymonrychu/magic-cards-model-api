@@ -134,7 +134,6 @@ from typing import Any
 import httpx
 
 from .audit import UNRECORDED_ACTION
-from .baton import BatonStore
 
 logger = logging.getLogger("mcm.seatkit")
 
@@ -1843,12 +1842,6 @@ class Seat:
         #: last saw in a transcript, not what it last read). The seat has the
         #: fact already and hands it over without being asked.
         self.last_seq: int | None = None
-        #: Called with the outcome of every pass this seat makes that the
-        #: server accepted (`call_json`): the one place every pass - `pass`,
-        #: `pass_until`, an action's auto-pass or `then_pass`, a script's
-        #: moves, a background run - goes through. `mcp._guarded` hangs the
-        #: baton's end-of-window tracking here.
-        self.on_pass: Callable[[Any], None] | None = None
         #: Armed by `send_expected_seq_once`, consumed by the very next
         #: mutating `call_json`. One-shot rather than sticky, because the
         #: action itself moves the ledger: `run_action`'s auto-pass, sent
@@ -2028,16 +2021,7 @@ class Seat:
         if advised is not None:
             return advised[1]
         body = self._with_expected_seq(method, body)
-        answer = self._request_json(method, path, body)[1]
-        if (
-            self.on_pass is not None
-            and method.upper() == "POST"
-            and path.endswith("/actions/pass-priority")
-            and not _refused(answer)
-            and not _unknown_outcome(answer)
-        ):
-            self.on_pass(answer)
-        return answer
+        return self._request_json(method, path, body)[1]
 
     def _request_json(
         self, method: str, path: str, body: dict[str, Any] | None
@@ -2653,11 +2637,9 @@ class Seats:
         #: `background_autopass.BackgroundRuns`, set by `mcp.build_server` -
         #: the background `pass_until` runs of this process, by seat uid.
         self.background: Any = None
-        #: uid -> the seat's current baton (`baton.BatonStore`), set up here
-        #: and replaced by `mcp.main` for `--require-baton`. Held on `Seats`
-        #: so stdio (one process per seat) and http (one process, many seats
-        #: keyed by uid) both work.
-        self.baton = BatonStore()
+        #: uid -> the acting tool call in flight for it (`begin_acting`).
+        self._acting: dict[str, str] = {}
+        self._acting_lock = threading.Lock()
         #: When each seat uid's previous tool call returned (`mcp._log_timing`).
         self.call_returned: dict[str, float] = {}
         #: 2b T11: the http transport is one long-running process that may
@@ -2682,6 +2664,19 @@ class Seats:
         # that client's own `__repr__`. A float is what every implementation
         # of `.timeout =` already accepts and normalises itself.
         self.http.timeout = CLIENT_TIMEOUT_SECONDS
+
+    def begin_acting(self, uid: str, tool: str) -> str | None:
+        """Take `uid`'s acting lock for `tool`, so two calls never act for one seat at once:
+        `None` when taken, else the tool that holds it."""
+        with self._acting_lock:
+            holder = self._acting.get(uid)
+            if holder is None:
+                self._acting[uid] = tool
+            return holder
+
+    def end_acting(self, uid: str) -> None:
+        with self._acting_lock:
+            self._acting.pop(uid, None)
 
     def game_id(self) -> str:
         """The game to play: the one pinned via `--game`, or whichever the
@@ -4529,7 +4524,7 @@ def run_decision(
 #
 # A seat must still be able to pass one priority at a time. Auto-passing is a
 # convenience for stretches where this seat genuinely cannot act; a pass the
-# opponent is watching is part of the game (see `docs/ai_seat_brief.md`), and
+# opponent is watching is part of the game, and
 # nothing here takes that away.
 
 #: The api's own name for CR 510.4's first-strike combat damage step. The

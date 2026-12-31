@@ -128,13 +128,10 @@ def test_a_report_with_no_text_still_prints_a_banner():
 
 # ---- the healthcheck's access log ------------------------------------------
 #
-# `QUIET_PATHS` used to be one constant, a union of four future services'
-# routes (T13, phase 2b): split into `API_QUIET_PATHS`, `LOBBY_QUIET_PATHS`,
-# `WRAPPER_QUIET_PATHS` and `DRIVER_QUIET_PATHS`, each owned by the repo it
-# is copied into at the stage-B cut, with `install()` now taking the caller's
-# own tuple rather than assuming the union. `main.py` (this repo, which still
-# serves both the api's and the lobby's routes pre-cut) installs the two it
-# owns together - `APP_QUIET_PATHS` below is exactly that combination, and is
+# `API_QUIET_PATHS` and `LOBBY_QUIET_PATHS`, with `install()` taking the
+# caller's own tuple rather than assuming the union. `main.py` (which serves
+# both the api's and the lobby's routes) installs them together -
+# `APP_QUIET_PATHS` below is exactly that combination, and is
 # what every test in this file that exercises the real app installs.
 
 
@@ -169,25 +166,12 @@ def _reset_access_log_filter():
     _clear()
 
 
-def test_the_four_owners_are_named_and_scoped_to_their_own_repo():
-    """One tuple per future repo (T13), each keeping only the routes that
-    repo will actually serve after the cut. `/healthz` legitimately appears
-    in both `WRAPPER_QUIET_PATHS` and `DRIVER_QUIET_PATHS` - two entry points
-    in one repo (`magic-cards-claude-wrapper`), each with its own probe on
-    its own port - but no api/lobby pattern may appear in a wrapper/driver
-    tuple or vice versa: those are different repos after the cut."""
-    owners = {
-        "api": access_log.API_QUIET_PATHS,
-        "lobby": access_log.LOBBY_QUIET_PATHS,
-        "wrapper": access_log.WRAPPER_QUIET_PATHS,
-        "driver": access_log.DRIVER_QUIET_PATHS,
-    }
-    for owner, patterns in owners.items():
+def test_the_two_owners_are_named_and_disjoint():
+    for owner, patterns in (
+        ("api", access_log.API_QUIET_PATHS),
+        ("lobby", access_log.LOBBY_QUIET_PATHS),
+    ):
         assert 1 <= len(patterns) <= 3, (owner, patterns)
-
-    server_side = {p.pattern for p in access_log.API_QUIET_PATHS + access_log.LOBBY_QUIET_PATHS}
-    agent_side = {p.pattern for p in access_log.WRAPPER_QUIET_PATHS + access_log.DRIVER_QUIET_PATHS}
-    assert server_side.isdisjoint(agent_side)
     assert set(access_log.API_QUIET_PATHS).isdisjoint(access_log.LOBBY_QUIET_PATHS)
 
 
@@ -206,19 +190,6 @@ def test_lobby_quiet_paths_are_the_play_uis_two_polls():
     ]
 
 
-def test_wrapper_quiet_paths_are_its_own_liveness_probes():
-    """The agent container: `/healthz` (startup) and `/readyz` (readiness) -
-    see `k8s_seats.py`'s `agent` container probes, both on port 8080."""
-    assert [p.pattern for p in access_log.WRAPPER_QUIET_PATHS] == [r"/healthz", r"/readyz"]
-
-
-def test_driver_quiet_paths_are_its_probe_and_the_game_servers_assignment_poll():
-    """The driver sidecar: `/healthz` (its own readiness probe) and `/status`
-    (read by the game server's AI seat, and by the k8s reconcile loop) - see
-    `k8s_seats.py`'s `driver` container probe and `_driver_status`."""
-    assert [p.pattern for p in access_log.DRIVER_QUIET_PATHS] == [r"/healthz", r"/status"]
-
-
 def test_the_health_route_the_probe_hits_is_real():
     """The filter is only sound because the probe keeps hitting a real route."""
     with TestClient(app) as probe:
@@ -234,14 +205,8 @@ def test_a_successful_health_probe_is_not_printed():
 
 #: Every read-only route the stack polls in a loop, across all three
 #: containers. `docker compose up` used to be almost nothing but these.
-#: Mixes all four owners' routes on purpose - this file's app installs the
-#: api's and the lobby's, and the wrapper's/driver's own probes are proven
-#: quiet directly against their own tuples below.
 POLLED = [
     "/api/health",
-    "/healthz",
-    "/readyz",
-    "/status",
     "/api/games/f8e61463c97842a2b5ff6790834b36e6",
     "/api/games/f8e61463c97842a2b5ff6790834b36e6?uid=beefcafe",
     "/api/games/f8e61463c97842a2b5ff6790834b36e6/log",
@@ -251,16 +216,11 @@ POLLED = [
     "/api/lobby/games?uids=beefcafe",
 ]
 
-#: Of `POLLED`, the ones `main.py`'s app (api + lobby) actually silences.
-#: `/healthz`, `/readyz` and `/status` are the wrapper's/driver's own routes
-#: and are not served here at all.
-APP_POLLED = [p for p in POLLED if "healthz" not in p and "readyz" not in p and p != "/status"]
-
 
 def test_every_polled_read_the_app_serves_is_silenced():
     access_log.install(APP_QUIET_PATHS)
     with capturing("uvicorn.access") as printed:
-        for path in APP_POLLED:
+        for path in POLLED:
             access_line(path, 200)
     assert printed.records == [], printed.text
 
@@ -270,10 +230,10 @@ def test_a_poll_that_fails_is_still_printed():
     for; only the *successful* poll is noise."""
     access_log.install(APP_QUIET_PATHS)
     with capturing("uvicorn.access") as printed:
-        for path in APP_POLLED:
+        for path in POLLED:
             access_line(path, 500)
         access_line("/api/health", 404)
-    assert len(printed.records) == len(APP_POLLED) + 1, printed.text
+    assert len(printed.records) == len(POLLED) + 1, printed.text
 
 
 def test_a_mutation_is_never_silenced():
@@ -352,37 +312,6 @@ def test_the_lobby_quiet_paths_are_anchored_whole():
     assert access_log.is_quiet_path("/api/lobby/games", access_log.LOBBY_QUIET_PATHS)
     assert not access_log.is_quiet_path("/api/lobby/games/abc", access_log.LOBBY_QUIET_PATHS)
     assert access_log.is_quiet_path("/api/lobby/games/abc/seats", access_log.LOBBY_QUIET_PATHS)
-
-
-def test_wrapper_quiet_paths_do_not_match_the_driver_or_the_api():
-    for path in ("/status", "/api/health", "/api/games/abc"):
-        assert not access_log.is_quiet_path(path, access_log.WRAPPER_QUIET_PATHS)
-    for path in ("/healthz", "/readyz"):
-        assert access_log.is_quiet_path(path, access_log.WRAPPER_QUIET_PATHS)
-
-
-def test_driver_quiet_paths_do_not_match_the_wrapper_or_the_api():
-    for path in ("/readyz", "/api/health", "/api/games/abc"):
-        assert not access_log.is_quiet_path(path, access_log.DRIVER_QUIET_PATHS)
-    for path in ("/healthz", "/status"):
-        assert access_log.is_quiet_path(path, access_log.DRIVER_QUIET_PATHS)
-
-
-def test_a_wrapper_mutation_is_never_silenced():
-    access_log.install(access_log.WRAPPER_QUIET_PATHS)
-    with capturing("uvicorn.access") as printed:
-        access_line("/v1/session", 200, method="POST")
-        access_line("/healthz", 200, method="GET")
-    assert len(printed.records) == 1, printed.text
-
-
-def test_a_driver_status_poll_going_wrong_is_still_printed():
-    access_log.install(access_log.DRIVER_QUIET_PATHS)
-    with capturing("uvicorn.access") as printed:
-        access_line("/status", 200)
-        access_line("/status", 502)
-        access_line("/dispatch", 202, method="POST")
-    assert len(printed.records) == 2, printed.text
 
 
 def test_the_env_var_gives_the_whole_access_log_back():

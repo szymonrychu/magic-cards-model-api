@@ -235,64 +235,6 @@ def test_an_admit_entry_with_no_plays_is_evidence_only_and_counts_nothing():
     assert result["reprioritized"] == 0
 
 
-def test_real_admit_result_added_updated_and_reprioritized_are_classified_by_admit_py(
-    tmp_path, monkeypatch
-):
-    """The finding this reproduces: `_admitted_counts` used to trust a
-    caller-supplied `change` label that nothing in the codebase produced.
-    This drives `playscripts.admit.admit()` against a real git checkout -
-    the one place the add/update/reprioritize rule is actually evaluated -
-    and feeds its own, unmodified result straight into `game_play_stats`."""
-    import copy
-    import json
-
-    import guides_git_testkit as gitkit
-
-    from magic_cards_model_api.playscripts import admit as admit_mod
-
-    gitkit.isolate_git(tmp_path, monkeypatch)
-    monkeypatch.delenv("MTG_EVIDENCE_DIR", raising=False)
-    bare = gitkit.seed_guides(tmp_path)
-    root = gitkit.clone(bare, tmp_path / "guides")
-    slug = gitkit.SLUG
-
-    def write(rel: str, doc: dict[str, Any]) -> None:
-        (root / rel).write_text(gitkit.dump(doc), encoding="utf-8")
-
-    def read(rel: str) -> dict[str, Any]:
-        return json.loads((root / rel).read_text(encoding="utf-8"))
-
-    # A brand-new play file: "added".
-    new_play = copy.deepcopy(gitkit.FETCH_SURVEIL) | {
-        "id": "fetch-late",
-        "when": {"whose_turn": "theirs", "steps": ["upkeep"], "stack": "empty"},
-    }
-    write(f"decks/{slug}/plays/fetch-late.json", new_play)
-    first = admit_mod.admit(root, slug, "game-1")
-    assert first["result"] == "admitted", first
-
-    # A real content change (beyond priority) on an existing play: "updated".
-    doc = read(f"decks/{slug}/plays/fetch-untapped-shock.json")
-    doc["intent"] = "Changed for this test."
-    write(f"decks/{slug}/plays/fetch-untapped-shock.json", doc)
-    second = admit_mod.admit(root, slug, "game-2")
-    assert second["result"] == "admitted", second
-
-    # A priority-only move on the surveil play: "reprioritized".
-    doc = read(f"decks/{slug}/plays/fetch-surveil-land.json")
-    doc["priority"] = doc["priority"] + 1
-    write(f"decks/{slug}/plays/fetch-surveil-land.json", doc)
-    third = admit_mod.admit(root, slug, "game-3")
-    assert third["result"] == "admitted", third
-
-    result = stats.game_play_stats([], GAME, SEAT, corpus=[], admitted=[first, second, third])
-    assert result["added_ids"] == ("fetch-late",)
-    assert result["updated_ids"] == ("fetch-untapped-shock",)
-    assert result["reprioritized"] == 1
-    assert result["added"] == 1
-    assert result["updated"] == 1
-
-
 # -- everything together ---------------------------------------------------------
 
 

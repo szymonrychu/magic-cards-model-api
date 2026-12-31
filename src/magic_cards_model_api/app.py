@@ -85,12 +85,6 @@ from .agent_settings import validate_env as validate_agent_env
 from .board_scope import read_on_one_board
 from .playscripts import decision_dsl
 from .playscripts.hypothetical_facts import build_hypothetical_facts
-from .playscripts.report import (
-    development_candidates,
-    hand_played_summary,
-    offer_table,
-    script_run_table,
-)
 from .playscripts.stats import script_coverage
 from .repository import RECENT_RECORDS_WINDOW, ArchivedGame, GameUnloadable
 from .repository_postgres import VersionConflict
@@ -1137,13 +1131,9 @@ def _record_game_over(game_id: str, game: Game) -> None:
 
     **And the game retires here too** (`lobby.retire_game`), which stops
     the `ai_pregame` watcher - a finished game has no pregame obligation
-    left to settle - and releases nothing else. The AI seat's reflection
-    turn, its Opus review and its handover are post-game work done on the
-    seat's own uid, so each seat and buddy uid stays valid and each runner
-    keeps running until the driver ends its own pod; releasing them here
-    (as this once did) sent the driver down its no-reflection handover and
-    failed the review of game 23868a95. `lobby.POSTGAME_RELEASE_SECONDS` is
-    the bound on that work, and End game stays the hard stop. It hangs off
+    left to settle - and releases nothing: the after-game Sessions and the
+    seats' own notes are post-game work, so each seat and buddy uid stays
+    valid, and End game stays the hard stop. It hangs off
     this function rather than off `action_concede` because this is the one
     place every committed ending funnels through, so a lethal-damage sweep
     and a draw retire on the same line a concession does. The game is not
@@ -5151,6 +5141,8 @@ def declare_plays_outcome(game_id: str, req: PlaysOutcomeIn) -> dict[str, Any]:
     `uid`, so it can only ever speak for the player this route just bound
     it to. Its assignment is built here, from the ledger, at schedule time
     (`_followup_payload`)."""
+    # The follow-up the docstring names went with the kubernetes seats, so no row schedules one.
+    # The docstring is part of openapi.json, which the web's types are generated from.
     archived = store.archived(game_id)
     if archived is None:
         raise KeyError(f"no game {game_id}")
@@ -5185,70 +5177,7 @@ def declare_plays_outcome(game_id: str, req: PlaysOutcomeIn) -> dict[str, Any]:
         audit.PLAYS_OUTCOME_ACTION,
         **req.model_dump(exclude={"uid"}),
     )
-    answer: dict[str, Any] = {"recorded": True, "log_seq": seq, "player": req.player}
-    # review fix (gap 15): a `reviewer` row is the DR3 review, not the
-    # handover's own development step - it never schedules F1's follow-up,
-    # whatever `state` it happens to carry.
-    if req.role != "reviewer" and req.state == "unfinished" and not req.followup:
-        try:
-            answer["followup"] = lobby.schedule_followup(
-                game_id,
-                uid=req.uid,
-                player=req.player,
-                role=role,
-                payload=lambda: _followup_payload(game_id, req, archived),
-            )
-        except Exception as exc:  # noqa: BLE001 - the outcome row is already recorded
-            logger.warning(
-                "follow-up for %s in game %s not scheduled: %s", req.player, game_id, exc
-            )
-            answer["followup"] = "failed"
-    return answer
-
-
-def _followup_payload(game_id: str, req: PlaysOutcomeIn, archived: ArchivedGame) -> dict[str, Any]:
-    """F1's follow-up assignment, built from the ledger when the follow-up
-    is scheduled - so a later archive, or a Forget, costs it nothing it
-    needs.
-
-    The tables are the ones the handover itself read: `script_run_table`,
-    `offer_table`, `hand_played_summary` and the development candidates,
-    computed over this game's log exactly as `req.uid` reads it
-    (`game_log` - the seat's own redacted view, never more). The decklists
-    are the ones A2 reveals to this game's own credentials once it is over;
-    the follow-up identifies the opponent from the list with its own guides
-    corpus, and falls back to the identification the handover recorded in
-    the row (`opponent`). `deck` is the row's, else the deck the seat
-    registered its scripts under."""
-    player = req.player
-    rows = game_log(game_id, req.uid)["log"]
-    decklists = store.decklists(game_id)
-    game = archived.game
-    names = [p.username for p in game.players] if game is not None else list(decklists)
-    opponent = next((name for name in names if name != player), "")
-    registered = store.scripts(game_id, req.uid) or {}
-    candidates = development_candidates(rows, game_id, player)
-    if game is not None and game.winner:
-        outcome = f"{game.winner} won"
-    elif game is not None and game.drawn:
-        outcome = "the game was a draw"
-    else:
-        outcome = "the game is over"
-    return {
-        "deck": req.deck or registered.get("deck_slug"),
-        "decklist": decklists.get(player, ""),
-        "opponent": opponent,
-        "opponent_decklist": decklists.get(opponent) or None,
-        "opponent_identification": (
-            req.opponent.model_dump() if req.opponent is not None else None
-        ),
-        "outcome": outcome,
-        "run_table": script_run_table(rows, game_id, player),
-        "offers": offer_table(rows, game_id, player),
-        "hand_played": hand_played_summary(rows, game_id, player),
-        "candidates": {"plays": list(candidates.plays), "lines": list(candidates.lines)},
-        "unfinished_reasons": list(req.unfinished_reasons),
-    }
+    return {"recorded": True, "log_seq": seq, "player": req.player}
 
 
 # -- play scripts -----------------------------------------------------------

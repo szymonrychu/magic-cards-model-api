@@ -114,7 +114,7 @@ def test_the_default_matchup_is_two_real_decklists_from_this_repo() -> None:
 
 
 def test_the_agent_seat_is_the_one_the_operator_named() -> None:
-    assert eval_gauntlet.parse_args([]).agent == "wrapper"
+    assert eval_gauntlet.parse_args([]).agent == "session"
     assert eval_gauntlet.parse_args(["--agent", "baseline"]).agent == "baseline"
     assert eval_gauntlet.parse_args(["--seed", "3", "--seed", "9"]).seed == [3, 9]
 

@@ -52,7 +52,6 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from .guides import (
     UNKNOWN_ARCHETYPE,
@@ -1026,49 +1025,3 @@ def _capped(
         missing_cards=missing,
         omitted=list(rendering.omitted),
     )
-
-
-def matchup_note_key(name: str | None) -> str:
-    """The `vs-<key>.md` key for an archetype the agent has deduced.
-
-    Exposed so the reflection turn and any later study pass over the notes
-    spell the key the same way the tells table did.
-    """
-    return slugify(name) if name else UNKNOWN_ARCHETYPE
-
-
-def matchup_row(plan: dict | None, archetype: str | None) -> tuple[int, str] | None:
-    """The row of `plan["matchups"]` written for `archetype`, as `(index,
-    name)`, or `None` when the plan has no such row.
-
-    Matched on `slugify` equality, the one spelling the tells table, the
-    `vs-<key>.md` notes and the matchup files already share. The index is
-    into the raw list, malformed entries included, because it is the JSON
-    path `guides propose` names when it refuses an edit to that row.
-    """
-    if not archetype or not isinstance(plan, dict):
-        return None
-    rows = plan.get("matchups")
-    if not isinstance(rows, list):
-        return None
-    wanted = slugify(archetype)
-    for index, row in enumerate(rows):
-        if not isinstance(row, dict):
-            continue
-        name = _text(row.get("name"))
-        if name and slugify(name) == wanted:
-            return index, name
-    return None
-
-
-def guide_paths(guide: DeckGuide | None) -> list[tuple[str, Path]]:
-    """The guide files that stay available for a deliberate read."""
-    if guide is None:
-        return []
-    labelled = (
-        ("gameplan", guide.gameplan),
-        ("sideboard", guide.sideboard),
-        ("meta calls", guide.meta_calls),
-        ("boarding plan (the card above is rendered from this)", guide.boarding_plan),
-    )
-    return [(label, path) for label, path in labelled if path is not None]

@@ -8,7 +8,7 @@ it carries the opening-plays DSL work (`o-opening-plays`, merged into
 `decks-landing` locally) that is not on mtg-decks `main` yet, so the pin
 names `decks-landing` until that work lands on `main`, and moves to the
 `main` commit that carries it at the next refresh after. Not hand-written and
-not trimmed: `tests/driver/test_matchup_card.py` asserts a byte budget on
+not trimmed: `tests/test_matchup_card.py` asserts a byte budget on
 what `matchup_card.render_matchup_card` produces, and a budget measured
 against an approximation of the input is worth nothing.
 
@@ -180,7 +180,7 @@ without reaching that last-resort cut.
 
 ## Refreshing
 
-`tests/driver/fixtures/mtg-decks/` is a second slice of the same corpus at the
+`tests/fixtures/mtg-decks/` is a second slice of the same corpus at the
 same commit, vendored for the classifier's table test: thirteen
 `archetype.json` (byte-identical to the ones here) plus each deck's
 `decklist.txt`, and each deck's `plays/*.json` (and `plays/inputs.json` where
@@ -249,7 +249,7 @@ pinned corpus, and a newer play there would change that corpus (and duplicate
 the id a test registers on top of it). No test reads a sibling mtg-decks
 checkout (`tests/test_playscript_end_to_end.py::test_no_vendored_play_id_
 disagrees_with_itself_across_locations` fails if a play is ever vendored
-twice with different bytes across `decks/`, the driver mirror and this
+twice with different bytes across `decks/`, the `mtg-decks` mirror and this
 directory). `boros-aggro/plays/open-fetch-unlocks.json` used to live here
 (vendored from mtg-decks `f5b86bc`, ahead of the `3772971` pin); the pin
 refreshed to `d681d42` now carries that same play id, with newer content (a

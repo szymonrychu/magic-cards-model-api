@@ -1669,34 +1669,23 @@ def test_the_tool_docstring_says_what_each_stop_costs():
     assert "pass by hand" in docstring
 
 
-def test_the_two_briefs_tell_a_player_when_not_to_auto_pass():
+def test_the_pass_until_description_tells_a_player_when_not_to_auto_pass():
     """The bluffing half is a documentation job, and it is half the feature: a
     seat that auto-passes every window tells the opponent it has nothing, just
-    as reliably as one that never does. Both briefs an agent reads - the CLI
-    seat's and the MCP driver's - have to carry it, and both have to carry
-    CR 509.1's cost of switching the blocking stop off."""
-    from pathlib import Path
+    as reliably as one that never does. The description a session seat reads
+    has to carry it, with CR 509.1's cost of switching the blocking stop off."""
+    from magic_cards_model_api.mcp_descriptions import TOOL_DESCRIPTIONS
 
-    from magic_cards_model_api import ai_seat
-    from mtg_agent.driver import prompt as prompt_module
-
-    brief = ai_seat.load_brief()
-    driver_prompt = Path(prompt_module.__file__).read_text()
-
-    for text, name in ((brief, "ai_seat_brief.md"), (driver_prompt, "prompt.py")):
-        flat = " ".join(text.split())
-        assert "CR 509.1" in flat, f"{name} never says why the blocking stop exists"
-        assert "block nothing and take the whole attack" in flat, name
-        assert "CR 508.1" in flat, f"{name} never says why the attacking stop exists"
-        assert "attack with nothing that turn" in flat, name
-        assert "I am not attacking this turn" in flat, (
-            f"{name} lets a seat read the attackers stop as a speed setting"
-        )
-        assert "stop you every turn" in flat, (
-            f"{name} never warns that a run past combat stops every turn by default"
-        )
-        assert "represents a trick" in flat, f"{name} never says a pass can be a bluff"
-        assert "NEXT occurrence" in flat, f"{name} never says naming this step means the next"
+    flat = " ".join(TOOL_DESCRIPTIONS["pass_until"].split())
+    assert "CR 509.1" in flat, "it never says why the blocking stop exists"
+    assert "block nothing and take the whole attack" in flat
+    assert "CR 508.1" in flat, "it never says why the attacking stop exists"
+    assert "attack with nothing that turn" in flat
+    assert "I am not attacking this turn" in flat, (
+        "it lets a seat read the attackers stop as a speed setting"
+    )
+    assert "represents a trick" in flat, "it never says a pass can be a bluff"
+    assert "NEXT occurrence" in flat, "it never says naming this step means the next"
 
 
 # -- the stack stop is a modifier, not a destination ---------------------------

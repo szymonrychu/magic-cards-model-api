@@ -1,11 +1,11 @@
 """Statically export the `mtg` MCP server's tool surface as `contract/tools.json`.
 
-Closes the hole `docs/2b-plan.md`'s T3 names: `src/mtg_agent/driver/prompt.py`
-names MCP tool and parameter names in prose the agent obeys as instructions,
-with no import, no type and no test tying that prose to the 22 (now 18)
-`@server.tool()` registrations in `src/magic_cards_model_api/mcp.py` - so
-renaming a tool there told the agent something false and nothing failed. This
-module is the artifact half of the fix: `tests/test_prompt_matches_tools.py`
+Closes the hole `docs/2b-plan.md`'s T3 names: agent-facing prose names MCP tool
+and parameter names the agent obeys as instructions, with no import, no type and
+no test tying that prose to the 22 (now 18) `@server.tool()` registrations in
+`src/magic_cards_model_api/mcp.py` - so renaming a tool there told the agent
+something false and nothing failed. This module is the artifact half of the fix:
+`tests/test_prompt_matches_tools.py`
 is the checker that reads it back.
 
 Purely static, on purpose: this walks `mcp.py`'s AST rather than importing
