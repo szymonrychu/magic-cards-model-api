@@ -30,7 +30,7 @@ from magic_cards_model.support import card_support
 
 from magic_cards_model_api import scryfall
 from magic_cards_model_api.api_decks import DECKS_DIR
-from magic_cards_model_api.decks import parse_decklist
+from magic_cards_model_api.decks import card_name, parse_decklist
 
 DAYS = 14
 TOP = 24
@@ -58,10 +58,6 @@ def fetch_field(today: date) -> list[dict[str, Any]]:
         for deck in result["items"] if isinstance(result, dict) else result:
             decks[deck["id"]] = deck
     return list(decks.values())
-
-
-def card_name(name: str) -> str:
-    return re.sub(r"\s*/+\s*", " // ", name.strip())
 
 
 def counts(cards: list[dict[str, Any]]) -> Counter[str]:

@@ -23,7 +23,7 @@ from pathlib import Path
 from kubernetes import client, config
 
 from magic_cards_model_api import scryfall
-from magic_cards_model_api.decks import parse_decklist
+from magic_cards_model_api.decks import card_name, parse_decklist
 
 BUNDLED = Path(__file__).resolve().parents[1] / "decks"
 REPORT = "report.json"
@@ -80,7 +80,8 @@ def publish(
         report |= {"date": date.today().isoformat(), "report": markdown}
         had = set().union(*(card_names(text) for name, text in old.items() if name != REPORT))
         brought = set().union(*map(card_names, fetched.values()))
-        report |= {"new_cards": sorted(brought - had), "blocked_cards": blocked}
+        new = set(map(card_name, brought)) - set(map(card_name, had))
+        report |= {"new_cards": sorted(new), "blocked_cards": blocked or {}}
     report["refreshed"] = sorted(set(report.get("refreshed", [])) | set(fetched))
     return data | {REPORT: json.dumps(report, indent=1)}
 

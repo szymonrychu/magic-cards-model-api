@@ -67,6 +67,11 @@ class DecklistError(ValueError):
         self.count = count
 
 
+def card_name(name: str) -> str:
+    """One spelling for a split card: "Wear/Tear" is "Wear // Tear"."""
+    return re.sub(r"\s*/+\s*", " // ", name.strip())
+
+
 def parse_decklist(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """Read an Arena/MTGO "txt" decklist into (mainboard, sideboard) pairs.
 
