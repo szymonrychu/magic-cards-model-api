@@ -798,6 +798,8 @@ class _Rows:
         if card is None:
             return
         cost = ManaCost.parse(action.mana_cost)
+        if cost.x_count:
+            return  # CR 107.3a: left as an `x_range` row is; a modal X cast has none
         spend = ManaSpend.casting(card.card, zone=card.zone)
         for board, steps in self._manual_boards():
             plan = plan_mana_payment(

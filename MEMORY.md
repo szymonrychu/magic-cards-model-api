@@ -3783,3 +3783,4 @@ Retroactive audit (2026-09-26) of every change to pre-existing test content in a
 - 2026-12-31: `low` is the seat default (first of `sessionSeats.seats`) after the replay; haiku failed it (legal 93.3%, agreement 71% against 90%).
 - 2026-12-31 An undecodable game with a `game_over` ledger row is finished: `is_over` True in the lobby list, no `MAX_LIVE_GAMES` slot (`recorded_ending`, cached until the row fails to decode at a new version). Without one it still counts and offers End.
 - 2026-12-31 AI seats run only as Sessions: `AI_SEAT_MODE` is `session` or off (unset and every other value). Entries above about seat Jobs, the driver/wrapper, compose AIvAI, the subprocess seat and the seat-pair baton are history; that code is removed.
+- 2027-01-02 A modal `{X}` spell row has no `x_range` (Kozilek's Command): code planning a payment off a row's `mana_cost` checks `x_count` itself.
