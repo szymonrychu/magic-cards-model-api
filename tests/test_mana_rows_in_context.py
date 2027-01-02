@@ -171,6 +171,23 @@ def test_without_the_filter_land_the_row_is_still_cannot_pay(client, game):
     assert "activate_first" not in row
 
 
+def test_a_modal_x_cast_beside_a_costly_mana_ability_leaves_the_rows_standing(client, game):
+    """CR 107.3a: a modal `{X}` spell's row carries no `x_range`, and with a
+    source such as Giant's Boulder's `{1}, {T}` untapped its unpayable cost
+    reached the manual-activation solve with X unannounced - every read of the
+    actions, and every action that records them, was refused."""
+    add_card(client, game, "Kozilek's Command", "alice", "hand")
+    for name in ("Urza's Mine", "Giant's Boulder"):
+        add_card(client, game, name, "alice", "battlefield")
+
+    (row,) = [row for row in legal_actions(client, game) if row["kind"] == "cast"]
+    assert row["affordable"] == "no"
+    assert "activate_first" not in row
+
+    passed = client.post(f"/api/games/{game}/actions/pass-priority", json={"player": "alice"})
+    assert passed.status_code == 200, passed.text
+
+
 def test_the_baseline_seat_does_not_take_a_row_that_needs_a_manual_activation():
     """Its policy casts a row as it stands; a row asking for an activation
     first would be refused if cast straight away."""
